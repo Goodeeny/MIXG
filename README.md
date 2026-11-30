@@ -1,0 +1,78 @@
+# MIX.G
+
+Headless live-микшер: **чистый ALSA** (без JUCE и DPF), веб-управление, минимальная
+сквозная задержка, детерминированный RT-поток.
+
+## Возможности
+
+- ALSA-движок: период 64 кадра, `FLOAT_LE`, non-interleaved, восстановление после xrun
+- Исполняемый план (`Plan`), публикуемый атомарно; RT-цикл без аллокаций и блокировок
+- Native-DSP: `eq8` (8 полос + динамическая), `gate`, `comp`
+- Матрица выходов, фейдеры, панорама, PDC-линии
+- HTTP/JSON API; плагины (CLAP/LV2/VST3) — в дорожной карте
+
+Подробнее — [ARCHITECTURE.md](ARCHITECTURE.md).
+
+## Сборка
+
+```bash
+# зависимости (один раз)
+mkdir -p extern && git clone --depth 1 https://github.com/yhirose/cpp-httplib extern/cpp-httplib
+mkdir -p extern/json && git clone --depth 1 https://github.com/nlohmann/json /tmp/nlohmann-json \
+  && cp -r /tmp/nlohmann-json/single_include/nlohmann extern/json/
+
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j"$(nproc)"
+```
+
+Требования: ALSA (`libasound2-dev`), GCC 11+ / Clang 14+, CMake ≥ 3.22.
+
+## Запуск
+
+```bash
+./build/mixg --in default --out default --period 64 --port 8080
+```
+
+| Флаг | Значение |
+|---|---|
+| `--in <pcm>` | ALSA capture-устройство (`default`, `hw:XR18`, `null`) |
+| `--out <pcm>` | ALSA playback-устройство |
+| `--period <n>` | кадров на блок (по умолчанию 64) |
+| `--bind` / `--port` | адрес и порт HTTP |
+| `--no-start` | только HTTP; движок стартует через API |
+
+## API
+
+| Метод | Endpoint |
+|---|---|
+| GET  | `/api/status`, `/api/devices`, `/api/state` |
+| POST | `/api/engine/start`, `/api/engine/stop` |
+| POST | `/api/strip/add`, `/api/strip/remove` |
+| POST | `/api/slot/add`, `/api/slot/remove` |
+| POST | `/api/param` |
+
+## Тесты
+
+```bash
+cd build && ctest --output-on-failure
+```
+
+Санитайзеры:
+
+```bash
+cmake -S . -B build-asan -DMIXG_SANITIZE=ON -DCMAKE_BUILD_TYPE=Debug && cmake --build build-asan
+cd build-asan && ctest
+cmake -S . -B build-tsan -DMIXG_TSAN=ON -DCMAKE_BUILD_TYPE=Debug && cmake --build build-tsan
+```
+
+## Структура
+
+```
+src/core      типы, DSP-утилиты, SPSC-очередь, отложенное освобождение
+src/alsa      движок (единственный syscall-слой)
+src/dsp       ядра: eq8, gate, comp (контракт KernelDesc)
+src/plan      модель, компилятор, узлы и их исполнение
+src/control   сессия: публикация плана, ctrl-поток
+src/net       HTTP API
+tests         поведенческие тесты и бенчмарк
+```

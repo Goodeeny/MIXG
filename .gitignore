@@ -1,0 +1,25 @@
+# --- build ---
+build/
+build-*/
+cmake-build-*/
+
+# --- внешние зависимости (подключаются при сборке) ---
+extern/
+third_party/
+
+# --- редакторы/IDE ---
+.zed/
+.idea/
+.vscode/
+*.swp
+*~
+
+# --- артефакты ---
+*.o
+*.a
+*.so
+compile_commands.json
+
+# --- прочее ---
+core
+*.log

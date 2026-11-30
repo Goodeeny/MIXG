@@ -1,0 +1,250 @@
+#include "net/Api.h"
+
+#include "alsa/AlsaEngine.h"
+
+#include <httplib.h>
+#include <nlohmann/json.hpp>
+
+#include <cstdlib>
+#include <string>
+#include <thread>
+
+using json = nlohmann::json;
+
+namespace mixg {
+
+Api::Api(Session& s) : session_(s) {}
+
+bool Api::start(const std::string& bindAddr, int port, std::string& err) {
+    auto* svr = new httplib::Server();
+    server_ = svr;
+
+    // GET /api/status — здоровье движка.
+    svr->Get("/api/status", [this](const httplib::Request&, httplib::Response& res) {
+        auto st = session_.status();
+        json j = {
+            { "running", st.running },
+            { "device_in", st.deviceIn },
+            { "device_out", st.deviceOut },
+            { "period", st.period },
+            { "rate", st.rate },
+            { "in_ch", st.inCh },
+            { "out_ch", st.outCh },
+            { "xruns", st.xruns },
+            { "avg_proc_us", st.avgProcUs },
+            { "max_proc_us", st.maxProcUs },
+            { "dsp_load_pct", st.dspLoadPct },
+            { "plan_revision", st.planRevision }
+        };
+        res.set_content(j.dump(), "application/json");
+    });
+
+    // GET /api/devices — список ALSA PCM.
+    svr->Get("/api/devices", [](const httplib::Request&, httplib::Response& res) {
+        auto devs = AlsaEngine::enumerateDevices();
+        json j = { { "devices", devs } };
+        res.set_content(j.dump(), "application/json");
+    });
+
+    // POST /api/engine/start — открыть и запустить по параметрам.
+    svr->Post("/api/engine/start", [this](const httplib::Request& req, httplib::Response& res) {
+        AlsaEngine::Config cfg;
+        try {
+            auto j = json::parse(req.body);
+            if (j.contains("in_device"))  cfg.pcmIn  = j["in_device"];
+            if (j.contains("out_device")) cfg.pcmOut = j["out_device"];
+            if (j.contains("rate"))       cfg.rate   = j["rate"];
+            if (j.contains("period"))     cfg.period = j["period"];
+            if (j.contains("in_ch"))      cfg.inCh   = j["in_ch"];
+            if (j.contains("out_ch"))     cfg.outCh  = j["out_ch"];
+        } catch (const std::exception&) {
+            res.status = 400;
+            res.set_content(R"({"ok":false,"error":"invalid json"})", "application/json");
+            return;
+        }
+        std::string err;
+        if (!session_.openDevice(cfg, err)) {
+            res.status = 400;
+            json j = { { "ok", false }, { "error", err } };
+            res.set_content(j.dump(), "application/json");
+            return;
+        }
+        session_.startEngine();
+        res.set_content(R"({"ok":true})", "application/json");
+    });
+
+    // POST /api/engine/stop
+    svr->Post("/api/engine/stop", [this](const httplib::Request&, httplib::Response& res) {
+        session_.stopEngine();
+        res.set_content(R"({"ok":true})", "application/json");
+    });
+
+    // GET /api/state — модель сессии (для UI).
+    svr->Get("/api/state", [this](const httplib::Request&, httplib::Response& res) {
+        EngineModel& m = session_.model();
+        json strips = json::array();
+        const int n = m.stripCount.load();
+        for (int i = 0; i < n; ++i) {
+            auto& s = m.strips[i];
+            json slots = json::array();
+            const int sc = s.slotCount.load();
+            for (int k = 0; k < sc; ++k) {
+                slots.push_back({ { "type", s.slots[k].type },
+                                  { "bypass", !!s.slots[k].bypass.load() } });
+            }
+            strips.push_back({
+                { "id", i },
+                { "name", s.name },
+                { "active", !!s.active.load() },
+                { "mute", !!s.mute.load() },
+                { "solo", !!s.solo.load() },
+                { "phase", !!s.phase.load() },
+                { "fader_db", s.faderDb.value.load() },
+                { "pan", s.pan.value.load() },
+                { "input", s.physInput.load() },
+                { "slots", slots }
+            });
+        }
+        json buses = json::array();
+        const int nb = m.busCount.load();
+        for (int b = 0; b < nb; ++b) {
+            auto& x = m.buses[b];
+            buses.push_back({
+                { "id", b }, { "name", x.name },
+                { "active", !!x.active.load() },
+                { "fader_db", x.faderDb.value.load() }
+            });
+        }
+        json j = {
+            { "strips", strips },
+            { "buses", buses },
+            { "revision", m.revision.load() }
+        };
+        res.set_content(j.dump(), "application/json");
+    });
+
+    // POST /api/param — быстрые параметры (atomic, без пересборки плана).
+    svr->Post("/api/param", [this](const httplib::Request& req, httplib::Response& res) {
+        try {
+            auto j = json::parse(req.body);
+            const int  ch = j.value("ch", -1);
+            const std::string p = j.value("param", "");
+            const float v = j.value("value", 0.0f);
+            EngineModel& m = session_.model();
+            if (ch < 0 || ch >= m.stripCount.load()) { res.status = 400; return; }
+            auto& s = m.strips[ch];
+            if (p == "faderDb")      s.faderDb.value.store(v);
+            else if (p == "pan")     s.pan.value.store(v);
+            else if (p == "mute")    s.mute.store(v != 0.0f ? 1 : 0);
+            else if (p == "solo")    s.solo.store(v != 0.0f ? 1 : 0);
+            else if (p == "phase")   s.phase.store(v != 0.0f ? 1 : 0);
+            else { res.status = 400; return; }
+            session_.touch(); // параметр меняется — план нужно собрать заново (см. §fader в ARCHITECTURE)
+            res.set_content(R"({"ok":true})", "application/json");
+        } catch (const std::exception&) {
+            res.status = 400;
+        }
+    });
+
+    // POST /api/strip/add  {"name":"Kick","input":2}
+    svr->Post("/api/strip/add", [this](const httplib::Request& req, httplib::Response& res) {
+        try {
+            auto j = json::parse(req.body);
+            EngineModel& m = session_.model();
+            int idx = -1;
+            for (int i = 0; i < kMaxStrips; ++i) if (!m.strips[i].active.load()) { idx = i; break; }
+            if (idx < 0) { res.status = 400; res.set_content(R"({"error":"max strips"})", "application/json"); return; }
+            auto& s = m.strips[idx];
+            s.name = j.value("name", "CH " + std::to_string(idx + 1));
+            s.physInput.store(j.value("input", idx));
+            s.active.store(1);
+            s.mainSend.store(1);
+            s.faderDb.value.store(0.0f);
+            s.pan.value.store(0.0f);
+            m.stripCount.store(idx + 1);
+            m.bumpRevision();
+            session_.touch();
+            json r = { { "ok", true }, { "index", idx } };
+            res.set_content(r.dump(), "application/json");
+        } catch (const std::exception&) { res.status = 400; }
+    });
+
+    // POST /api/strip/remove {"ch":0}
+    svr->Post("/api/strip/remove", [this](const httplib::Request& req, httplib::Response& res) {
+        try {
+            auto j = json::parse(req.body);
+            EngineModel& m = session_.model();
+            const int ch = j.value("ch", -1);
+            if (ch < 0 || ch >= kMaxStrips) { res.status = 400; return; }
+            m.strips[ch].active.store(0);
+            m.strips[ch].physInput.store(-1);
+            m.bumpRevision();
+            session_.touch();
+            res.set_content(R"({"ok":true})", "application/json");
+        } catch (const std::exception&) { res.status = 400; }
+    });
+
+    // POST /api/slot/add {"ch":0,"type":"eq8"}
+    svr->Post("/api/slot/add", [this](const httplib::Request& req, httplib::Response& res) {
+        try {
+            auto j = json::parse(req.body);
+            EngineModel& m = session_.model();
+            const int ch = j.value("ch", -1);
+            const std::string type = j.value("type", "");
+            if (ch < 0 || ch >= kMaxStrips || type.empty()) { res.status = 400; return; }
+            auto& s = m.strips[ch];
+            int n = s.slotCount.load();
+            if (n >= kMaxSlots) { res.status = 400; res.set_content(R"({"error":"max slots"})", "application/json"); return; }
+            s.slots[n].type = type;
+            s.slots[n].bypass.store(0);
+            s.slotCount.store(n + 1);
+            m.bumpRevision();
+            session_.touch();
+            res.set_content(R"({"ok":true})", "application/json");
+        } catch (const std::exception&) { res.status = 400; }
+    });
+
+    // POST /api/slot/remove {"ch":0,"slot":1}
+    svr->Post("/api/slot/remove", [this](const httplib::Request& req, httplib::Response& res) {
+        try {
+            auto j = json::parse(req.body);
+            EngineModel& m = session_.model();
+            const int ch = j.value("ch", -1), slot = j.value("slot", -1);
+            if (ch < 0 || ch >= kMaxStrips) { res.status = 400; return; }
+            auto& s = m.strips[ch];
+            int n = s.slotCount.load();
+            if (slot < 0 || slot >= n) { res.status = 400; return; }
+            for (int i = slot; i < n - 1; ++i) {
+                s.slots[i].type      = s.slots[i + 1].type;
+                s.slots[i].pluginId  = s.slots[i + 1].pluginId;
+                s.slots[i].bypass.store(s.slots[i + 1].bypass.load());
+            }
+            s.slots[n - 1].type.clear();
+            s.slots[n - 1].pluginId.clear();
+            s.slotCount.store(n - 1);
+            m.bumpRevision();
+            session_.touch();
+            res.set_content(R"({"ok":true})", "application/json");
+        } catch (const std::exception&) { res.status = 400; }
+    });
+
+    // Отдаём статику из ./web (если есть).
+    svr->set_mount_point("/", "web");
+
+    std::thread([this, svr, bindAddr, port]() {
+        svr->listen(bindAddr.c_str(), port);
+    }).detach();
+
+    (void)err;
+    return true;
+}
+
+void Api::stop() {
+    if (server_) {
+        static_cast<httplib::Server*>(server_)->stop();
+        delete static_cast<httplib::Server*>(server_);
+        server_ = nullptr;
+    }
+}
+
+} // namespace mixg

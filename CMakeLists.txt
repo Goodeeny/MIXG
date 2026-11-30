@@ -1,0 +1,81 @@
+cmake_minimum_required(VERSION 3.22)
+project(MIXG VERSION 0.2.0 LANGUAGES C CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+if(NOT CMAKE_BUILD_TYPE)
+    set(CMAKE_BUILD_TYPE Release CACHE STRING "" FORCE)
+endif()
+
+option(MIXG_SANITIZE "Build tests with address+undefined sanitizers" OFF)
+option(MIXG_TSAN     "Build tests with thread sanitizer" OFF)
+
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(ALSA REQUIRED alsa)
+
+# ---------- RT-safe ядро: без исключений и RTTI ----------
+add_library(mixg_rt STATIC
+    src/alsa/AlsaEngine.cpp
+    src/dsp/EQ8.cpp
+    src/dsp/Gate.cpp
+    src/dsp/Compressor.cpp
+    src/plan/Plan.cpp
+    src/plan/StripRun.cpp
+    src/plan/BusRun.cpp
+    src/plan/KernelRegistry.cpp
+    src/plan/PlanCompiler.cpp
+    src/core/DeferredFree.cpp
+)
+target_include_directories(mixg_rt
+    PUBLIC  ${CMAKE_CURRENT_SOURCE_DIR}/src
+    PRIVATE ${ALSA_INCLUDE_DIRS}
+)
+target_link_libraries(mixg_rt PUBLIC ${ALSA_LIBRARIES})
+target_compile_options(mixg_rt PRIVATE
+    -fno-exceptions
+    -fno-rtti
+    -Wall -Wextra -Wno-unused-parameter
+    -Werror=return-type
+    $<$<CONFIG:Release>:-O3>
+)
+
+# ---------- Приложение: ctrl + HTTP ----------
+add_executable(mixg
+    src/main.cpp
+    src/control/Session.cpp
+    src/net/Api.cpp
+)
+target_include_directories(mixg PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/src
+    ${CMAKE_CURRENT_SOURCE_DIR}/extern/cpp-httplib
+    ${CMAKE_CURRENT_SOURCE_DIR}/extern/json
+    ${ALSA_INCLUDE_DIRS}
+)
+target_link_libraries(mixg PRIVATE mixg_rt pthread)
+target_compile_options(mixg PRIVATE -Wall -Wextra -Wno-unused-parameter)
+
+# ---------- Тесты ----------
+enable_testing()
+
+function(mixg_add_test name source)
+    add_executable(${name} ${source})
+    target_link_libraries(${name} PRIVATE mixg_rt)
+    target_compile_options(${name} PRIVATE -O2)
+    if(MIXG_SANITIZE)
+        target_compile_options(${name} PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
+        target_link_options(${name} PRIVATE -fsanitize=address,undefined)
+    endif()
+    if(MIXG_TSAN)
+        target_compile_options(${name} PRIVATE -fsanitize=thread)
+        target_link_options(${name} PRIVATE -fsanitize=thread)
+    endif()
+    add_test(NAME ${name} COMMAND ${name})
+endfunction()
+
+mixg_add_test(mixg_bench      tests/bench.cpp)
+mixg_add_test(mixg_eq8_test   tests/eq8_test.cpp)
+mixg_add_test(mixg_gate_test  tests/gate_test.cpp)
+mixg_add_test(mixg_comp_test  tests/comp_test.cpp)
+mixg_add_test(mixg_plan_test  tests/plan_test.cpp)

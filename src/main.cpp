@@ -1,0 +1,87 @@
+// MIX.G — точка входа. Headless: движок + HTTP API. UI отдаётся из ./web.
+#include "alsa/AlsaEngine.h"
+#include "control/Session.h"
+#include "net/Api.h"
+
+#include <csignal>
+#include <cstdio>
+#include <cstring>
+#include <string>
+#include <thread>
+
+static mixg::Session* g_session = nullptr;
+
+static void onSignal(int) {
+    if (g_session) g_session->stopEngine();
+    std::_Exit(0);
+}
+
+int main(int argc, char** argv) {
+    std::string inDev  = "default";
+    std::string outDev = "default";
+    int    port   = 8080;
+    int    period = 64;
+    std::string bind = "0.0.0.0";
+    bool   startNow = true;
+
+    for (int i = 1; i < argc; ++i) {
+        const std::string a = argv[i];
+        auto next = [&](const char* def) -> std::string { return (i + 1 < argc) ? argv[++i] : def; };
+        if      (a == "--in")     inDev  = next("default");
+        else if (a == "--out")    outDev = next("default");
+        else if (a == "--port")   port   = std::stoi(next("8080"));
+        else if (a == "--bind")   bind   = next("0.0.0.0");
+        else if (a == "--period") period = std::stoi(next("64"));
+        else if (a == "--no-start") startNow = false;
+        else if (a == "--help" || a == "-h") {
+            std::printf("MIX.G — headless live mixer\n"
+                        "  --in <pcm>     ALSA capture device (default: default)\n"
+                        "  --out <pcm>    ALSA playback device (default: default)\n"
+                        "  --period <n>   frames per block (default: 64)\n"
+                        "  --bind <addr>  HTTP bind address (default: 0.0.0.0)\n"
+                        "  --port <n>     HTTP port (default: 8080)\n"
+                        "  --no-start     open HTTP only, engine from API\n");
+            return 0;
+        }
+    }
+
+    std::signal(SIGINT, onSignal);
+    std::signal(SIGTERM, onSignal);
+
+    mixg::Session session;
+    g_session = &session;
+
+    mixg::Api api(session);
+    std::string err;
+    if (!api.start(bind, port, err)) {
+        std::fprintf(stderr, "MIX.G: cannot start HTTP on %s:%d\n", bind.c_str(), port);
+        return 1;
+    }
+    std::printf("MIX.G: http://%s:%d/\n", bind.c_str(), port);
+
+    if (startNow) {
+        mixg::AlsaEngine::Config cfg;
+        cfg.pcmIn  = inDev;
+        cfg.pcmOut = outDev;
+        cfg.period = static_cast<unsigned>(period);
+        cfg.rate   = 48000;
+        cfg.inCh   = 2;
+        cfg.outCh  = 2;
+
+        if (!session.openDevice(cfg, err)) {
+            std::fprintf(stderr, "MIX.G: engine open failed: %s\n", err.c_str());
+            std::fprintf(stderr, "MIX.G: running in API-only mode; use POST /api/engine/start\n");
+        } else {
+            session.startEngine();
+            std::printf("MIX.G: engine running (%s -> %s, period %d)\n",
+                        inDev.c_str(), outDev.c_str(), period);
+        }
+    }
+
+    // Ctrl-поток живёт всегда: пересобирает план по мере изменений модели.
+    session.startControlLoop();
+
+    // Главный поток ждёт SIGINT/SIGTERM.
+    for (;;) std::this_thread::sleep_for(std::chrono::seconds(1));
+    return 0;
+}

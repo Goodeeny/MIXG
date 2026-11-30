@@ -1,15 +1,23 @@
-// MIX.G — native-ядро: компрессор (порог, ratio, attack, release, makeup, knee, hold).
-// Перенос логики из livemixer (src/dsp/Compressor) на контракт KernelDesc.
+// MIX.G — native-ядро: компрессор.
 //
-// Модель (по мотивам LSP Compressor):
-//   * Детектор: моно-сумма (L+R)*0.5 или внешний sidechain-ключ.
-//   * Огибающая: атака/релиз по одному коэффициенту (exp), отдельно для роста
-//     и спада; hold держит пик огибающей перед спадом.
-//   * Soft-knee: в зоне |overDb| <= knee/2 работает квадратичная кривая
-//     (жёсткий knee = классический «over × (1 − 1/Ratio)»).
-//   * GR в дБ положительный (сколько давим), на выходе gain = 10^(-GR/20) * makeup.
+// Модель следует LSP Compressor (dsp-units/dynamics/Compressor) — проверенная
+// промышленная реализация — с детектором в духе Calf (пик / RMS).
 //
-// Параметры (совместимы с UI livemixer).
+// 1. Баллистика (LSP):
+//      tau_a = 1 - exp( ln(1 - 1/sqrt2) / N_a ),   N_a = attack [мс] * sr / 1000
+//      tau_r = то же для release.
+//    За время attack огибающая проходит 1 - 1/sqrt2 (~29 % шага) — это
+//    «время 70 %», а не классические 63 %.
+//      d = s - e;
+//      d >= 0  →  e += tau_a * d;  (и обновление пика/hold)
+//      d <  0  →  hold ? --hold : e += tau_r * d;
+//
+// 2. Кривая — ДВА колена в лог-домене с эрмитовой интерполяцией (LSP):
+//      knee_start = th * k,  knee_end = th / k      (k = sqrt(knee), отношение)
+//    внутри колена — кубический Эрмит по ln(x),
+//    снаружи — линейная зависимость с наклоном (1/ratio - 1).
+//    Второе колено сейчас вырождено (downward-режим), но структура готова
+//    к upward/boosting.
 #pragma once
 
 #include "dsp/Kernel.h"
@@ -17,18 +25,19 @@
 namespace mixg::dsp {
 
 namespace compparam {
-constexpr int kThreshold = 0;
-constexpr int kRatio     = 1;
-constexpr int kAttack    = 2;
-constexpr int kRelease   = 3;
-constexpr int kMakeup    = 4;
-constexpr int kKnee      = 5;
-constexpr int kHold      = 6;
-constexpr int kNumParams = 7;
+constexpr int kThreshold = 0;   // дБ
+constexpr int kRatio     = 1;   // :1
+constexpr int kAttack    = 2;   // мс
+constexpr int kRelease   = 3;   // мс
+constexpr int kMakeup    = 4;   // дБ
+constexpr int kKnee      = 5;   // дБ (0..24) → отношение
+constexpr int kHold      = 6;   // мс
+constexpr int kDetect    = 7;   // 0 = пик, 1 = RMS
+constexpr int kNumParams = 8;
 
 // Индексы метро-выходов (read-only).
 constexpr int kMeterGr   = 0;   // gain reduction, дБ (>= 0, сколько давим)
-constexpr int kMeterEnv  = 1;   // огибающая входа, дБ
+constexpr int kMeterEnv  = 1;   // огибающая, дБ
 } // namespace compparam
 
 const KernelDesc& compDesc();

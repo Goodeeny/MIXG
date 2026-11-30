@@ -12,22 +12,9 @@ namespace mixg {
 
 namespace {
 
-struct FmtPlan {
-    snd_pcm_format_t pcmFmt = SND_PCM_FORMAT_FLOAT_LE;
-    bool  directFloat = true;    // можно писать/читать float* без конвертации
-    int   bytes = 4;
-};
-
-FmtPlan chooseFormat(snd_pcm_t* pcm, bool mmap) {
-    FmtPlan p;
-    // Предпочтительный: float, non-interleaved.
-    p.pcmFmt = SND_PCM_FORMAT_FLOAT_LE;
-    p.directFloat = true;
-    p.bytes = 4;
-    (void)pcm;
-    (void)mmap;
-    return p;
-}
+// Единственный формат на горячем пути: float32, non-interleaved.
+// Сомнительный выбор устройства отсекается на открытии (plughw сконвертирует).
+constexpr snd_pcm_format_t kPcmFormat = SND_PCM_FORMAT_FLOAT_LE;
 
 } // namespace
 
@@ -68,7 +55,7 @@ bool AlsaEngine::openPcm() {
     }
     if (snd_pcm_hw_params_any(play_, hwp) < 0) return false;
     snd_pcm_hw_params_set_access(play_, hwp, SND_PCM_ACCESS_RW_NONINTERLEAVED);
-    snd_pcm_hw_params_set_format(play_, hwp, SND_PCM_FORMAT_FLOAT_LE);
+    snd_pcm_hw_params_set_format(play_, hwp, kPcmFormat);
     unsigned nch = static_cast<unsigned>(cfg_.outCh);
     snd_pcm_hw_params_set_channels_near(play_, hwp, &nch);
     unsigned r = static_cast<unsigned>(rate);
@@ -97,7 +84,7 @@ bool AlsaEngine::openPcm() {
         if (snd_pcm_open(&capt_, cfg_.pcmIn.c_str(), SND_PCM_STREAM_CAPTURE, SND_PCM_NONBLOCK) >= 0) {
             if (snd_pcm_hw_params_any(capt_, chp) >= 0) {
                 snd_pcm_hw_params_set_access(capt_, chp, SND_PCM_ACCESS_RW_NONINTERLEAVED);
-                snd_pcm_hw_params_set_format(capt_, chp, SND_PCM_FORMAT_FLOAT_LE);
+                snd_pcm_hw_params_set_format(capt_, chp, kPcmFormat);
                 unsigned chin = static_cast<unsigned>(cfg_.inCh);
                 snd_pcm_hw_params_set_channels_near(capt_, chp, &chin);
                 unsigned rr = static_cast<unsigned>(rate);
@@ -170,13 +157,12 @@ void AlsaEngine::threadMain() {
 
         // Чтение входов (асинхронно: не критично, если отстаём на кадр).
         if (capt_) {
-            snd_pcm_sframes_t n = static_cast<snd_pcm_sframes_t>(period_);
-            int err;
-            if ((err = snd_pcm_readn(capt_, reinterpret_cast<void**>(inPtr_.data()), period_)) != static_cast<int>(period_)) {
-                recoverDevice(err < 0 ? err : -EPIPE);
+            const snd_pcm_sframes_t err = snd_pcm_readn(
+                capt_, reinterpret_cast<void**>(inPtr_.data()), period_);
+            if (err != static_cast<snd_pcm_sframes_t>(period_)) {
+                recoverDevice(static_cast<int>(err));
                 for (auto* p : inPtr_) std::memset(p, 0, period_ * sizeof(float));
             }
-            (void)n;
         } else {
             for (auto* p : inPtr_) std::memset(p, 0, period_ * sizeof(float));
         }
@@ -188,10 +174,10 @@ void AlsaEngine::threadMain() {
 
         // Запись выходов.
         if (play_) {
-            snd_pcm_sframes_t n = static_cast<snd_pcm_sframes_t>(period_);
-            int err = snd_pcm_writen(play_, reinterpret_cast<void**>(outPtr_.data()), period_);
-            if (err != static_cast<int>(period_)) {
-                if (err < 0) recoverDevice(err);
+            const snd_pcm_sframes_t err = snd_pcm_writen(
+                play_, reinterpret_cast<void**>(outPtr_.data()), period_);
+            if (err != static_cast<snd_pcm_sframes_t>(period_)) {
+                if (err < 0) recoverDevice(static_cast<int>(err));
                 stats_.xruns++;
             }
         }

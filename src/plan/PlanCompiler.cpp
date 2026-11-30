@@ -11,8 +11,8 @@ namespace {
 
 // --- выделение типовых буферов ---
 float* allocFrames(int frames) {
-    float* p = new float[static_cast<size_t>(frames)]();
-    return p;
+    if (frames <= 0) return nullptr;
+    return new float[static_cast<size_t>(frames)]();
 }
 
 DelayLine makeDelay(int size, int delaySamples = 0) {

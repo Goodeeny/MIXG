@@ -66,10 +66,15 @@ int Plan::run(const float* const* in, int numIn,
         if (o.enableMasterR) mixNoGain(dst, masterR, n);
         const int nb = std::min<int>(kMaxBuses, static_cast<int>(buses.size()));
         for (int b = 0; b < nb; ++b) {
-            if (o.enableBus[b] && buses[static_cast<size_t>(b)].busL)
+            if (o.enableBus[b] && buses[static_cast<size_t>(b)].busL) {
                 mixNoGain(dst, buses[static_cast<size_t>(b)].busL, n);
+            }
         }
-        if (o.delaySamples > 0) o.pdc.delay = o.delaySamples; o.pdc.process(dst, dst, n);
+        // Задержка выхода: PDC выхода применяется только если задана.
+        if (o.delaySamples > 0) {
+            o.pdc.delay = o.delaySamples;
+            o.pdc.process(dst, dst, n);
+        }
     }
 
     return frames;

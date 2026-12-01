@@ -536,7 +536,7 @@ bool Api::start(const std::string& bindAddr, int port, std::string& err) {
         res.set_content(j.dump(), "application/json");
     });
 
-    // POST /api/session/save {"name":"live-01"}
+    // POST /api/session/save {"name":"live-01","layout":{...}}
     svr->Post("/api/session/save", [this](const httplib::Request& req, httplib::Response& res) {
         try {
             const auto j = json::parse(req.body);
@@ -547,7 +547,7 @@ bool Api::start(const std::string& bindAddr, int port, std::string& err) {
             std::string err;
             SessionStore store(session_);
             const std::string path = dir + "/" + name + ".json";
-            if (!store.save(path, err)) {
+            if (!store.save(path, err, j.contains("layout") ? &j["layout"] : nullptr)) {
                 res.status = 400;
                 json e = { { "ok", false }, { "error", err } };
                 res.set_content(e.dump(), "application/json");
@@ -556,6 +556,24 @@ bool Api::start(const std::string& bindAddr, int port, std::string& err) {
             json r = { { "ok", true }, { "path", path } };
             res.set_content(r.dump(), "application/json");
         } catch (const std::exception&) { res.status = 400; }
+    });
+
+    // GET /api/session/layout?name=live-01 — только раскладка UI.
+    svr->Get("/api/session/layout", [this](const httplib::Request& req, httplib::Response& res) {
+        const std::string name = req.has_param("name") ? req.get_param_value("name") : "";
+        if (name.empty()) { res.status = 400; return; }
+        const std::string path = SessionStore::defaultDir() + "/" + name + ".json";
+        std::string err;
+        SessionStore store(session_);
+        json layout;
+        if (!store.readLayout(path, layout, err)) {
+            res.status = 404;
+            json e = { { "ok", false }, { "error", err } };
+            res.set_content(e.dump(), "application/json");
+            return;
+        }
+        json r = { { "ok", true }, { "layout", layout } };
+        res.set_content(r.dump(), "application/json");
     });
 
     // POST /api/session/load {"name":"live-01"}

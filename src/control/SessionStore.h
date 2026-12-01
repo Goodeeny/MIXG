@@ -11,6 +11,8 @@
 // читаться и правиться руками.
 #pragma once
 
+#include <nlohmann/json.hpp>
+
 #include <string>
 #include <vector>
 
@@ -23,10 +25,18 @@ public:
     explicit SessionStore(Session& session);
 
     // Записать сессию в файл. false — ошибка (текст в error).
-    bool save(const std::string& path, std::string& error) const;
+    // layout — непрозрачный для движка документ раскладки UI; хранится рядом
+    // с аудио-состоянием, чтобы «сессия» = звук + вид. nullptr — не трогать
+    // уже лежащую в файле раскладку.
+    bool save(const std::string& path, std::string& error,
+              const nlohmann::json* layout = nullptr) const;
 
     // Прочитать и применить. Автобэкап текущей раскладки в <path>.bak.
     bool load(const std::string& path, std::string& error);
+
+    // Прочитать только раскладку UI из файла сессии.
+    bool readLayout(const std::string& path, nlohmann::json& out,
+                    std::string& error) const;
 
     // Каталог сессий по умолчанию (~/.config/mixg или MIXG_SESSIONS).
     static std::string defaultDir();

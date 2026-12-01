@@ -56,6 +56,8 @@
   <div class="modes" id="modes"></div>
   <span class="grow"></span>
   <span class="stat" id="stat">нет связи</span>
+  <button class="btn-editor" id="saveBtn" title="Сохранить сессию (Ctrl+S)">Сохранить</button>
+  <button class="btn-editor" id="loadBtn" title="Загрузить сессию">Открыть</button>
   <button class="btn-editor" id="editBtn">Редактор</button>
   <button class="btn-start" id="runBtn">ПУСК</button>
 </div>
@@ -94,6 +96,8 @@ const deck = document.getElementById('deck');
 const modesEl = document.getElementById('modes');
 const editBtn = document.getElementById('editBtn');
 const runBtn = document.getElementById('runBtn');
+const saveBtn = document.getElementById('saveBtn');
+const loadBtn = document.getElementById('loadBtn');
 const statEl = document.getElementById('stat');
 
 let editor = null, props = null;
@@ -424,6 +428,53 @@ runBtn.addEventListener('click', async () => {
     runBtn.classList.remove('stop');
     toast('Движок остановлен');
   } catch (e) { toast('ошибка: ' + e.message, true); }
+});
+
+/* ==========================================================================
+   Сессия: звук + раскладка UI в одном файле
+   ========================================================================== */
+let currentSession = 'default';
+
+async function saveSession(silent = false) {
+  try {
+    // Раскладка уезжает вместе с аудиосостоянием: «сессия» = звук + вид.
+    const layoutDoc = JSON.parse(M.exportLayout(layout));
+    await api.sessionSave(currentSession, layoutDoc);
+    if (!silent) toast(`Сессия «${currentSession}» сохранена`);
+  } catch (e) { toast('не сохранилось: ' + e.message, true); }
+}
+
+async function loadSession(name) {
+  try {
+    await api.sessionLoad(name);
+    currentSession = name;
+    // Раскладка необязательна: сессия без неё — только звук.
+    try {
+      const { layout: doc } = await api.sessionLayout(name);
+      if (doc) layout = M.importLayout(JSON.stringify(doc));
+    } catch { /* раскладки в файле нет — остаёмся на текущей */ }
+    await refreshState();
+    render();
+    toast(`Сессия «${name}» загружена`);
+  } catch (e) { toast('не загрузилось: ' + e.message, true); }
+}
+
+saveBtn.addEventListener('click', () => saveSession());
+loadBtn.addEventListener('click', async () => {
+  try {
+    const { sessions } = await api.sessionList();
+    if (!sessions.length) { toast('Сессий ещё нет — сохраните первую'); return; }
+    const name = window.prompt(`Загрузить сессию:\n${sessions.join(', ')}`, currentSession);
+    if (name && sessions.includes(name)) await loadSession(name);
+    else if (name) toast(`Нет сессии «${name}»`, true);
+  } catch (e) { toast(e.message, true); }
+});
+
+document.addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+    e.preventDefault();
+    saveSession();
+  }
 });
 
 /* ==========================================================================

@@ -7,6 +7,8 @@
 #include "control/SessionStore.h"
 #include "plan/PlanMatrix.h"
 
+#include <nlohmann/json.hpp>
+
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -181,6 +183,34 @@ int main() {
 
     // --- 3. Бэкап текущего состояния создан ---
     CHECK(std::filesystem::exists(path + ".bak"), "backup written before load");
+
+    // --- 3b. Раскладка UI живёт в том же файле и не теряется ---
+    {
+        Session s;
+        buildLayout(s);
+        std::string err;
+        SessionStore store(s);
+        const std::string lp = tempPath("layout");
+        std::filesystem::remove(lp, ec);
+
+        nlohmann::json doc = { { "version", 1 }, { "activeMode", "mix" },
+                               { "screens", nlohmann::json::array() } };
+        CHECK(store.save(lp, err, &doc), "save with layout");
+
+        nlohmann::json got;
+        CHECK(store.readLayout(lp, got, err), "readLayout finds layout");
+        CHECK(got == doc, "layout round-trips unchanged");
+
+        // Сохранение без layout (как кнопкой «Сохранить» поверх сессии)
+        // не должно стирать уже лежащую раскладку.
+        CHECK(store.save(lp, err, nullptr), "re-save without layout");
+        nlohmann::json again;
+        CHECK(store.readLayout(lp, again, err) && again == doc,
+              "layout survives re-save without layout");
+
+        std::filesystem::remove(lp, ec);
+        std::filesystem::remove(lp + ".bak", ec);
+    }
 
     // --- 4. Повторное сохранение даёт идентичный документ (детерминизм) ---
     {

@@ -99,8 +99,26 @@ std::vector<std::string> SessionStore::list(const std::string& dir) {
     return out;
 }
 
-bool SessionStore::save(const std::string& path, std::string& error) const {
+bool SessionStore::save(const std::string& path, std::string& error,
+                        const nlohmann::json* layout) const {
     EngineModel& m = session_.model();
+
+    // Раскладка UI — непрозрачный документ: движок его только хранит.
+    json layoutToKeep;
+    bool haveLayout = (layout != nullptr);
+    if (haveLayout) layoutToKeep = *layout;
+    else {
+        // Сохраняем уже имеющуюся раскладку, чтобы сохранение «только звука»
+        // не стирало вид. Отсутствующий/битый файл — просто без раскладки.
+        std::ifstream in(path);
+        if (in) {
+            try {
+                json old;
+                in >> old;
+                if (old.contains("ui_layout")) { layoutToKeep = old["ui_layout"]; haveLayout = true; }
+            } catch (const std::exception&) { /* старый файл бит — пишём заново */ }
+        }
+    }
 
     json j;
     j["proto"]      = kProto;
@@ -189,6 +207,8 @@ bool SessionStore::save(const std::string& path, std::string& error) const {
         { "limiter_db", v(m.master.limiterThresh) },
         { "solo_mute_db", m.master.soloAttnDb.load(std::memory_order_relaxed) }
     };
+
+    if (haveLayout) j["ui_layout"] = std::move(layoutToKeep);
 
     std::error_code ec;
     fs::create_directories(fs::path(path).parent_path(), ec);
@@ -370,6 +390,28 @@ bool SessionStore::load(const std::string& path, std::string& error) {
     m.bumpRevision();
     session_.requestRecompile();
     return true;
+}
+
+bool SessionStore::readLayout(const std::string& path, nlohmann::json& out,
+                              std::string& error) const {
+    std::ifstream in(path);
+    if (!in) {
+        error = "not found: " + path;
+        return false;
+    }
+    try {
+        json j;
+        in >> j;
+        if (!j.contains("ui_layout")) {
+            error = "no ui_layout in " + path;
+            return false;
+        }
+        out = j["ui_layout"];
+        return true;
+    } catch (const std::exception& e) {
+        error = std::string("invalid json: ") + e.what();
+        return false;
+    }
 }
 
 } // namespace mixg

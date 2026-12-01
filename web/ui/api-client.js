@@ -49,7 +49,7 @@ export const api = {
   /** route: {strip, group} | {strip, send, level_db, pre} | {bus, bus_out} */
   route: (body) => post('/api/route', body),
 
-  slotAdd:       (ch, type) => post('/api/slot/add', { ch, type }),
+  slotAdd:       (ch, type, kind = 'strip') => post('/api/slot/add', { ch, type, kind }),
   slotRemove:    (ch, slot) => post('/api/slot/remove', { ch, slot }),
   slotBypass:    (ch, slot, bypass) => post('/api/slot/bypass', { ch, slot, bypass }),
   slotAddPlugin: (ch, path, id) =>
@@ -63,8 +63,10 @@ export const api = {
 
   /* --- Сессии --- */
   sessionList: () => j('/api/session/list'),
-  sessionSave: (name) => post('/api/session/save', { name }),
+  /** layout — документ раскладки UI (exportLayout), сохраняется вместе со звуком. */
+  sessionSave: (name, layout) => post('/api/session/save', { name, layout }),
   sessionLoad: (name) => post('/api/session/load', { name }),
+  sessionLayout: (name) => j(`/api/session/layout?name=${encodeURIComponent(name)}`),
 
   clearClips: () => post('/api/clip/clear')
 };

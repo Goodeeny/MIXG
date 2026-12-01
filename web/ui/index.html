@@ -3,6 +3,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>MIX.G — микшер</title>
 <link rel="stylesheet" href="reference.css">
+<link rel="stylesheet" href="plugin-picker.css">
 <style>
   body{display:flex;flex-direction:column;overflow:hidden}
 
@@ -69,6 +70,7 @@ import { renderZone } from './renderer.js';
 import { LayoutEditor, buildPropertyPanel } from './editor.js';
 import { renderEditScreen } from './edit-screen.js';
 import { renderAuxFxScreen } from './auxfx-screen.js';
+import { showPluginPicker } from './plugin-picker.js';
 import { api, startMeterPolling } from './api-client.js';
 
 /* ==========================================================================
@@ -286,23 +288,55 @@ function renderEdit(screen) {
     activeIndex: editIndex,
     onSelectIndex: i => { editIndex = i; render(); },
     onTabChange: () => render(),
-    onSlotPick: i => pickPlugin(i),
-    onSlotSkip: () => {}
+    onSlotPick: i => pickPlugin(i, items[editIndex]),
+    onSlotSkip: () => {},
+    onSlotReplace: i => pickPlugin(i, items[editIndex], /*replace=*/true),
+    onSlotClear: async i => {
+      try {
+        await api.slotRemove(items[editIndex].id, i);
+        toast(`Слот ${i + 1} очищен`);
+        await refreshState();
+      } catch (e) { toast(e.message, true); }
+    },
+    onSlotToggleBypass: async i => {
+      const slot = (items[editIndex].slots || [])[i];
+      if (!slot) return;
+      try {
+        await api.slotBypass(items[editIndex].id, i, !slot.bypass);
+        await refreshState();
+      } catch (e) { toast(e.message, true); }
+    }
   });
   deck.appendChild(ed);
   deck.style.padding = '0';
 }
 
-async function pickPlugin(slotIndex) {
+/* Выбор плагина в слот: единый диалог для встроенных и CLAP.
+   replace=true — слот уже занят, нужно заменить (меню слота). */
+async function pickPlugin(slotIndex, item, replace = false) {
+  if (!item) return;
+  let catalog;
   try {
-    const { plugins } = await api.plugins();
-    if (!plugins.length) { toast('CLAP-плагины не найдены'); return; }
-    const p = plugins[0];
-    const ch = EDIT_SOURCES()[editIndex]?.id ?? 0;
-    await api.slotAddPlugin(ch, p.path, p.id);
-    toast(`Загружен ${p.name} в слот ${slotIndex + 1}`);
-    await refreshState();
-  } catch (e) { toast(e.message, true); }
+    catalog = await api.plugins();
+  } catch (e) {
+    toast('Не удалось получить список плагинов: ' + e.message, true);
+    return;
+  }
+
+  showPluginPicker({
+    catalog,
+    slotLabel: `Слот ${slotIndex + 1}`,
+    onPick: async (sel) => {
+      if (replace) await api.slotRemove(item.id, slotIndex);
+      if (sel.kind === 'native') {
+        await api.slotAdd(item.id, sel.type);
+      } else {
+        await api.slotAddPlugin(item.id, sel.path, sel.id);
+      }
+      toast(`${sel.name} → слот ${slotIndex + 1}`);
+      await refreshState();
+    }
+  });
 }
 
 /* ---------- AUX / FX ---------- */

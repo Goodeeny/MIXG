@@ -167,7 +167,8 @@ function cfgPane(item, kind) {
 
 /* ---------- Окно EDIT ---------- */
 export function renderEditScreen({
-  screen, session, activeIndex, onSelectIndex, onSlotPick, onSlotSkip, onTabChange
+  screen, session, activeIndex, onSelectIndex, onSlotPick, onSlotSkip, onTabChange,
+  onSlotReplace, onSlotClear, onSlotToggleBypass
 }) {
   const root = el('div', 'edit-screen');
 
@@ -192,7 +193,7 @@ export function renderEditScreen({
       // Долгий тап по вкладке слота — меню (заглушка до следующего шага)
       let timer = null;
       t.addEventListener('pointerdown', () => {
-        timer = setTimeout(() => showSlotMenu(t, i - 1), 600);
+        timer = setTimeout(() => showSlotMenu(t, i - 1, onSlotReplace, onSlotClear, onSlotToggleBypass), 600);
       });
       ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev =>
         t.addEventListener(ev, () => clearTimeout(timer)));
@@ -261,14 +262,25 @@ export function renderEditScreen({
   return root;
 }
 
-function showSlotMenu(anchor, slotIdx) {
+/* ---------- Долгий тап по вкладке слота: меню слота ---------- */
+// Пункты без обработчика показываются приглушёнными, а не молча ничего не делают.
+function showSlotMenu(anchor, slotIdx, onReplace, onClear, onBypass) {
+  const items = [
+    ['Заменить плагин', onReplace ? () => onReplace(slotIdx) : null],
+    ['Очистить слот',   onClear   ? () => onClear(slotIdx)   : null],
+    ['Переместить ▸', null],
+    ['Копировать в канал…', null],
+    ['Bypass',           onBypass  ? () => onBypass(slotIdx)  : null]
+  ];
   const menu = el('div', 'slot-menu');
-  ['Заменить плагин', 'Очистить слот', 'Переместить ▸', 'Копировать в канал…', 'Bypass']
-    .forEach(lbl => {
-      const it = el('button', 'slot-menu-item', lbl);
-      it.addEventListener('click', () => menu.remove());
-      menu.appendChild(it);
+  items.forEach(([lbl, fn]) => {
+    const it = el('button', 'slot-menu-item' + (fn ? '' : ' off'), lbl);
+    it.addEventListener('click', () => {
+      menu.remove();
+      if (fn) fn();
     });
+    menu.appendChild(it);
+  });
   const r = anchor.getBoundingClientRect();
   menu.style.cssText = `position:fixed;left:${r.left}px;top:${r.bottom + 4}px;z-index:200`;
   document.body.appendChild(menu);

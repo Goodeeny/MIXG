@@ -51,8 +51,20 @@ export const api = {
 
   slotAdd:       (ch, type) => post('/api/slot/add', { ch, type }),
   slotRemove:    (ch, slot) => post('/api/slot/remove', { ch, slot }),
+  slotBypass:    (ch, slot, bypass) => post('/api/slot/bypass', { ch, slot, bypass }),
   slotAddPlugin: (ch, path, id) =>
     post('/api/slot/add_plugin', { ch, plugin: { path, id } }),
+
+  /* --- AUX / FX --- */
+  auxAdd:  (name) => post('/api/aux/add', { name }),
+  fxAdd:   (name) => post('/api/fx/add', { name }),
+  /** {out, master?, bus?, aux?} — назначение источников на физический выход */
+  outputPatch: (body) => post('/api/output/patch', body),
+
+  /* --- Сессии --- */
+  sessionList: () => j('/api/session/list'),
+  sessionSave: (name) => post('/api/session/save', { name }),
+  sessionLoad: (name) => post('/api/session/load', { name }),
 
   clearClips: () => post('/api/clip/clear')
 };

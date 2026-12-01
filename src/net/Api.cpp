@@ -97,8 +97,17 @@ bool Api::start(const std::string& bindAddr, int port, std::string& err) {
             json slots = json::array();
             const int sc = s.slotCount.load();
             for (int k = 0; k < sc; ++k) {
-                slots.push_back({ { "type", s.slots[k].type },
-                                  { "bypass", !!s.slots[k].bypass.load() } });
+                json sl = { { "type", s.slots[k].type },
+                            { "bypass", !!s.slots[k].bypass.load() } };
+                // Значения параметров — в порядке desc->params ядра: по ним UI
+                // выставляет ручки на реальные позиции, а не на дефолты.
+                const int nv = s.slots[k].valueCount.load();
+                if (nv > 0) {
+                    json vals = json::array();
+                    for (int q = 0; q < nv; ++q) vals.push_back(s.slots[k].values[q].value.load());
+                    sl["values"] = std::move(vals);
+                }
+                slots.push_back(std::move(sl));
             }
             json sends = json::array();
             for (int b = 0; b < kMaxSends; ++b) {
@@ -237,28 +246,82 @@ bool Api::start(const std::string& bindAddr, int port, std::string& err) {
         } catch (const std::exception&) { res.status = 400; }
     });
 
-    // POST /api/slot/add {"ch":0,"type":"eq8"}
+    // POST /api/slot/add {"ch":0,"type":"eq8","kind":"strip|bus|aux|fx"}
+    // kind по умолчанию strip — старые клиенты продолжают работать.
     svr->Post("/api/slot/add", [this](const httplib::Request& req, httplib::Response& res) {
         try {
             auto j = json::parse(req.body);
             EngineModel& m = session_.model();
             const int ch = j.value("ch", -1);
+            const std::string kind = j.value("kind", "strip");
             const std::string type = j.value("type", "");
-            if (ch < 0 || ch >= kMaxStrips || type.empty()) { res.status = 400; return; }
+            if (ch < 0 || type.empty()) { res.status = 400; return; }
             if (!hasKernel(type.c_str())) {
                 json e = { { "ok", false }, { "error", "unknown kernel type" } };
                 res.status = 400;
                 res.set_content(e.dump(), "application/json");
                 return;
             }
-            auto& s = m.strips[ch];
-            int n = s.slotCount.load();
+
+            // Все сущности имеют одинаковый набор слотов — выбираем по kind.
+            ModelArray<SlotModel, kMaxSlots>* slots = nullptr;
+            std::atomic<uint8_t>* count = nullptr;
+            if (kind == "strip" && ch < m.stripCount.load()) {
+                slots = &m.strips[static_cast<size_t>(ch)].slots;
+                count = &m.strips[static_cast<size_t>(ch)].slotCount;
+            } else if (kind == "bus" && ch < m.busCount.load()) {
+                slots = &m.buses[static_cast<size_t>(ch)].slots;
+                count = &m.buses[static_cast<size_t>(ch)].slotCount;
+            } else if (kind == "aux" && ch < m.auxCount.load()) {
+                slots = &m.auxes[static_cast<size_t>(ch)].slots;
+                count = &m.auxes[static_cast<size_t>(ch)].slotCount;
+            } else if (kind == "fx" && ch < m.fxCount.load()) {
+                slots = &m.fx[static_cast<size_t>(ch)].slots;
+                count = &m.fx[static_cast<size_t>(ch)].slotCount;
+            }
+            if (!slots) { res.status = 400; return; }
+
+            const int n = count->load();
             if (n >= kMaxSlots) { res.status = 400; res.set_content(R"({"error":"max slots"})", "application/json"); return; }
-            s.slots[n].type = type;
-            s.slots[n].bypass.store(0);
-            s.slotCount.store(n + 1);
+            SlotModel& slot = (*slots)[n];
+            slot.type = type;
+            slot.pluginId.clear();
+            slot.bypass.store(0);
+            // Дефолтные значения ядра → в модель, чтобы UI сразу показывал
+            // реальные позиции ручек и мог их менять без «прыжка».
+            const KernelDesc* kd = findNativeKernel(type.c_str());
+            int nv = 0;
+            if (kd) {
+                nv = std::min<int>(kd->n_params, kMaxKernelParams);
+                for (int q = 0; q < nv; ++q)
+                    slot.values[q].value.store(kd->params[q].def, std::memory_order_relaxed);
+            }
+            slot.valueCount.store(static_cast<uint8_t>(nv));
+            count->store(n + 1);
             m.bumpRevision();
             session_.requestRecompile();
+            res.set_content(R"({"ok":true})", "application/json");
+        } catch (const std::exception&) { res.status = 400; }
+    });
+
+    // POST /api/slot/bypass {"ch":0,"slot":1,"bypass":true}
+    svr->Post("/api/slot/bypass", [this](const httplib::Request& req, httplib::Response& res) {
+        try {
+            auto j = json::parse(req.body);
+            EngineModel& m = session_.model();
+            const int ch = j.value("ch", -1), slot = j.value("slot", -1);
+            if (ch < 0 || ch >= m.stripCount.load()) { res.status = 400; return; }
+            StripModel& s = m.strips[static_cast<size_t>(ch)];
+            if (slot < 0 || slot >= s.slotCount.load()) { res.status = 400; return; }
+            s.slots[slot].bypass.store(j.value("bypass", true) ? 1 : 0);
+            // Bypass — параметр узла, топология не меняется: без пересборки.
+            // Пишем напрямую в ChainNode — это атомик, RT читает его на блоке.
+            if (Plan* p = session_.planForWrite(); p && ch < p->strips.size() &&
+                slot < p->strips[ch].chainCount) {
+                p->strips[ch].chain[slot].bypass.store(
+                    s.slots[slot].bypass.load(std::memory_order_relaxed) != 0,
+                    std::memory_order_relaxed);
+            }
             res.set_content(R"({"ok":true})", "application/json");
         } catch (const std::exception&) { res.status = 400; }
     });

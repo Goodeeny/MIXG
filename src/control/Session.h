@@ -34,6 +34,9 @@ public:
     EngineModel& model() noexcept { return model_; }
     AlsaEngine&  engine() noexcept { return engine_; }
     const Plan*  plan() const noexcept { return live_.load(std::memory_order_acquire); }
+    /// План для записи fast-path параметров (атомики узлов). Структура
+    /// плана неизменна — менять можно только поля-атомики узлов.
+    Plan*        planForWrite() noexcept { return live_.load(std::memory_order_acquire); }
 
     // Открыть устройство и собрать первый план. Возвращает false и текст ошибки.
     bool openDevice(const AlsaEngine::Config& cfg, std::string& err);

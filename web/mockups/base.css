@@ -1,0 +1,167 @@
+/* ==========================================================================
+   MIX.G — общие стили контрольной поверхности.
+   Палитра и вид компонентов взяты 1:1 из approved-референса, чтобы макеты
+   сравнивались по КОМПОНОВКЕ, а не по внешнему виду.
+   ========================================================================== */
+:root{
+  --bg:#14161a; --panel:#1c1e24; --panel2:#23262e; --raised:#2b2f38;
+  --edge:#33373f; --edgeHi:#414755; --edgeLo:#0c0e11;
+  --txt:#d8dbe2; --dim:#8b909a; --faint:#5b606a;
+  --ok:#3ddc84; --warn:#ffd54f; --danger:#ff5252; --info:#4fc3f7;
+  --a1:#3ddc84; --a2:#4fc3f7; --a3:#b07cf0; --a4:#ffb74d;
+  --a5:#f06292; --a6:#4db6ac; --a7:#ffd54f; --a8:#90a4ae;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{
+  background:radial-gradient(1400px 700px at 25% -15%, #1f2229 0%, var(--bg) 65%);
+  color:var(--txt);font:15px 'Segoe UI',Roboto,Helvetica,Arial,sans-serif;
+  user-select:none;-webkit-user-select:none;min-height:100vh;
+}
+h1{font-size:18px;letter-spacing:2px;color:var(--dim);margin:0 0 2px;font-weight:600}
+.sub{color:var(--faint);font-size:12.5px;margin-bottom:14px}
+h2{font-size:12.5px;letter-spacing:1.6px;color:var(--dim);margin:0 0 10px;
+   text-transform:uppercase;font-weight:600}
+
+.panel{background:linear-gradient(180deg,#23262e,#1a1c22);border:1px solid var(--edge);
+  border-radius:10px;padding:16px 18px;
+  box-shadow:0 2px 0 rgba(0,0,0,.5),0 12px 26px rgba(0,0,0,.38),
+             inset 0 1px 0 rgba(255,255,255,.045)}
+.cap{font-size:12px;color:var(--dim);text-align:center;margin-top:6px}
+
+/* ---------- КНОБ ---------- */
+.knobw{display:flex;flex-direction:column;align-items:center;gap:5px}
+.knob-name{font-size:11px;letter-spacing:1px;color:var(--dim)}
+.knob-val{font:600 12px ui-monospace,monospace;color:var(--faint)}
+.knob{cursor:ns-resize;touch-action:none}
+
+/* ---------- ФЕЙДЕР ---------- */
+.fader{position:relative;width:74px;--fc:var(--a1)}
+.fader-track{position:absolute;top:0;bottom:0;left:50%;width:8px;transform:translateX(-50%);
+  border-radius:4px;background:linear-gradient(180deg,#0a0c0f,#15181d);
+  box-shadow:inset 0 2px 5px rgba(0,0,0,.9),0 1px 0 rgba(255,255,255,.05)}
+.fader-fill{position:absolute;left:50%;width:8px;transform:translateX(-50%);
+  border-radius:0 0 4px 4px;background:var(--fc);opacity:.55;
+  box-shadow:0 0 8px var(--fc)}
+.fader-zero{position:absolute;left:8px;right:8px;height:1px;background:rgba(255,255,255,.12)}
+.fader-cap{position:absolute;left:50%;width:56px;height:58px;transform:translateX(-50%);
+  border-radius:7px;cursor:ns-resize;touch-action:none;
+  background:linear-gradient(180deg,#4a515f 0%,#343a47 40%,#20242d 100%);
+  border:1px solid #5c6577;border-bottom-color:#12151a;
+  box-shadow:0 3px 0 #0a0c0e,0 6px 14px rgba(0,0,0,.6),
+             inset 0 1px 0 rgba(255,255,255,.22)}
+.fader-cap::after{content:'';position:absolute;left:20%;right:20%;top:46%;height:2px;
+  border-radius:1px;background:var(--fc);box-shadow:0 0 8px var(--fc)}
+.fader-cap.drag{filter:brightness(1.15)}
+.fader-val{position:absolute;top:-20px;left:50%;transform:translateX(-50%);
+  font:600 11px ui-monospace,monospace;color:var(--fc);white-space:nowrap}
+.fader-ticks{position:absolute;top:0;bottom:0;left:100%;margin-left:6px;width:30px;
+  font:10px ui-monospace,monospace;color:var(--faint);pointer-events:none}
+.fader-ticks i{position:absolute;transform:translateY(-50%);font-style:normal;
+  display:flex;align-items:center;gap:3px}
+.fader-ticks i::before{content:'';width:6px;height:1px;background:var(--edgeHi)}
+.fader-ticks i.major{color:var(--dim)}
+.fader-ticks i.major::before{width:10px;background:var(--dim)}
+
+/* ---------- ПОЛОСА КАНАЛА ---------- */
+.strip{display:flex;flex-direction:column;align-items:center;padding:12px 6px 10px;
+       background:linear-gradient(180deg,#1e2128,#171a1f);
+       border:1px solid var(--edge);border-radius:10px;min-width:118px}
+.strip-body{display:flex;align-items:stretch;gap:2px;margin:6px 0}
+.ch-meter{width:12px;border-radius:3px;position:relative;overflow:hidden;
+  background:#0a0c0f;box-shadow:inset 0 2px 4px rgba(0,0,0,.9);transition:opacity .15s}
+.ch-meter-bar{position:absolute;bottom:0;left:0;right:0;
+  background:linear-gradient(0deg,#2f9e44 0%,#8ce99a 60%,#ffd54f 85%,#ff5252 100%);
+  box-shadow:0 0 8px rgba(140,233,154,.4)}
+.ch-scale{width:26px;position:relative;font:9px ui-monospace,monospace;color:var(--faint)}
+.ch-scale i{position:absolute;left:0;right:0;transform:translateY(-50%);font-style:normal;
+  display:flex;align-items:center;gap:2px}
+.ch-scale i::before{content:'';width:5px;height:1px;background:var(--edgeHi)}
+.ch-scale i.major{color:var(--dim)}
+.ch-scale i.major::before{width:8px;background:var(--dim)}
+
+.pan-wrap{display:flex;flex-direction:column;align-items:center;gap:2px}
+.pan-knob{cursor:ns-resize;touch-action:none}
+.pan-scale{display:flex;justify-content:space-between;width:64px;
+           font:9px ui-monospace,monospace;color:var(--faint)}
+.pan-scale span.lit{color:var(--dim)}
+.pan-pos{font:600 10px ui-monospace,monospace;color:var(--faint)}
+.clip-row{height:12px;display:flex;align-items:flex-end;margin:6px 0 4px;align-self:flex-start}
+.clip-led{width:11px;height:11px;border-radius:50%;
+  background:radial-gradient(circle at 35% 30%,#3a2020,#16181d);
+  box-shadow:inset 0 1px 2px rgba(0,0,0,.8),0 0 0 1px #0a0b0e}
+.clip-led.on{background:radial-gradient(circle at 35% 30%,#ff9a9a,#ff5252 55%,#240808);
+  box-shadow:0 0 10px var(--danger),0 0 18px rgba(255,82,82,.5)}
+
+.strip-head{display:flex;align-items:center;width:100%}
+.ch-name{width:100%;height:40px;display:flex;align-items:center;justify-content:center;
+  border-radius:6px;padding:0 8px;font:700 13px 'Segoe UI';letter-spacing:.8px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  background:linear-gradient(180deg,#0b0d11,#14171d);border:1px solid var(--edgeLo);
+  box-shadow:inset 0 3px 7px rgba(0,0,0,.85),inset 0 -1px 0 rgba(255,255,255,.05)}
+
+/* ---------- КНОПКИ ---------- */
+.btn,.mute-btn,.solo-btn{border-radius:6px;cursor:pointer;font:700 12px 'Segoe UI';
+  letter-spacing:.7px;color:var(--txt);padding:8px 14px;
+  background:linear-gradient(180deg,#343a47,#23262e);border:1px solid var(--edgeHi);
+  border-bottom-color:#12151a;box-shadow:0 2px 0 #0a0c0e,inset 0 1px 0 rgba(255,255,255,.08)}
+.btn:hover,.mute-btn:hover,.solo-btn:hover{filter:brightness(1.18)}
+.btn:active,.mute-btn:active,.solo-btn:active{transform:translateY(1px)}
+.btn.on{background:linear-gradient(180deg,#4fc3f7,#0288d1);border-color:#81d4fa;color:#04222e;
+  box-shadow:0 2px 0 #005a7a,inset 0 1px 0 rgba(255,255,255,.35),0 0 14px rgba(79,195,247,.6)}
+
+.mute-btn,.solo-btn{width:100%;margin:10px 0 8px}
+.mute-btn{background:linear-gradient(180deg,#4a2426,#3a1c1e 45%,#2a1315);
+  border-color:#6e3438;border-bottom-color:#1a0c0d;color:#d9b8ba}
+.mute-btn.on{background:linear-gradient(180deg,#ff6b6b,#e33b3b 60%,#b52a2a);
+  border-color:#ff9a9a;color:#2a0505;
+  box-shadow:0 2px 0 #5c1414,inset 0 1px 0 rgba(255,255,255,.35),0 0 14px rgba(255,82,82,.6)}
+.solo-btn{background:linear-gradient(180deg,#4a4020,#3a3218 45%,#2a2410);
+  border-color:#6e5f2c;border-bottom-color:#1a160a;color:#d9cfae}
+.solo-btn.on{background:linear-gradient(180deg,#ffe082,#ffd54f 60%,#e0a800);
+  border-color:#fff59d;color:#2a2200;
+  box-shadow:0 2px 0 #8a6d00,inset 0 1px 0 rgba(255,255,255,.4),0 0 14px rgba(255,213,79,.6)}
+
+/* ---------- ПЕРЕКЛЮЧАТЕЛЬ ---------- */
+.toggle{display:inline-flex;align-items:center;gap:8px;cursor:pointer;font-size:12.5px;color:var(--dim)}
+.toggle input{display:none}
+.toggle span{width:40px;height:20px;border-radius:10px;position:relative;
+  background:#0d0f13;box-shadow:inset 0 2px 4px rgba(0,0,0,.9);transition:background .15s}
+.toggle span::after{content:'';position:absolute;top:2px;left:2px;width:16px;height:16px;
+  border-radius:50%;background:#5b606a;transition:left .15s,background .15s}
+.toggle input:checked + span{background:rgba(61,220,132,.25)}
+.toggle input:checked + span::after{left:22px;background:var(--ok);box-shadow:0 0 8px var(--ok)}
+
+/* ---------- МЕТР ---------- */
+.meter{width:12px;border-radius:3px;position:relative;overflow:hidden;
+  background:#0a0c0f;box-shadow:inset 0 2px 4px rgba(0,0,0,.9)}
+.meter-bar{position:absolute;bottom:0;left:0;right:0;box-shadow:0 0 8px rgba(140,233,154,.35)}
+
+/* ---------- ГОРИЗОНТАЛЬНАЯ ПОЛОСА ---------- */
+.chrow{display:flex;align-items:center;gap:14px;padding:6px 14px;
+  background:linear-gradient(180deg,#1e2128,#171a1f);
+  border:1px solid var(--edge);border-radius:10px}
+.chrow-name{width:110px;font:700 13px 'Segoe UI';letter-spacing:.8px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chrow .knobw{width:52px;gap:0}
+.chrow .knob-name,.chrow .knob-val{display:none}
+.chrow-fader{width:56px}
+/* В строке фейдер компактный: капот маленький, шкалы нет. */
+.chrow-fader .fader{width:26px}
+.chrow-fader .fader-cap{width:22px;height:16px;border-radius:4px}
+.chrow-fader .fader-cap::after{height:1px}
+.chrow-fader .fader-fill{width:5px}
+.chrow-fader .fader-track{width:5px}
+.chrow-fader .fader-val{display:none}
+.chrow-meter{width:90px;height:14px}
+.chrow-meter .meter-bar{left:0;right:auto;top:0;bottom:auto;width:0;height:100%}
+/* В строке метр горизонтальный: заполнение по ширине, а не по высоте. */
+.chrow .meter{position:relative}
+.chrow .meter .meter-bar{position:absolute}
+.chrow .btn{min-width:66px}
+
+/* Строка канала: фиксированная высота, ничего не раздувается. */
+.rows .chrow{min-height:96px}
+.chrow-fader .fader-val{display:none}   /* значение видно на фейдере в колонках */
+.chrow .meter{overflow:hidden;border-radius:3px}
+.chrow .meter .meter-bar{left:0;top:0;bottom:0;width:0;height:auto}

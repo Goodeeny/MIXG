@@ -127,8 +127,17 @@ p->run(...);
 
 Вся модель — `std::atomic` поля (fader, pan, mute, тип слота), из которых:
 
-- **быстрые параметры** (fader, pan) читаются при компиляции плана; UI шлёт `/api/param` → `touch()` → ctrl пересобирает (в будущем — атомарный fast-path без пересборки);
-- **структурные** (add/remove strip/slot) — с явным `bumpRevision()` + `touch()`.
+- **быстрые параметры** (fader, pan, trim, mute — strip/bus/master) пишутся функцией
+  `Session::trySetStripParam()` сразу в атомики **опубликованного плана** (`control/FastPath.h`)
+  и одновременно в модель (истину для будущих пересборок). Пересборка НЕ запускается,
+  RT видит значение на границе периода. `revision` при этом не меняется;
+- **структурные** (add/remove strip/slot, routing) — `bumpRevision()` + `requestRecompile()`.
+
+Массивы модели — `ModelArray<T,N>` (`src/plan/ModelArray.h`), а не `std::array`:
+у агрегатов с `std::atomic` нет неявного конструктора по умолчанию, и `std::array`
+их не инициализирует (проверено: под оптимизацией элементы получали мусор).
+Массивы узлов плана — `PlanArray<T>` (`src/plan/PlanArray.h`) по той же причине
+(плюс узлы плана не мувабельны, а `std::vector` требует мувабельности для `resize`).
 
 ---
 
@@ -170,7 +179,7 @@ struct KernelDesc {
 | POST | `/api/strip/remove` | удалить канал |
 | POST | `/api/slot/add` | вставка native-ядра |
 | POST | `/api/slot/remove` | удалить слот |
-| POST | `/api/param` | fader / pan / mute / solo / phase |
+| POST | `/api/param` | fast-path: `{"target":"strip\|bus\|master","ch":N,"param":"faderDb","value":-6}` |
 
 **Правило:** HTTP-поток **никогда** не пишет в RT. Только через модель → `touch()` → ctrl → новый `Plan`.
 

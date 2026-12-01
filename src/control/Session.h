@@ -3,10 +3,12 @@
 // Инварианты:
 //   * RT-поток видит только атомарный указатель live_;
 //   * любой старый Plan освобождается через DeferredFree на control-потоке;
-//   * ctrl-поток пересобирает план, когда модель помечена dirty.
+//   * ctrl-поток пересобирает план только по структурным изменениям;
+//   * параметры (фейдер/панорама/mute) пишутся прямо в атомики плана.
 #pragma once
 
 #include "alsa/AlsaEngine.h"
+#include "plan/KernelRegistry.h"
 #include "core/DeferredFree.h"
 #include "plan/Model.h"
 #include "plan/Plan.h"
@@ -38,13 +40,22 @@ public:
     void startEngine();
     void stopEngine();
 
-    // Пометить модель изменённой (структурно или параметрически).
-    // Безопасно вызывать из HTTP-потока.
-    void touch() noexcept { dirty_.store(true, std::memory_order_release); }
-
     // Жизненный цикл ctrl-потока.
     void startControlLoop();
     void stopControlLoop();
+
+    // Структурные изменения: пометить план к пересборке.
+    // Параметры (фейдер, панорама, mute) сюда НЕ идут — см. trySetParam.
+    void requestRecompile() noexcept {
+        recompileRequested_ = true;
+        dirty_.store(true, std::memory_order_release);
+    }
+
+    // Fast-path: записать параметр в опубликованный план (или в модель, если
+    // плана ещё нет). Возвращает false, если параметр неизвестен.
+    bool trySetStripParam(int ch, const std::string& name, float v) noexcept;
+    bool trySetBusParam(int bus, const std::string& name, float v) noexcept;
+    bool trySetMasterParam(const std::string& name, float v) noexcept;
 
     // Статистика для API.
     struct Status {
@@ -78,6 +89,9 @@ private:
     mutable std::mutex pubMtx_;          // сериализует компиляцию и публикацию
     std::atomic<Plan*> live_{nullptr};   // виден RT
     EngineModel    pendingModel_{};      // не используется в v1, оставлено под future
+
+    mutable std::mutex paramMtx_;        // сериализует fast-path записи (API-потоки)
+    bool recompileRequested_ = false;
 
     std::atomic<bool> dirty_{true};
     std::atomic<bool> emit_{false};      // публиковать ли звук в RT

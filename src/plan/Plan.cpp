@@ -9,6 +9,16 @@
 #include <cstring>
 
 namespace mixg {
+namespace {
+
+// Плавный множитель громкости: подтягиваем к цели без скачков.
+inline float ramp(float cur, float target, float step) noexcept {
+    if (cur < target) return std::min(cur + step, target);
+    if (cur > target) return std::max(cur - step, target);
+    return target;
+}
+
+} // namespace
 
 int Plan::run(const float* const* in, int numIn,
               float* const* out, int numOut,
@@ -16,21 +26,22 @@ int Plan::run(const float* const* in, int numIn,
     if (!masterL || !masterR || frames <= 0 || frames > maxFrames) return 0;
     const PFrames n = static_cast<PFrames>(frames);
 
-    // Выходы и мастер.
-    for (int c = 0; c < numOut; ++c) {
-        if (out[c]) zero(out[c], n);
+    // Экстренный mute: тишина без обработки.
+    if (master.emergencyMute.load(std::memory_order_relaxed)) {
+        for (int c = 0; c < numOut; ++c) if (out[c]) zero(out[c], n);
+        return frames;
     }
+
+    for (int c = 0; c < numOut; ++c) if (out[c]) zero(out[c], n);
     zero(masterL, n);
     zero(masterR, n);
 
-    // Шины заранее обнуляем — стрипы накапливают суммы, но пока нет
-    // входов в шины, они обязаны быть тишиной.
     for (auto& bus : buses) {
         if (bus.busL) zero(bus.busL, n);
         if (bus.busR) zero(bus.busR, n);
     }
 
-    // Стрипы в порядке исполнения.
+    // Стрипы.
     for (const int id : stripOrder) {
         StripNodeState& s = strips[static_cast<size_t>(id)];
         if (s.physInput < 0 || s.physInput >= numIn) continue;
@@ -44,12 +55,21 @@ int Plan::run(const float* const* in, int numIn,
         detail::runBus(buses[static_cast<size_t>(id)], masterL, masterR, frames);
     }
 
-    // Мастер: gain и клип.
-    const float mg  = dbToLin(masterGainDb);
-    const float lim = (limiterThresh > 0.0f) ? std::min(1.0f, dbToLin(limiterThresh)) : 1.0f;
+    // Мастер: gain и клип. Параметры читаются один раз на блок.
+    const float gainTarget = dbToLin(master.gainDb.load(std::memory_order_relaxed));
+    const float thrDb      = master.limiterThresh.load(std::memory_order_relaxed);
+    const float limTarget  = (thrDb > 0.0f) ? std::min(1.0f, dbToLin(thrDb)) : 1.0f;
+
+    const float gStep = (gainTarget - master.curGain) / static_cast<float>(n);
+    const float lStep = (limTarget  - master.curLim)  / static_cast<float>(n);
+
+    float g   = master.curGain;
+    float lim = master.curLim;
     for (PFrames i = 0; i < n; ++i) {
-        float l = masterL[i] * mg;
-        float r = masterR[i] * mg;
+        g   += gStep;
+        lim += lStep;
+        float l = masterL[i] * g;
+        float r = masterR[i] * g;
         if (!std::isfinite(l)) l = 0.0f;
         if (!std::isfinite(r)) r = 0.0f;
         l = std::clamp(l, -lim, lim);
@@ -57,26 +77,32 @@ int Plan::run(const float* const* in, int numIn,
         masterL[i] = l;
         masterR[i] = r;
     }
+    master.curGain = gainTarget;
+    master.curLim  = limTarget;
 
     // Выходная матрица.
     for (auto& o : outs) {
         if (o.physOut < 0 || o.physOut >= numOut || !out[o.physOut]) continue;
         float* dst = out[o.physOut];
-        if (o.enableMasterL) mixNoGain(dst, masterL, n);
-        if (o.enableMasterR) mixNoGain(dst, masterR, n);
-        const int nb = std::min<int>(kMaxBuses, static_cast<int>(buses.size()));
+
+        if (o.enableMasterL.load(std::memory_order_relaxed)) mixNoGain(dst, masterL, n);
+        if (o.enableMasterR.load(std::memory_order_relaxed)) mixNoGain(dst, masterR, n);
+
+        const int nb = std::min<int>(kMaxBuses, buses.size());
         for (int b = 0; b < nb; ++b) {
-            if (o.enableBus[b] && buses[static_cast<size_t>(b)].busL) {
-                mixNoGain(dst, buses[static_cast<size_t>(b)].busL, n);
-            }
+            if (!o.enableBus[b].load(std::memory_order_relaxed)) continue;
+            const float* src = buses[static_cast<size_t>(b)].busL;
+            if (src) mixNoGain(dst, src, n);
         }
-        // Задержка выхода: PDC выхода применяется только если задана.
-        if (o.delaySamples > 0) {
-            o.pdc.delay = o.delaySamples;
+
+        const int d = o.delaySamples.load(std::memory_order_relaxed);
+        if (d > 0) {
+            o.pdc.delay = d;
             o.pdc.process(dst, dst, n);
         }
     }
 
+    (void)ramp;
     return frames;
 }
 

@@ -10,6 +10,9 @@ namespace mixg {
 // Найти дескриптор native-ядра по имени ("gate"/"eq8"/"comp"). nullptr — нет.
 const KernelDesc* findNativeKernel(const char* type) noexcept;
 
+// Есть ли такое ядро (валидирует вход API до изменения модели).
+inline bool hasKernel(const char* type) noexcept { return findNativeKernel(type) != nullptr; }
+
 // Создать состояние ядра с дефолтными параметрами. nullptr — не удалось.
 // Вызывать только из control-потока.
 void* makeKernelState(const KernelDesc* desc, int sampleRate);

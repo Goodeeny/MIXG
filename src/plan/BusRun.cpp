@@ -11,7 +11,7 @@ namespace {
 inline void runChain(ChainNode* chain, int count, float* L, float* R, PFrames n) noexcept {
     for (int k = 0; k < count; ++k) {
         ChainNode& node = chain[k];
-        if (!node.valid() || node.bypass) continue;
+        if (!node.valid() || node.bypass.load(std::memory_order_relaxed)) continue;
         ScParams sc{};
         node.desc->process(node.state, L, R, n, sc);
     }
@@ -25,16 +25,24 @@ void runBus(BusNodeState& b, float* masterL, float* masterR, int frames) noexcep
 
     runChain(b.chain, b.chainCount, b.busL, b.busR, n);
 
-    // Fader с плавным переходом между блоками.
-    const float target = dbToLin(b.faderDb);
-    const float d = (target - b.curGain) / static_cast<float>(n);
-    float g = b.curGain;
+    // Fader + mute: снимок параметров раз в блок, ramp по сэмплам.
+    const float target = dbToLin(b.faderDb.load(std::memory_order_relaxed));
+    const float mute   = b.mute.load(std::memory_order_relaxed) ? 0.0f : 1.0f;
+
+    const float invN = 1.0f / static_cast<float>(n);
+    const float d  = (target - b.curGain) * invN;
+    const float dm = (mute   - b.curMute) * invN;
+    float g  = b.curGain;
+    float gm = b.curMute;
     for (PFrames i = 0; i < n; ++i) {
-        g += d;
-        b.busL[i] *= g;
-        b.busR[i] *= g;
+        g  += d;
+        gm += dm;
+        const float k = g * gm;
+        b.busL[i] *= k;
+        b.busR[i] *= k;
     }
     b.curGain = target;
+    b.curMute = mute;
 
     if (b.pdc.L.delay > 0) b.pdc.process(b.busL, b.busR, n);
 

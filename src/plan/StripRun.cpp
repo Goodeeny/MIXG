@@ -15,7 +15,7 @@ constexpr float kPi = 3.14159265f;
 inline void runChain(ChainNode* chain, int count, float* L, float* R, PFrames n) noexcept {
     for (int k = 0; k < count; ++k) {
         ChainNode& node = chain[k];
-        if (!node.valid() || node.bypass) continue;
+        if (!node.valid() || node.bypass.load(std::memory_order_relaxed)) continue;
         ScParams sc{};
         node.desc->process(node.state, L, R, n, sc);
     }
@@ -32,7 +32,6 @@ void runStrip(StripNodeState& s,
 
     // Вход → pre (с физ. задержкой входа).
     if (s.inputDelay.L.delay > 0) {
-        // Копируем во временный буфер, затем задерживаем in-place.
         std::memcpy(s.preL, input, sizeof(float) * n);
         std::memcpy(s.preR, input, sizeof(float) * n);
         s.inputDelay.process(s.preL, s.preR, n);
@@ -40,31 +39,40 @@ void runStrip(StripNodeState& s,
         for (PFrames i = 0; i < n; ++i) { s.preL[i] = input[i]; s.preR[i] = input[i]; }
     }
 
-    // Trim (до цепочки).
-    if (s.trimDb != 0.0f) {
-        const float g = dbToLin(s.trimDb);
+    // Снимок параметров: одно чтение на блок.
+    const float faderDb = s.faderDb.load(std::memory_order_relaxed);
+    const float trimDb  = s.trimDb.load(std::memory_order_relaxed);
+    const float pan     = s.pan.load(std::memory_order_relaxed);
+    const float mute    = s.mute.load(std::memory_order_relaxed) ? 0.0f : 1.0f;
+
+    if (trimDb != 0.0f) {
+        const float g = dbToLin(trimDb);
         for (PFrames i = 0; i < n; ++i) { s.preL[i] *= g; s.preR[i] *= g; }
     }
 
     runChain(s.chain, s.chainCount, s.preL, s.preR, n);
 
-    // Fader + pan, сглаживание между блоками.
-    const float g   = dbToLin(s.faderDb);
-    const float ang = (s.pan + 1.0f) * 0.25f * kPi;
+    // Fader + pan + mute: линейный ramp между блоками по каждому из трёх.
+    const float g   = dbToLin(faderDb);
+    const float ang = (pan + 1.0f) * 0.25f * kPi;
     const float tL  = g * std::cos(ang);
     const float tR  = g * std::sin(ang);
 
-    const float dL = (tL - s.curGainL) / static_cast<float>(n);
-    const float dR = (tR - s.curGainR) / static_cast<float>(n);
-    float gl = s.curGainL, gr = s.curGainR;
+    const float invN = 1.0f / static_cast<float>(n);
+    const float dL = (tL - s.curGainL) * invN;
+    const float dR = (tR - s.curGainR) * invN;
+    const float dM = (mute - s.curMute) * invN;
+    float gl = s.curGainL, gr = s.curGainR, gm = s.curMute;
     for (PFrames i = 0; i < n; ++i) {
         gl += dL;
         gr += dR;
-        s.postL[i] = s.preL[i] * gl;
-        s.postR[i] = s.preR[i] * gr;
+        gm += dM;
+        s.postL[i] = s.preL[i] * gl * gm;
+        s.postR[i] = s.preR[i] * gr * gm;
     }
     s.curGainL = tL;
     s.curGainR = tR;
+    s.curMute  = mute;
 
     // PDC.
     if (s.pdc.L.delay > 0) s.pdc.process(s.postL, s.postR, n);

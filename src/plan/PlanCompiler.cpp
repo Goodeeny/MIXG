@@ -31,7 +31,7 @@ inline bool  paramFlag(const std::atomic<uint8_t>& a) noexcept { return a.load(s
 inline int   paramInt(const std::atomic<int>& a) noexcept { return a.load(std::memory_order_relaxed); }
 
 // --- один слот модели → SlotSpec ---
-void collectSlots(const std::array<SlotModel, kMaxSlots>& slots, uint8_t count,
+void collectSlots(const ModelArray<SlotModel, kMaxSlots>& slots, uint8_t count,
                   SlotSpec* out, int& n) {
     n = 0;
     for (uint8_t i = 0; i < count && i < kMaxSlots; ++i) {
@@ -40,12 +40,16 @@ void collectSlots(const std::array<SlotModel, kMaxSlots>& slots, uint8_t count,
 }
 
 // --- стрип ---
-void buildStrip(const StripModel& src, StripNodeState& dst, int sampleRate, int frames) {
-    dst.stripId   = static_cast<int>(&dst - &dst);
+void buildStrip(const StripModel& src, StripNodeState& dst, int stripId,
+                int sampleRate, int frames) {
+    dst.stripId   = stripId;
     dst.physInput = paramInt(src.physInput);
-    dst.faderDb   = paramValue(src.faderDb);
-    dst.trimDb    = paramValue(src.trimDb);
-    dst.pan       = paramValue(src.pan);
+
+    // Стартовые значения fast-path параметров.
+    dst.faderDb.store(paramValue(src.faderDb), std::memory_order_relaxed);
+    dst.trimDb.store(paramValue(src.trimDb),   std::memory_order_relaxed);
+    dst.pan.store(paramValue(src.pan),         std::memory_order_relaxed);
+    dst.mute.store(paramFlag(src.mute) ? 1 : 0, std::memory_order_relaxed);
 
     const int delaySize = std::max(1, delaySamplesFor(kMaxInputDelayMs, sampleRate));
     const int pdcSize   = std::max(1, delaySamplesFor(kMaxPdcMs, sampleRate));
@@ -73,8 +77,10 @@ void buildStrip(const StripModel& src, StripNodeState& dst, int sampleRate, int 
 }
 
 // --- шина ---
-void buildBus(const BusModel& src, BusNodeState& dst, int sampleRate, int frames) {
-    dst.faderDb     = paramValue(src.faderDb);
+void buildBus(const BusModel& src, BusNodeState& dst, int busId, int sampleRate, int frames) {
+    dst.busId = busId;
+    dst.faderDb.store(paramValue(src.faderDb), std::memory_order_relaxed);
+    dst.mute.store(paramFlag(src.mute) ? 1 : 0, std::memory_order_relaxed);
     dst.outTarget   = src.outTarget.load(std::memory_order_relaxed);
     dst.addToMaster = src.addToMaster.load(std::memory_order_relaxed);
 
@@ -131,31 +137,34 @@ std::unique_ptr<Plan> PlanCompiler::compile(const EngineModel& model,
         return nullptr;
     }
 
-    plan->strips.resize(static_cast<size_t>(nStrips));
+    // Узлы, содержащие атомики, не мувабельны: резервируем и строим на месте.
+    plan->strips.reserve(nStrips);
     for (int i = 0; i < nStrips; ++i) {
         buildStrip(model.strips[static_cast<size_t>(i)],
-                   plan->strips[static_cast<size_t>(i)], sampleRate, frames);
+                   plan->strips.emplace(), i, sampleRate, frames);
         if (paramFlag(model.strips[static_cast<size_t>(i)].active))
             plan->stripOrder.push_back(i);
     }
 
-    plan->buses.resize(static_cast<size_t>(nBuses));
+    plan->buses.reserve(nBuses);
     for (int b = 0; b < nBuses; ++b) {
         buildBus(model.buses[static_cast<size_t>(b)],
-                 plan->buses[static_cast<size_t>(b)], sampleRate, frames);
+                 plan->buses.emplace(), b, sampleRate, frames);
         if (paramFlag(model.buses[static_cast<size_t>(b)].active))
             plan->busOrder.push_back(b);
     }
 
     plan->masterL = allocFrames(frames);
     plan->masterR = allocFrames(frames);
-    plan->masterGainDb  = paramValue(model.master.gainDb);
-    plan->limiterThresh = paramValue(model.master.limiterThresh);
+    plan->master.gainDb.store(paramValue(model.master.gainDb), std::memory_order_relaxed);
+    plan->master.limiterThresh.store(paramValue(model.master.limiterThresh),
+                                     std::memory_order_relaxed);
+    plan->master.emergencyMute.store(paramFlag(model.master.emergencyMute) ? 1 : 0,
+                                     std::memory_order_relaxed);
 
-    plan->outs.resize(static_cast<size_t>(nOuts));
+    plan->outs.reserve(nOuts);
     for (int o = 0; o < nOuts; ++o) {
-        buildOut(model.outs[static_cast<size_t>(o)],
-                 plan->outs[static_cast<size_t>(o)], sampleRate);
+        buildOut(model.outs[static_cast<size_t>(o)], plan->outs.emplace(), sampleRate);
     }
 
     return plan;

@@ -37,7 +37,9 @@ void fillModel(EngineModel& m, int strips, int slots) {
             s.slots[static_cast<size_t>(k)].type = types[k % 3];
         }
     }
+    m.outs[0].physOutput.store(0);
     m.outs[0].enabled[0].store(1);
+    m.outs[1].physOutput.store(1);
     m.outs[1].enabled[1].store(1);
     m.bumpRevision();
 }

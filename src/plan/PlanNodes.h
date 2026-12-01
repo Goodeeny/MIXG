@@ -1,10 +1,15 @@
-// MIX.G — состояние узлов плана. Чистые данные, разделяемые strip/bus/output.
-// Владение: память узлов выделяет и освобождает Plan; RT только читает/пишет.
+// MIX.G — состояния узлов плана. Чистые данные; память выделяет Plan.
+//
+// Параметры, которые можно менять БЕЗ пересборки плана, хранятся здесь как
+// std::atomic<float>: control-поток пишет, RT читает один раз на блок.
+// Это fast-path для фейдеров, панорамы и кнопок.
 #pragma once
 
 #include "core/Dsp.h"
 #include "core/Types.h"
 #include "dsp/Kernel.h"
+
+#include <atomic>
 
 namespace mixg {
 
@@ -12,9 +17,10 @@ namespace mixg {
 struct ChainNode {
     const KernelDesc* desc   = nullptr;
     void*             state  = nullptr;
-    bool              bypass = false;
 
-    // Латентность кэшируется на момент компиляции плана.
+    std::atomic<bool> bypass{false};
+    std::atomic<uint8_t> pendingParamMask; // (зарезервировано под ramp-очередь)
+
     int latencySamples = 0;
 
     bool valid() const noexcept { return desc && state; }
@@ -33,17 +39,18 @@ struct StereoDelay {
     }
 };
 
-// Стрип (входной канал).
+// Стрип (входной канал). Изменяемые параметры — атомарные.
 struct StripNodeState {
     int  stripId   = -1;
     int  physInput = -1;
 
-    float faderDb = 0.0f;
-    float trimDb  = 0.0f;
-    float pan     = 0.0f;
+    std::atomic<float>   faderDb{0.0f};
+    std::atomic<float>   trimDb{0.0f};
+    std::atomic<float>   pan{0.0f};
+    std::atomic<uint8_t> mute{0};
 
-    StereoDelay inputDelay;   // физическая задержка входа
-    StereoDelay pdc;          // выравнивание (PDC)
+    StereoDelay inputDelay;
+    StereoDelay pdc;
 
     float* preL  = nullptr;
     float* preR  = nullptr;
@@ -52,6 +59,7 @@ struct StripNodeState {
 
     float curGainL = 1.0f;    // сглаживание фейдера между блоками
     float curGainR = 1.0f;
+    float curMute  = 1.0f;
 
     int       chainCount = 0;
     ChainNode chain[kMaxSlots];
@@ -59,8 +67,11 @@ struct StripNodeState {
 
 // Шина (группа).
 struct BusNodeState {
-    int     busId       = -1;
-    float   faderDb     = 0.0f;
+    int busId = -1;
+
+    std::atomic<float>   faderDb{0.0f};
+    std::atomic<uint8_t> mute{0};
+
     uint8_t outTarget   = 0;
     uint8_t addToMaster = 1;
 
@@ -70,6 +81,7 @@ struct BusNodeState {
     float* busR = nullptr;
 
     float curGain = 1.0f;
+    float curMute = 1.0f;
 
     int       chainCount = 0;
     ChainNode chain[kMaxSlots];
@@ -78,13 +90,24 @@ struct BusNodeState {
 // Логический выход → физический канал.
 struct OutputNodeState {
     int   physOut       = -1;
-    bool  enableMasterL = false;
-    bool  enableMasterR = false;
-    bool  enableBus[kMaxBuses] = { false };
 
-    int delaySamples = 0;
+    std::atomic<uint8_t> enableMasterL{0};
+    std::atomic<uint8_t> enableMasterR{0};
+    std::atomic<uint8_t> enableBus[kMaxBuses];
+
+    std::atomic<int> delaySamples{0};
 
     DelayLine pdc;
+};
+
+// Мастер-секция.
+struct MasterNodeState {
+    std::atomic<float>   gainDb{0.0f};
+    std::atomic<float>   limiterThresh{0.0f};
+    std::atomic<uint8_t> emergencyMute{0};
+
+    float curGain = 1.0f;
+    float curLim  = 1.0f;
 };
 
 } // namespace mixg

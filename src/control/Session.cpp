@@ -1,5 +1,7 @@
 #include "control/Session.h"
 
+#include "control/FastPath.h"
+
 #include <algorithm>
 #include <chrono>
 #include <cstring>
@@ -9,6 +11,38 @@ namespace {
 
 constexpr int kDefaultStrips = 2;
 constexpr int kGraceBlocks   = 8;   // сколько блоков держать старый план
+
+// Переливка fast-path параметров из модели в опубликованный план.
+// Используется, когда структурных изменений нет, но значения уже поменялись
+// в модели (API записал туда до публикации первого плана, тест, сценарий).
+void applyModelParams(const EngineModel& m, Plan& p) noexcept {
+    for (int i = 0; i < p.strips.size(); ++i) {
+        auto& src = m.strips[static_cast<size_t>(i)];
+        auto& dst = p.strips[i];
+        dst.faderDb.store(src.faderDb.value.load(std::memory_order_relaxed),
+                          std::memory_order_relaxed);
+        dst.trimDb.store(src.trimDb.value.load(std::memory_order_relaxed),
+                         std::memory_order_relaxed);
+        dst.pan.store(src.pan.value.load(std::memory_order_relaxed),
+                      std::memory_order_relaxed);
+        dst.mute.store(src.mute.load(std::memory_order_relaxed) ? 1 : 0,
+                       std::memory_order_relaxed);
+    }
+    for (int b = 0; b < p.buses.size(); ++b) {
+        auto& src = m.buses[static_cast<size_t>(b)];
+        auto& dst = p.buses[b];
+        dst.faderDb.store(src.faderDb.value.load(std::memory_order_relaxed),
+                          std::memory_order_relaxed);
+        dst.mute.store(src.mute.load(std::memory_order_relaxed) ? 1 : 0,
+                       std::memory_order_relaxed);
+    }
+    p.master.gainDb.store(m.master.gainDb.value.load(std::memory_order_relaxed),
+                          std::memory_order_relaxed);
+    p.master.limiterThresh.store(m.master.limiterThresh.value.load(std::memory_order_relaxed),
+                                 std::memory_order_relaxed);
+    p.master.emergencyMute.store(m.master.emergencyMute.load(std::memory_order_relaxed) ? 1 : 0,
+                                 std::memory_order_relaxed);
+}
 
 void initDefaultModel(EngineModel& m) {
     m.sampleRate = 48000;
@@ -106,6 +140,14 @@ bool Session::recompileLocked(std::string& err) {
     std::lock_guard<std::mutex> lk(pubMtx_);
 
     Plan* prev = live_.load(std::memory_order_acquire);
+
+    // Структура не менялась — параметры уже в атомиках опубликованного плана.
+    if (prev && !recompileRequested_) {
+        applyModelParams(model_, *prev);
+        dirty_.store(false, std::memory_order_release);
+        return true;
+    }
+
     std::unique_ptr<Plan> next = compiler_.compile(model_, prev, &err);
     if (!next) {
         if (err.empty()) err = "plan compile failed";
@@ -121,6 +163,7 @@ bool Session::recompileLocked(std::string& err) {
     }
     live_.store(next.release(), std::memory_order_release);
 
+    recompileRequested_ = false;
     dirty_.store(false, std::memory_order_release);
     return true;
 }
@@ -181,6 +224,47 @@ void Session::controlLoop() {
         deferred_.collect();
         std::this_thread::sleep_for(2ms);
     }
+}
+
+bool Session::trySetStripParam(int ch, const std::string& name, float v) noexcept {
+    if (ch < 0 || ch >= model_.stripCount.load(std::memory_order_relaxed)) return false;
+
+    // Сначала модель (истина для пересборок), затем живой план.
+    StripModel& m = model_.strips[static_cast<size_t>(ch)];
+    if (name == "faderDb")      m.faderDb.value.store(v, std::memory_order_relaxed);
+    else if (name == "trimDb")  m.trimDb.value.store(v, std::memory_order_relaxed);
+    else if (name == "pan")     m.pan.value.store(v, std::memory_order_relaxed);
+    else if (name == "mute")    m.mute.store(v != 0.0f ? 1 : 0, std::memory_order_relaxed);
+    else return false;
+
+    std::lock_guard<std::mutex> lk(paramMtx_);
+    storeStripParam(live_.load(std::memory_order_acquire), ch, name, v);
+    return true;
+}
+
+bool Session::trySetBusParam(int bus, const std::string& name, float v) noexcept {
+    if (bus < 0 || bus >= model_.busCount.load(std::memory_order_relaxed)) return false;
+
+    BusModel& m = model_.buses[static_cast<size_t>(bus)];
+    if (name == "faderDb")      m.faderDb.value.store(v, std::memory_order_relaxed);
+    else if (name == "mute")    m.mute.store(v != 0.0f ? 1 : 0, std::memory_order_relaxed);
+    else return false;
+
+    std::lock_guard<std::mutex> lk(paramMtx_);
+    storeBusParam(live_.load(std::memory_order_acquire), bus, name, v);
+    return true;
+}
+
+bool Session::trySetMasterParam(const std::string& name, float v) noexcept {
+    if (name == "gainDb")         model_.master.gainDb.value.store(v, std::memory_order_relaxed);
+    else if (name == "limiter")   model_.master.limiterThresh.value.store(v, std::memory_order_relaxed);
+    else if (name == "emergency") model_.master.emergencyMute.store(
+                                      v != 0.0f ? 1 : 0, std::memory_order_relaxed);
+    else return false;
+
+    std::lock_guard<std::mutex> lk(paramMtx_);
+    storeMasterParam(live_.load(std::memory_order_acquire), name, v);
+    return true;
 }
 
 Session::Status Session::status() const {

@@ -124,26 +124,28 @@ bool Api::start(const std::string& bindAddr, int port, std::string& err) {
     });
 
     // POST /api/param — быстрые параметры (atomic, без пересборки плана).
+    // Форма: {"target":"strip"|"bus"|"master", "ch":N, "param":"faderDb", "value":-6}
     svr->Post("/api/param", [this](const httplib::Request& req, httplib::Response& res) {
-        try {
-            auto j = json::parse(req.body);
-            const int  ch = j.value("ch", -1);
-            const std::string p = j.value("param", "");
-            const float v = j.value("value", 0.0f);
-            EngineModel& m = session_.model();
-            if (ch < 0 || ch >= m.stripCount.load()) { res.status = 400; return; }
-            auto& s = m.strips[ch];
-            if (p == "faderDb")      s.faderDb.value.store(v);
-            else if (p == "pan")     s.pan.value.store(v);
-            else if (p == "mute")    s.mute.store(v != 0.0f ? 1 : 0);
-            else if (p == "solo")    s.solo.store(v != 0.0f ? 1 : 0);
-            else if (p == "phase")   s.phase.store(v != 0.0f ? 1 : 0);
-            else { res.status = 400; return; }
-            session_.touch(); // параметр меняется — план нужно собрать заново (см. §fader в ARCHITECTURE)
-            res.set_content(R"({"ok":true})", "application/json");
-        } catch (const std::exception&) {
+        json j;
+        try { j = json::parse(req.body); }
+        catch (const std::exception&) { res.status = 400; return; }
+
+        const std::string target = j.value("target", "strip");
+        const std::string p      = j.value("param", "");
+        const float       v      = j.value("value", 0.0f);
+        const int         ch     = j.value("ch", 0);
+
+        bool ok = false;
+        if (target == "strip")       ok = session_.trySetStripParam(ch, p, v);
+        else if (target == "bus")    ok = session_.trySetBusParam(ch, p, v);
+        else if (target == "master") ok = session_.trySetMasterParam(p, v);
+
+        if (!ok) {
             res.status = 400;
+            res.set_content(R"({"ok":false,"error":"unknown target/param"})", "application/json");
+            return;
         }
+        res.set_content(R"({"ok":true})", "application/json");
     });
 
     // POST /api/strip/add  {"name":"Kick","input":2}
@@ -163,7 +165,7 @@ bool Api::start(const std::string& bindAddr, int port, std::string& err) {
             s.pan.value.store(0.0f);
             m.stripCount.store(idx + 1);
             m.bumpRevision();
-            session_.touch();
+            session_.requestRecompile();
             json r = { { "ok", true }, { "index", idx } };
             res.set_content(r.dump(), "application/json");
         } catch (const std::exception&) { res.status = 400; }
@@ -179,7 +181,7 @@ bool Api::start(const std::string& bindAddr, int port, std::string& err) {
             m.strips[ch].active.store(0);
             m.strips[ch].physInput.store(-1);
             m.bumpRevision();
-            session_.touch();
+            session_.requestRecompile();
             res.set_content(R"({"ok":true})", "application/json");
         } catch (const std::exception&) { res.status = 400; }
     });
@@ -192,6 +194,12 @@ bool Api::start(const std::string& bindAddr, int port, std::string& err) {
             const int ch = j.value("ch", -1);
             const std::string type = j.value("type", "");
             if (ch < 0 || ch >= kMaxStrips || type.empty()) { res.status = 400; return; }
+            if (!hasKernel(type.c_str())) {
+                json e = { { "ok", false }, { "error", "unknown kernel type" } };
+                res.status = 400;
+                res.set_content(e.dump(), "application/json");
+                return;
+            }
             auto& s = m.strips[ch];
             int n = s.slotCount.load();
             if (n >= kMaxSlots) { res.status = 400; res.set_content(R"({"error":"max slots"})", "application/json"); return; }
@@ -199,7 +207,7 @@ bool Api::start(const std::string& bindAddr, int port, std::string& err) {
             s.slots[n].bypass.store(0);
             s.slotCount.store(n + 1);
             m.bumpRevision();
-            session_.touch();
+            session_.requestRecompile();
             res.set_content(R"({"ok":true})", "application/json");
         } catch (const std::exception&) { res.status = 400; }
     });
@@ -223,7 +231,7 @@ bool Api::start(const std::string& bindAddr, int port, std::string& err) {
             s.slots[n - 1].pluginId.clear();
             s.slotCount.store(n - 1);
             m.bumpRevision();
-            session_.touch();
+            session_.requestRecompile();
             res.set_content(R"({"ok":true})", "application/json");
         } catch (const std::exception&) { res.status = 400; }
     });

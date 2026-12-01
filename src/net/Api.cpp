@@ -92,6 +92,13 @@ bool Api::start(const std::string& bindAddr, int port, std::string& err) {
                 slots.push_back({ { "type", s.slots[k].type },
                                   { "bypass", !!s.slots[k].bypass.load() } });
             }
+            json sends = json::array();
+            for (int b = 0; b < kMaxBuses; ++b) {
+                const float lvl = s.sends[b].value.load();
+                if (lvl <= kSilenceDb) continue;
+                sends.push_back({ { "bus", b }, { "level_db", lvl },
+                                  { "pre", !!s.sendPre[b].load() } });
+            }
             strips.push_back({
                 { "id", i },
                 { "name", s.name },
@@ -102,6 +109,9 @@ bool Api::start(const std::string& bindAddr, int port, std::string& err) {
                 { "fader_db", s.faderDb.value.load() },
                 { "pan", s.pan.value.load() },
                 { "input", s.physInput.load() },
+                { "group", s.groupAssign.load() },
+                { "main", !!s.mainSend.load() },
+                { "sends", sends },
                 { "slots", slots }
             });
         }
@@ -112,13 +122,17 @@ bool Api::start(const std::string& bindAddr, int port, std::string& err) {
             buses.push_back({
                 { "id", b }, { "name", x.name },
                 { "active", !!x.active.load() },
-                { "fader_db", x.faderDb.value.load() }
+                { "mute", !!x.mute.load() },
+                { "fader_db", x.faderDb.value.load() },
+                { "out_target", x.outTarget.load() }   // 0 = мастер, b+1 = шина
             });
         }
+        const Plan* p = session_.plan();
         json j = {
             { "strips", strips },
             { "buses", buses },
-            { "revision", m.revision.load() }
+            { "revision", m.revision.load() },
+            { "latency_samples", p ? p->latencySamples : 0 }
         };
         res.set_content(j.dump(), "application/json");
     });
@@ -232,6 +246,71 @@ bool Api::start(const std::string& bindAddr, int port, std::string& err) {
             s.slotCount.store(n - 1);
             m.bumpRevision();
             session_.requestRecompile();
+            res.set_content(R"({"ok":true})", "application/json");
+        } catch (const std::exception&) { res.status = 400; }
+    });
+
+    // POST /api/bus/add {"name":"Drums"} — новая шина.
+    svr->Post("/api/bus/add", [this](const httplib::Request& req, httplib::Response& res) {
+        try {
+            auto j = json::parse(req.body);
+            EngineModel& m = session_.model();
+            const int idx = m.busCount.load();
+            if (idx >= kMaxBuses) {
+                res.status = 400;
+                res.set_content(R"({"ok":false,"error":"max buses"})", "application/json");
+                return;
+            }
+            auto& b = m.buses[static_cast<size_t>(idx)];
+            b.name = j.value("name", "BUS " + std::to_string(idx + 1));
+            b.active.store(1);
+            b.outTarget.store(0);      // в мастер
+            b.addToMaster.store(1);
+            b.faderDb.value.store(0.0f);
+            m.busCount.store(idx + 1);
+            m.bumpRevision();
+            session_.requestRecompile();
+            json r = { { "ok", true }, { "index", idx } };
+            res.set_content(r.dump(), "application/json");
+        } catch (const std::exception&) { res.status = 400; }
+    });
+
+    // POST /api/route {"strip":0,"group":1} — main стрипа в группу (-1 = мастер).
+    // POST /api/route {"strip":0,"send":2,"level_db":-6,"pre":false} — посыл.
+    svr->Post("/api/route", [this](const httplib::Request& req, httplib::Response& res) {
+        try {
+            auto j = json::parse(req.body);
+            EngineModel& m = session_.model();
+            const int ch = j.value("strip", -1);
+            if (ch < 0 || ch >= m.stripCount.load()) { res.status = 400; return; }
+            auto& s = m.strips[static_cast<size_t>(ch)];
+
+            if (j.contains("group")) {
+                const int g = j.value("group", -1);
+                if (g >= m.busCount.load()) { res.status = 400; return; }
+                s.groupAssign.store(g);
+                m.bumpRevision();
+                session_.requestRecompile();   // меняет топологию → пересборка
+            }
+            else if (j.contains("send")) {
+                const int b = j.value("send", -1);
+                if (b < 0 || b >= m.busCount.load()) { res.status = 400; return; }
+                s.sends[b].value.store(j.value("level_db", 0.0f));
+                s.sendPre[b].store(j.value("pre", false) ? 1 : 0);
+                m.bumpRevision();
+                session_.requestRecompile();   // посыл добавляет ветку → пересборка
+            }
+            else if (j.contains("bus_out")) {
+                // назначение шины: {"bus":0,"bus_out":-1|-2|...} (-1 = мастер, b = шина b)
+                const int b = j.value("bus", -1);
+                if (b < 0 || b >= m.busCount.load()) { res.status = 400; return; }
+                const int target = j.value("bus_out", -1);
+                m.buses[static_cast<size_t>(b)].outTarget.store(target < 0 ? 0 : target + 1);
+                m.bumpRevision();
+                session_.requestRecompile();
+            }
+            else { res.status = 400; return; }
+
             res.set_content(R"({"ok":true})", "application/json");
         } catch (const std::exception&) { res.status = 400; }
     });

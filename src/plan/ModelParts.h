@@ -16,6 +16,9 @@ struct Param {
     std::atomic<uint32_t> stamp{0};
 };
 
+// Уровень «посыл выключен» — ниже any слышимого порога в дБ.
+constexpr float kSendOffDb = -200.0f;
+
 // Слот вставки. Native-ядро задаётся type; pluginId — для CLAP/LV2/VST3.
 // values — параметры ядра в порядке его KernelDesc::params (NaN = «по умолчанию»).
 struct SlotModel {

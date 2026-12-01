@@ -66,6 +66,23 @@ void buildStrip(const StripModel& src, StripNodeState& dst, int stripId,
     dst.trimDb.store(paramValue(src.trimDb),   std::memory_order_relaxed);
     dst.pan.store(paramValue(src.pan),         std::memory_order_relaxed);
     dst.mute.store(paramFlag(src.mute) ? 1 : 0, std::memory_order_relaxed);
+    dst.mainOn.store(paramFlag(src.mainSend) ? 1 : 0, std::memory_order_relaxed);
+
+    // Маршрутизация: группа как destination main + посылы (с пред/пост).
+    dst.mainIn = paramInt(src.groupAssign);
+
+    // Собираем только включённые посылы: пустые не тратят время в RT.
+    dst.sendCount = 0;
+    for (int b = 0; b < kMaxBuses && dst.sendCount < kMaxSends; ++b) {
+        const float level = paramValue(src.sends[b]);
+        if (level <= kSilenceDb) continue;     // выключен (по умолчанию = -200 дБ)
+        const bool pre = paramFlag(src.sendPre[b]);
+        const int k = dst.sendCount++;
+        dst.sendBus[k] = static_cast<uint8_t>(b);
+        dst.sendPre[k] = pre ? 1 : 0;
+        dst.sendDb[k].store(level, std::memory_order_relaxed);
+        dst.curSend[k] = 0.0f;   // без щелчка при старте
+    }
 
     const int delaySize = std::max(1, delaySamplesFor(kMaxInputDelayMs, sampleRate));
     const int pdcSize   = std::max(1, delaySamplesFor(kMaxPdcMs, sampleRate));
@@ -95,8 +112,13 @@ void buildBus(const BusModel& src, BusNodeState& dst, int busId,
     dst.busId = busId;
     dst.faderDb.store(paramValue(src.faderDb), std::memory_order_relaxed);
     dst.mute.store(paramFlag(src.mute) ? 1 : 0, std::memory_order_relaxed);
-    dst.outTarget   = src.outTarget.load(std::memory_order_relaxed);
-    dst.addToMaster = src.addToMaster.load(std::memory_order_relaxed);
+    dst.mainOn.store(paramFlag(src.addToMaster) ? 1 : 0, std::memory_order_relaxed);
+
+    // outTarget в модели: 0 = мастер, b+1 = шина b. В плане: -1 = мастер.
+    // Старое поле addToMaster сохранено для совместимости модели: если main
+    // выключен — шина никуда не выводится (outTarget -2).
+    const int target = src.outTarget.load(std::memory_order_relaxed);
+    dst.outTarget = (target == 0) ? -1 : (target - 1);
 
     const int pdcSize = std::max(1, delaySamplesFor(kMaxPdcMs, sampleRate));
     dst.pdc.L = makeDelay(pdcSize);

@@ -46,41 +46,58 @@ struct StripNodeState {
     int  inputDelaySamples = 0;   // физическое выравнивание входа (на момент компиляции)
     int  ownLatency = 0;           // сумма latency ядер цепочки, сэмплы
 
+    // Маршрутизация (структурная):
+    //   mainIn  — куда идёт main (после fader/pan): -1 = мастер, b = шина b
+    //   pre[п]  — пре-фейдерные посылы в шины (атомики, fast-path)
+    //   post[п] — пост-фейдерные посылы
+    int     mainIn    = -1;
+    uint8_t sendCount = 0;
+    uint8_t sendBus[kMaxSends]{};
+    uint8_t sendPre[kMaxSends]{};
+
     std::atomic<float>   faderDb{0.0f};
     std::atomic<float>   trimDb{0.0f};
     std::atomic<float>   pan{0.0f};
     std::atomic<uint8_t> mute{0};
+    std::atomic<uint8_t> mainOn{1};       // main в destination
+    std::atomic<float>   sendDb[kMaxSends]{};
 
     StereoDelay inputDelay;
     StereoDelay pdc;
 
-    float* preL  = nullptr;
+    float* preL  = nullptr;   // вход стрипа после chain (до fader/pan) — для пре-посылов
     float* preR  = nullptr;
-    float* postL = nullptr;
+    float* postL = nullptr;   // после fader/pan — в main и для пост-посылов
     float* postR = nullptr;
 
     float curGainL = 1.0f;    // сглаживание фейдера между блоками
     float curGainR = 1.0f;
     float curMute  = 1.0f;
+    float curSend[kMaxSends]{};   // сглаживание уровней посылов
 
     int       chainCount = 0;
     ChainNode chain[kMaxSlots];
 };
 
 // Шина (группа).
+//
+// Модель «дочерняя шина»: main шины уходит либо в мастер (outTarget = -1),
+// либо в другую шину (outTarget = b). Если шина-родитель назначена, её ветка
+// короче на latency оставшихся шагов, и PDC дополняет её — так иерархия
+// групп не даёт фазовых расхождений.
 struct BusNodeState {
     int busId = -1;
+    int outTarget = -1;           // -1 = мастер, иначе индекс шины (без петель)
 
     std::atomic<float>   faderDb{0.0f};
     std::atomic<uint8_t> mute{0};
+    std::atomic<uint8_t> mainOn{1};
 
-    uint8_t outTarget   = 0;
-    uint8_t addToMaster = 1;
     int     ownLatency  = 0;      // сумма latency ядер цепочки шины
 
     StereoDelay pdc;
 
-    float* busL = nullptr;
+    float* busL = nullptr;        // вход шины (сумма посылов)
     float* busR = nullptr;
 
     float curGain = 1.0f;

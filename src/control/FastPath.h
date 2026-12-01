@@ -8,6 +8,7 @@
 #include "plan/Model.h"
 #include "plan/Plan.h"
 
+#include <cstdlib>
 #include <string>
 
 namespace mixg {
@@ -22,6 +23,15 @@ inline bool storeStripParam(Plan* p, int ch, const std::string& name, float v) n
     else if (name == "trimDb")  s.trimDb.store(v, std::memory_order_relaxed);
     else if (name == "pan")     s.pan.store(v, std::memory_order_relaxed);
     else if (name == "mute")    s.mute.store(v != 0.0f ? 1 : 0, std::memory_order_relaxed);
+    else if (name == "mainOn")  s.mainOn.store(v != 0.0f ? 1 : 0, std::memory_order_relaxed);
+    else if (name.rfind("send", 0) == 0) {
+        // "send0".."send15" — уровень посыла в шину N.
+        const int b = std::atoi(name.c_str() + 4);
+        for (int k = 0; k < s.sendCount; ++k) {
+            if (s.sendBus[k] == b) { s.sendDb[k].store(v, std::memory_order_relaxed); return true; }
+        }
+        return false;
+    }
     else return false;
     return true;
 }

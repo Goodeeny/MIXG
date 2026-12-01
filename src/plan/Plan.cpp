@@ -2,6 +2,7 @@
 
 #include "core/Dsp.h"
 #include "plan/BusRun.h"
+#include "plan/PlanRouting.h"
 #include "plan/StripRun.h"
 
 #include <algorithm>
@@ -47,12 +48,17 @@ int Plan::run(const float* const* in, int numIn,
         if (s.physInput < 0 || s.physInput >= numIn) continue;
         const float* src = in[s.physInput];
         if (!src) continue;
-        detail::runStrip(s, src, masterL, masterR, frames);
+        detail::runStrip(s, src, detail::stripTargets(*this, id), frames);
     }
 
-    // Шины.
+    // Шины — в топологическом порядке (дети раньше родителей).
     for (const int id : busOrder) {
-        detail::runBus(buses[static_cast<size_t>(id)], masterL, masterR, frames);
+        BusNodeState& b = buses[static_cast<size_t>(id)];
+        if (!b.mainOn.load(std::memory_order_relaxed)) continue;
+        float* destL = nullptr;
+        float* destR = nullptr;
+        detail::busDestination(*this, id, &destL, &destR);
+        detail::runBus(b, destL, destR, frames);
     }
 
     // Мастер: gain и клип. Параметры читаются один раз на блок.

@@ -16,6 +16,7 @@ constexpr int kGraceBlocks   = 8;   // сколько блоков держат�
 // Используется, когда структурных изменений нет, но значения уже поменялись
 // в модели (API записал туда до публикации первого плана, тест, сценарий).
 void applyModelParams(const EngineModel& m, Plan& p) noexcept {
+    // Снимок fast-path параметров стрипа, введённые в план.
     for (int i = 0; i < p.strips.size(); ++i) {
         auto& src = m.strips[static_cast<size_t>(i)];
         auto& dst = p.strips[i];
@@ -27,6 +28,14 @@ void applyModelParams(const EngineModel& m, Plan& p) noexcept {
                       std::memory_order_relaxed);
         dst.mute.store(src.mute.load(std::memory_order_relaxed) ? 1 : 0,
                        std::memory_order_relaxed);
+        dst.mainOn.store(src.mainSend.load(std::memory_order_relaxed) ? 1 : 0,
+                         std::memory_order_relaxed);
+        // Уровни посылов: только если маршрут уже есть в плане.
+        for (int k = 0; k < dst.sendCount; ++k) {
+            dst.sendDb[k].store(m.strips[static_cast<size_t>(i)]
+                                    .sends[dst.sendBus[k]].value.load(std::memory_order_relaxed),
+                                std::memory_order_relaxed);
+        }
     }
     for (int b = 0; b < p.buses.size(); ++b) {
         auto& src = m.buses[static_cast<size_t>(b)];
@@ -235,6 +244,12 @@ bool Session::trySetStripParam(int ch, const std::string& name, float v) noexcep
     else if (name == "trimDb")  m.trimDb.value.store(v, std::memory_order_relaxed);
     else if (name == "pan")     m.pan.value.store(v, std::memory_order_relaxed);
     else if (name == "mute")    m.mute.store(v != 0.0f ? 1 : 0, std::memory_order_relaxed);
+    else if (name == "mainOn")  m.mainSend.store(v != 0.0f ? 1 : 0, std::memory_order_relaxed);
+    else if (name.rfind("send", 0) == 0) {
+        const int b = std::atoi(name.c_str() + 4);
+        if (b < 0 || b >= kMaxBuses) return false;
+        m.sends[b].value.store(v, std::memory_order_relaxed);
+    }
     else return false;
 
     std::lock_guard<std::mutex> lk(paramMtx_);

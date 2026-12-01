@@ -28,6 +28,7 @@ add_library(mixg_rt STATIC
     src/plan/KernelRegistry.cpp
     src/plan/PlanBuild.cpp
     src/plan/PlanPdc.cpp
+    src/plan/PlanRouting.cpp
     src/plan/PlanCompiler.cpp
     src/core/DeferredFree.cpp
 )
@@ -84,3 +85,4 @@ mixg_add_test(mixg_comp_test  tests/comp_test.cpp)
 mixg_add_test(mixg_plan_test  tests/plan_test.cpp)
 mixg_add_test(mixg_fastpath_test tests/fastpath_test.cpp)
 mixg_add_test(mixg_pdc_test     tests/pdc_test.cpp)
+mixg_add_test(mixg_routing_test tests/routing_test.cpp)

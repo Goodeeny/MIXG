@@ -20,7 +20,7 @@ inline void runChain(ChainNode* chain, int count, float* L, float* R, PFrames n)
 
 } // namespace
 
-void runBus(BusNodeState& b, float* masterL, float* masterR, int frames) noexcept {
+void runBus(BusNodeState& b, float* destL, float* destR, int frames) noexcept {
     if (!b.busL || !b.busR) return;
     const PFrames n = static_cast<PFrames>(frames);
 
@@ -47,9 +47,9 @@ void runBus(BusNodeState& b, float* masterL, float* masterR, int frames) noexcep
 
     if (b.pdc.L.delay > 0) b.pdc.process(b.busL, b.busR, n);
 
-    if (b.addToMaster) {
-        mixNoGain(masterL, b.busL, n);
-        mixNoGain(masterR, b.busR, n);
+    if (destL && b.mainOn.load(std::memory_order_relaxed)) {
+        mixNoGain(destL, b.busL, n);
+        mixNoGain(destR, b.busR, n);
     }
 }
 

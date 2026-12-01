@@ -2,6 +2,9 @@
 
 #include "plan/PlanBuild.h"
 #include "plan/PlanPdc.h"
+#include "plan/PlanRouting.h"
+
+#include <algorithm>
 
 namespace mixg {
 
@@ -41,11 +44,11 @@ std::unique_ptr<Plan> PlanCompiler::compile(const EngineModel& model,
     for (int b = 0; b < nBuses; ++b) {
         const BusModel& src = model.buses[static_cast<size_t>(b)];
         detail::buildBus(src, plan->buses.emplace(), b, sampleRate, frames);
-        if (detail::paramFlag(src.active)) plan->busOrder.push_back(b);
+        // Порядок исполнения шин определит layoutRouting (топология).
     }
 
-    plan->masterL = new float[static_cast<size_t>(frames)]();
-    plan->masterR = new float[static_cast<size_t>(frames)]();
+    plan->masterL = new float[static_cast<size_t>(std::max(1, frames))]();
+    plan->masterR = new float[static_cast<size_t>(std::max(1, frames))]();
     plan->master.gainDb.store(detail::paramValue(model.master.gainDb),
                               std::memory_order_relaxed);
     plan->master.limiterThresh.store(detail::paramValue(model.master.limiterThresh),
@@ -58,6 +61,13 @@ std::unique_ptr<Plan> PlanCompiler::compile(const EngineModel& model,
         detail::buildOut(model.outs[static_cast<size_t>(o)], plan->outs.emplace(), sampleRate);
     }
 
+    // Сначала маршрутизация: даёт topo-порядок шин и ловит петли.
+    if (!detail::layoutRouting(*plan)) {
+        if (error) *error = "bus routing loop";
+        return nullptr;
+    }
+
+    // PDC зависит от маршрутизации (глубина вложенности шин).
     detail::layoutPdc(*plan);
     return plan;
 }

@@ -18,6 +18,11 @@
 namespace mixg {
 
 struct StripModel {
+    StripModel() {
+        // Посыл по умолчанию выключен, иначе strip отправляет во все шины.
+        for (int b = 0; b < kMaxSends; ++b) sends[b].value.store(kSendOffDb);
+    }
+
     std::string name;
 
     Param faderDb;       // -60..+10

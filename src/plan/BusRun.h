@@ -7,7 +7,8 @@ namespace mixg::detail {
 
 void freeBus(BusNodeState& b) noexcept;
 
-// Обработка шины; результат суммируется в мастер, если включено.
-void runBus(BusNodeState& b, float* masterL, float* masterR, int frames) noexcept;
+// Обработка шины. destL/destR — куда уходит main шины
+// (мастер или вход другой шины); nullptr — никуда.
+void runBus(BusNodeState& b, float* destL, float* destR, int frames) noexcept;
 
 } // namespace mixg::detail

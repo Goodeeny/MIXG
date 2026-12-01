@@ -12,7 +12,6 @@ namespace {
 
 constexpr float kPi = 3.14159265f;
 
-// Прогон цепочки вставок in-place.
 inline void runChain(ChainNode* chain, int count, float* L, float* R, PFrames n) noexcept {
     for (int k = 0; k < count; ++k) {
         ChainNode& node = chain[k];
@@ -22,11 +21,26 @@ inline void runChain(ChainNode* chain, int count, float* L, float* R, PFrames n)
     }
 }
 
+// Суммирование с рампом уровня посыла за блок (без щелчка).
+inline void addRamped(float* dst, const float* src, PFrames n, float from, float to) noexcept {
+    if (!dst) return;
+    if (from == to) {
+        if (to != 0.0f) mixWithGain(dst, src, n, to);
+        return;
+    }
+    const float step = (to - from) / static_cast<float>(n);
+    float g = from;
+    for (PFrames i = 0; i < n; ++i) {
+        g += step;
+        dst[i] += src[i] * g;
+    }
+}
+
 } // namespace
 
 void runStrip(StripNodeState& s,
               const float* input,
-              float* masterL, float* masterR,
+              const MixTargets& t,
               int frames) noexcept {
     if (!input || !s.preL || !s.preR || !s.postL || !s.postR) return;
     const PFrames n = static_cast<PFrames>(frames);
@@ -53,6 +67,21 @@ void runStrip(StripNodeState& s,
 
     runChain(s.chain, s.chainCount, s.preL, s.preR, n);
 
+    // PDC стрипа до ветвления: выравнивает эту ветку с остальными до того,
+    // как она уйдёт в мастер и в посылы.
+    if (s.pdc.L.delay > 0) s.pdc.process(s.preL, s.preR, n);
+
+    // Пре-фейдерные посылы — берут сигнал после chain, минуя фейдер и mute.
+    for (int k = 0; k < s.sendCount; ++k) {
+        if (!s.sendPre[k]) continue;
+        const int b = s.sendBus[k];
+        if (!t.busL[b]) continue;
+        const float target = dbToLin(s.sendDb[k].load(std::memory_order_relaxed));
+        addRamped(t.busL[b], s.preL, n, s.curSend[k], target);
+        addRamped(t.busR[b], s.preR, n, s.curSend[k], target);
+        s.curSend[k] = target;
+    }
+
     // Fader + pan + mute: линейный ramp между блоками по каждому из трёх.
     const float g   = dbToLin(faderDb);
     const float ang = (pan + 1.0f) * 0.25f * kPi;
@@ -75,12 +104,23 @@ void runStrip(StripNodeState& s,
     s.curGainR = tR;
     s.curMute  = mute;
 
-    // PDC.
-    if (s.pdc.L.delay > 0) s.pdc.process(s.postL, s.postR, n);
+    // Main — ровно в одну точку: мастер или вход группы.
+    // stripTargets() заранее положил указатель туда, куда идёт main.
+    if (t.mainL) {
+        mixNoGain(t.mainL, s.postL, n);
+        mixNoGain(t.mainR, s.postR, n);
+    }
 
-    // В мастер.
-    mixNoGain(masterL, s.postL, n);
-    mixNoGain(masterR, s.postR, n);
+    // Пост-фейдерные посылы.
+    for (int k = 0; k < s.sendCount; ++k) {
+        if (s.sendPre[k]) continue;
+        const int b = s.sendBus[k];
+        if (!t.busL[b]) continue;
+        const float target = dbToLin(s.sendDb[k].load(std::memory_order_relaxed));
+        addRamped(t.busL[b], s.postL, n, s.curSend[k], target);
+        addRamped(t.busR[b], s.postR, n, s.curSend[k], target);
+        s.curSend[k] = target;
+    }
 }
 
 void freeStrip(StripNodeState& s) noexcept {

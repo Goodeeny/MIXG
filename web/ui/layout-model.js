@@ -307,11 +307,16 @@ export function fxTemplate() {
 /** Шаблон МАСТЕРА: без панорамы и без SOLO — чистая полоса. */
 export function masterTemplate() {
   const { blocks, nextY } = stripHeadAndBody(false);
+  // Мастер: mute (emergency) + limiter. Согласно согласованной концепции
+  // у мастера НЕТ solo, PFL, Dim и фазового переключателя.
   blocks.push(makeBlock('button', { x: 0, y: nextY, w: 6, h: 2,
     props: { text: 'MUTE', style: 'mute' },
     bind: { target: 'master', param: 'mute' } }));
-  blocks.push(makeBlock('name', { x: 0, y: nextY + 2, w: 6, h: 2 }));
-  return makeStripTemplate(blocks, { w: 6, h: nextY + 4 });
+  blocks.push(makeBlock('button', { x: 0, y: nextY + 2, w: 6, h: 2,
+    props: { text: 'LIMIT', style: 'solo' },
+    bind: { target: 'master', param: 'limiter' } }));
+  blocks.push(makeBlock('name', { x: 0, y: nextY + 4, w: 6, h: 2 }));
+  return makeStripTemplate(blocks, { w: 6, h: nextY + 6 });
 }
 
 export function defaultTemplates() {

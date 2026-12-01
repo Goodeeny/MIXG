@@ -192,6 +192,14 @@ bool Api::start(const std::string& bindAddr, int port, std::string& err) {
             { "buses", buses },
             { "auxes", auxes },
             { "fx", fx },
+            // Мастер: по этим полям UI строит его полосу и настройки.
+            { "master", {
+                { "gain_db", m.master.gainDb.value.load() },
+                { "limiter_db", m.master.limiterThresh.value.load() },
+                { "emergency_mute", !!m.master.emergencyMute.load() },
+                { "solo_mute_db", m.master.soloAttnDb.load() },
+                { "peak_db", p ? p->master.masterPeakDb.load() : -60.0f }
+            } },
             { "revision", m.revision.load() },
             { "latency_samples", p ? p->latencySamples : 0 },
             { "solo_count", p ? p->master.soloCount.load() : 0 },

@@ -176,7 +176,11 @@ async function refreshState() {
     }));
     session.master = {
       name: 'MASTER', color: '--warn',
-      value: st.master?.gain_db ?? -1.5,
+      value: st.master?.gain_db ?? 0,
+      limiter: st.master?.limiter_db ?? 0,
+      emergency: !!st.master?.emergency_mute,
+      soloMuteDb: st.master?.solo_mute_db ?? -12,
+      peakDb: st.master?.peak_db ?? -60,
       slots: []
     };
     session.ready = true;
@@ -241,8 +245,10 @@ const ZONE_LABELS = { channels:'Каналы', subgroup:'Сабгруппы', au
 function zoneItems(kind) {
   if (kind === 'channels') return session.strips;
   if (kind === 'subgroup') return session.buses;
+  if (kind === 'aux')      return session.auxes;
+  if (kind === 'fx')       return session.fx;
   if (kind === 'master')   return [session.master];
-  return [];   // AUX/FX в движке пока нет — в MIX не показываем
+  return [];
 }
 
 const liveCtx = new Map();   // ключ zone:id → { value, set, ... }
@@ -263,8 +269,28 @@ function ctxFor(kind, item) {
       if (p === 'pan') c.item.pan = v; else if (p === 'faderDb') c.item.value = v;
       sendParam(c.item, kind, p, v);
     },
-    state: (p) => !!c.item[p],
+    state: (p) => {
+      // Мастер называет флаги по-своему: в модели это emergency/limiter.
+      if (kind === 'master') {
+        if (p === 'emergency' || p === 'mute') return !!c.item.emergency;
+        if (p === 'limiter') return (c.item.limiter ?? 0) > 0;
+        return false;
+      }
+      return !!c.item[p];
+    },
     toggle: (p, on) => {
+      if (kind === 'master') {
+        if (p === 'limiter') {
+          // Limiter — параметр порога, а не флаг: включён = −1 дБ (запас под
+          // пиками), выключен = 0 (без лимитера, см. Plan::run).
+          c.item.limiter = on ? -1 : 0;
+          sendParam(c.item, kind, 'limiter', c.item.limiter);
+          return;
+        }
+        c.item.emergency = on;
+        sendParam(c.item, kind, 'emergency', on ? 1 : 0);
+        return;
+      }
       c.item[p] = on;
       sendParam(c.item, kind, p, on ? 1 : 0);
     },
@@ -275,8 +301,11 @@ function ctxFor(kind, item) {
 }
 
 function sendParam(item, kind, param, value) {
+  // AUX и FX — собственные сущности движка (target=aux|fx), не сабгруппы.
   const target = kind === 'master' ? 'master'
-               : kind === 'subgroup' ? 'bus' : 'strip';
+               : kind === 'subgroup' ? 'bus'
+               : kind === 'aux' ? 'aux'
+               : kind === 'fx' ? 'fx' : 'strip';
   api.param(target, target === 'master' ? 0 : item.id, param, value)
      .catch(e => toast('параметр не применён: ' + e.message, true));
 }

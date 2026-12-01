@@ -82,16 +82,20 @@ void runStrip(StripNodeState& s,
         s.curSend[k] = target;
     }
 
-    // Fader + pan + mute: линейный ramp между блоками по каждому из трёх.
+    // Fader + pan + mute + solo: ramp между блоками по каждому компоненту.
     const float g   = dbToLin(faderDb);
     const float ang = (pan + 1.0f) * 0.25f * kPi;
     const float tL  = g * std::cos(ang);
     const float tR  = g * std::sin(ang);
 
+    // Соло другого канала приглушает этот стрип, но НЕ трогает его mainOn
+    // и посылы — приглушение единообразно и плавно.
+    const float muteTarget = mute * t.soloAttn;
+
     const float invN = 1.0f / static_cast<float>(n);
     const float dL = (tL - s.curGainL) * invN;
     const float dR = (tR - s.curGainR) * invN;
-    const float dM = (mute - s.curMute) * invN;
+    const float dM = (muteTarget - s.curMute) * invN;
     float gl = s.curGainL, gr = s.curGainR, gm = s.curMute;
     for (PFrames i = 0; i < n; ++i) {
         gl += dL;
@@ -102,7 +106,7 @@ void runStrip(StripNodeState& s,
     }
     s.curGainL = tL;
     s.curGainR = tR;
-    s.curMute  = mute;
+    s.curMute  = muteTarget;
 
     // Main — ровно в одну точку: мастер или вход группы.
     // stripTargets() заранее положил указатель туда, куда идёт main.

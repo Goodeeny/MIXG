@@ -56,6 +56,19 @@ std::unique_ptr<Plan> PlanCompiler::compile(const EngineModel& model,
     plan->master.emergencyMute.store(detail::paramFlag(model.master.emergencyMute) ? 1 : 0,
                                      std::memory_order_relaxed);
 
+    // Соло-логика: считаем активные соло по стрипам и шинам.
+    // Приглушение — параметр, его можно менять без пересборки плана.
+    int soloCount = 0;
+    for (int i = 0; i < nStrips; ++i) {
+        soloCount += detail::paramFlag(model.strips[static_cast<size_t>(i)].solo) ? 1 : 0;
+    }
+    for (int b = 0; b < nBuses; ++b) {
+        soloCount += detail::paramFlag(model.buses[static_cast<size_t>(b)].solo) ? 1 : 0;
+    }
+    plan->master.soloCount.store(soloCount, std::memory_order_relaxed);
+    plan->master.soloMuteDb.store(model.master.soloAttnDb.load(std::memory_order_relaxed),
+                                  std::memory_order_relaxed);
+
     plan->outs.reserve(nOuts);
     for (int o = 0; o < nOuts; ++o) {
         detail::buildOut(model.outs[static_cast<size_t>(o)], plan->outs.emplace(), sampleRate);

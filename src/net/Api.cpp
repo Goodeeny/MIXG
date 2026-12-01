@@ -123,6 +123,7 @@ bool Api::start(const std::string& bindAddr, int port, std::string& err) {
                 { "id", b }, { "name", x.name },
                 { "active", !!x.active.load() },
                 { "mute", !!x.mute.load() },
+                { "solo", !!x.solo.load() },
                 { "fader_db", x.faderDb.value.load() },
                 { "out_target", x.outTarget.load() }   // 0 = мастер, b+1 = шина
             });
@@ -132,7 +133,9 @@ bool Api::start(const std::string& bindAddr, int port, std::string& err) {
             { "strips", strips },
             { "buses", buses },
             { "revision", m.revision.load() },
-            { "latency_samples", p ? p->latencySamples : 0 }
+            { "latency_samples", p ? p->latencySamples : 0 },
+            { "solo_count", p ? p->master.soloCount.load() : 0 },
+            { "solo_mute_db", m.master.soloAttnDb.load() }
         };
         res.set_content(j.dump(), "application/json");
     });

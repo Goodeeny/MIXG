@@ -59,6 +59,7 @@ struct StripNodeState {
     std::atomic<float>   trimDb{0.0f};
     std::atomic<float>   pan{0.0f};
     std::atomic<uint8_t> mute{0};
+    std::atomic<uint8_t> solo{0};
     std::atomic<uint8_t> mainOn{1};       // main в destination
     std::atomic<float>   sendDb[kMaxSends]{};
 
@@ -91,6 +92,7 @@ struct BusNodeState {
 
     std::atomic<float>   faderDb{0.0f};
     std::atomic<uint8_t> mute{0};
+    std::atomic<uint8_t> solo{0};
     std::atomic<uint8_t> mainOn{1};
 
     int     ownLatency  = 0;      // сумма latency ядер цепочки шины
@@ -126,8 +128,14 @@ struct MasterNodeState {
     std::atomic<float>   limiterThresh{0.0f};
     std::atomic<uint8_t> emergencyMute{0};
 
+    // Соло-логика: сколько соло активно и уровень приглушения остальных.
+    // Счётчик вместо bool: два солированных стрипа не должны отменять друг друга.
+    std::atomic<int>   soloCount{0};
+    std::atomic<float> soloMuteDb{-20.0f};   // приглушение не-соло (Ardour: -20)
+
     float curGain = 1.0f;
     float curLim  = 1.0f;
+    float curSoloMute = 1.0f;   // ramp уровня приглушения
 };
 
 } // namespace mixg

@@ -244,6 +244,7 @@ bool Session::trySetStripParam(int ch, const std::string& name, float v) noexcep
     else if (name == "trimDb")  m.trimDb.value.store(v, std::memory_order_relaxed);
     else if (name == "pan")     m.pan.value.store(v, std::memory_order_relaxed);
     else if (name == "mute")    m.mute.store(v != 0.0f ? 1 : 0, std::memory_order_relaxed);
+    else if (name == "solo")    m.solo.store(v != 0.0f ? 1 : 0, std::memory_order_relaxed);
     else if (name == "mainOn")  m.mainSend.store(v != 0.0f ? 1 : 0, std::memory_order_relaxed);
     else if (name.rfind("send", 0) == 0) {
         const int b = std::atoi(name.c_str() + 4);
@@ -263,6 +264,7 @@ bool Session::trySetBusParam(int bus, const std::string& name, float v) noexcept
     BusModel& m = model_.buses[static_cast<size_t>(bus)];
     if (name == "faderDb")      m.faderDb.value.store(v, std::memory_order_relaxed);
     else if (name == "mute")    m.mute.store(v != 0.0f ? 1 : 0, std::memory_order_relaxed);
+    else if (name == "solo")    m.solo.store(v != 0.0f ? 1 : 0, std::memory_order_relaxed);
     else return false;
 
     std::lock_guard<std::mutex> lk(paramMtx_);
@@ -275,6 +277,7 @@ bool Session::trySetMasterParam(const std::string& name, float v) noexcept {
     else if (name == "limiter")   model_.master.limiterThresh.value.store(v, std::memory_order_relaxed);
     else if (name == "emergency") model_.master.emergencyMute.store(
                                       v != 0.0f ? 1 : 0, std::memory_order_relaxed);
+    else if (name == "soloMuteDb") model_.master.soloAttnDb.store(v, std::memory_order_relaxed);
     else return false;
 
     std::lock_guard<std::mutex> lk(paramMtx_);

@@ -51,6 +51,7 @@ struct BusModel {
     std::string name;
     Param faderDb;
     std::atomic<uint8_t> mute{0};
+    std::atomic<uint8_t> solo{0};
     std::atomic<uint8_t> active{0};
     std::atomic<uint8_t> outTarget{0};   // 0 = мастер, b+1 = другая шина
     std::atomic<uint8_t> addToMaster{1};

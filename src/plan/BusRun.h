@@ -9,6 +9,10 @@ void freeBus(BusNodeState& b) noexcept;
 
 // Обработка шины. destL/destR — куда уходит main шины
 // (мастер или вход другой шины); nullptr — никуда.
-void runBus(BusNodeState& b, float* destL, float* destR, int frames) noexcept;
+// soloAttn — приглушение от чужого соло (1.0 = без приглушения).
+// Стрипам не передаётся соло шины: в традиционном микшере соло шины
+// не соло-ит её содержимое автоматически — только сам выход группы.
+void runBus(BusNodeState& b, float* destL, float* destR,
+            float soloAttn, int frames) noexcept;
 
 } // namespace mixg::detail

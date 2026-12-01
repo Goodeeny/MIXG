@@ -17,8 +17,9 @@ namespace mixg::detail {
 // Разложить маршрутизацию по плану. false — в графе шин есть петля.
 bool layoutRouting(Plan& plan) noexcept;
 
-// Цели стрипа: не строить заново на каждом блоке.
-MixTargets stripTargets(const Plan& plan, int stripId) noexcept;
+// Цели стрипа: адреса, уровни и приглушение соло на один блок.
+MixTargets stripTargets(const Plan& plan, int stripId, int soloCount,
+                        float soloMuteDb) noexcept;
 
 // Назначение шины: nullptr-пара — уходит никуда (main выключен).
 void busDestination(const Plan& plan, int busId, float** destL, float** destR) noexcept;

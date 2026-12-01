@@ -4,6 +4,7 @@
 #include "plan/BusRun.h"
 #include "plan/PlanRouting.h"
 #include "plan/StripRun.h"
+#include "plan/Solo.h"
 
 #include <algorithm>
 #include <cmath>
@@ -42,13 +43,18 @@ int Plan::run(const float* const* in, int numIn,
         if (bus.busR) zero(bus.busR, n);
     }
 
+    // Снимок соло-состояния: два атомика на блок.
+    const int   soloCount  = master.soloCount.load(std::memory_order_relaxed);
+    const float soloMuteDb = master.soloMuteDb.load(std::memory_order_relaxed);
+
     // Стрипы.
     for (const int id : stripOrder) {
         StripNodeState& s = strips[static_cast<size_t>(id)];
         if (s.physInput < 0 || s.physInput >= numIn) continue;
         const float* src = in[s.physInput];
         if (!src) continue;
-        detail::runStrip(s, src, detail::stripTargets(*this, id), frames);
+        detail::runStrip(s, src,
+                         detail::stripTargets(*this, id, soloCount, soloMuteDb), frames);
     }
 
     // Шины — в топологическом порядке (дети раньше родителей).
@@ -58,7 +64,8 @@ int Plan::run(const float* const* in, int numIn,
         float* destL = nullptr;
         float* destR = nullptr;
         detail::busDestination(*this, id, &destL, &destR);
-        detail::runBus(b, destL, destR, frames);
+        detail::runBus(b, destL, destR,
+                       busSoloAttenuation(b, soloCount, soloMuteDb), frames);
     }
 
     // Мастер: gain и клип. Параметры читаются один раз на блок.

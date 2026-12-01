@@ -13,6 +13,17 @@
 
 namespace mixg {
 
+// Пересчитать число активных соло. Вызывается после изменения флага solo.
+// RT читает soloCount один раз на блок, поэтому пересчёт на control-потоке.
+inline void recountSolo(Plan& p) noexcept {
+    int n = 0;
+    for (int i = 0; i < p.strips.size(); ++i)
+        n += p.strips[i].solo.load(std::memory_order_relaxed) ? 1 : 0;
+    for (int i = 0; i < p.buses.size(); ++i)
+        n += p.buses[i].solo.load(std::memory_order_relaxed) ? 1 : 0;
+    p.master.soloCount.store(n, std::memory_order_relaxed);
+}
+
 // Записать параметр в атомик опубликованного плана, если узел существует.
 // Возвращает false, если плана ещё нет или индекса нет — тогда значение
 // уйдёт в модель и применится при следующей компиляции.
@@ -24,6 +35,10 @@ inline bool storeStripParam(Plan* p, int ch, const std::string& name, float v) n
     else if (name == "pan")     s.pan.store(v, std::memory_order_relaxed);
     else if (name == "mute")    s.mute.store(v != 0.0f ? 1 : 0, std::memory_order_relaxed);
     else if (name == "mainOn")  s.mainOn.store(v != 0.0f ? 1 : 0, std::memory_order_relaxed);
+    else if (name == "solo") {
+        s.solo.store(v != 0.0f ? 1 : 0, std::memory_order_relaxed);
+        recountSolo(*p);
+    }
     else if (name.rfind("send", 0) == 0) {
         // "send0".."send15" — уровень посыла в шину N.
         const int b = std::atoi(name.c_str() + 4);
@@ -41,6 +56,10 @@ inline bool storeBusParam(Plan* p, int bus, const std::string& name, float v) no
     BusNodeState& b = p->buses[bus];
     if (name == "faderDb")      b.faderDb.store(v, std::memory_order_relaxed);
     else if (name == "mute")    b.mute.store(v != 0.0f ? 1 : 0, std::memory_order_relaxed);
+    else if (name == "solo") {
+        b.solo.store(v != 0.0f ? 1 : 0, std::memory_order_relaxed);
+        recountSolo(*p);
+    }
     else return false;
     return true;
 }
@@ -51,6 +70,7 @@ inline bool storeMasterParam(Plan* p, const std::string& name, float v) noexcept
     else if (name == "limiter")  p->master.limiterThresh.store(v, std::memory_order_relaxed);
     else if (name == "emergency") p->master.emergencyMute.store(v != 0.0f ? 1 : 0,
                                                                 std::memory_order_relaxed);
+    else if (name == "soloMuteDb") p->master.soloMuteDb.store(v, std::memory_order_relaxed);
     else return false;
     return true;
 }

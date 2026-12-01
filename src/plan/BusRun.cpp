@@ -20,15 +20,16 @@ inline void runChain(ChainNode* chain, int count, float* L, float* R, PFrames n)
 
 } // namespace
 
-void runBus(BusNodeState& b, float* destL, float* destR, int frames) noexcept {
+void runBus(BusNodeState& b, float* destL, float* destR,
+            float soloAttn, int frames) noexcept {
     if (!b.busL || !b.busR) return;
     const PFrames n = static_cast<PFrames>(frames);
 
     runChain(b.chain, b.chainCount, b.busL, b.busR, n);
 
-    // Fader + mute: снимок параметров раз в блок, ramp по сэмплам.
+    // Fader + mute + solo: снимок параметров раз в блок, ramp по сэмплам.
     const float target = dbToLin(b.faderDb.load(std::memory_order_relaxed));
-    const float mute   = b.mute.load(std::memory_order_relaxed) ? 0.0f : 1.0f;
+    const float mute   = (b.mute.load(std::memory_order_relaxed) ? 0.0f : 1.0f) * soloAttn;
 
     const float invN = 1.0f / static_cast<float>(n);
     const float d  = (target - b.curGain) * invN;

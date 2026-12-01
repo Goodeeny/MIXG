@@ -1,4 +1,5 @@
 #include "plan/PlanRouting.h"
+#include "plan/Solo.h"
 
 namespace mixg::detail {
 
@@ -48,7 +49,8 @@ bool layoutRouting(Plan& plan) noexcept {
     return true;
 }
 
-MixTargets stripTargets(const Plan& plan, int stripId) noexcept {
+MixTargets stripTargets(const Plan& plan, int stripId, int soloCount,
+                        float soloMuteDb) noexcept {
     MixTargets t;
     if (stripId < 0 || stripId >= plan.strips.size()) return t;
 
@@ -69,6 +71,8 @@ MixTargets stripTargets(const Plan& plan, int stripId) noexcept {
             t.busR[b] = plan.buses[b].busR;
         }
     }
+
+    t.soloAttn = stripSoloAttenuation(s, soloCount, soloMuteDb);
     return t;
 }
 

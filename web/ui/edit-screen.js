@@ -135,7 +135,7 @@ function emptySlotCard(slotIndex, onPick, onSkip) {
 }
 
 /* ---------- CFG: конфигурация канала ---------- */
-function cfgPane(item, kind) {
+function cfgPane(item, kind, { onUpdate, busItems } = {}) {
   const wrap = el('div', 'cfg');
   const grid = el('div', 'cfg-grid');
 
@@ -147,8 +147,17 @@ function cfgPane(item, kind) {
   };
 
   const name = el('input', 'cfg-input'); name.value = item.name || '';
+  // Имя фиксируется по blur/Enter, а не на каждый символ: иначе пересборка
+  // плана (и подмена DOM) дёргается на каждой букве.
+  const commitName = () => {
+    const v = name.value.trim();
+    if (v && v !== item.name) onUpdate?.({ name: v });
+  };
+  name.addEventListener('blur', commitName);
+  name.addEventListener('keydown', e => { if (e.key === 'Enter') name.blur(); });
   field('Имя', name);
 
+  // Цвет — только метаданные UI (в модели цвета нет: это свойство раскладки).
   const colors = el('div', 'cfg-colors');
   ['--a1','--a2','--a3','--a4','--a5','--a6','--a7','--a8'].forEach(c => {
     const sw = el('button', 'cfg-sw');
@@ -156,49 +165,95 @@ function cfgPane(item, kind) {
     sw.addEventListener('click', () => {
       colors.querySelectorAll('.cfg-sw').forEach(x => x.classList.remove('on'));
       sw.classList.add('on');
+      onUpdate?.({ color: c });
     });
     if (c === item.color) sw.classList.add('on');
     colors.appendChild(sw);
   });
   field('Цвет', colors);
 
-  const inp = el('select', 'cfg-select');
-  ['None', 'In 1', 'In 2', 'In 3', 'In 4'].forEach(o => inp.append(el('option', null, o)));
-  field('Вход', inp);
+  // Вход — физический канал устройства (у шин/AUX/FX входа нет).
+  if (kind === 'strip') {
+    const inp = el('select', 'cfg-select');
+    inp.append(el('option', null, 'None'));
+    const cur = item.input ?? -1;
+    const count = Math.max(8, (cur ?? 0) + 1);
+    for (let i = 0; i < count; ++i) {
+      const o = el('option', null, `In ${i + 1}`);
+      o.value = String(i);
+      if (i === cur) o.selected = true;
+      inp.appendChild(o);
+    }
+    if (cur < 0) inp.firstChild.selected = true;
+    inp.addEventListener('change', () => {
+      const v = inp.value === 'None' ? -1 : Number(inp.value);
+      onUpdate?.({ input: v });
+    });
+    field('Вход', inp);
 
-  const out = el('select', 'cfg-select');
-  ['Master', 'DRUMS', 'SYNTH', 'BUS 3', 'FX 1'].forEach(o => out.append(el('option', null, o)));
-  field('Выход', out);
+    // Выход (main) — мастер или одна из сабгрупп.
+    const out = el('select', 'cfg-select');
+    const groups = busItems || [];
+    out.append(el('option', null, 'Master'));
+    groups.forEach((b, i) => {
+      const o = el('option', null, b.name);
+      o.value = String(i);
+      out.appendChild(o);
+    });
+    out.selectedIndex = (item.group ?? -1) >= 0 ? (item.group + 1) : 0;
+    out.addEventListener('change', () => {
+      onUpdate?.({ group: out.selectedIndex === 0 ? -1 : out.selectedIndex - 1 });
+    });
+    field('Выход', out);
 
-  // Ассинг в сабгруппы — чекбоксы
-  const assign = el('div', 'cfg-assign');
-  ['DRUMS', 'SYNTH', 'BUS 3'].forEach(g => {
-    const row = el('label', 'cfg-chk');
-    const box = el('span', 'chk-box');
-    const cb = el('span', 'chk');
-    cb.append(box, document.createTextNode(g));
-    cb.addEventListener('click', () => cb.classList.toggle('on'));
-    if (kind !== 'master') row.append(cb);
-    assign.appendChild(row);
-  });
-  field('Ассинг в сабгруппы', assign);
+    // Ассинг в сабгруппы: у канала ОДНА группа назначения main.
+    const assign = el('div', 'cfg-assign');
+    if (!groups.length) {
+      assign.appendChild(el('span', 'cfg-label', 'Сабгрупп ещё нет'));
+    }
+    groups.forEach((b, i) => {
+      const row = el('label', 'cfg-chk');
+      const cb = el('span', 'chk' + (item.group === i ? ' on' : ''));
+      cb.append(el('span', 'chk-box'), document.createTextNode(b.name));
+      cb.addEventListener('click', () => {
+        // Повторный клик снимает назначение (main → мастер).
+        const next = item.group === i ? -1 : i;
+        onUpdate?.({ group: next });
+      });
+      row.appendChild(cb);
+      assign.appendChild(row);
+    });
+    field('Ассинг в сабгруппы', assign);
 
-  const pre = el('label', 'cfg-chk');
-  const preCb = el('span', 'chk on');
-  preCb.append(el('span', 'chk-box'), document.createTextNode('Посылы пре-фейдер'));
-  preCb.addEventListener('click', () => preCb.classList.toggle('on'));
-  pre.append(preCb);
-  field('Посылы', pre);
+    const phase = el('label', 'cfg-chk');
+    const ph = el('span', 'chk' + (item.phase ? ' on' : ''));
+    ph.append(el('span', 'chk-box'), document.createTextNode('Инверсия фазы'));
+    ph.addEventListener('click', () => {
+      const on = !ph.classList.contains('on');
+      ph.classList.toggle('on', on);
+      onUpdate?.({ phase: on });
+    });
+    phase.appendChild(ph);
+    field('Фаза', phase);
+  }
 
-  const phase = el('label', 'cfg-chk');
-  const ph = el('span', 'chk');
-  ph.append(el('span', 'chk-box'), document.createTextNode('Инверсия фазы'));
-  ph.addEventListener('click', () => ph.classList.toggle('on'));
-  phase.append(ph);
-  field('Фаза', phase);
+  // AUX/FX: слышимость в мастер — реальный флаг движка.
+  if (kind === 'aux' || kind === 'fx') {
+    const toMaster = el('label', 'cfg-chk');
+    const cb = el('span', 'chk' + (item.toMaster ? ' on' : ''));
+    cb.append(el('span', 'chk-box'), document.createTextNode('Слышен в мастере'));
+    cb.addEventListener('click', () => {
+      const on = !cb.classList.contains('on');
+      cb.classList.toggle('on', on);
+      onUpdate?.({ to_master: on });
+    });
+    toMaster.appendChild(cb);
+    field(kind === 'aux' ? 'Монитор' : 'Возврат', toMaster);
+  }
 
   const trim = el('input', 'cfg-input');
-  trim.type = 'number'; trim.value = 0; trim.step = 0.5;
+  trim.type = 'number'; trim.value = item.trim ?? 0; trim.step = 0.5;
+  trim.addEventListener('change', () => onUpdate?.({ trim: Number(trim.value) }));
   field('Trim, дБ', trim);
 
   wrap.appendChild(grid);
@@ -208,7 +263,8 @@ function cfgPane(item, kind) {
 /* ---------- Окно EDIT ---------- */
 export function renderEditScreen({
   screen, session, activeIndex, onSelectIndex, onSlotPick, onSlotSkip, onTabChange,
-  onSlotReplace, onSlotClear, onSlotToggleBypass, onSlotParam
+  onSlotReplace, onSlotClear, onSlotToggleBypass, onSlotParam, onCfgChange,
+  cfgKindOf, cfgBusItems
 }) {
   const root = el('div', 'edit-screen');
 
@@ -216,6 +272,8 @@ export function renderEditScreen({
   const kind = session.kind || 'channels';
   const items = session.items || [];
   const item = items[activeIndex] || items[0] || { name: '—' };
+  // Тип сущности для CFG: канал/сабгруппа/AUX/FX определяет набор полей.
+  const itemKind = cfgKindOf ? cfgKindOf(item) : 'strip';
 
   // ---- вкладки ----
   const tabs = el('div', 'edit-tabs');
@@ -261,7 +319,10 @@ export function renderEditScreen({
   // содержимое выбранной вкладки
   const pane = el('div', 'edit-pane');
   if (activeTab === 0) {
-    pane.appendChild(cfgPane(item, kind));
+    pane.appendChild(cfgPane(item, itemKind, {
+      busItems: cfgBusItems,
+      onUpdate: patch => onCfgChange?.(item, patch)
+    }));
   } else {
     const slotIdx = activeTab - 1;
     const slot = (item.slots || [])[slotIdx];

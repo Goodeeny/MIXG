@@ -393,7 +393,26 @@ function renderEdit(screen) {
         const slot = (item.slots || [])[slotIdx];
         if (slot) (slot.values ||= [])[paramIdx] = value;
       } catch (e) { toast(e.message, true); }
-    }
+    },
+
+    // CFG: имя/цвет/вход/группа/фаза/toMaster.
+    // Цвет — свойство раскладки UI, остальное уходит в движок.
+    onCfgChange: async (item, patch) => {
+      const kind = kindOf(item);
+      if (patch.color) { item.color = patch.color; return; }
+      if (patch.trim !== undefined) {
+        try { await api.param('strip', item.id, 'trimDb', patch.trim); } catch (e) { toast(e.message, true); }
+        item.trim = patch.trim;
+        return;
+      }
+      try {
+        await api.entityUpdate({ kind, ch: item.id, ...patch });
+        Object.assign(item, patch);
+        await refreshState();
+      } catch (e) { toast(e.message, true); }
+    },
+    cfgKindOf: kindOf,
+    cfgBusItems: session.buses
   });
   deck.appendChild(ed);
   deck.style.padding = '0';

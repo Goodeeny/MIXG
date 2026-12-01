@@ -427,6 +427,68 @@ bool Api::start(const std::string& bindAddr, int port, std::string& err) {
         } catch (const std::exception&) { res.status = 400; }
     });
 
+    // POST /api/entity/update {"kind":"strip","ch":0,"name":"Kick","color":"--a2",
+    //                          "input":2,"group":0,"main":true}
+    // Метаданные сущности: имя/цвет хранятся только в модели и не трогают DSP,
+    // вход/группа меняют маршрутизацию → пересборка.
+    svr->Post("/api/entity/update", [this](const httplib::Request& req, httplib::Response& res) {
+        try {
+            auto j = json::parse(req.body);
+            EngineModel& m = session_.model();
+            const std::string kind = j.value("kind", "strip");
+            const int ch = j.value("ch", -1);
+            bool structural = false;
+
+            if (kind == "strip") {
+                if (ch < 0 || ch >= m.stripCount.load()) { res.status = 400; return; }
+                StripModel& s = m.strips[static_cast<size_t>(ch)];
+                if (j.contains("name"))  s.name = j.value("name", s.name);
+                if (j.contains("input")) {
+                    const int inp = j.value("input", -1);
+                    if (inp < -1 || inp >= kMaxDevIn) { res.status = 400; return; }
+                    s.physInput.store(inp, std::memory_order_relaxed);
+                    structural = true;
+                }
+                if (j.contains("group")) {
+                    const int g = j.value("group", -1);
+                    if (g < -1 || g >= m.busCount.load()) { res.status = 400; return; }
+                    s.groupAssign.store(g, std::memory_order_relaxed);
+                    structural = true;
+                }
+                if (j.contains("main"))
+                    s.mainSend.store(j.value("main", true) ? 1 : 0, std::memory_order_relaxed);
+                if (j.contains("phase"))
+                    s.phase.store(j.value("phase", false) ? 1 : 0, std::memory_order_relaxed);
+            } else if (kind == "bus" || kind == "aux" || kind == "fx") {
+                std::string* name = nullptr;
+                if (kind == "bus" && ch >= 0 && ch < m.busCount.load())
+                    name = &m.buses[static_cast<size_t>(ch)].name;
+                else if (kind == "aux" && ch >= 0 && ch < m.auxCount.load())
+                    name = &m.auxes[static_cast<size_t>(ch)].name;
+                else if (kind == "fx" && ch >= 0 && ch < m.fxCount.load())
+                    name = &m.fx[static_cast<size_t>(ch)].name;
+                if (!name) { res.status = 400; return; }
+                if (j.contains("name")) *name = j.value("name", *name);
+
+                if (kind == "aux" && j.contains("to_master"))
+                    m.auxes[static_cast<size_t>(ch)].toMaster.store(
+                        j.value("to_master", false) ? 1 : 0, std::memory_order_relaxed);
+                if (kind == "fx" && j.contains("to_master"))
+                    m.fx[static_cast<size_t>(ch)].toMaster.store(
+                        j.value("to_master", true) ? 1 : 0, std::memory_order_relaxed);
+                if (kind == "bus" && j.contains("bus_out")) {
+                    const int t = j.value("bus_out", -1);
+                    m.buses[static_cast<size_t>(ch)].outTarget.store(t < 0 ? 0 : t + 1);
+                    structural = true;
+                }
+            } else { res.status = 400; return; }
+
+            m.bumpRevision();
+            if (structural) session_.requestRecompile();
+            res.set_content(R"({"ok":true})", "application/json");
+        } catch (const std::exception&) { res.status = 400; }
+    });
+
     // POST /api/bus/add {"name":"Drums"} — новая шина.
     svr->Post("/api/bus/add", [this](const httplib::Request& req, httplib::Response& res) {
         try {

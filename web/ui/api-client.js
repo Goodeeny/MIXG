@@ -70,6 +70,9 @@ export const api = {
   sessionLoad: (name) => post('/api/session/load', { name }),
   sessionLayout: (name) => j(`/api/session/layout?name=${encodeURIComponent(name)}`),
 
+  /** Метаданные сущности: {kind, ch, name?, input?, group?, main?, phase?, to_master?} */
+  entityUpdate: (body) => post('/api/entity/update', body),
+
   clearClips: () => post('/api/clip/clear')
 };
 

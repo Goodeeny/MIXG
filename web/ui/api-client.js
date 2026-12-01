@@ -1,0 +1,76 @@
+/* ==========================================================================
+   MIX.G — клиент API движка.
+
+   Тонкая обёртка над fetch: UI никогда не строит URL сам.
+   Все вызовы возвращают Promise с распарсенным JSON или бросают ошибку.
+   ========================================================================== */
+
+const BASE = '';   // тот же origin, что отдал страницу
+
+async function j(url, opts) {
+  const r = await fetch(BASE + url, opts);
+  const text = await r.text();
+  let data = null;
+  try { data = text ? JSON.parse(text) : null; } catch { data = { raw: text }; }
+  if (!r.ok) {
+    const msg = data && data.error ? data.error : `HTTP ${r.status}`;
+    throw new Error(msg);
+  }
+  return data;
+}
+
+const post = (url, body) => j(url, {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify(body ?? {})
+});
+
+export const api = {
+  base: BASE,
+
+  status:  () => j('/api/status'),
+  state:   () => j('/api/state'),
+  meters:  () => j('/api/meters'),
+  devices: () => j('/api/devices'),
+  plugins: () => j('/api/plugins'),
+
+  startEngine: (cfg) => post('/api/engine/start', cfg),
+  stopEngine:  () => post('/api/engine/stop'),
+
+  /** Быстрый параметр: { target:'strip'|'bus'|'master', ch, param, value } */
+  param: (target, ch, param, value) =>
+    post('/api/param', { target, ch, param, value }),
+
+  stripAdd:    (name, input) => post('/api/strip/add', { name, input }),
+  stripRemove: (ch)          => post('/api/strip/remove', { ch }),
+
+  busAdd: (name) => post('/api/bus/add', { name }),
+
+  /** route: {strip, group} | {strip, send, level_db, pre} | {bus, bus_out} */
+  route: (body) => post('/api/route', body),
+
+  slotAdd:       (ch, type) => post('/api/slot/add', { ch, type }),
+  slotRemove:    (ch, slot) => post('/api/slot/remove', { ch, slot }),
+  slotAddPlugin: (ch, path, id) =>
+    post('/api/slot/add_plugin', { ch, plugin: { path, id } }),
+
+  clearClips: () => post('/api/clip/clear')
+};
+
+/* ---------- Живой опрос метра ---------- */
+export function startMeterPolling(onMeters, intervalMs = 50) {
+  let alive = true;
+  let timer = null;
+
+  const tick = async () => {
+    if (!alive) return;
+    try {
+      const m = await api.meters();
+      if (alive) onMeters(m);
+    } catch { /* движок выключен — просто пропускаем кадр */ }
+    if (alive) timer = setTimeout(tick, intervalMs);
+  };
+  tick();
+
+  return () => { alive = false; clearTimeout(timer); };
+}

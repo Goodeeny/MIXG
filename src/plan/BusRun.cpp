@@ -46,6 +46,17 @@ void runBus(BusNodeState& b, float* destL, float* destR,
     b.curGain = target;
     b.curMute = mute;
 
+    // Метр шины — пик после фейдера.
+    {
+        float peak = peakOf(b.busL, n);
+        const float pr = peakOf(b.busR, n);
+        if (pr > peak) peak = pr;
+        b.meterPeak.store(peak, std::memory_order_relaxed);
+        b.meterPeakDb.store(peak > 1e-6f ? 20.0f * std::log10(peak) : -60.0f,
+                            std::memory_order_relaxed);
+        if (peak > 1.0f) b.clip.store(1, std::memory_order_relaxed);
+    }
+
     if (b.pdc.L.delay > 0) b.pdc.process(b.busL, b.busR, n);
 
     if (destL && b.mainOn.load(std::memory_order_relaxed)) {

@@ -285,6 +285,22 @@ bool Session::trySetMasterParam(const std::string& name, float v) noexcept {
     return true;
 }
 
+float Session::masterMeterDb() const noexcept {
+    const auto& st = engine_.stats();
+    (void)st;
+    Plan* p = live_.load(std::memory_order_acquire);
+    if (!p) return -60.0f;
+    // Мастер-метр: пик masterL/masterR последнего блока.
+    return p->master.masterPeakDb.load(std::memory_order_relaxed);
+}
+
+void Session::clearClips() noexcept {
+    std::lock_guard<std::mutex> lk(paramMtx_);
+    Plan* p = live_.load(std::memory_order_acquire);
+    if (!p) return;
+    for (int i = 0; i < p->strips.size(); ++i) p->strips[i].clip.store(0, std::memory_order_relaxed);
+    for (int i = 0; i < p->buses.size(); ++i)  p->buses[i].clip.store(0, std::memory_order_relaxed);
+}
 Session::Status Session::status() const {
     const auto& cfg = engine_.config();
     const auto  st  = engine_.stats();

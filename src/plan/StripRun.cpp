@@ -108,6 +108,17 @@ void runStrip(StripNodeState& s,
     s.curGainR = tR;
     s.curMute  = muteTarget;
 
+    // Метр: пик пост-фейдерного сигнала. Ловим клип выше 1.0.
+    {
+        float peak = peakOf(s.postL, n);
+        const float pr = peakOf(s.postR, n);
+        if (pr > peak) peak = pr;
+        s.meterPeak.store(peak, std::memory_order_relaxed);
+        s.meterPeakDb.store(peak > 1e-6f ? 20.0f * std::log10(peak) : -60.0f,
+                            std::memory_order_relaxed);
+        if (peak > 1.0f) s.clip.store(1, std::memory_order_relaxed);
+    }
+
     // Main — ровно в одну точку: мастер или вход группы.
     // stripTargets() заранее положил указатель туда, куда идёт main.
     if (t.mainL) {

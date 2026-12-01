@@ -93,6 +93,16 @@ int Plan::run(const float* const* in, int numIn,
     master.curGain = gainTarget;
     master.curLim  = limTarget;
 
+    // Метр мастера
+    {
+        float peak = peakOf(masterL, n);
+        const float pr = peakOf(masterR, n);
+        if (pr > peak) peak = pr;
+        master.masterPeak.store(peak, std::memory_order_relaxed);
+        master.masterPeakDb.store(peak > 1e-6f ? 20.0f * std::log10(peak) : -60.0f,
+                                  std::memory_order_relaxed);
+    }
+
     // Выходная матрица.
     for (auto& o : outs) {
         if (o.physOut < 0 || o.physOut >= numOut || !out[o.physOut]) continue;

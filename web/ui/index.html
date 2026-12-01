@@ -6,7 +6,6 @@
 <style>
   body{display:flex;flex-direction:column;overflow:hidden}
 
-  /* ---- верхняя строка: бренд + режимы ---- */
   .top{display:flex;align-items:center;gap:10px;padding:10px 18px;
        border-bottom:1px solid var(--edge);background:rgba(20,22,26,.86);z-index:10}
   .brand{font:700 16px 'Segoe UI';letter-spacing:4px;color:var(--dim);margin-right:10px}
@@ -16,29 +15,37 @@
         background:transparent;border:1px solid transparent}
   .mode:hover{color:var(--dim);background:rgba(255,255,255,.03)}
   .mode.active{color:var(--info);border-color:rgba(79,195,247,.45);
-               background:rgba(79,195,247,.08);
-               box-shadow:0 0 12px rgba(79,195,247,.18) inset}
+               background:rgba(79,195,247,.08)}
   .grow{flex:1}
   .stat{font:12px ui-monospace,monospace;color:var(--faint)}
+  .stat.bad{color:var(--danger)}
+  .stat.warn{color:var(--warn)}
   .btn-editor{font:700 12.5px 'Segoe UI';letter-spacing:1px;height:32px;padding:0 16px;
     border-radius:6px;cursor:pointer;text-transform:uppercase;
     background:linear-gradient(180deg,var(--raised),var(--panel2));
     border:1px solid var(--edgeHi);color:var(--dim)}
   .btn-editor.on{background:linear-gradient(180deg,#4fc3f7,#0288d1);border-color:#81d4fa;
     color:#04222e;box-shadow:0 0 16px rgba(79,195,247,.4)}
+  .btn-start{font:700 12.5px 'Segoe UI';letter-spacing:1px;height:32px;padding:0 16px;
+    border-radius:6px;cursor:pointer;text-transform:uppercase;color:#04220f;
+    background:linear-gradient(180deg,#3ddc84,#1f9b57);border:1px solid #63e5a0}
+  .btn-start.stop{background:linear-gradient(180deg,#ff6b6b,#c62828);border-color:#ff9a9a;
+    color:#2a0505}
 
-  /* ---- поле экрана ---- */
   .deck{flex:1;min-height:0;overflow:auto;padding:16px 0 60px 12px;
         display:flex;align-items:flex-start;gap:14px}
   .deck .zone{display:flex}
   .zone-label{font:600 10.5px 'Segoe UI';letter-spacing:1.4px;color:var(--faint);
               text-transform:uppercase;margin:0 0 8px 4px}
-  .zone-wrap{display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start}
+  .zone-wrap{display:flex;flex-direction:column;align-items:flex-start}
   .hint{position:fixed;left:12px;bottom:52px;font:600 10.5px ui-monospace,monospace;
         color:var(--info);background:rgba(79,195,247,.1);border:1px solid rgba(79,195,247,.3);
         padding:4px 9px;border-radius:5px;z-index:70}
-  .editor-help{position:fixed;left:12px;bottom:16px;font:12px 'Segoe UI';color:var(--faint);
-               z-index:70}
+  .toast{position:fixed;right:16px;bottom:60px;z-index:200;display:flex;flex-direction:column;
+         gap:8px;align-items:flex-end}
+  .toast div{background:rgba(20,22,26,.96);border:1px solid var(--edgeHi);color:var(--txt);
+    padding:9px 14px;border-radius:7px;font:13px 'Segoe UI';box-shadow:0 8px 24px rgba(0,0,0,.5)}
+  .toast div.err{border-color:#6e3438;color:#ffb0b0}
 </style>
 </head>
 <body>
@@ -47,12 +54,14 @@
   <span class="brand">MIX.G</span>
   <div class="modes" id="modes"></div>
   <span class="grow"></span>
-  <span class="stat" id="stat">48 kHz · блок 64 · 0 xrun</span>
+  <span class="stat" id="stat">нет связи</span>
   <button class="btn-editor" id="editBtn">Редактор</button>
+  <button class="btn-start" id="runBtn">ПУСК</button>
 </div>
 
 <div class="deck" id="deck"></div>
-<div class="hint" id="hint" style="display:none">МАКЕТ A · элементы из approved-референса</div>
+<div class="hint" id="hint" style="display:none"></div>
+<div class="toast" id="toast"></div>
 
 <script type="module">
 import * as M from './layout-model.js';
@@ -60,45 +69,46 @@ import { renderZone } from './renderer.js';
 import { LayoutEditor, buildPropertyPanel } from './editor.js';
 import { renderEditScreen } from './edit-screen.js';
 import { renderAuxFxScreen } from './auxfx-screen.js';
+import { api, startMeterPolling } from './api-client.js';
 
-/* --------- модель: начинаем с макета A (по умолчанию) --------- */
+/* ==========================================================================
+   Состояние приложения
+   ========================================================================== */
 let layout = M.makeLayout(M.defaultScreens());
 let currentMode = 'mix';
-
-/* --------- демо-данные сессии (позже придут из /api/state) --------- */
-const CH = ['KICK','SNARE','HATS','BASS','GUITAR','KEYS','VOX','FX'];
-const SESSION = {
-  channels: CH.map((n,i) => ({ id:'c'+i, name:n, color:M.ACCENTS[i%8], value:-4-i*0.7,
-    slots: i === 0 ? [{type:'gate'},{type:'eq8'},{type:'comp'}] : [] })),
-  subgroup: [{id:'s0',name:'DRUMS',color:M.ACCENTS[0],value:-2,slots:[]},
-             {id:'s1',name:'SYNTH',color:M.ACCENTS[2],value:-5,slots:[]}],
-  aux:      [{id:'a0',name:'AUX 1',color:M.ACCENTS[1],value:0,slots:[]},
-             {id:'a1',name:'AUX 2',color:M.ACCENTS[1],value:0,slots:[]}],
-  fx:       [{id:'f0',name:'FX 1',color:M.ACCENTS[6],value:-6,slots:[]}],
-  master:   [{id:'m',name:'MASTER',color:'--warn',value:-1.5,slots:[]}]
-};
-
-/* активный объект для EDIT: все каналы+шины+FX+AUX подряд, как лента */
-const EDIT_ITEMS = [...SESSION.channels, ...SESSION.subgroup, ...SESSION.fx, ...SESSION.aux];
 let editIndex = 0;
-
-/* активные вкладки AUX / FX */
 let auxActive = 0, fxActive = 0;
 
-/* источники посылов (каналы + сабгруппы), с сохранением уровней по шинам */
-const SEND_SOURCES = [...SESSION.channels, ...SESSION.subgroup];
-for (const s of SEND_SOURCES) s.sendLevels = s.sendLevels || [];
+/** Снимок сессии с сервера (пересобирается по /api/state). */
+let session = { strips: [], buses: [], outs: [], master: {}, ready: false };
 
-const ZONE_LABELS = { channels:'Каналы', subgroup:'Сабгруппы', aux:'AUX', fx:'FX', master:'Мастер' };
+/** Последние метры (обновляются 20 раз/с). */
+let meters = { strips: [], buses: [], master: { db: -60 } };
 
-/* --------- элементы управления --------- */
+const ACCENT_CYCLE = M.ACCENTS;
+const colorFor = (i) => ACCENT_CYCLE[i % ACCENT_CYCLE.length];
+
 const deck = document.getElementById('deck');
 const modesEl = document.getElementById('modes');
 const editBtn = document.getElementById('editBtn');
+const runBtn = document.getElementById('runBtn');
+const statEl = document.getElementById('stat');
 
-let editor = null;
-let props = null;
+let editor = null, props = null;
 
+/* ---------- уведомления ---------- */
+function toast(text, isErr) {
+  const box = document.getElementById('toast');
+  const d = document.createElement('div');
+  if (isErr) d.className = 'err';
+  d.textContent = text;
+  box.appendChild(d);
+  setTimeout(() => d.remove(), 3200);
+}
+
+/* ==========================================================================
+   Элементы управления
+   ========================================================================== */
 M.MODE_ORDER.forEach(m => {
   const b = document.createElement('button');
   b.className = 'mode' + (m === currentMode ? ' active' : '');
@@ -108,25 +118,69 @@ M.MODE_ORDER.forEach(m => {
   modesEl.appendChild(b);
 });
 
-/* --------- контекст полосы для рендера --------- */
-function makeCtx(item, zoneKind) {
-  const vals = { faderDb: item.value, pan: 0 };
-  const states = { mute:false, solo:false };
-  return {
-    scope: 'template',
-    zone: zoneKind,
-    color: item.color,
-    title: () => item.name,
-    titleColor: () => item.color,
-    value: (p) => vals[p],
-    set: (p,v) => { vals[p] = v; },
-    state: (p) => states[p],
-    toggle: (p,on) => { states[p] = on; },
-    level: () => 0.3 + 0.4*Math.abs(Math.sin(performance.now()/900 + item.name.length))
-  };
+/* ==========================================================================
+   Загрузка состояния с сервера
+   ========================================================================== */
+async function refreshState() {
+  try {
+    const st = await api.state();
+    session.strips = (st.strips || []).map((s, i) => ({
+      id: s.id ?? i,
+      name: s.name || `CH ${(s.id ?? i) + 1}`,
+      color: colorFor(s.id ?? i),
+      value: s.fader_db ?? 0,
+      pan: s.pan ?? 0,
+      mute: !!s.mute, solo: !!s.solo,
+      input: s.input,
+      group: s.group,
+      main: !!s.main,
+      sends: s.sends || [],
+      slots: s.slots || []
+    }));
+    session.buses = (st.buses || []).map((b, i) => ({
+      id: b.id ?? i,
+      name: b.name || `BUS ${(b.id ?? i) + 1}`,
+      color: colorFor((b.id ?? i) + 4),
+      value: b.fader_db ?? 0,
+      mute: !!b.mute, solo: !!b.solo,
+      slots: b.slots || []
+    }));
+    session.master = {
+      name: 'MASTER', color: '--warn',
+      value: st.master?.gain_db ?? -1.5,
+      slots: []
+    };
+    session.ready = true;
+    render();
+  } catch (e) {
+    session.ready = false;
+    statEl.textContent = 'движок не отвечает';
+    statEl.className = 'stat bad';
+  }
 }
 
-/* --------- отрисовка экрана --------- */
+/* ==========================================================================
+   Метры с сервера → DOM
+   ========================================================================== */
+function applyMeters() {
+  deck.querySelectorAll('[data-strip-id]').forEach(el => {
+    const kind = el.dataset.zone;
+    const id = Number(el.dataset.stripId);
+    const arr = kind === 'channels' ? meters.strips : (kind === 'subgroup' ? meters.buses : null);
+    const m = arr && arr.find(x => x.id === id);
+    const bar = el.querySelector('.ch-meter-bar');
+    if (bar && m) {
+      const frac = Math.max(0, Math.min(1, (m.db + 60) / 60));   // −60..0 дБ
+      bar.style.height = (frac * 100) + '%';
+    }
+    const led = el.querySelector('.clip-led');
+    if (led && m) led.classList.toggle('on', !!m.clip);
+  });
+}
+
+/* ==========================================================================
+   Отрисовка
+   ========================================================================== */
 function render() {
   modesEl.querySelectorAll('.mode').forEach(b =>
     b.classList.toggle('active', b.dataset.mode === currentMode));
@@ -135,65 +189,142 @@ function render() {
   deck.style.padding = '';
   const screen = layout.screens.find(s => s.mode === currentMode) || layout.screens[0];
 
-  if (currentMode === 'mix') {
-    for (const z of screen.zones) {
-      const wrap = document.createElement('div');
-      wrap.className = 'zone-wrap';
-      const lab = document.createElement('div');
-      lab.className = 'zone-label';
-      lab.textContent = ZONE_LABELS[z.kind] || z.kind;
-      const tpl = M.templateFor(screen, z.kind);
-      const zoneEl = renderZone(screen, z, SESSION[z.kind] || [], tpl,
-                                item => makeCtx(item, z.kind));
-      wrap.append(lab, zoneEl);
-      deck.appendChild(wrap);
-    }
-  } else if (currentMode === 'edit') {
-    const ed = renderEditScreen({
-      screen,
-      session: { kind: 'channels', items: EDIT_ITEMS },
-      activeIndex: editIndex,
-      onSelectIndex: i => { editIndex = i; render(); },
-      onTabChange: () => render(),
-      onSlotPick: i => { console.log('выбор плагина для слота', i + 1); },
-      onSlotSkip: i => { console.log('пропустить слот', i + 1); }
-    });
-    deck.appendChild(ed);
-    deck.style.padding = '0';
-  } else if (currentMode === 'aux' || currentMode === 'fx') {
-    const isAux = currentMode === 'aux';
-    const ed = renderAuxFxScreen({
-      screen,
-      kind: currentMode,
-      busItems: isAux ? SESSION.aux : SESSION.fx,
-      sourceItems: SEND_SOURCES,
-      activeBus: isAux ? auxActive : fxActive,
-      onSelectBus: i => { if (isAux) auxActive = i; else fxActive = i; render(); }
-    });
-    deck.appendChild(ed);
-    deck.style.padding = '0';
-  } else {
-    const ph = document.createElement('div');
-    ph.style.cssText = 'padding:40px;color:var(--faint);font:14px "Segoe UI"';
-    ph.textContent = `Режим ${M.MODE_LABELS[currentMode]} — проектируется`;
-    deck.appendChild(ph);
+  if (!session.ready) {
+    deck.appendChild(notice('Движок не подключён', 'Нажмите «ПУСК», чтобы открыть устройство.'));
+    return;
   }
 
-  // Подключить редактор к новому DOM
-  if (editor) {
-    editor.screen = screen;
-    editor.root = deck;
-    editor.bindDom = bindEditorDom;
-    bindEditorDom();
-    editorsSetScreen(screen);
+  if (currentMode === 'mix') renderMix(screen);
+  else if (currentMode === 'edit') renderEdit(screen);
+  else if (currentMode === 'aux' || currentMode === 'fx') renderAuxFx(screen);
+}
+
+function notice(title, text) {
+  const d = document.createElement('div');
+  d.style.cssText = 'padding:40px;color:var(--faint);font:14px "Segoe UI"';
+  d.innerHTML = `<div style="font:600 15px 'Segoe UI';color:var(--dim);margin-bottom:8px">${title}</div>${text}`;
+  return d;
+}
+
+/* ---------- MIX ---------- */
+const ZONE_LABELS = { channels:'Каналы', subgroup:'Сабгруппы', aux:'AUX', fx:'FX', master:'Мастер' };
+
+function zoneItems(kind) {
+  if (kind === 'channels') return session.strips;
+  if (kind === 'subgroup') return session.buses;
+  if (kind === 'master')   return [session.master];
+  return [];   // AUX/FX в движке пока нет — в MIX не показываем
+}
+
+const liveCtx = new Map();   // ключ zone:id → { value, set, ... }
+
+function ctxFor(kind, item) {
+  const key = `${kind}:${item.id}`;
+  let c = liveCtx.get(key);
+  if (c) { c.item = item; return c; }
+  c = {
+    item,
+    scope: 'template',
+    zone: kind,
+    color: item.color,
+    title: () => c.item.name,
+    titleColor: () => c.item.color,
+    value: (p) => p === 'pan' ? (c.item.pan ?? 0) : c.item.value,
+    set: (p, v) => {
+      if (p === 'pan') c.item.pan = v; else if (p === 'faderDb') c.item.value = v;
+      sendParam(c.item, kind, p, v);
+    },
+    state: (p) => !!c.item[p],
+    toggle: (p, on) => {
+      c.item[p] = on;
+      sendParam(c.item, kind, p, on ? 1 : 0);
+    },
+    level: () => 0
+  };
+  liveCtx.set(key, c);
+  return c;
+}
+
+function sendParam(item, kind, param, value) {
+  const target = kind === 'master' ? 'master'
+               : kind === 'subgroup' ? 'bus' : 'strip';
+  api.param(target, target === 'master' ? 0 : item.id, param, value)
+     .catch(e => toast('параметр не применён: ' + e.message, true));
+}
+
+function renderMix(screen) {
+  for (const z of screen.zones) {
+    const items = zoneItems(z.kind);
+    if (!items.length) continue;
+    const wrap = document.createElement('div');
+    wrap.className = 'zone-wrap';
+    const lab = document.createElement('div');
+    lab.className = 'zone-label';
+    lab.textContent = ZONE_LABELS[z.kind] || z.kind;
+    const tpl = M.templateFor(screen, z.kind);
+    const zoneEl = renderZone(screen, z, items, tpl, item => ctxFor(z.kind, item));
+    // data-атрибуты для метров
+    zoneEl.querySelectorAll('.strip').forEach((stripEl, i) => {
+      stripEl.dataset.stripId = items[i]?.id ?? i;
+      stripEl.dataset.zone = z.kind;
+    });
+    wrap.append(lab, zoneEl);
+    deck.appendChild(wrap);
   }
+  bindEditorDom();
 }
 
-/* --------- редактор --------- */
-function editorsSetScreen(screen) {
-  editor.screen = screen;
+/* ---------- EDIT ---------- */
+const EDIT_SOURCES = () => [...session.strips, ...session.buses];
+
+function renderEdit(screen) {
+  const items = EDIT_SOURCES();
+  if (editIndex >= items.length) editIndex = 0;
+  const ed = renderEditScreen({
+    screen,
+    session: { kind: 'channels', items },
+    activeIndex: editIndex,
+    onSelectIndex: i => { editIndex = i; render(); },
+    onTabChange: () => render(),
+    onSlotPick: i => pickPlugin(i),
+    onSlotSkip: () => {}
+  });
+  deck.appendChild(ed);
+  deck.style.padding = '0';
 }
 
+async function pickPlugin(slotIndex) {
+  try {
+    const { plugins } = await api.plugins();
+    if (!plugins.length) { toast('CLAP-плагины не найдены'); return; }
+    const p = plugins[0];
+    const ch = EDIT_SOURCES()[editIndex]?.id ?? 0;
+    await api.slotAddPlugin(ch, p.path, p.id);
+    toast(`Загружен ${p.name} в слот ${slotIndex + 1}`);
+    await refreshState();
+  } catch (e) { toast(e.message, true); }
+}
+
+/* ---------- AUX / FX ---------- */
+function renderAuxFx(screen) {
+  const isAux = currentMode === 'aux';
+  // У движка пока нет AUX/FX-шин — показываем то, что есть (сабгруппы) как цели.
+  const buses = session.buses.length ? session.buses : [{ id:0, name:'BUS 1', color:'--a2' }];
+  const ed = renderAuxFxScreen({
+    screen,
+    kind: currentMode,
+    busItems: buses,
+    sourceItems: session.strips,
+    activeBus: Math.min(isAux ? auxActive : fxActive, buses.length - 1),
+    onSelectBus: i => { if (isAux) auxActive = i; else fxActive = i; render(); }
+  });
+  deck.appendChild(ed);
+  deck.style.padding = '0';
+}
+
+/* ==========================================================================
+   Редактор раскладки
+   ========================================================================== */
 function bindEditorDom() {
   if (!editor || !editor.enabled) return;
   deck.querySelectorAll('.block').forEach(box => {
@@ -212,7 +343,6 @@ function bindEditorDom() {
   });
 }
 
-/* --------- инициализация --------- */
 editor = new LayoutEditor({
   screen: layout.screens[0],
   root: deck,
@@ -221,16 +351,11 @@ editor = new LayoutEditor({
 });
 
 props = buildPropertyPanel({
-  onAdd: kind => {
-    editor.addBlock(kind, 0, editor.template().h);
-  },
-  onZoneChange: kind => {
-    editor.setActiveZone(kind);
-    render();
-  },
+  onAdd: kind => editor.addBlock(kind, 0, editor.template().h),
   onDelete: () => editor.removeSelected(),
   onDuplicate: () => editor.duplicateSelected(),
-  onChanged: () => render()
+  onChanged: () => render(),
+  onZoneChange: kind => { editor.setActiveZone(kind); render(); }
 });
 document.body.appendChild(props.el);
 
@@ -239,22 +364,62 @@ editBtn.addEventListener('click', () => {
   editor.setEnabled(on);
   editBtn.classList.toggle('on', on);
   document.body.classList.toggle('editing-mode', on);
-  document.getElementById('hint').style.display = on ? 'block' : 'none';
-  document.getElementById('hint').textContent = on
-    ? 'РЕДАКТОР · тяните блоки по сетке · уголок = размер'
-    : 'МАКЕТ A · элементы из approved-референса';
+  const hint = document.getElementById('hint');
+  hint.style.display = on ? 'block' : 'none';
+  hint.textContent = 'РЕДАКТОР · тяните блоки по сетке · уголок = размер';
   render();
 });
 
-render();
+/* ==========================================================================
+   ПУСК / СТОП движка
+   ========================================================================== */
+let running = false;
 
-/* живой метр */
-(function tick(now) {
-  deck.querySelectorAll('.ch-meter-bar').forEach((bar, i) => {
-    const v = 0.22 + 0.5*Math.abs(Math.sin(now/520 + i*0.7));
-    bar.style.height = (v*100)+'%';
-  });
-  requestAnimationFrame(tick);
-})(performance.now());
+runBtn.addEventListener('click', async () => {
+  try {
+    if (!running) {
+      await api.startEngine({ in_device: 'null', out_device: 'null', rate: 48000, period: 64 });
+      running = true;
+      runBtn.textContent = 'СТОП';
+      runBtn.classList.add('stop');
+      toast('Движок запущен (null-устройство)');
+      await refreshState();
+    } else {
+      await api.stopEngine();
+      running = false;
+      runBtn.textContent = 'ПУСК';
+      runBtn.classList.remove('stop');
+      toast('Движок остановлен');
+    }
+  } catch (e) { toast('ошибка движка: ' + e.message, true); }
+});
+
+/* ==========================================================================
+   Статус + метры
+   ========================================================================== */
+async function pollStatus() {
+  try {
+    const s = await api.status();
+    if (!s.running) {
+      statEl.textContent = 'движок остановлен';
+      statEl.className = 'stat warn';
+      running = false; runBtn.textContent = 'ПУСК'; runBtn.classList.remove('stop');
+    } else {
+      statEl.textContent = `${s.rate} Гц · блок ${s.period} · ${s.xruns} xrun · ${s.dsp_load_pct.toFixed(1)}%`;
+      statEl.className = 'stat' + (s.xruns > 0 ? ' warn' : '');
+      running = true; runBtn.textContent = 'СТОП'; runBtn.classList.add('stop');
+    }
+  } catch {
+    statEl.textContent = 'нет связи с движком';
+    statEl.className = 'stat bad';
+  }
+}
+
+startMeterPolling(m => { meters = m; applyMeters(); }, 50);
+setInterval(pollStatus, 1000);
+
+/* старт */
+pollStatus();
+refreshState();
 </script>
 </body></html>

@@ -63,6 +63,12 @@ struct StripNodeState {
     std::atomic<uint8_t> mainOn{1};       // main в destination
     std::atomic<float>   sendDb[kMaxSends]{};
 
+    // Метр: пик блока после фейдера и пана (как в референсе — столбик).
+    // fast-path чтения из UI; обновляется RT один раз на блок.
+    std::atomic<float>   meterPeak{0.0f};     // 0..1 линейный
+    std::atomic<float>   meterPeakDb{-60.0f}; // для UI
+    std::atomic<uint8_t> clip{0};             // 1 = перегруз, сбрасывается UI
+
     StereoDelay inputDelay;
     StereoDelay pdc;
 
@@ -94,6 +100,11 @@ struct BusNodeState {
     std::atomic<uint8_t> mute{0};
     std::atomic<uint8_t> solo{0};
     std::atomic<uint8_t> mainOn{1};
+
+    // Метр (см. StripNodeState)
+    std::atomic<float>   meterPeak{0.0f};
+    std::atomic<float>   meterPeakDb{-60.0f};
+    std::atomic<uint8_t> clip{0};
 
     int     ownLatency  = 0;      // сумма latency ядер цепочки шины
 
@@ -136,6 +147,10 @@ struct MasterNodeState {
     float curGain = 1.0f;
     float curLim  = 1.0f;
     float curSoloMute = 1.0f;   // ramp уровня приглушения
+
+    // Метр мастера
+    std::atomic<float> masterPeak{0.0f};
+    std::atomic<float> masterPeakDb{-60.0f};
 };
 
 } // namespace mixg

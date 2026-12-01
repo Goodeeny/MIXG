@@ -57,6 +57,10 @@ public:
     bool trySetBusParam(int bus, const std::string& name, float v) noexcept;
     bool trySetMasterParam(const std::string& name, float v) noexcept;
 
+    // Метры и клипы для UI (RT уже положил их в атомики плана).
+    float masterMeterDb() const noexcept;
+    void  clearClips() noexcept;
+
     // Статистика для API.
     struct Status {
         bool     running       = false;

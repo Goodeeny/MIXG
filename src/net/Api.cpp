@@ -361,8 +361,53 @@ bool Api::start(const std::string& bindAddr, int port, std::string& err) {
         } catch (const std::exception&) { res.status = 400; }
     });
 
-    // Отдаём статику из ./web (если есть).
-    svr->set_mount_point("/", "web");
+    // GET /api/meters — уровни всех узлов для UI (опрашивается 15–30 раз/с).
+    // Отдаёт только метры и клипы — лёгкий ответ без всего состояния.
+    svr->Get("/api/meters", [this](const httplib::Request&, httplib::Response& res) {
+        const Plan* p = session_.plan();
+        json strips = json::array();
+        json buses  = json::array();
+        if (p) {
+            for (int i = 0; i < p->strips.size(); ++i) {
+                const auto& s = p->strips[i];
+                strips.push_back({
+                    { "id", i },
+                    { "db", s.meterPeakDb.load(std::memory_order_relaxed) },
+                    { "peak", s.meterPeak.load(std::memory_order_relaxed) },
+                    { "clip", s.clip.load(std::memory_order_relaxed) != 0 }
+                });
+            }
+            for (int i = 0; i < p->buses.size(); ++i) {
+                const auto& b = p->buses[i];
+                buses.push_back({
+                    { "id", i },
+                    { "db", b.meterPeakDb.load(std::memory_order_relaxed) },
+                    { "peak", b.meterPeak.load(std::memory_order_relaxed) },
+                    { "clip", b.clip.load(std::memory_order_relaxed) != 0 }
+                });
+            }
+        }
+        json j = { { "strips", strips }, { "buses", buses }, { "master",
+                    { { "db", p ? session_.masterMeterDb() : -60.0f } } } };
+        res.set_header("Cache-Control", "no-store");
+        res.set_content(j.dump(), "application/json");
+    });
+
+    // POST /api/clip/clear — погасить лампочки клипа (все).
+    svr->Post("/api/clip/clear", [this](const httplib::Request&, httplib::Response& res) {
+        session_.clearClips();
+        res.set_content(R"({"ok":true})", "application/json");
+    });
+
+    // Отдаём статику UI. Путь ищем относительно бинарника и CWD:
+    //   ./web (запуск из корня репо) и ../web (запуск из build/).
+    for (const char* dir : { "web", "../web" }) {
+        if (svr->set_mount_point("/", dir)) break;
+    }
+    // Корень → UI микшера.
+    svr->Get("/", [](const httplib::Request&, httplib::Response& res) {
+        res.set_redirect("/ui/index.html");
+    });
 
     std::thread([this, svr, bindAddr, port]() {
         svr->listen(bindAddr.c_str(), port);

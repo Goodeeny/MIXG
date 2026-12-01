@@ -708,6 +708,8 @@ bool Api::start(const std::string& bindAddr, int port, std::string& err) {
         const Plan* p = session_.plan();
         json strips = json::array();
         json buses  = json::array();
+        json auxes  = json::array();
+        json fx     = json::array();
         if (p) {
             for (int i = 0; i < p->strips.size(); ++i) {
                 const auto& s = p->strips[i];
@@ -727,8 +729,29 @@ bool Api::start(const std::string& bindAddr, int port, std::string& err) {
                     { "clip", b.clip.load(std::memory_order_relaxed) != 0 }
                 });
             }
+            // AUX и FX — отдельные полосы в MIX; без них их метры мертвы.
+            for (int i = 0; i < p->auxes.size(); ++i) {
+                const auto& a = p->auxes[i];
+                auxes.push_back({
+                    { "id", i },
+                    { "db", a.meterPeakDb.load(std::memory_order_relaxed) },
+                    { "peak", a.meterPeak.load(std::memory_order_relaxed) },
+                    { "clip", a.clip.load(std::memory_order_relaxed) != 0 }
+                });
+            }
+            for (int i = 0; i < p->fx.size(); ++i) {
+                const auto& f = p->fx[i];
+                fx.push_back({
+                    { "id", i },
+                    { "db", f.meterPeakDb.load(std::memory_order_relaxed) },
+                    { "peak", f.meterPeak.load(std::memory_order_relaxed) },
+                    { "clip", f.clip.load(std::memory_order_relaxed) != 0 }
+                });
+            }
         }
-        json j = { { "strips", strips }, { "buses", buses }, { "master",
+        json j = { { "strips", strips }, { "buses", buses },
+                   { "auxes", auxes }, { "fx", fx },
+                   { "master",
                     { { "db", p ? session_.masterMeterDb() : -60.0f } } } };
         res.set_header("Cache-Control", "no-store");
         res.set_content(j.dump(), "application/json");

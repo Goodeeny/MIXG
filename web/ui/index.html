@@ -196,11 +196,21 @@ async function refreshState() {
    Метры с сервера → DOM
    ========================================================================== */
 function applyMeters() {
+  const byZone = {
+    channels: meters.strips,
+    subgroup: meters.buses,
+    aux:      meters.auxes,
+    fx:       meters.fx
+  };
   deck.querySelectorAll('[data-strip-id]').forEach(el => {
     const kind = el.dataset.zone;
     const id = Number(el.dataset.stripId);
-    const arr = kind === 'channels' ? meters.strips : (kind === 'subgroup' ? meters.buses : null);
-    const m = arr && arr.find(x => x.id === id);
+
+    // Мастер — единственная полоса, метер не по id, а общий.
+    const m = kind === 'master'
+      ? (meters.master ? { db: meters.master.db, clip: false } : null)
+      : (byZone[kind] || []).find(x => x.id === id);
+
     const bar = el.querySelector('.ch-meter-bar');
     if (bar && m) {
       const frac = Math.max(0, Math.min(1, (m.db + 60) / 60));   // −60..0 дБ

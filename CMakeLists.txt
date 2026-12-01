@@ -113,4 +113,19 @@ target_include_directories(mixg_session_test PRIVATE
 )
 target_compile_options(mixg_session_test PRIVATE -O2 -Wall -Wextra -Wno-unused-parameter)
 add_test(NAME mixg_session_test COMMAND mixg_session_test)
+
+add_executable(mixg_cfgmodel_test
+    tests/cfgmodel_test.cpp
+    src/control/Session.cpp
+    src/control/SessionStore.cpp
+    src/net/Api.cpp
+)
+target_link_libraries(mixg_cfgmodel_test PRIVATE mixg_rt pthread)
+target_include_directories(mixg_cfgmodel_test PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/src
+    ${CMAKE_CURRENT_SOURCE_DIR}/extern/cpp-httplib
+    ${CMAKE_CURRENT_SOURCE_DIR}/extern/json
+)
+target_compile_options(mixg_cfgmodel_test PRIVATE -O2 -Wall -Wextra -Wno-unused-parameter)
+add_test(NAME mixg_cfgmodel_test COMMAND mixg_cfgmodel_test)
 mixg_add_test(mixg_clap_test    tests/clap_test.cpp)

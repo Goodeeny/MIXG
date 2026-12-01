@@ -58,6 +58,7 @@
 import * as M from './layout-model.js';
 import { renderZone } from './renderer.js';
 import { LayoutEditor, buildPropertyPanel } from './editor.js';
+import { renderEditScreen } from './edit-screen.js';
 
 /* --------- модель: начинаем с макета A (по умолчанию) --------- */
 let layout = M.makeLayout(M.defaultScreens());
@@ -66,14 +67,19 @@ let currentMode = 'mix';
 /* --------- демо-данные сессии (позже придут из /api/state) --------- */
 const CH = ['KICK','SNARE','HATS','BASS','GUITAR','KEYS','VOX','FX'];
 const SESSION = {
-  channels: CH.map((n,i) => ({ id:'c'+i, name:n, color:M.ACCENTS[i%8], value:-4-i*0.7 })),
-  subgroup: [{id:'s0',name:'DRUMS',color:M.ACCENTS[0],value:-2},
-             {id:'s1',name:'SYNTH',color:M.ACCENTS[2],value:-5}],
-  aux:      [{id:'a0',name:'AUX 1',color:M.ACCENTS[1],value:0},
-             {id:'a1',name:'AUX 2',color:M.ACCENTS[1],value:0}],
-  fx:       [{id:'f0',name:'FX 1',color:M.ACCENTS[6],value:-6}],
-  master:   [{id:'m',name:'MASTER',color:'--warn',value:-1.5}]
+  channels: CH.map((n,i) => ({ id:'c'+i, name:n, color:M.ACCENTS[i%8], value:-4-i*0.7,
+    slots: i === 0 ? [{type:'gate'},{type:'eq8'},{type:'comp'}] : [] })),
+  subgroup: [{id:'s0',name:'DRUMS',color:M.ACCENTS[0],value:-2,slots:[]},
+             {id:'s1',name:'SYNTH',color:M.ACCENTS[2],value:-5,slots:[]}],
+  aux:      [{id:'a0',name:'AUX 1',color:M.ACCENTS[1],value:0,slots:[]},
+             {id:'a1',name:'AUX 2',color:M.ACCENTS[1],value:0,slots:[]}],
+  fx:       [{id:'f0',name:'FX 1',color:M.ACCENTS[6],value:-6,slots:[]}],
+  master:   [{id:'m',name:'MASTER',color:'--warn',value:-1.5,slots:[]}]
 };
+
+/* активный объект для EDIT: все каналы+шины+FX+AUX подряд, как лента */
+const EDIT_ITEMS = [...SESSION.channels, ...SESSION.subgroup, ...SESSION.fx, ...SESSION.aux];
+let editIndex = 0;
 
 const ZONE_LABELS = { channels:'Каналы', subgroup:'Сабгруппы', aux:'AUX', fx:'FX', master:'Мастер' };
 
@@ -118,6 +124,7 @@ function render() {
     b.classList.toggle('active', b.dataset.mode === currentMode));
 
   deck.innerHTML = '';
+  deck.style.padding = '';
   const screen = layout.screens.find(s => s.mode === currentMode) || layout.screens[0];
 
   if (currentMode === 'mix') {
@@ -133,8 +140,19 @@ function render() {
       wrap.append(lab, zoneEl);
       deck.appendChild(wrap);
     }
+  } else if (currentMode === 'edit') {
+    const ed = renderEditScreen({
+      screen,
+      session: { kind: 'channels', items: EDIT_ITEMS },
+      activeIndex: editIndex,
+      onSelectIndex: i => { editIndex = i; render(); },
+      onTabChange: () => render(),
+      onSlotPick: i => { console.log('выбор плагина для слота', i + 1); },
+      onSlotSkip: i => { console.log('пропустить слот', i + 1); }
+    });
+    deck.appendChild(ed);
+    deck.style.padding = '0';
   } else {
-    // Заглушки остальных режимов до следующего шага
     const ph = document.createElement('div');
     ph.style.cssText = 'padding:40px;color:var(--faint);font:14px "Segoe UI"';
     ph.textContent = `Режим ${M.MODE_LABELS[currentMode]} — проектируется`;

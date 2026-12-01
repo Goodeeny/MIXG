@@ -1,0 +1,278 @@
+/* ==========================================================================
+   MIX.G — режим EDIT (окно редактирования активного канала/шины).
+
+   Устроено так:
+     ┌ вкладки: CFG · СЛОТ1 · … · СЛОТn ───────────────┐
+     │ большой стрип активного канала (шаблон этой зоны) │
+     ├───────────────────────────────────────────────────┤
+     │ лента остальных каналов/шин — клик переключает    │
+     └───────────────────────────────────────────────────┘
+
+   Содержимое вкладки:
+     CFG    — имя, цвет, вход/выход, ассинг в сабгруппы, пре/пост, фаза, trim
+     СЛОТn  — плагин слота; пустой слот → «выбрать плагин» + «Пропустить»
+   ========================================================================== */
+
+import { renderStrip, renderBlock, drawKnob } from './renderer.js';
+import { templateFor } from './layout-model.js';
+
+const el = (tag, cls, html) => {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (html != null) e.innerHTML = html;
+  return e;
+};
+
+const cssColor = (name) => getComputedStyle(document.documentElement)
+  .getPropertyValue(name).trim() || '#4fc3f7';
+
+/* ---------- Нативные ядра: фиксированный UI (решение A) ---------- */
+const NATIVE_UI = {
+  eq8:  { label: 'EQ8',       knobs: [
+    ['FREQ', 20, 20000, 1000, true], ['GAIN', -18, 18, 0], ['Q', 0.1, 18, 1.0, true],
+    ['FREQ', 20, 20000, 2500, true], ['GAIN', -18, 18, 0], ['Q', 0.1, 18, 1.0, true]
+  ]},
+  gate: { label: 'Gate',      knobs: [
+    ['THR', -80, 0, -40], ['RANGE', 0, 96, 60], ['ATTACK', 0.1, 200, 1, true],
+    ['RELEASE', 1, 2000, 120, true], ['HOLD', 0, 500, 0], ['ZONE', 0, 1, 0]
+  ]},
+  comp: { label: 'Compressor', knobs: [
+    ['THR', -60, 0, -18], ['RATIO', 1, 20, 4], ['ATTACK', 0.1, 200, 10, true],
+    ['RELEASE', 1, 2000, 120, true], ['KNEE', 0, 30, 6], ['MAKEUP', 0, 24, 0]
+  ]},
+  delay:{ label: 'Delay',     knobs: [['TIME', 0, 2000, 250, true]] }
+};
+
+/* ---------- Карточка нативного плагина (фиксированный UI) ---------- */
+function nativePluginCard(type) {
+  const ui = NATIVE_UI[type];
+  const card = el('div', 'slot-card native');
+  const head = el('div', 'slot-head');
+  head.append(
+    el('span', 'slot-name', ui?.label || type),
+    el('span', 'slot-tag', 'нативный')
+  );
+  card.appendChild(head);
+
+  const grid = el('div', 'knob-grid');
+  (ui?.knobs || []).forEach(([name, min, max, def, log]) => {
+    const w = el('div', 'mini-knob');
+    const cv = el('canvas', 'mini-knob-cv');
+    const lab = el('div', 'mini-knob-lab', name);
+    w.append(cv, lab);
+    grid.appendChild(w);
+    const norm = log ? Math.log(def / min) / Math.log(max / min) : (def - min) / (max - min);
+    requestAnimationFrame(() => {
+      drawKnob(cv, { size: 64, n: Math.min(1, Math.max(0, norm)), color: cssColor('--a2') });
+    });
+  });
+  card.appendChild(grid);
+  return card;
+}
+
+/* ---------- Пустой слот: выбор плагина + Пропустить ---------- */
+function emptySlotCard(slotIndex, onPick, onSkip) {
+  const card = el('div', 'slot-card empty');
+  const head = el('div', 'slot-head');
+  head.append(el('span', 'slot-name', `Слот ${slotIndex + 1}`),
+              el('span', 'slot-tag', 'пусто'));
+  card.appendChild(head);
+
+  const box = el('div', 'slot-empty-box');
+  box.appendChild(el('div', 'slot-empty-title', 'Плагин не выбран'));
+  box.appendChild(el('div', 'slot-empty-hint',
+    'Выберите плагин или пропустите слот — он останется пустым.'));
+
+  const row = el('div', 'slot-empty-actions');
+  const pick = el('button', 'btn slot-pick', 'Выбрать плагин…');
+  const skip = el('button', 'slot-skip', 'Пропустить');
+  pick.addEventListener('click', onPick);
+  skip.addEventListener('click', onSkip);
+  row.append(pick, skip);
+  box.appendChild(row);
+  card.appendChild(box);
+  return card;
+}
+
+/* ---------- CFG: конфигурация канала ---------- */
+function cfgPane(item, kind) {
+  const wrap = el('div', 'cfg');
+  const grid = el('div', 'cfg-grid');
+
+  const field = (label, node) => {
+    const f = el('label', 'cfg-field');
+    f.append(el('span', 'cfg-label', label), node);
+    grid.appendChild(f);
+    return node;
+  };
+
+  const name = el('input', 'cfg-input'); name.value = item.name || '';
+  field('Имя', name);
+
+  const colors = el('div', 'cfg-colors');
+  ['--a1','--a2','--a3','--a4','--a5','--a6','--a7','--a8'].forEach(c => {
+    const sw = el('button', 'cfg-sw');
+    sw.style.background = `var(${c})`;
+    sw.addEventListener('click', () => {
+      colors.querySelectorAll('.cfg-sw').forEach(x => x.classList.remove('on'));
+      sw.classList.add('on');
+    });
+    if (c === item.color) sw.classList.add('on');
+    colors.appendChild(sw);
+  });
+  field('Цвет', colors);
+
+  const inp = el('select', 'cfg-select');
+  ['None', 'In 1', 'In 2', 'In 3', 'In 4'].forEach(o => inp.append(el('option', null, o)));
+  field('Вход', inp);
+
+  const out = el('select', 'cfg-select');
+  ['Master', 'DRUMS', 'SYNTH', 'BUS 3', 'FX 1'].forEach(o => out.append(el('option', null, o)));
+  field('Выход', out);
+
+  // Ассинг в сабгруппы — чекбоксы
+  const assign = el('div', 'cfg-assign');
+  ['DRUMS', 'SYNTH', 'BUS 3'].forEach(g => {
+    const row = el('label', 'cfg-chk');
+    const box = el('span', 'chk-box');
+    const cb = el('span', 'chk');
+    cb.append(box, document.createTextNode(g));
+    cb.addEventListener('click', () => cb.classList.toggle('on'));
+    if (kind !== 'master') row.append(cb);
+    assign.appendChild(row);
+  });
+  field('Ассинг в сабгруппы', assign);
+
+  const pre = el('label', 'cfg-chk');
+  const preCb = el('span', 'chk on');
+  preCb.append(el('span', 'chk-box'), document.createTextNode('Посылы пре-фейдер'));
+  preCb.addEventListener('click', () => preCb.classList.toggle('on'));
+  pre.append(preCb);
+  field('Посылы', pre);
+
+  const phase = el('label', 'cfg-chk');
+  const ph = el('span', 'chk');
+  ph.append(el('span', 'chk-box'), document.createTextNode('Инверсия фазы'));
+  ph.addEventListener('click', () => ph.classList.toggle('on'));
+  phase.append(ph);
+  field('Фаза', phase);
+
+  const trim = el('input', 'cfg-input');
+  trim.type = 'number'; trim.value = 0; trim.step = 0.5;
+  field('Trim, дБ', trim);
+
+  wrap.appendChild(grid);
+  return wrap;
+}
+
+/* ---------- Окно EDIT ---------- */
+export function renderEditScreen({
+  screen, session, activeIndex, onSelectIndex, onSlotPick, onSlotSkip, onTabChange
+}) {
+  const root = el('div', 'edit-screen');
+
+  // Активный объект и его зона
+  const kind = session.kind || 'channels';
+  const items = session.items || [];
+  const item = items[activeIndex] || items[0] || { name: '—' };
+
+  // ---- вкладки ----
+  const tabs = el('div', 'edit-tabs');
+  const nSlots = screen.editSlots ?? 8;
+  const tabNames = ['CFG', ...Array.from({ length: nSlots }, (_, i) => `СЛОТ ${i + 1}`)];
+  const activeTab = screen.editActiveTab ?? 0;
+  tabNames.forEach((name, i) => {
+    const t = el('button', 'edit-tab' + (i === activeTab ? ' active' : ''), name);
+    t.dataset.tab = i;
+    t.addEventListener('click', () => {
+      screen.editActiveTab = i;
+      if (onTabChange) onTabChange(i);
+    });
+    if (i > 0) {
+      // Долгий тап по вкладке слота — меню (заглушка до следующего шага)
+      let timer = null;
+      t.addEventListener('pointerdown', () => {
+        timer = setTimeout(() => showSlotMenu(t, i - 1), 600);
+      });
+      ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev =>
+        t.addEventListener(ev, () => clearTimeout(timer)));
+    }
+    tabs.appendChild(t);
+  });
+
+  // ---- тело: большой стрип + контент вкладки ----
+  const body = el('div', 'edit-body');
+
+  const bigWrap = el('div', 'edit-strip');
+  const tpl = templateFor(screen, kind);
+  const ctx = {
+    scope: 'template', zone: kind,
+    color: item.color,
+    title: () => item.name,
+    titleColor: () => item.color,
+    value: () => item.value, set: () => {},
+    state: () => false, toggle: () => {},
+    level: () => 0.4
+  };
+  bigWrap.appendChild(renderStrip(screen, tpl, ctx));
+  body.appendChild(bigWrap);
+
+  // содержимое выбранной вкладки
+  const pane = el('div', 'edit-pane');
+  if (activeTab === 0) {
+    pane.appendChild(cfgPane(item, kind));
+  } else {
+    const slotIdx = activeTab - 1;
+    const slot = (item.slots || [])[slotIdx];
+    if (!slot) {
+      pane.appendChild(emptySlotCard(slotIdx,
+        () => onSlotPick && onSlotPick(slotIdx),
+        () => onSlotSkip && onSlotSkip(slotIdx)));
+    } else if (slot.type === 'clap') {
+      // Внешний плагин: UI строится конструктором (решение C) — заглушка.
+      const c = el('div', 'slot-card clap');
+      c.append(
+        el('div', 'slot-head', `<span class="slot-name">${slot.name || 'CLAP'}</span>
+          <span class="slot-tag">внешний</span>`),
+        el('div', 'slot-empty-hint',
+           'UI внешнего плагина собирается конструктором блоков — следующий шаг.')
+      );
+      pane.appendChild(c);
+    } else {
+      pane.appendChild(nativePluginCard(slot.type));
+    }
+  }
+  body.appendChild(pane);
+  root.append(tabs, body);
+
+  // ---- лента остальных каналов/шин ----
+  const strip = el('div', 'edit-ribbon');
+  items.forEach((it, i) => {
+    const mini = el('div', 'edit-mini' + (i === activeIndex ? ' on' : ''));
+    mini.style.setProperty('--fc', `var(${it.color})`);
+    mini.append(
+      el('div', 'edit-mini-name', it.name),
+      el('div', 'edit-mini-meter')
+    );
+    mini.addEventListener('click', () => onSelectIndex && onSelectIndex(i));
+    strip.appendChild(mini);
+  });
+  root.appendChild(strip);
+  return root;
+}
+
+function showSlotMenu(anchor, slotIdx) {
+  const menu = el('div', 'slot-menu');
+  ['Заменить плагин', 'Очистить слот', 'Переместить ▸', 'Копировать в канал…', 'Bypass']
+    .forEach(lbl => {
+      const it = el('button', 'slot-menu-item', lbl);
+      it.addEventListener('click', () => menu.remove());
+      menu.appendChild(it);
+    });
+  const r = anchor.getBoundingClientRect();
+  menu.style.cssText = `position:fixed;left:${r.left}px;top:${r.bottom + 4}px;z-index:200`;
+  document.body.appendChild(menu);
+  setTimeout(() => document.addEventListener('pointerdown', function off(e) {
+    if (!menu.contains(e.target)) { menu.remove(); document.removeEventListener('pointerdown', off); }
+  }), 0);
+}

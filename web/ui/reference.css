@@ -255,3 +255,90 @@ select.sel option{background:#22252d;color:var(--txt)}
 .pp-zones{display:flex;gap:6px;flex-wrap:wrap}
 .pp-zone.on{background:linear-gradient(180deg,#4fc3f7,#0288d1);border-color:#81d4fa;
   color:#04222e;box-shadow:0 0 10px rgba(79,195,247,.35)}
+
+/* ==========================================================================
+   РЕЖИМ EDIT
+   ========================================================================== */
+.edit-screen{display:flex;flex-direction:column;height:100%;min-height:0}
+.edit-tabs{display:flex;gap:3px;padding:0 16px;border-bottom:1px solid var(--edge);
+  overflow-x:auto;flex:0 0 auto}
+.edit-tab{font:600 11.5px 'Segoe UI';letter-spacing:1px;color:var(--faint);
+  padding:10px 15px;border:0;border-bottom:2px solid transparent;background:transparent;
+  cursor:pointer;text-transform:uppercase;white-space:nowrap;user-select:none}
+.edit-tab:hover{color:var(--dim)}
+.edit-tab.active{color:var(--info);border-bottom-color:var(--info);
+  background:linear-gradient(180deg,transparent,rgba(79,195,247,.07))}
+
+.edit-body{flex:1;min-height:0;display:flex;gap:24px;padding:18px 20px;overflow:auto;
+  align-items:flex-start}
+.edit-strip{flex:0 0 auto;transform-origin:top left}
+.edit-pane{flex:1;min-width:0;max-width:760px;background:linear-gradient(180deg,#1d2027,#171a20);
+  border:1px solid var(--edge);border-radius:10px;padding:18px;
+  box-shadow:0 8px 24px rgba(0,0,0,.35)}
+
+/* CFG */
+.cfg-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px 22px}
+.cfg-field{display:flex;flex-direction:column;gap:6px}
+.cfg-label{font:600 10.5px 'Segoe UI';letter-spacing:1.3px;color:var(--faint);text-transform:uppercase}
+.cfg-input,.cfg-select{height:34px;padding:0 10px;border-radius:6px;background:#0d0f13;
+  border:1px solid var(--edgeHi);color:var(--txt);font:13px 'Segoe UI'}
+.cfg-select{cursor:pointer}
+.cfg-colors{display:flex;gap:6px;flex-wrap:wrap}
+.cfg-sw{width:26px;height:26px;border-radius:50%;cursor:pointer;border:2px solid transparent;
+  box-shadow:0 0 0 1px rgba(0,0,0,.6)}
+.cfg-sw.on{border-color:#fff;box-shadow:0 0 8px rgba(255,255,255,.4)}
+.cfg-assign{display:flex;flex-direction:column;gap:7px}
+.cfg-chk{display:flex;align-items:center;gap:9px;cursor:pointer;font-size:13px;color:var(--dim)}
+.chk{display:inline-flex;align-items:center;gap:9px;cursor:pointer;font-size:13px;color:var(--dim)}
+.chk-box{width:19px;height:19px;border-radius:5px;position:relative;flex:0 0 auto;
+  background:linear-gradient(180deg,#0d0f12,#1d2026);border:1px solid var(--edgeHi);
+  box-shadow:inset 0 2px 3px rgba(0,0,0,.75)}
+.chk.on .chk-box{background:linear-gradient(180deg,var(--ok),#2aa862);
+  border-color:#63e5a0}
+.chk.on .chk-box::after{content:'';position:absolute;left:5px;top:1px;width:5px;height:10px;
+  border:solid #08120c;border-width:0 2.5px 2.5px 0;transform:rotate(45deg)}
+
+/* слоты */
+.slot-card{display:flex;flex-direction:column;gap:14px}
+.slot-head{display:flex;align-items:center;gap:10px}
+.slot-name{font:600 15px 'Segoe UI';letter-spacing:.6px}
+.slot-tag{font:600 10px ui-monospace,monospace;letter-spacing:1px;color:var(--faint);
+  border:1px solid var(--edgeHi);padding:2px 7px;border-radius:4px;text-transform:uppercase}
+.slot-card.empty .slot-tag{color:var(--warn);border-color:rgba(255,213,79,.35)}
+.slot-empty-box{display:flex;flex-direction:column;gap:10px;align-items:center;
+  padding:34px 20px;border:1px dashed var(--edgeHi);border-radius:10px;
+  background:rgba(0,0,0,.15)}
+.slot-empty-title{font:600 14px 'Segoe UI';color:var(--dim)}
+.slot-empty-hint{font-size:12.5px;color:var(--faint);text-align:center;max-width:340px;line-height:1.5}
+.slot-empty-actions{display:flex;gap:10px;margin-top:8px}
+.slot-pick{height:34px;padding:0 18px;border-radius:6px;cursor:pointer;
+  font:600 13px 'Segoe UI';color:#04222e;
+  background:linear-gradient(180deg,#4fc3f7,#0288d1);border:1px solid #81d4fa}
+.slot-skip{height:34px;padding:0 18px;border-radius:6px;cursor:pointer;
+  font:600 13px 'Segoe UI';color:var(--dim);
+  background:linear-gradient(180deg,var(--raised),var(--panel2));border:1px solid var(--edgeHi)}
+.knob-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:16px}
+.mini-knob{display:flex;flex-direction:column;align-items:center;gap:6px}
+.mini-knob-cv{width:64px;height:64px}
+.mini-knob-lab{font:600 10px 'Segoe UI';letter-spacing:1px;color:var(--faint);text-transform:uppercase}
+
+/* меню слота */
+.slot-menu{background:linear-gradient(180deg,#23262e,#1a1c22);border:1px solid var(--edgeHi);
+  border-radius:8px;padding:5px;box-shadow:0 12px 30px rgba(0,0,0,.6);min-width:190px}
+.slot-menu-item{display:block;width:100%;text-align:left;padding:8px 12px;border:0;
+  border-radius:5px;background:transparent;color:var(--txt);font:13px 'Segoe UI';cursor:pointer}
+.slot-menu-item:hover{background:rgba(79,195,247,.12)}
+
+/* лента каналов снизу */
+.edit-ribbon{flex:0 0 auto;display:flex;gap:6px;padding:10px 16px;overflow-x:auto;
+  border-top:1px solid var(--edge);background:rgba(0,0,0,.18)}
+.edit-mini{display:flex;flex-direction:column;gap:6px;min-width:92px;padding:8px 10px;
+  border-radius:8px;cursor:pointer;border:1px solid var(--edge);
+  background:linear-gradient(180deg,#1e2128,#171a1f)}
+.edit-mini:hover{border-color:var(--edgeHi)}
+.edit-mini.on{border-color:var(--info);box-shadow:0 0 0 1px var(--info) inset}
+.edit-mini-name{font:700 11.5px 'Segoe UI';letter-spacing:.7px;color:var(--fc);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.edit-mini-meter{height:6px;border-radius:3px;background:#0a0c0f;overflow:hidden;position:relative}
+.edit-mini-meter::after{content:'';position:absolute;left:0;top:0;bottom:0;width:45%;
+  background:var(--fc);opacity:.7}

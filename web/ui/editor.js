@@ -35,9 +35,21 @@ export class LayoutEditor {
     this.onChange = onChange || (() => {});
     this.onSelect = onSelect || (() => {});
     this.selected = null;
-    this.scope = null;            // 'strip' | 'fixed'
+    this.scope = null;            // 'template' | 'fixed'
+    this.activeZone = 'channels'; // какой шаблон зоны редактируется
     this.dragging = null;
     this.enabled = false;
+  }
+
+  /** Текущий редактируемый шаблон. */
+  template() {
+    const t = this.screen.templates || {};
+    return t[this.activeZone] || t.channels;
+  }
+
+  setActiveZone(kind) {
+    this.activeZone = kind;
+    this.clearSelection();
   }
 
   setEnabled(on) {
@@ -66,12 +78,15 @@ export class LayoutEditor {
   /* ------------------------- Поиск блока по DOM ------------------------- */
 
   findBlockFor(el) {
-    // Шаблонные блоки общие: находим по id в шаблоне.
     const id = el.dataset.blockId;
     if (!id) return null;
     if (el.dataset.scope === 'fixed')
       return { block: this.screen.fixedBlocks.find(b => b.id === id), scope: 'fixed' };
-    return { block: this.screen.stripTemplate.blocks.find(b => b.id === id), scope: 'strip' };
+    // Шаблонные блоки: ищем в шаблоне той зоны, к которой принадлежит полоса.
+    const zoneKind = el.dataset.zone || this.activeZone;
+    const tpl = this.screen.templates?.[zoneKind];
+    if (!tpl) return null;
+    return { block: tpl.blocks.find(b => b.id === id), scope: 'template', zone: zoneKind };
   }
 
   /* ------------------------- Перетаскивание ------------------------- */
@@ -135,19 +150,19 @@ export class LayoutEditor {
   /* ------------------------- Добавление / удаление ------------------------- */
 
   addBlock(kind, x, y) {
+    const tpl = this.template();
     const b = makeBlock(kind, { x: x ?? 0, y: y ?? 0 });
-    this.screen.stripTemplate.blocks.push(b);
-    // Расширить шаблон, если блок вылез.
-    this.screen.stripTemplate.h = Math.max(this.screen.stripTemplate.h, b.y + b.h);
-    this.screen.stripTemplate.w = Math.max(this.screen.stripTemplate.w, b.x + b.w);
+    tpl.blocks.push(b);
+    tpl.h = Math.max(tpl.h, b.y + b.h);
+    tpl.w = Math.max(tpl.w, b.x + b.w);
     this.onChange();
     return b;
   }
 
   removeSelected() {
     if (!this.selected) return;
-    if (this.scope === 'strip') {
-      const a = this.screen.stripTemplate.blocks;
+    if (this.scope === 'template') {
+      const a = this.template().blocks;
       const i = a.indexOf(this.selected);
       if (i >= 0) a.splice(i, 1);
     } else {
@@ -167,7 +182,7 @@ export class LayoutEditor {
       color: b.color, bind: b.bind ? { ...b.bind } : null,
       props: { ...b.props }
     });
-    (this.scope === 'strip' ? this.screen.stripTemplate.blocks : this.screen.fixedBlocks).push(copy);
+    (this.scope === 'template' ? this.template().blocks : this.screen.fixedBlocks).push(copy);
     this.onChange();
   }
 }
@@ -176,7 +191,7 @@ export class LayoutEditor {
    Панель свойств (выезжающая снизу)
    ========================================================================== */
 
-export function buildPropertyPanel({ onAdd, onDelete, onDuplicate, onChanged }) {
+export function buildPropertyPanel({ onAdd, onDelete, onDuplicate, onChanged, onZoneChange }) {
   const panel = document.createElement('div');
   panel.className = 'props-panel';
   panel.innerHTML = `
@@ -189,11 +204,32 @@ export function buildPropertyPanel({ onAdd, onDelete, onDuplicate, onChanged }) 
     </div>
     <div class="pp-body" data-body></div>
     <div class="pp-add">
+      <span class="pp-add-label">Шаблон:</span>
+      <span data-zones-wrap class="pp-zones"></span>
+    </div>
+    <div class="pp-add">
       <span class="pp-add-label">Добавить:</span>
       <span data-add-wrap></span>
     </div>`;
   const body = panel.querySelector('[data-body]');
   const sub = panel.querySelector('[data-sub]');
+
+  // Переключатель редактируемого шаблона (зоны)
+  const zonesWrap = panel.querySelector('[data-zones-wrap]');
+  const ZONE_NAMES = { channels:'Каналы', subgroup:'Сабгруппы', aux:'AUX', fx:'FX', master:'Мастер' };
+  Object.entries(ZONE_NAMES).forEach(([kind, label]) => {
+    const b = document.createElement('button');
+    b.className = 'pp-add-btn pp-zone';
+    b.textContent = label;
+    b.dataset.zone = kind;
+    b.addEventListener('click', () => {
+      zonesWrap.querySelectorAll('.pp-zone').forEach(x => x.classList.remove('on'));
+      b.classList.add('on');
+      onZoneChange(kind);
+    });
+    zonesWrap.appendChild(b);
+  });
+  zonesWrap.querySelector('.pp-zone').classList.add('on');
 
   // Кнопки добавления по видам
   const addWrap = panel.querySelector('[data-add-wrap]');
@@ -239,7 +275,7 @@ export function buildPropertyPanel({ onAdd, onDelete, onDuplicate, onChanged }) 
       return;
     }
     panel.classList.add('has-selection');
-    sub.textContent = `${BLOCK_KINDS[block.kind]?.label || block.kind} · ${scope === 'strip' ? 'шаблон полосы' : 'блок экрана'}`;
+    sub.textContent = `${BLOCK_KINDS[block.kind]?.label || block.kind} · ${scope === 'template' ? 'шаблон зоны' : 'блок экрана'}`;
 
     body.appendChild(field('X', num(block.x, v => { block.x = v; onChanged(); }, 0)));
     body.appendChild(field('Y', num(block.y, v => { block.y = v; onChanged(); }, 0)));

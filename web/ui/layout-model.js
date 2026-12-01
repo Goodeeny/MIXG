@@ -132,6 +132,7 @@ export const MODE_ORDER = ['mix', 'edit', 'aux', 'fx'];
 export const MODE_LABELS = { mix: 'MIX', edit: 'EDIT', aux: 'AUX', fx: 'FX' };
 
 export function makeScreen(mode, opts = {}) {
+  const templates = opts.templates || defaultTemplates();
   return {
     id: `screen_${mode}`,
     mode,
@@ -140,10 +141,19 @@ export function makeScreen(mode, opts = {}) {
     gap: opts.gap ?? 4,
     zones: opts.zones ?? [],
     fixedBlocks: opts.fixedBlocks ?? [],
-    stripTemplate: opts.stripTemplate ?? makeStripTemplate(),
+    // ОТДЕЛЬНЫЙ ШАБЛОН НА КАЖДУЮ ЗОНУ: каналы, сабгруппы, AUX, FX, мастер
+    // раскладываются независимо (мастер короче, у FX своя комплектация).
+    templates,
     auxTabs: opts.auxTabs ?? [],      // для AUX/FX: имена вкладок
-    selectedTab: opts.selectedTab ?? 0
+    selectedTab: opts.selectedTab ?? 0,
+    editSlots: opts.editSlots ?? 8,   // вкладок СЛОТn в EDIT
+    editActiveTab: opts.editActiveTab ?? 0
   };
+}
+
+/** Шаблон конкретной зоны экрана. */
+export function templateFor(screen, zoneKind) {
+  return screen.templates?.[zoneKind] || screen.templates?.channels;
 }
 
 export function makeLayout(screens) {
@@ -218,27 +228,104 @@ export function blockProblems(b) {
    Стандартные экраны (по умолчанию = макет A)
    ========================================================================== */
 
+/* ==========================================================================
+   Пять шаблонов — по одному на каждую зону
+   ========================================================================== */
+
 /**
- * Шаблон полосы из референса, сверху вниз: панорама → клип →
- * [метр · шкала · фейдер] → MUTE → экран имени.
- * Клетка: 10px × (22+4)px. Ширина полосы 6 клеток = 60px внешне,
- * внутренний контент 144px при отрисовке (см. gridX).
+ * Общая часть полосы: панорама, клип, тело [метр·шкала·фейдер].
+ * Используется всеми шаблонами — чтобы отличались только хвосты.
  */
-export function defaultStripTemplate() {
-  return makeStripTemplate([
-    // Панорама: 72px кноб + шкала L/C/R + значение (≈4 клетки).
-    makeBlock('panner', { x: 0, y: 0,  w: 6, h: 4, bind: { target: 'channel', param: 'pan' } }),
-    // Клип-лампочка над метром (y=4, одна клетка).
-    makeBlock('led',    { x: 0, y: 4,  w: 1, h: 1, bind: { target: 'channel', param: 'clip' } }),
-    // Тело: метр 24 · шкала 48 · фейдер 48 = 5 клеток.
-    makeBlock('meter',  { x: 0, y: 5,  w: 1, h: 10, bind: { target: 'channel', param: 'meter' } }),
-    makeBlock('scale',  { x: 1, y: 5,  w: 2, h: 10 }),
-    makeBlock('fader',  { x: 3, y: 5,  w: 2, h: 10, bind: { target: 'channel', param: 'faderDb' } }),
-    makeBlock('button', { x: 0, y: 15, w: 6, h: 2, props: { text: 'MUTE', style: 'mute' },
-                          bind: { target: 'channel', param: 'mute' } }),
-    makeBlock('name',   { x: 0, y: 17, w: 6, h: 2 })
-  ], { w: 6, h: 19 });
+function stripHeadAndBody(withPan = true) {
+  const out = [];
+  let y = 0;
+  if (withPan) {
+    out.push(makeBlock('panner', { x: 0, y, w: 6, h: 4,
+                                   bind: { target: 'channel', param: 'pan' } }));
+    y += 4;
+  }
+  out.push(makeBlock('led',   { x: 0, y, w: 1, h: 1, bind: { target: 'channel', param: 'clip' } }));
+  out.push(makeBlock('meter', { x: 0, y: y + 1, w: 1, h: 10,
+                                bind: { target: 'channel', param: 'meter' } }));
+  out.push(makeBlock('scale', { x: 1, y: y + 1, w: 2, h: 10 }));
+  out.push(makeBlock('fader', { x: 3, y: y + 1, w: 2, h: 10,
+                                bind: { target: 'channel', param: 'faderDb' } }));
+  return { blocks: out, nextY: y + 11 };
 }
+
+/** Шаблон КАНАЛА: панорама, SOLO, клип, [метр·шкала·фейдер], MUTE, имя. */
+export function channelTemplate() {
+  const { blocks, nextY } = stripHeadAndBody(true);
+  // SOLO — между панорамой и телом. Вставляем отдельным блоком поверх.
+  const soloY = 4;
+  blocks.forEach(b => { if (b.y > soloY || (b.y === soloY && b.kind !== 'led')) b.y += 2; });
+  blocks.push(makeBlock('button', { x: 0, y: soloY, w: 6, h: 2,
+    props: { text: 'SOLO', style: 'solo' },
+    bind: { target: 'channel', param: 'solo' } }));
+  const y = nextY + 2;
+  blocks.push(makeBlock('button', { x: 0, y, w: 6, h: 2,
+    props: { text: 'MUTE', style: 'mute' },
+    bind: { target: 'channel', param: 'mute' } }));
+  blocks.push(makeBlock('name', { x: 0, y: y + 2, w: 6, h: 2 }));
+  return makeStripTemplate(blocks, { w: 6, h: y + 4 });
+}
+
+/** Шаблон САБГРУППЫ: без SOLO, но с кнопкой MUTE и именем. */
+export function subgroupTemplate() {
+  const { blocks, nextY } = stripHeadAndBody(true);
+  blocks.push(makeBlock('button', { x: 0, y: nextY, w: 6, h: 2,
+    props: { text: 'MUTE', style: 'mute' },
+    bind: { target: 'bus', param: 'mute' } }));
+  blocks.push(makeBlock('name', { x: 0, y: nextY + 2, w: 6, h: 2 }));
+  return makeStripTemplate(blocks, { w: 6, h: nextY + 4 });
+}
+
+/** Шаблон AUX-шины: только фейдер + имя (уровень монитора). */
+export function auxTemplate() {
+  const out = [
+    makeBlock('meter', { x: 0, y: 0, w: 1, h: 10, bind: { target: 'aux', param: 'meter' } }),
+    makeBlock('scale', { x: 1, y: 0, w: 2, h: 10 }),
+    makeBlock('fader', { x: 3, y: 0, w: 2, h: 10, bind: { target: 'aux', param: 'faderDb' } }),
+    makeBlock('name',  { x: 0, y: 10, w: 6, h: 2 })
+  ];
+  return makeStripTemplate(out, { w: 6, h: 12 });
+}
+
+/** Шаблон FX-канала: фейдер + возврат + имя. */
+export function fxTemplate() {
+  const out = [
+    makeBlock('meter', { x: 0, y: 0, w: 1, h: 10, bind: { target: 'fx', param: 'meter' } }),
+    makeBlock('scale', { x: 1, y: 0, w: 2, h: 10 }),
+    makeBlock('fader', { x: 3, y: 0, w: 2, h: 10, bind: { target: 'fx', param: 'faderDb' } }),
+    makeBlock('button', { x: 0, y: 10, w: 6, h: 2, props: { text: 'MUTE', style: 'mute' },
+                          bind: { target: 'fx', param: 'mute' } }),
+    makeBlock('name',  { x: 0, y: 12, w: 6, h: 2 })
+  ];
+  return makeStripTemplate(out, { w: 6, h: 14 });
+}
+
+/** Шаблон МАСТЕРА: без панорамы и без SOLO — чистая полоса. */
+export function masterTemplate() {
+  const { blocks, nextY } = stripHeadAndBody(false);
+  blocks.push(makeBlock('button', { x: 0, y: nextY, w: 6, h: 2,
+    props: { text: 'MUTE', style: 'mute' },
+    bind: { target: 'master', param: 'mute' } }));
+  blocks.push(makeBlock('name', { x: 0, y: nextY + 2, w: 6, h: 2 }));
+  return makeStripTemplate(blocks, { w: 6, h: nextY + 4 });
+}
+
+export function defaultTemplates() {
+  return {
+    channels: channelTemplate(),
+    subgroup: subgroupTemplate(),
+    aux: auxTemplate(),
+    fx: fxTemplate(),
+    master: masterTemplate()
+  };
+}
+
+/** Старый контракт оставлен для совместимости редактора. */
+export const defaultStripTemplate = channelTemplate;
 
 export function defaultScreens() {
   return [
@@ -249,21 +336,11 @@ export function defaultScreens() {
         makeZone('aux',      { x: 19, y: 0 }),
         makeZone('fx',       { x: 21, y: 0 }),
         makeZone('master',   { x: 23, y: 0 })
-      ],
-      stripTemplate: defaultStripTemplate()
+      ]
     }),
-    makeScreen('edit', {
-      zones: [makeZone('master', { x: 0, y: 0 })],
-      stripTemplate: defaultStripTemplate()
-    }),
-    makeScreen('aux', {
-      stripTemplate: defaultStripTemplate(),
-      auxTabs: ['AUX 1', 'AUX 2', 'AUX 3', 'AUX 4']
-    }),
-    makeScreen('fx', {
-      stripTemplate: defaultStripTemplate(),
-      auxTabs: ['FX 1', 'FX 2', 'FX 3', 'FX 4']
-    })
+    makeScreen('edit', { editSlots: 8 }),
+    makeScreen('aux', { auxTabs: ['AUX 1', 'AUX 2', 'AUX 3', 'AUX 4'] }),
+    makeScreen('fx',  { auxTabs: ['FX 1', 'FX 2', 'FX 3', 'FX 4'] })
   ];
 }
 

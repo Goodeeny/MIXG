@@ -309,7 +309,8 @@ export function renderBlock(screen, b, ctx) {
   Object.assign(box.style, blockStyle(screen, b));
   box.style.setProperty('--fc', `var(${b.color})`);
   box.dataset.blockId = b.id;
-  box.dataset.scope = ctx.scope || 'strip';
+  box.dataset.scope = ctx.scope || 'template';
+  if (ctx.zone) box.dataset.zone = ctx.zone;
 
   const bind = b.bind || {};
   const p = bind.param;
@@ -373,6 +374,7 @@ export function renderZone(screen, zone, items, template, makeCtx) {
       z.appendChild(d);
     }
     const ctx = makeCtx(item);
+    ctx.zone = zone.kind;             // шаблон ищется по зоне
     const s = renderStrip(screen, template, ctx);
     s.dataset.localIndex = i;
     s.dataset.ref = `${zone.kind}:${item.id ?? i}`;

@@ -252,3 +252,6 @@ select.sel option{background:#22252d;color:var(--txt)}
   background:linear-gradient(180deg,var(--raised),var(--panel2));
   border:1px solid var(--edgeHi);color:var(--dim)}
 .pp-add-btn:hover{filter:brightness(1.15);color:var(--txt)}
+.pp-zones{display:flex;gap:6px;flex-wrap:wrap}
+.pp-zone.on{background:linear-gradient(180deg,#4fc3f7,#0288d1);border-color:#81d4fa;
+  color:#04222e;box-shadow:0 0 10px rgba(79,195,247,.35)}

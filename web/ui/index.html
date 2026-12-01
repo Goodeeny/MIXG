@@ -59,6 +59,7 @@ import * as M from './layout-model.js';
 import { renderZone } from './renderer.js';
 import { LayoutEditor, buildPropertyPanel } from './editor.js';
 import { renderEditScreen } from './edit-screen.js';
+import { renderAuxFxScreen } from './auxfx-screen.js';
 
 /* --------- модель: начинаем с макета A (по умолчанию) --------- */
 let layout = M.makeLayout(M.defaultScreens());
@@ -80,6 +81,13 @@ const SESSION = {
 /* активный объект для EDIT: все каналы+шины+FX+AUX подряд, как лента */
 const EDIT_ITEMS = [...SESSION.channels, ...SESSION.subgroup, ...SESSION.fx, ...SESSION.aux];
 let editIndex = 0;
+
+/* активные вкладки AUX / FX */
+let auxActive = 0, fxActive = 0;
+
+/* источники посылов (каналы + сабгруппы), с сохранением уровней по шинам */
+const SEND_SOURCES = [...SESSION.channels, ...SESSION.subgroup];
+for (const s of SEND_SOURCES) s.sendLevels = s.sendLevels || [];
 
 const ZONE_LABELS = { channels:'Каналы', subgroup:'Сабгруппы', aux:'AUX', fx:'FX', master:'Мастер' };
 
@@ -149,6 +157,18 @@ function render() {
       onTabChange: () => render(),
       onSlotPick: i => { console.log('выбор плагина для слота', i + 1); },
       onSlotSkip: i => { console.log('пропустить слот', i + 1); }
+    });
+    deck.appendChild(ed);
+    deck.style.padding = '0';
+  } else if (currentMode === 'aux' || currentMode === 'fx') {
+    const isAux = currentMode === 'aux';
+    const ed = renderAuxFxScreen({
+      screen,
+      kind: currentMode,
+      busItems: isAux ? SESSION.aux : SESSION.fx,
+      sourceItems: SEND_SOURCES,
+      activeBus: isAux ? auxActive : fxActive,
+      onSelectBus: i => { if (isAux) auxActive = i; else fxActive = i; render(); }
     });
     deck.appendChild(ed);
     deck.style.padding = '0';

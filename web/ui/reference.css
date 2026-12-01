@@ -393,3 +393,9 @@ select.sel option{background:#22252d;color:var(--txt)}
   background:radial-gradient(circle at 36% 30%,
     color-mix(in srgb,var(--fc) 55%,#fff),var(--fc) 58%,color-mix(in srgb,var(--fc) 55%,#000))}
 .send-value{font:600 11px ui-monospace,monospace;color:var(--dim)}
+
+/* Посыл выключен (внизу шкалы / «−∞»): капсула и цифра гаснут. */
+.send-fill.off{background:linear-gradient(180deg,#3a3f4a,#242832);box-shadow:none}
+.send-value.off{color:var(--faint);opacity:.6}
+.auxfx-empty{padding:9px 14px;font:600 11.5px 'Segoe UI';color:var(--faint);
+  letter-spacing:.4px}

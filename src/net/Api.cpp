@@ -147,6 +147,23 @@ bool Api::start(const std::string& bindAddr, int port, std::string& err) {
         }
 
         // AUX и FX — отдельные сущности; UI держит их в списках auxes/fx.
+        // Слоты отдаём так же, как у каналов: по ним строится EDIT.
+        auto slotsOf = [](const ModelArray<SlotModel, kMaxSlots>& slots, int count) {
+            json arr = json::array();
+            for (int i = 0; i < count; ++i) {
+                json sl = { { "type", slots[i].type },
+                            { "bypass", !!slots[i].bypass.load() } };
+                const int nv = slots[i].valueCount.load();
+                if (nv > 0) {
+                    json vals = json::array();
+                    for (int q = 0; q < nv; ++q) vals.push_back(slots[i].values[q].value.load());
+                    sl["values"] = std::move(vals);
+                }
+                arr.push_back(std::move(sl));
+            }
+            return arr;
+        };
+
         json auxes = json::array();
         for (int a = 0; a < m.auxCount.load(); ++a) {
             auto& x = m.auxes[a];
@@ -154,7 +171,8 @@ bool Api::start(const std::string& bindAddr, int port, std::string& err) {
                               { "active", !!x.active.load() },
                               { "mute", !!x.mute.load() },
                               { "to_master", !!x.toMaster.load() },
-                              { "fader_db", x.faderDb.value.load() } });
+                              { "fader_db", x.faderDb.value.load() },
+                              { "slots", slotsOf(x.slots, x.slotCount.load()) } });
         }
         json fx = json::array();
         for (int f = 0; f < m.fxCount.load(); ++f) {
@@ -164,7 +182,8 @@ bool Api::start(const std::string& bindAddr, int port, std::string& err) {
                            { "mute", !!x.mute.load() },
                            { "to_master", !!x.toMaster.load() },
                            { "fader_db", x.faderDb.value.load() },
-                           { "dry_db", x.dryDb.value.load() } });
+                           { "dry_db", x.dryDb.value.load() },
+                           { "slots", slotsOf(x.slots, x.slotCount.load()) } });
         }
 
         const Plan* p = session_.plan();

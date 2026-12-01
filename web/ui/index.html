@@ -84,7 +84,7 @@ let editIndex = 0;
 let auxActive = 0, fxActive = 0;
 
 /** Снимок сессии с сервера (пересобирается по /api/state). */
-let session = { strips: [], buses: [], outs: [], master: {}, ready: false };
+let session = { strips: [], buses: [], auxes: [], fx: [], outs: [], master: {}, ready: false };
 
 /** Последние метры (обновляются 20 раз/с). */
 let meters = { strips: [], buses: [], master: { db: -60 } };
@@ -150,6 +150,29 @@ async function refreshState() {
       value: b.fader_db ?? 0,
       mute: !!b.mute, solo: !!b.solo,
       slots: b.slots || []
+    }));
+
+    // AUX и FX — отдельные сущности, а не сабгруппы.
+    session.auxes = (st.auxes || []).map((a, i) => ({
+      id: a.id ?? i,
+      name: a.name || `AUX ${(a.id ?? i) + 1}`,
+      color: colorFor((a.id ?? i) + 20),
+      value: a.fader_db ?? 0,
+      toMaster: !!a.to_master,
+      mute: !!a.mute,
+      slots: a.slots || [],
+      sendBase: 16 + (a.id ?? i)          // kAuxBase + id (см. Types.h)
+    }));
+    session.fx = (st.fx || []).map((f, i) => ({
+      id: f.id ?? i,
+      name: f.name || `FX ${(f.id ?? i) + 1}`,
+      color: colorFor((f.id ?? i) + 28),
+      value: f.fader_db ?? 0,
+      dry: f.dry_db ?? -200,
+      toMaster: !!f.to_master,
+      mute: !!f.mute,
+      slots: f.slots || [],
+      sendBase: 24 + (f.id ?? i)          // kFxBase + id
     }));
     session.master = {
       name: 'MASTER', color: '--warn',
@@ -281,7 +304,11 @@ function renderMix(screen) {
 }
 
 /* ---------- EDIT ---------- */
-const EDIT_SOURCES = () => [...session.strips, ...session.buses];
+// В EDIT редактируются каналы, сабгруппы, AUX и FX — у всех есть слоты.
+// Мастер пока не включён: у него другая модель параметров.
+const EDIT_SOURCES = () => [
+  ...session.strips, ...session.buses, ...session.auxes, ...session.fx
+];
 
 function renderEdit(screen) {
   const items = EDIT_SOURCES();
@@ -346,15 +373,49 @@ async function pickPlugin(slotIndex, item, replace = false) {
 /* ---------- AUX / FX ---------- */
 function renderAuxFx(screen) {
   const isAux = currentMode === 'aux';
-  // У движка пока нет AUX/FX-шин — показываем то, что есть (сабгруппы) как цели.
-  const buses = session.buses.length ? session.buses : [{ id:0, name:'BUS 1', color:'--a2' }];
+  // Цели — реальные сущности движка (AUX — мониторы, FX — эффекты).
+  // Сабгруппы здесь не участвуют: у них своё место в MIX.
+  const targets = isAux ? session.auxes : session.fx;
+  const active = isAux ? auxActive : fxActive;
+
   const ed = renderAuxFxScreen({
     screen,
     kind: currentMode,
-    busItems: buses,
+    busItems: targets,
     sourceItems: session.strips,
-    activeBus: Math.min(isAux ? auxActive : fxActive, buses.length - 1),
-    onSelectBus: i => { if (isAux) auxActive = i; else fxActive = i; render(); }
+    activeBus: Math.min(active, Math.max(0, targets.length - 1)),
+    onSelectBus: i => { if (isAux) auxActive = i; else fxActive = i; render(); },
+
+    // Создание новой шины — только там, где действительно можно.
+    onAddBus: async () => {
+      const n = targets.length + 1;
+      try {
+        if (isAux) await api.auxAdd(`AUX ${n}`);
+        else      await api.fxAdd(`FX ${n}`);
+        await refreshState();
+        if (isAux) auxActive = session.auxes.length - 1;
+        else       fxActive = session.fx.length - 1;
+        render();
+      } catch (e) { toast(e.message, true); }
+    },
+
+    // Чтение/запись посыла источника в выбранную шину.
+    sendLevel: (src, bus) => {
+      const dest = bus.sendBase;
+      return (src.sends || []).find(s => s.dest === dest)?.level_db ?? -200;
+    },
+    onSend: async (src, bus, level) => {
+      try {
+        const body = isAux
+          ? { strip: src.id, aux: bus.id, level_db: level, pre: true }
+          : { strip: src.id, fx:  bus.id, level_db: level };
+        await api.route(body);
+      } catch (e) { toast(e.message, true); }
+    },
+    meterFor: src => {
+      const m = meters?.strips?.find(x => x.id === src.id);
+      return m ? Math.max(0, Math.min(1, (m.db + 60) / 60)) : 0;
+    }
   });
   deck.appendChild(ed);
   deck.style.padding = '0';

@@ -46,13 +46,21 @@ const NATIVE_UI = {
 /* ---------- Карточка нативного плагина (фиксированный UI) ----------
    Ручки живые: значения берутся из модели (slot.values) и пишутся в движок
    через onParam(index, value). Если их нет — рисуем дефолты только для чтения. */
-function nativePluginCard(type, { slot, onParam } = {}) {
+function nativePluginCard(type, { slot, onParam, onBypass } = {}) {
   const ui = NATIVE_UI[type];
-  const card = el('div', 'slot-card native');
+  const card = el('div', 'slot-card native' + (slot?.bypass ? ' bypassed' : ''));
   const head = el('div', 'slot-head');
+  const bypassBtn = el('button', 'slot-bypass' + (slot?.bypass ? ' on' : ''), 'BYPASS');
+  if (onBypass) {
+    bypassBtn.title = 'Включить/выключить обработку (не меняя ручки)';
+    bypassBtn.addEventListener('click', () => onBypass(!slot?.bypass));
+  } else {
+    bypassBtn.disabled = true;
+  }
   head.append(
     el('span', 'slot-name', ui?.label || type),
-    el('span', 'slot-tag', 'нативный')
+    el('span', 'slot-tag', 'нативный'),
+    bypassBtn
   );
   card.appendChild(head);
 
@@ -345,6 +353,9 @@ export function renderEditScreen({
         slot,
         onParam: onSlotParam
           ? (paramIdx, v) => onSlotParam(item, slotIdx, paramIdx, v)
+          : null,
+        onBypass: onSlotToggleBypass
+          ? on => onSlotToggleBypass(slotIdx, on)
           : null
       }));
     }

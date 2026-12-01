@@ -376,11 +376,13 @@ function renderEdit(screen) {
         await refreshState();
       } catch (e) { toast(e.message, true); }
     },
-    onSlotToggleBypass: async i => {
+    onSlotToggleBypass: async (i, explicit) => {
       const slot = (items[editIndex].slots || [])[i];
       if (!slot) return;
+      // explicit — новое состояние (кнопка BYPASS); без него — переключение (меню).
+      const bypass = explicit === undefined ? !slot.bypass : !!explicit;
       try {
-        await api.slotBypass(items[editIndex].id, i, !slot.bypass, kindOf(items[editIndex]));
+        await api.slotBypass(items[editIndex].id, i, bypass, kindOf(items[editIndex]));
         await refreshState();
       } catch (e) { toast(e.message, true); }
     },

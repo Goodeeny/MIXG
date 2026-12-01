@@ -399,3 +399,13 @@ select.sel option{background:#22252d;color:var(--txt)}
 .send-value.off{color:var(--faint);opacity:.6}
 .auxfx-empty{padding:9px 14px;font:600 11.5px 'Segoe UI';color:var(--faint);
   letter-spacing:.4px}
+
+/* Кнопка BYPASS в шапке карточки слота + вид выключенного плагина. */
+.slot-bypass{font:700 9.5px 'Segoe UI';letter-spacing:.8px;margin-left:auto;
+  height:20px;padding:0 8px;border-radius:4px;cursor:pointer;
+  background:linear-gradient(180deg,#262b34,#1a1e25);border:1px solid var(--edgeHi);
+  color:var(--faint)}
+.slot-bypass.on{background:linear-gradient(180deg,#ffb74d,#e65100);border-color:#ffd180;
+  color:#2a1500;box-shadow:0 0 10px rgba(255,183,77,.35)}
+.slot-bypass:disabled{opacity:.4;cursor:default}
+.slot-card.bypassed .knob-grid{opacity:.35;filter:grayscale(.6)}

@@ -38,13 +38,19 @@ void layoutPdc(Plan& plan) noexcept {
     }
     for (int b = 0; b < nBuses; ++b) maxToMaster = std::max(maxToMaster, busDepth[b]);
 
-    // 3. Стрипы: дополняем до maxToMaster. Это выравнивает и main, и посылы —
-    //    они идут через одну и ту же цепочку ядер с одинаковой задержкой.
+    // 3. AUX и FX разветвляют сигнал стрипа так же, как основная ветка.
+    //    Стрип везёт ОДНО собственное PDC на все выходы, поэтому его буфер
+    //    обязан дотянуть самую длинную ветку — включая path через FX.
+    int maxFxDepth = 0;
+    for (int f = 0; f < plan.fx.size(); ++f)
+        maxFxDepth = std::max(maxFxDepth, plan.fx[f].ownLatency);
+    const int maxBranch = std::max(maxToMaster, maxFxDepth);
+
     for (const int id : plan.stripOrder) {
         StripNodeState& s = plan.strips[id];
         const int full = stripOwn(s) +
             ((s.mainIn >= 0 && s.mainIn < nBuses) ? busDepth[s.mainIn] : 0);
-        const int need = std::max(0, maxToMaster - full);
+        const int need = std::max(0, maxBranch - full);
         s.pdc.L.delay = std::min(need, s.pdc.L.size - 1);
         s.pdc.R.delay = s.pdc.L.delay;
     }
@@ -58,7 +64,29 @@ void layoutPdc(Plan& plan) noexcept {
         bus.pdc.R.delay = bus.pdc.L.delay;
     }
 
-    // 5. Выходы: выравниваем разницу фиксированных задержек между парами.
+    // 5. FX: их выход возвращается в мастер — выравниваем по самой длинной
+    //    ветке, иначе wet окажется раньше/позже dry.
+    for (int f = 0; f < plan.fx.size(); ++f) {
+        FxNodeState& node = plan.fx[f];
+        const int need = std::max(0, maxBranch - node.ownLatency);
+        node.pdc.L.delay = std::min(need, node.pdc.L.size - 1);
+        node.pdc.R.delay = node.pdc.L.delay;
+    }
+
+    // 6. AUX: путь до физических выходов — только их собственная цепочка,
+    //    поэтому выравниваем между собой все AUX, чтобы мониторы были
+    //    в фазе друг с другом.
+    int maxAuxLatency = 0;
+    for (int a = 0; a < plan.auxes.size(); ++a)
+        maxAuxLatency = std::max(maxAuxLatency, plan.auxes[a].ownLatency);
+    for (int a = 0; a < plan.auxes.size(); ++a) {
+        AuxNodeState& node = plan.auxes[a];
+        const int need = std::max(0, maxAuxLatency - node.ownLatency);
+        node.pdc.L.delay = std::min(need, node.pdc.L.size - 1);
+        node.pdc.R.delay = node.pdc.L.delay;
+    }
+
+    // 7. Выходы: выравниваем разницу фиксированных задержек между парами.
     int maxOut = 0;
     for (int i = 0; i < plan.outs.size(); ++i) {
         if (plan.outs[i].physOut < 0) continue;
@@ -72,7 +100,7 @@ void layoutPdc(Plan& plan) noexcept {
         o.pdc.delay = std::min(extra, o.pdc.size - 1);
     }
 
-    plan.latencySamples = maxToMaster + maxOut;
+    plan.latencySamples = maxBranch + maxOut;
 }
 
 } // namespace mixg::detail

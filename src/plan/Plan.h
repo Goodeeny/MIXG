@@ -22,12 +22,20 @@ struct Plan final {
     std::vector<int>           stripOrder;
     PlanArray<BusNodeState>    buses;
     std::vector<int>           busOrder;
+    PlanArray<AuxNodeState>    auxes;
+    PlanArray<FxNodeState>     fx;
     PlanArray<OutputNodeState> outs;
 
     MasterNodeState master;
 
     float* masterL = nullptr;
     float* masterR = nullptr;
+
+    // Шина назначения по плоскому индексу (0..kAuxBase-1 — сабгруппа,
+    // kAuxBase.. — AUX, kFxBase.. — FX). nullptr вне диапазона.
+    // Нужна чтобы стрип не знал, в какой массив положить посыл.
+    float* destL[kMaxDestBuses]{};
+    float* destR[kMaxDestBuses]{};
 
     Plan() = default;
     Plan(const Plan&)            = delete;

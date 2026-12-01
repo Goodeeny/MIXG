@@ -1,0 +1,39 @@
+// MIX.G — исполнение шин с собственной цепочкой эффектов: сабгруппы, AUX, FX.
+//
+// У всех трёх разная маршрутизация (сабгруппа → master или родительская шина,
+// AUX → матрица выхода, FX → master как wet), но одинаковое тело:
+// цепочка → фейдер/mute с ramp → метр → PDC → суммирование в назначение.
+// Одинаковое тело вынесено сюда, чтобы правила обработки не разъезжались.
+#pragma once
+
+#include "plan/PlanNodes.h"
+
+namespace mixg::detail {
+
+// Результат суммирования шины: 0 = шину слышно, 1 = больше не нужна в ветке.
+struct BusFxCore {
+    float*   L         = nullptr;
+    float*   R         = nullptr;
+    std::atomic<float>*   faderDb  = nullptr;
+    std::atomic<uint8_t>* mute     = nullptr;
+    std::atomic<float>*   meterPeak = nullptr;
+    std::atomic<float>*   meterPeakDb = nullptr;
+    std::atomic<uint8_t>* clip     = nullptr;
+    float*   curGain   = nullptr;
+    float*   curMute   = nullptr;
+    StereoDelay* pdc   = nullptr;
+};
+
+// Обработать буфер шины. soloAttn — множитель от соло-логики (1.0 = нет).
+// Затем записать результат в destL/destR (если указатели заданы).
+void runBusCore(const BusFxCore& c, float* destL, float* destR,
+                float soloAttn, int frames) noexcept;
+
+// Освободить буферы и цепочку.
+void freeBusFx(float*& L, float*& R, StereoDelay& pdc,
+               ChainNode* chain, int& chainCount) noexcept;
+
+// Прогнать цепочку вставок in-place.
+void runChain(ChainNode* chain, int count, float* L, float* R, PFrames n) noexcept;
+
+} // namespace mixg::detail

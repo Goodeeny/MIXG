@@ -56,6 +56,8 @@ public:
     // плана ещё нет). Возвращает false, если параметр неизвестен.
     bool trySetStripParam(int ch, const std::string& name, float v) noexcept;
     bool trySetBusParam(int bus, const std::string& name, float v) noexcept;
+    bool trySetAuxParam(int aux, const std::string& name, float v) noexcept;
+    bool trySetFxParam(int fx, const std::string& name, float v) noexcept;
     bool trySetMasterParam(const std::string& name, float v) noexcept;
 
     // Метры и клипы для UI (RT уже положил их в атомики плана).

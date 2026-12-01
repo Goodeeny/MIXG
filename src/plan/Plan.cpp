@@ -1,7 +1,9 @@
 #include "plan/Plan.h"
 
 #include "core/Dsp.h"
+#include "plan/AuxFxRun.h"
 #include "plan/BusRun.h"
+#include "plan/PlanMatrix.h"
 #include "plan/PlanRouting.h"
 #include "plan/StripRun.h"
 #include "plan/Solo.h"
@@ -42,6 +44,14 @@ int Plan::run(const float* const* in, int numIn,
         if (bus.busL) zero(bus.busL, n);
         if (bus.busR) zero(bus.busR, n);
     }
+    for (auto& a : auxes) {
+        if (a.auxL) zero(a.auxL, n);
+        if (a.auxR) zero(a.auxR, n);
+    }
+    for (auto& f : fx) {
+        if (f.fxL) zero(f.fxL, n);
+        if (f.fxR) zero(f.fxR, n);
+    }
 
     // Снимок соло-состояния: два атомика на блок.
     const int   soloCount  = master.soloCount.load(std::memory_order_relaxed);
@@ -67,6 +77,11 @@ int Plan::run(const float* const* in, int numIn,
         detail::runBus(b, destL, destR,
                        busSoloAttenuation(b, soloCount, soloMuteDb), frames);
     }
+
+    // AUX (мониторы) и FX (эффекты) — после сабгрупп: они не питают их.
+    // Их выходы идут прямо в мастер, поэтому порядок среди них не важен.
+    for (auto& a : auxes)        detail::runAux(a, masterL, masterR, frames);
+    for (auto& f : fx)           detail::runFx(f, masterL, masterR, frames);
 
     // Мастер: gain и клип. Параметры читаются один раз на блок.
     const float gainTarget = dbToLin(master.gainDb.load(std::memory_order_relaxed));
@@ -103,19 +118,30 @@ int Plan::run(const float* const* in, int numIn,
                                   std::memory_order_relaxed);
     }
 
-    // Выходная матрица.
+    // Выходная матрица: источник → физический канал.
+    // Порядок источников задаёт PlanMatrix.h; источники НЕ пересекаются
+    // (master, сабгруппы, AUX — разные буферы), поэтому суммирование простое.
     for (auto& o : outs) {
         if (o.physOut < 0 || o.physOut >= numOut || !out[o.physOut]) continue;
         float* dst = out[o.physOut];
 
-        if (o.enableMasterL.load(std::memory_order_relaxed)) mixNoGain(dst, masterL, n);
-        if (o.enableMasterR.load(std::memory_order_relaxed)) mixNoGain(dst, masterR, n);
+        if (o.enable[outSrcMasterL(0)].load(std::memory_order_relaxed)) mixNoGain(dst, masterL, n);
+        if (o.enable[outSrcMasterR(0)].load(std::memory_order_relaxed)) mixNoGain(dst, masterR, n);
 
         const int nb = std::min<int>(kMaxBuses, buses.size());
         for (int b = 0; b < nb; ++b) {
-            if (!o.enableBus[b].load(std::memory_order_relaxed)) continue;
+            if (!o.enable[outSrcBus(b)].load(std::memory_order_relaxed)) continue;
             const float* src = buses[static_cast<size_t>(b)].busL;
             if (src) mixNoGain(dst, src, n);
+        }
+
+        const int na = std::min<int>(kMaxAuxes, auxes.size());
+        for (int a = 0; a < na; ++a) {
+            if (!o.enable[outSrcAux(a)].load(std::memory_order_relaxed)) continue;
+            const AuxNodeState& an = auxes[static_cast<size_t>(a)];
+            // Моно-выход: (L+R)/2 — без веса 0.5 моно-выход удваивает уровень.
+            if (an.auxL) mixWithGain(dst, an.auxL, n, 0.5f);
+            if (an.auxR) mixWithGain(dst, an.auxR, n, 0.5f);
         }
 
         const int d = o.pdc.delay;
@@ -131,6 +157,8 @@ Plan::~Plan() {
     // освобождаем ресурсы узлов явно и в детерминированном порядке.
     for (int i = 0; i < strips.size(); ++i) detail::freeStrip(strips[i]);
     for (int i = 0; i < buses.size(); ++i)  detail::freeBus(buses[i]);
+    for (int i = 0; i < auxes.size(); ++i)  detail::freeAux(auxes[i]);
+    for (int i = 0; i < fx.size(); ++i)     detail::freeFx(fx[i]);
     for (int i = 0; i < outs.size(); ++i) {
         delete[] outs[i].pdc.buf;
         outs[i].pdc.buf = nullptr;

@@ -1,0 +1,237 @@
+// MIX.G — тест AUX-шин и FX-каналов: посылы, возврат, матрица выхода.
+//
+// AUX не должен попадать в мастер по умолчанию (это монитор), а FX-канал
+// обязан возвращать wet в мастер через свой фейдер.
+#include "plan/PlanCompiler.h"
+#include "plan/PlanMatrix.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <vector>
+
+using namespace mixg;
+
+static int failures = 0;
+#define CHECK(cond, msg) do { if (!(cond)) { std::printf("FAIL: %s (%s:%d)\n", msg, __FILE__, __LINE__); ++failures; } } while (0)
+
+namespace {
+
+constexpr int kBlock = 64;
+
+void baseModel(EngineModel& m, int strips) {
+    m.sampleRate = 48000;
+    m.period     = kBlock;
+    m.stripCount.store(strips);
+    m.busCount.store(0);
+    m.auxCount.store(0);
+    m.fxCount.store(0);
+    m.outCount.store(2);
+
+    for (int i = 0; i < strips; ++i) {
+        auto& s = m.strips[static_cast<size_t>(i)];
+        s.active.store(1);
+        s.physInput.store(i);
+        s.pan.value.store(0.0f);      // центр = -3 дБ на канал
+        s.faderDb.value.store(0.0f);
+        s.slotCount.store(0);
+    }
+    for (int o = 0; o < 2; ++o) {
+        m.outs[static_cast<size_t>(o)].physOutput.store(o);
+        m.outs[static_cast<size_t>(o)].active.store(1);
+    }
+    m.outs[0].enabled[outSrcMasterL(0)].store(1);
+    m.outs[1].enabled[outSrcMasterR(0)].store(1);
+    m.bumpRevision();
+}
+
+struct Out {
+    float mL = 0, mR = 0, o0 = 0, o1 = 0;
+};
+
+// Подать константу на все входы и вернуть хвост последнего блока.
+// Буферы выходов чистятся перед каждым блоком — как у ALSA, который каждый
+// цикл отдаёт один и тот же буфер, не содержащий нашей суммы.
+Out runConst(Plan& p, float v, int blocks = 12) {
+    std::vector<float> in(kBlock, v);
+    std::vector<float> out0(kBlock, 0.0f), out1(kBlock, 0.0f);
+    const float* ip[1] = { in.data() };
+    float*       op[2] = { out0.data(), out1.data() };
+
+    Out last{};
+    for (int b = 0; b < blocks; ++b) {
+        std::fill(out0.begin(), out0.end(), 0.0f);
+        std::fill(out1.begin(), out1.end(), 0.0f);
+        p.run(ip, 1, op, 2, kBlock);
+        last = Out{ p.masterL[kBlock - 1], p.masterR[kBlock - 1],
+                    out0[kBlock - 1], out1[kBlock - 1] };
+    }
+    return last;
+}
+
+const float kPanCenter = 0.70710678f;   // -3 дБ
+
+} // namespace
+
+int main() {
+    PlanCompiler compiler;
+    std::string err;
+
+    // 1) AUX по умолчанию не слышен в мастере, но приходит на свой физический выход.
+    {
+        EngineModel m;
+        baseModel(m, 1);
+        m.auxCount.store(1);
+        m.auxes[0].active.store(1);
+        m.strips[0].mainSend.store(0);
+        m.strips[0].sends[kAuxBase].value.store(0.0f);       // пре-посыл 0 дБ
+        m.strips[0].sendPre[kAuxBase].store(1);
+        m.outs[0].enabled[outSrcMasterL(0)].store(0);        // выход 0 = только AUX
+        m.outs[0].enabled[outSrcAux(0)].store(1);
+
+        auto p = compiler.compile(m, nullptr, &err);
+        CHECK(p != nullptr, "compile with aux");
+        if (p) {
+            const Out y = runConst(*p, 0.5f);
+            CHECK(std::fabs(y.mL) < 1e-4f, "aux not in master by default");
+            // центр панорамы = по 0.707 на канал, моно-выход = (L+R)/2 = 0.5*0.707
+            CHECK(std::fabs(y.o0 - 0.5f * kPanCenter) < 5e-3f, "aux reaches physical output");
+        }
+    }
+
+    // 2) Фейдер AUX управляет уровнем на выходе.
+    {
+        EngineModel m;
+        baseModel(m, 1);
+        m.auxCount.store(1);
+        m.auxes[0].active.store(1);
+        m.auxes[0].faderDb.value.store(-6.0f);
+        m.strips[0].mainSend.store(0);
+        m.strips[0].sends[kAuxBase].value.store(0.0f);
+        m.strips[0].sendPre[kAuxBase].store(1);
+        m.outs[0].enabled[outSrcMasterL(0)].store(0);
+        m.outs[0].enabled[outSrcAux(0)].store(1);
+
+        auto p = compiler.compile(m, nullptr, &err);
+        CHECK(p != nullptr, "compile aux fader");
+        if (p) {
+            const Out y = runConst(*p, 0.5f);
+            CHECK(std::fabs(y.o0 - 0.5f * kPanCenter * 0.501187f) < 5e-3f, "aux fader -6 dB applies");
+        }
+    }
+
+    // 3) FX-канал возвращает wet в мастер через свой фейдер.
+    {
+        EngineModel m;
+        baseModel(m, 1);
+        m.fxCount.store(1);
+        m.fx[0].active.store(1);
+        m.strips[0].mainSend.store(0);
+        m.strips[0].sends[kFxBase].value.store(0.0f);        // пост-посыл
+        m.strips[0].sendPre[kFxBase].store(0);
+
+        auto p = compiler.compile(m, nullptr, &err);
+        CHECK(p != nullptr, "compile fx return");
+        if (p) {
+            const Out y = runConst(*p, 0.5f);
+            const float expected = 0.5f * kPanCenter;
+            CHECK(std::fabs(y.mL - expected) < 5e-3f, "fx wet returns to master");
+            CHECK(std::fabs(y.mR - expected) < 5e-3f, "fx wet returns to master R");
+        }
+    }
+
+    // 4) FX mute снимает wet с мастера.
+    {
+        EngineModel m;
+        baseModel(m, 1);
+        m.fxCount.store(1);
+        m.fx[0].active.store(1);
+        m.fx[0].mute.store(1);
+        m.strips[0].mainSend.store(0);
+        m.strips[0].sends[kFxBase].value.store(0.0f);
+
+        auto p = compiler.compile(m, nullptr, &err);
+        CHECK(p != nullptr, "compile muted fx");
+        if (p) {
+            const Out y = runConst(*p, 0.5f);
+            CHECK(std::fabs(y.mL) < 1e-4f, "muted fx is silent in master");
+        }
+    }
+
+    // 5) Сабгруппа + AUX + FX одновременно: каждый узел на своём месте.
+    {
+        EngineModel m;
+        baseModel(m, 1);
+        m.busCount.store(1);
+        m.buses[0].active.store(1);
+        m.auxCount.store(1);
+        m.auxes[0].active.store(1);
+        m.fxCount.store(1);
+        m.fx[0].active.store(1);
+
+        auto& s = m.strips[0];
+        s.sends[kAuxBase].value.store(0.0f);
+        s.sendPre[kAuxBase].store(0);
+
+        auto p = compiler.compile(m, nullptr, &err);
+        CHECK(p != nullptr, "compile all destination types");
+        if (p) {
+            CHECK(p->auxes.size() == 1, "aux node built");
+            CHECK(p->fx.size() == 1, "fx node built");
+            CHECK(p->destL[kAuxBase] == p->auxes[0].auxL, "aux destination wired");
+            CHECK(p->destL[kFxBase] == p->fx[0].fxL, "fx destination wired");
+            const Out y = runConst(*p, 0.5f);
+            CHECK(std::fabs(y.mL - 0.5f * kPanCenter) < 5e-3f,
+                  "dry channel in subgroup reaches master");
+        }
+    }
+
+    // 6) AUX в master по флагу toMaster (монитор, слышимый в зале).
+    {
+        EngineModel m;
+        baseModel(m, 1);
+        m.auxCount.store(1);
+        m.auxes[0].active.store(1);
+        m.auxes[0].toMaster.store(1);
+        m.strips[0].mainSend.store(0);
+        m.strips[0].sends[kAuxBase].value.store(0.0f);
+        m.strips[0].sendPre[kAuxBase].store(1);
+        m.outs[0].enabled[outSrcMasterL(0)].store(0);
+
+        auto p = compiler.compile(m, nullptr, &err);
+        CHECK(p != nullptr, "compile aux to master");
+        if (p) {
+            const Out y = runConst(*p, 0.5f);
+            CHECK(std::fabs(y.mL - 0.5f * kPanCenter) < 5e-3f, "aux routed to master when asked");
+        }
+    }
+
+    // 7) Стереопанорама: L-канал уходит в AUX L, R — в AUX R без перекрёстного
+    //    просачивания. Это ключевое для мониторов: панорама должна сохраняться.
+    {
+        EngineModel m;
+        baseModel(m, 1);
+        m.auxCount.store(1);
+        m.auxes[0].active.store(1);
+        m.strips[0].mainSend.store(0);
+        m.strips[0].pan.value.store(-1.0f);                  // крайний левый
+        m.strips[0].sends[kAuxBase].value.store(0.0f);
+        m.strips[0].sendPre[kAuxBase].store(1);
+        m.outs[0].enabled[outSrcMasterL(0)].store(0);
+        m.outs[0].enabled[outSrcAux(0)].store(1);
+
+        auto p = compiler.compile(m, nullptr, &err);
+        CHECK(p != nullptr, "compile pan test");
+        if (p) {
+            runConst(*p, 0.5f);
+            const float auxL = p->auxes[0].auxL[kBlock - 1];
+            const float auxR = p->auxes[0].auxR[kBlock - 1];
+            CHECK(auxL > 0.45f, "pan hard left reaches aux L");
+            CHECK(std::fabs(auxR) < 1e-3f, "no cross-talk into aux R");
+        }
+    }
+
+    if (failures == 0) std::printf("AuxFx: all tests passed\n");
+    else std::printf("AuxFx: %d failures\n", failures);
+    return failures ? 1 : 0;
+}

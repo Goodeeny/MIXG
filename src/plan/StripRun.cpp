@@ -45,19 +45,24 @@ void runStrip(StripNodeState& s,
     if (!input || !s.preL || !s.preR || !s.postL || !s.postR) return;
     const PFrames n = static_cast<PFrames>(frames);
 
-    // Вход → pre (с физ. задержкой входа).
+    // Вход → pre (с физ. задержкой входа). Стрип создаёт стерео из моно-входа
+    // и применяет панораму сразу: иначе пре-посылы в AUX теряли панораму.
+    const float pan     = s.pan.load(std::memory_order_relaxed);
+    const float ang     = (pan + 1.0f) * 0.25f * kPi;
+    const float panL    = std::cos(ang);
+    const float panR    = std::sin(ang);
+
     if (s.inputDelay.L.delay > 0) {
-        std::memcpy(s.preL, input, sizeof(float) * n);
-        std::memcpy(s.preR, input, sizeof(float) * n);
+        for (PFrames i = 0; i < n; ++i) { s.preL[i] = input[i] * panL; s.preR[i] = input[i] * panR; }
         s.inputDelay.process(s.preL, s.preR, n);
     } else {
-        for (PFrames i = 0; i < n; ++i) { s.preL[i] = input[i]; s.preR[i] = input[i]; }
+        for (PFrames i = 0; i < n; ++i) { s.preL[i] = input[i] * panL; s.preR[i] = input[i] * panR; }
     }
 
     // Снимок параметров: одно чтение на блок.
     const float faderDb = s.faderDb.load(std::memory_order_relaxed);
+
     const float trimDb  = s.trimDb.load(std::memory_order_relaxed);
-    const float pan     = s.pan.load(std::memory_order_relaxed);
     const float mute    = s.mute.load(std::memory_order_relaxed) ? 0.0f : 1.0f;
 
     if (trimDb != 0.0f) {
@@ -75,18 +80,17 @@ void runStrip(StripNodeState& s,
     for (int k = 0; k < s.sendCount; ++k) {
         if (!s.sendPre[k]) continue;
         const int b = s.sendBus[k];
-        if (!t.busL[b]) continue;
+        if (!t.destL[b]) continue;
         const float target = dbToLin(s.sendDb[k].load(std::memory_order_relaxed));
-        addRamped(t.busL[b], s.preL, n, s.curSend[k], target);
-        addRamped(t.busR[b], s.preR, n, s.curSend[k], target);
+        addRamped(t.destL[b], s.preL, n, s.curSend[k], target);
+        addRamped(t.destR[b], s.preR, n, s.curSend[k], target);
         s.curSend[k] = target;
     }
 
-    // Fader + pan + mute + solo: ramp между блоками по каждому компоненту.
-    const float g   = dbToLin(faderDb);
-    const float ang = (pan + 1.0f) * 0.25f * kPi;
-    const float tL  = g * std::cos(ang);
-    const float tR  = g * std::sin(ang);
+    // Fader + mute + solo. Панорама уже в pre, здесь только громкость.
+    const float g = dbToLin(faderDb);
+    const float tL = g;
+    const float tR = g;
 
     // Соло другого канала приглушает этот стрип, но НЕ трогает его mainOn
     // и посылы — приглушение единообразно и плавно.
@@ -120,8 +124,8 @@ void runStrip(StripNodeState& s,
     }
 
     // Main — ровно в одну точку: мастер или вход группы.
-    // stripTargets() заранее положил указатель туда, куда идёт main.
-    if (t.mainL) {
+    // mainOn выключен — стрип молчит в main (посылы в AUX/FX при этом живы).
+    if (t.mainL && s.mainOn.load(std::memory_order_relaxed)) {
         mixNoGain(t.mainL, s.postL, n);
         mixNoGain(t.mainR, s.postR, n);
     }
@@ -130,10 +134,10 @@ void runStrip(StripNodeState& s,
     for (int k = 0; k < s.sendCount; ++k) {
         if (s.sendPre[k]) continue;
         const int b = s.sendBus[k];
-        if (!t.busL[b]) continue;
+        if (!t.destL[b]) continue;
         const float target = dbToLin(s.sendDb[k].load(std::memory_order_relaxed));
-        addRamped(t.busL[b], s.postL, n, s.curSend[k], target);
-        addRamped(t.busR[b], s.postR, n, s.curSend[k], target);
+        addRamped(t.destL[b], s.postL, n, s.curSend[k], target);
+        addRamped(t.destR[b], s.postR, n, s.curSend[k], target);
         s.curSend[k] = target;
     }
 }

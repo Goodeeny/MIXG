@@ -8,6 +8,7 @@
 #include "core/Dsp.h"
 #include "core/Types.h"
 #include "dsp/Kernel.h"
+#include "plan/PlanMatrix.h"
 
 #include <atomic>
 
@@ -121,16 +122,74 @@ struct BusNodeState {
 };
 
 // Логический выход → физический канал.
+// enable[i] — источник i (см. PlanMatrix.h): master L/R, сабгруппы, AUX.
+// Массив плоский: матрица моно, поэтому вход в один канал — обычный случай,
+// а сочетание нескольких источников суммируется без особого кода.
 struct OutputNodeState {
     int   physOut       = -1;
 
-    std::atomic<uint8_t> enableMasterL{0};
-    std::atomic<uint8_t> enableMasterR{0};
-    std::atomic<uint8_t> enableBus[kMaxBuses];
+    std::atomic<uint8_t> enable[kMaxOutSrc]{};
 
     std::atomic<int> delaySamples{0};
 
     DelayLine pdc;
+};
+
+// AUX-шина (монитор): собственная сумма + цепочка эффектов + фейдер.
+// В master не попадает, если toMaster=0; на физический выход — через
+// матрицу OutputNodeState::enableAux.
+struct AuxNodeState {
+    int auxId = -1;
+
+    std::atomic<float>   faderDb{0.0f};
+    std::atomic<uint8_t> mute{0};
+    std::atomic<uint8_t> toMaster{0};
+
+    std::atomic<float>   meterPeak{0.0f};
+    std::atomic<float>   meterPeakDb{-60.0f};
+    std::atomic<uint8_t> clip{0};
+
+    int ownLatency = 0;
+
+    StereoDelay pdc;
+
+    float* auxL = nullptr;
+    float* auxR = nullptr;
+
+    float curGain = 1.0f;
+    float curMute = 1.0f;
+
+    int       chainCount = 0;
+    ChainNode chain[kMaxSlots];
+};
+
+// FX-канал: принимает посылы, прогоняет цепочку и отдаёт результат в master.
+// dryDb позволяет продублировать прямой сигнал (обычно выключен).
+struct FxNodeState {
+    int fxId = -1;
+
+    std::atomic<float>   faderDb{0.0f};
+    std::atomic<float>   dryDb{-200.0f};
+    std::atomic<uint8_t> mute{0};
+    std::atomic<uint8_t> toMaster{1};
+
+    std::atomic<float>   meterPeak{0.0f};
+    std::atomic<float>   meterPeakDb{-60.0f};
+    std::atomic<uint8_t> clip{0};
+
+    int ownLatency = 0;
+
+    StereoDelay pdc;
+
+    float* fxL = nullptr;
+    float* fxR = nullptr;
+
+    float curGain = 1.0f;
+    float curMute = 1.0f;
+    float curDry  = 0.0f;
+
+    int       chainCount = 0;
+    ChainNode chain[kMaxSlots];
 };
 
 // Мастер-секция.

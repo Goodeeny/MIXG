@@ -25,6 +25,8 @@ add_library(mixg_rt STATIC
     src/plan/Plan.cpp
     src/plan/StripRun.cpp
     src/plan/BusRun.cpp
+    src/plan/BusFxRun.cpp
+    src/plan/AuxFxRun.cpp
     src/plan/KernelRegistry.cpp
     src/plan/PlanBuild.cpp
     src/plan/PlanPdc.cpp
@@ -92,4 +94,5 @@ mixg_add_test(mixg_fastpath_test tests/fastpath_test.cpp)
 mixg_add_test(mixg_pdc_test     tests/pdc_test.cpp)
 mixg_add_test(mixg_routing_test tests/routing_test.cpp)
 mixg_add_test(mixg_solo_test    tests/solo_test.cpp)
+mixg_add_test(mixg_auxfx_test   tests/auxfx_test.cpp)
 mixg_add_test(mixg_clap_test    tests/clap_test.cpp)

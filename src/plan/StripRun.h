@@ -7,16 +7,17 @@ namespace mixg {
 
 // Адреса и уровни, которые планировщик передаёт стрипу на блок.
 //
-// mainL/mainR — ровно одна точка назначения main (мастер ИЛИ вход группы);
-// busL/busR   — входы шин для посылов (nullptr = этот посыл выключен);
+// mainL/mainR — ровно одна точка назначения main (мастер ИЛИ вход шины);
+// destL/destR — входы шин назначения по плоскому индексу (nullptr = посыл
+//               выключен); метка указателя на массив стрип не знает.
 // soloAttn    — приглушение от чужого соло (1.0 = без приглушения).
 // Планирующий код даёт RT готовый список указателей — RT не ищет узлы
 // по индексам и не принимает решений о маршрутизации.
 struct MixTargets {
     float* mainL = nullptr;
     float* mainR = nullptr;
-    float* busL[kMaxBuses]{};
-    float* busR[kMaxBuses]{};
+    float* destL[kMaxSends]{};
+    float* destR[kMaxSends]{};
     float  soloAttn = 1.0f;
 };
 

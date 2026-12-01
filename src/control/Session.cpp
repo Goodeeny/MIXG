@@ -47,6 +47,28 @@ void applyModelParams(const EngineModel& m, Plan& p) noexcept {
         dst.mute.store(src.mute.load(std::memory_order_relaxed) ? 1 : 0,
                        std::memory_order_relaxed);
     }
+    for (int a = 0; a < p.auxes.size(); ++a) {
+        auto& src = m.auxes[static_cast<size_t>(a)];
+        auto& dst = p.auxes[a];
+        dst.faderDb.store(src.faderDb.value.load(std::memory_order_relaxed),
+                          std::memory_order_relaxed);
+        dst.mute.store(src.mute.load(std::memory_order_relaxed) ? 1 : 0,
+                       std::memory_order_relaxed);
+        dst.toMaster.store(src.toMaster.load(std::memory_order_relaxed) ? 1 : 0,
+                           std::memory_order_relaxed);
+    }
+    for (int f = 0; f < p.fx.size(); ++f) {
+        auto& src = m.fx[static_cast<size_t>(f)];
+        auto& dst = p.fx[f];
+        dst.faderDb.store(src.faderDb.value.load(std::memory_order_relaxed),
+                          std::memory_order_relaxed);
+        dst.dryDb.store(src.dryDb.value.load(std::memory_order_relaxed),
+                        std::memory_order_relaxed);
+        dst.mute.store(src.mute.load(std::memory_order_relaxed) ? 1 : 0,
+                       std::memory_order_relaxed);
+        dst.toMaster.store(src.toMaster.load(std::memory_order_relaxed) ? 1 : 0,
+                           std::memory_order_relaxed);
+    }
     p.master.gainDb.store(m.master.gainDb.value.load(std::memory_order_relaxed),
                           std::memory_order_relaxed);
     p.master.limiterThresh.store(m.master.limiterThresh.value.load(std::memory_order_relaxed),
@@ -285,6 +307,35 @@ bool Session::trySetBusParam(int bus, const std::string& name, float v) noexcept
 
     std::lock_guard<std::mutex> lk(paramMtx_);
     storeBusParam(live_.load(std::memory_order_acquire), bus, name, v);
+    return true;
+}
+
+bool Session::trySetAuxParam(int aux, const std::string& name, float v) noexcept {
+    if (aux < 0 || aux >= model_.auxCount.load(std::memory_order_relaxed)) return false;
+
+    AuxModel& m = model_.auxes[static_cast<size_t>(aux)];
+    if (name == "faderDb")        m.faderDb.value.store(v, std::memory_order_relaxed);
+    else if (name == "mute")      m.mute.store(v != 0.0f ? 1 : 0, std::memory_order_relaxed);
+    else if (name == "toMaster")  m.toMaster.store(v != 0.0f ? 1 : 0, std::memory_order_relaxed);
+    else return false;
+
+    std::lock_guard<std::mutex> lk(paramMtx_);
+    storeAuxParam(live_.load(std::memory_order_acquire), aux, name, v);
+    return true;
+}
+
+bool Session::trySetFxParam(int fx, const std::string& name, float v) noexcept {
+    if (fx < 0 || fx >= model_.fxCount.load(std::memory_order_relaxed)) return false;
+
+    FxModel& m = model_.fx[static_cast<size_t>(fx)];
+    if (name == "faderDb")        m.faderDb.value.store(v, std::memory_order_relaxed);
+    else if (name == "dryDb")     m.dryDb.value.store(v, std::memory_order_relaxed);
+    else if (name == "mute")      m.mute.store(v != 0.0f ? 1 : 0, std::memory_order_relaxed);
+    else if (name == "toMaster")  m.toMaster.store(v != 0.0f ? 1 : 0, std::memory_order_relaxed);
+    else return false;
+
+    std::lock_guard<std::mutex> lk(paramMtx_);
+    storeFxParam(live_.load(std::memory_order_acquire), fx, name, v);
     return true;
 }
 

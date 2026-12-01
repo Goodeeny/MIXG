@@ -2,6 +2,7 @@
 
 #include "alsa/AlsaEngine.h"
 #include "clap/Scanner.h"
+#include "plan/PlanMatrix.h"
 
 #include <httplib.h>
 #include <nlohmann/json.hpp>
@@ -132,10 +133,34 @@ bool Api::start(const std::string& bindAddr, int port, std::string& err) {
                 { "out_target", x.outTarget.load() }   // 0 = мастер, b+1 = шина
             });
         }
+
+        // AUX и FX — отдельные сущности; UI держит их в списках auxes/fx.
+        json auxes = json::array();
+        for (int a = 0; a < m.auxCount.load(); ++a) {
+            auto& x = m.auxes[a];
+            auxes.push_back({ { "id", a }, { "name", x.name },
+                              { "active", !!x.active.load() },
+                              { "mute", !!x.mute.load() },
+                              { "to_master", !!x.toMaster.load() },
+                              { "fader_db", x.faderDb.value.load() } });
+        }
+        json fx = json::array();
+        for (int f = 0; f < m.fxCount.load(); ++f) {
+            auto& x = m.fx[f];
+            fx.push_back({ { "id", f }, { "name", x.name },
+                           { "active", !!x.active.load() },
+                           { "mute", !!x.mute.load() },
+                           { "to_master", !!x.toMaster.load() },
+                           { "fader_db", x.faderDb.value.load() },
+                           { "dry_db", x.dryDb.value.load() } });
+        }
+
         const Plan* p = session_.plan();
         json j = {
             { "strips", strips },
             { "buses", buses },
+            { "auxes", auxes },
+            { "fx", fx },
             { "revision", m.revision.load() },
             { "latency_samples", p ? p->latencySamples : 0 },
             { "solo_count", p ? p->master.soloCount.load() : 0 },
@@ -159,6 +184,8 @@ bool Api::start(const std::string& bindAddr, int port, std::string& err) {
         bool ok = false;
         if (target == "strip")       ok = session_.trySetStripParam(ch, p, v);
         else if (target == "bus")    ok = session_.trySetBusParam(ch, p, v);
+        else if (target == "aux")    ok = session_.trySetAuxParam(ch, p, v);
+        else if (target == "fx")     ok = session_.trySetFxParam(ch, p, v);
         else if (target == "master") ok = session_.trySetMasterParam(p, v);
 
         if (!ok) {
@@ -284,6 +311,8 @@ bool Api::start(const std::string& bindAddr, int port, std::string& err) {
 
     // POST /api/route {"strip":0,"group":1} — main стрипа в группу (-1 = мастер).
     // POST /api/route {"strip":0,"send":2,"level_db":-6,"pre":false} — посыл.
+    // POST /api/route {"strip":0,"aux":0,"level_db":-6,"pre":true} — посыл в AUX.
+    // POST /api/route {"strip":0,"fx":1,"level_db":-6,"pre":false} — посыл в FX.
     svr->Post("/api/route", [this](const httplib::Request& req, httplib::Response& res) {
         try {
             auto j = json::parse(req.body);
@@ -307,6 +336,18 @@ bool Api::start(const std::string& bindAddr, int port, std::string& err) {
                 m.bumpRevision();
                 session_.requestRecompile();   // посыл добавляет ветку → пересборка
             }
+            else if (j.contains("aux") || j.contains("fx")) {
+                // Плоский индекс назначения — единое пространство Types.h.
+                const bool isAux = j.contains("aux");
+                const int idx = j.value(isAux ? "aux" : "fx", -1);
+                const int limit = isAux ? m.auxCount.load() : m.fxCount.load();
+                if (idx < 0 || idx >= limit) { res.status = 400; return; }
+                const int b = isAux ? (kAuxBase + idx) : (kFxBase + idx);
+                s.sends[b].value.store(j.value("level_db", 0.0f));
+                s.sendPre[b].store(j.value("pre", isAux) ? 1 : 0);
+                m.bumpRevision();
+                session_.requestRecompile();
+            }
             else if (j.contains("bus_out")) {
                 // назначение шины: {"bus":0,"bus_out":-1|-2|...} (-1 = мастер, b = шина b)
                 const int b = j.value("bus", -1);
@@ -318,6 +359,86 @@ bool Api::start(const std::string& bindAddr, int port, std::string& err) {
             }
             else { res.status = 400; return; }
 
+            res.set_content(R"({"ok":true})", "application/json");
+        } catch (const std::exception&) { res.status = 400; }
+    });
+
+    // POST /api/aux/add {"name":"MON 1"} — новая AUX-шина (монитор).
+    svr->Post("/api/aux/add", [this](const httplib::Request& req, httplib::Response& res) {
+        try {
+            auto j = json::parse(req.body.empty() ? "{}" : req.body);
+            EngineModel& m = session_.model();
+            const int idx = m.auxCount.load();
+            if (idx >= kMaxAuxes) {
+                res.status = 400;
+                res.set_content(R"({"ok":false,"error":"max auxes"})", "application/json");
+                return;
+            }
+            auto& a = m.auxes[static_cast<size_t>(idx)];
+            a.name = j.value("name", "AUX " + std::to_string(idx + 1));
+            a.active.store(1);
+            a.toMaster.store(0);      // монитор по умолчанию не в главный выход
+            a.faderDb.value.store(0.0f);
+            m.auxCount.store(idx + 1);
+            m.bumpRevision();
+            session_.requestRecompile();
+            json r = { { "ok", true }, { "index", idx }, { "send_base", kAuxBase + idx } };
+            res.set_content(r.dump(), "application/json");
+        } catch (const std::exception&) { res.status = 400; }
+    });
+
+    // POST /api/fx/add {"name":"REVERB"} — новый FX-канал (возврат в мастер).
+    svr->Post("/api/fx/add", [this](const httplib::Request& req, httplib::Response& res) {
+        try {
+            auto j = json::parse(req.body.empty() ? "{}" : req.body);
+            EngineModel& m = session_.model();
+            const int idx = m.fxCount.load();
+            if (idx >= kMaxFx) {
+                res.status = 400;
+                res.set_content(R"({"ok":false,"error":"max fx"})", "application/json");
+                return;
+            }
+            auto& f = m.fx[static_cast<size_t>(idx)];
+            f.name = j.value("name", "FX " + std::to_string(idx + 1));
+            f.active.store(1);
+            f.toMaster.store(1);
+            f.faderDb.value.store(0.0f);
+            f.dryDb.value.store(kSendOffDb);
+            m.fxCount.store(idx + 1);
+            m.bumpRevision();
+            session_.requestRecompile();
+            json r = { { "ok", true }, { "index", idx }, { "send_base", kFxBase + idx } };
+            res.set_content(r.dump(), "application/json");
+        } catch (const std::exception&) { res.status = 400; }
+    });
+
+    // POST /api/output/patch {"out":0,"master":true|false,"bus":N|null,"aux":N|null}
+    // Назначение источников на физический выход (мониторы, дополнительная пара).
+    svr->Post("/api/output/patch", [this](const httplib::Request& req, httplib::Response& res) {
+        try {
+            auto j = json::parse(req.body);
+            EngineModel& m = session_.model();
+            const int o = j.value("out", -1);
+            if (o < 0 || o >= m.outCount.load()) { res.status = 400; return; }
+            OutputModel& out = m.outs[static_cast<size_t>(o)];
+            if (j.contains("master")) {
+                const bool on = j.value("master", true);
+                out.enabled[outSrcMasterL(0)].store(on ? 1 : 0);
+                out.enabled[outSrcMasterR(0)].store(on ? 1 : 0);
+            }
+            if (j.contains("bus")) {
+                for (int b = 0; b < kMaxBuses; ++b) out.enabled[outSrcBus(b)].store(0);
+                const int b = j.value("bus", -1);
+                if (b >= 0 && b < m.busCount.load()) out.enabled[outSrcBus(b)].store(1);
+            }
+            if (j.contains("aux")) {
+                for (int a = 0; a < kMaxAuxes; ++a) out.enabled[outSrcAux(a)].store(0);
+                const int a = j.value("aux", -1);
+                if (a >= 0 && a < m.auxCount.load()) out.enabled[outSrcAux(a)].store(1);
+            }
+            out.active.store(1);
+            m.bumpRevision();
+            session_.requestRecompile();
             res.set_content(R"({"ok":true})", "application/json");
         } catch (const std::exception&) { res.status = 400; }
     });

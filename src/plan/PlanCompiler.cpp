@@ -23,10 +23,14 @@ std::unique_ptr<Plan> PlanCompiler::compile(const EngineModel& model,
     const int frames     = model.period;
     const int nStrips    = model.stripCount.load(std::memory_order_relaxed);
     const int nBuses     = model.busCount.load(std::memory_order_relaxed);
+    const int nAuxes     = model.auxCount.load(std::memory_order_relaxed);
+    const int nFx        = model.fxCount.load(std::memory_order_relaxed);
     const int nOuts      = model.outCount.load(std::memory_order_relaxed);
 
     if (nStrips < 0 || nStrips > kMaxStrips ||
         nBuses  < 0 || nBuses  > kMaxBuses  ||
+        nAuxes  < 0 || nAuxes  > kMaxAuxes  ||
+        nFx     < 0 || nFx     > kMaxFx     ||
         nOuts   < 0 || nOuts   > kMaxOuts) {
         if (error) *error = "session size out of range";
         return nullptr;
@@ -45,6 +49,18 @@ std::unique_ptr<Plan> PlanCompiler::compile(const EngineModel& model,
         const BusModel& src = model.buses[static_cast<size_t>(b)];
         detail::buildBus(src, plan->buses.emplace(), b, sampleRate, frames);
         // Порядок исполнения шин определит layoutRouting (топология).
+    }
+
+    // AUX и FX — независимые узлы с собственной цепочкой эффектов.
+    plan->auxes.reserve(nAuxes);
+    for (int a = 0; a < nAuxes; ++a) {
+        detail::buildAux(model.auxes[static_cast<size_t>(a)], plan->auxes.emplace(),
+                         a, sampleRate, frames);
+    }
+    plan->fx.reserve(nFx);
+    for (int f = 0; f < nFx; ++f) {
+        detail::buildFx(model.fx[static_cast<size_t>(f)], plan->fx.emplace(),
+                        f, sampleRate, frames);
     }
 
     plan->masterL = new float[static_cast<size_t>(std::max(1, frames))]();

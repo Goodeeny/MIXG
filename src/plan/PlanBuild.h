@@ -31,6 +31,12 @@ void buildBus(const BusModel& src, BusNodeState& dst, int busId,
 // Построить выходную точку.
 void buildOut(const OutputModel& src, OutputNodeState& dst, int sampleRate);
 
+// Построить AUX-шину (монитор) и FX-канал.
+void buildAux(const AuxModel& src, AuxNodeState& dst, int auxId,
+              int sampleRate, int frames);
+void buildFx(const FxModel& src, FxNodeState& dst, int fxId,
+             int sampleRate, int frames);
+
 // Задержка ядра с учётом bypass (байпас не тянет PDC).
 int chainLatency(const ChainNode* chain, int count) noexcept;
 

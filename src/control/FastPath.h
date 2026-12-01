@@ -64,6 +64,27 @@ inline bool storeBusParam(Plan* p, int bus, const std::string& name, float v) no
     return true;
 }
 
+inline bool storeAuxParam(Plan* p, int aux, const std::string& name, float v) noexcept {
+    if (!p || aux < 0 || aux >= p->auxes.size()) return false;
+    AuxNodeState& a = p->auxes[aux];
+    if (name == "faderDb")       a.faderDb.store(v, std::memory_order_relaxed);
+    else if (name == "mute")     a.mute.store(v != 0.0f ? 1 : 0, std::memory_order_relaxed);
+    else if (name == "toMaster") a.toMaster.store(v != 0.0f ? 1 : 0, std::memory_order_relaxed);
+    else return false;
+    return true;
+}
+
+inline bool storeFxParam(Plan* p, int fx, const std::string& name, float v) noexcept {
+    if (!p || fx < 0 || fx >= p->fx.size()) return false;
+    FxNodeState& f = p->fx[fx];
+    if (name == "faderDb")       f.faderDb.store(v, std::memory_order_relaxed);
+    else if (name == "dryDb")    f.dryDb.store(v, std::memory_order_relaxed);
+    else if (name == "mute")     f.mute.store(v != 0.0f ? 1 : 0, std::memory_order_relaxed);
+    else if (name == "toMaster") f.toMaster.store(v != 0.0f ? 1 : 0, std::memory_order_relaxed);
+    else return false;
+    return true;
+}
+
 inline bool storeMasterParam(Plan* p, const std::string& name, float v) noexcept {
     if (!p) return false;
     if (name == "gainDb")        p->master.gainDb.store(v, std::memory_order_relaxed);

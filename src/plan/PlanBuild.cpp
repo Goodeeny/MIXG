@@ -73,8 +73,9 @@ void buildStrip(const StripModel& src, StripNodeState& dst, int stripId,
     dst.mainIn = paramInt(src.groupAssign);
 
     // Собираем только включённые посылы: пустые не тратят время в RT.
+    // Индексы — единое пространство назначений (сабгруппы → AUX → FX).
     dst.sendCount = 0;
-    for (int b = 0; b < kMaxBuses && dst.sendCount < kMaxSends; ++b) {
+    for (int b = 0; b < kMaxDestBuses && dst.sendCount < kMaxSends; ++b) {
         const float level = paramValue(src.sends[b]);
         if (level <= kSilenceDb) continue;     // выключен (по умолчанию = -200 дБ)
         const bool pre = paramFlag(src.sendPre[b]);
@@ -135,14 +136,51 @@ void buildBus(const BusModel& src, BusNodeState& dst, int busId,
 }
 
 void buildOut(const OutputModel& src, OutputNodeState& dst, int sampleRate) {
-    dst.physOut       = paramInt(src.physOutput);
-    dst.enableMasterL = paramFlag(src.enabled[0]);
-    dst.enableMasterR = paramFlag(src.enabled[1]);
-    for (int b = 0; b < kMaxBuses; ++b) dst.enableBus[b] = paramFlag(src.enabled[2 + b]);
+    dst.physOut = paramInt(src.physOutput);
+    for (int i = 0; i < kMaxOutSrc; ++i) dst.enable[i] = paramFlag(src.enabled[i]);
     dst.delaySamples  = std::max(0, delaySamplesFor(paramValue(src.delayMs), sampleRate));
 
     const int pdcSize = std::max(1, delaySamplesFor(kMaxOutputDelayMs, sampleRate));
     dst.pdc = makeDelay(pdcSize);
+}
+
+void buildAux(const AuxModel& src, AuxNodeState& dst, int auxId,
+              int sampleRate, int frames) {
+    dst.auxId = auxId;
+    dst.faderDb.store(paramValue(src.faderDb), std::memory_order_relaxed);
+    dst.mute.store(paramFlag(src.mute) ? 1 : 0, std::memory_order_relaxed);
+    dst.toMaster.store(paramFlag(src.toMaster) ? 1 : 0, std::memory_order_relaxed);
+
+    const int pdcSize = std::max(1, delaySamplesFor(kMaxPdcMs, sampleRate));
+    dst.pdc.L = makeDelay(pdcSize);
+    dst.pdc.R = makeDelay(pdcSize);
+
+    dst.auxL = allocFrames(frames);
+    dst.auxR = allocFrames(frames);
+
+    buildChain(dst.chain, kMaxSlots, src.slots,
+               src.slotCount.load(std::memory_order_relaxed), sampleRate, frames,
+               &dst.chainCount, &dst.ownLatency);
+}
+
+void buildFx(const FxModel& src, FxNodeState& dst, int fxId,
+             int sampleRate, int frames) {
+    dst.fxId = fxId;
+    dst.faderDb.store(paramValue(src.faderDb), std::memory_order_relaxed);
+    dst.dryDb.store(paramValue(src.dryDb), std::memory_order_relaxed);
+    dst.mute.store(paramFlag(src.mute) ? 1 : 0, std::memory_order_relaxed);
+    dst.toMaster.store(paramFlag(src.toMaster) ? 1 : 0, std::memory_order_relaxed);
+
+    const int pdcSize = std::max(1, delaySamplesFor(kMaxPdcMs, sampleRate));
+    dst.pdc.L = makeDelay(pdcSize);
+    dst.pdc.R = makeDelay(pdcSize);
+
+    dst.fxL = allocFrames(frames);
+    dst.fxR = allocFrames(frames);
+
+    buildChain(dst.chain, kMaxSlots, src.slots,
+               src.slotCount.load(std::memory_order_relaxed), sampleRate, frames,
+               &dst.chainCount, &dst.ownLatency);
 }
 
 } // namespace mixg::detail

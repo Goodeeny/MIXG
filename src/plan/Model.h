@@ -10,6 +10,7 @@
 #include "core/Types.h"
 #include "plan/ModelArray.h"
 #include "plan/ModelParts.h"
+#include "plan/PlanMatrix.h"
 
 #include <atomic>
 #include <cstdint>
@@ -37,9 +38,13 @@ struct StripModel {
     std::atomic<uint8_t> active{0};
 
     std::atomic<int>     physInput{-1};   // индекс в карте входов устройства
-    std::atomic<int>     groupAssign{-1}; // шина как групповое назначение (-1 = прямой мастер)
-    std::atomic<uint8_t> mainSend{1};
+    std::atomic<int>     groupAssign{-1}; // шина-родитель main (-1 = прямой мастер)
+    std::atomic<uint8_t> mainSend{1};     // main включён (иначе канал молчит в master)
 
+    // Посылы. Индекс b — единое пространство назначений (Types.h):
+    //   0..kAuxBase-1    — сабгруппы
+    //   kAuxBase..kFxBase-1 — AUX (мониторы)
+    //   kFxBase..kFxLimit-1 — FX
     ModelArray<Param, kMaxSends>    sends;      // уровень посыла в шину b
     std::atomic<uint8_t> sendPre[kMaxSends]{};
 
@@ -53,16 +58,42 @@ struct BusModel {
     std::atomic<uint8_t> mute{0};
     std::atomic<uint8_t> solo{0};
     std::atomic<uint8_t> active{0};
-    std::atomic<uint8_t> outTarget{0};   // 0 = мастер, b+1 = другая шина
+    std::atomic<uint8_t> outTarget{0};   // 0 = мастер, b+1 = другая сабгруппа
     std::atomic<uint8_t> addToMaster{1};
     ModelArray<SlotModel, kMaxSlots> slots;
     std::atomic<uint8_t> slotCount{0};
     ModelArray<Param, kMaxBuses>     interSends;
 };
 
+// AUX-шина — мониторная: отдельная сущность, НЕ входит в master автоматически.
+// Задача: отправить туда пре-фейдерный сигнал с каналов и восстановить его
+// на физическом выходе (OutputModel). Своя цепочка эффектов (8 слотов).
+struct AuxModel {
+    std::string name;
+    Param faderDb;
+    std::atomic<uint8_t> mute{0};
+    std::atomic<uint8_t> active{0};
+    std::atomic<uint8_t> toMaster{0};   // слышен в мастеру (по умолчанию нет)
+    ModelArray<SlotModel, kMaxSlots> slots;
+    std::atomic<uint8_t> slotCount{0};
+};
+
+// FX-канал (`решение А`): принимает посылы, обрабатывает цепочкой и
+// возвращает результат в master с собственным фейдером (wet в main).
+struct FxModel {
+    std::string name;
+    Param faderDb{std::atomic<float>(0.0f)};
+    Param dryDb{std::atomic<float>(-200.0f)};   // прямой сигнал (по умолчанию выкл.)
+    std::atomic<uint8_t> mute{0};
+    std::atomic<uint8_t> active{0};
+    std::atomic<uint8_t> toMaster{1};
+    ModelArray<SlotModel, kMaxSlots> slots;
+    std::atomic<uint8_t> slotCount{0};
+};
+
 struct OutputModel {
-    // Кросс-точки: [0]=master L, [1]=master R, [2..2+kMaxBuses) = шины (моно-сумма).
-    std::atomic<uint8_t> enabled[kMaxMatrixSrc]{};
+    // Источники: outSrcMasterL/R, outSrcBus(b), outSrcAux(a) — см. PlanMatrix.h.
+    std::atomic<uint8_t> enabled[kMaxOutSrc]{};
     Param delayMs;                        // фиксированная задержка выхода
     std::atomic<int>     physOutput{-1};  // индекс физического выхода
     std::atomic<uint8_t> active{0};
@@ -81,10 +112,14 @@ struct EngineModel {
 
     std::atomic<int> stripCount{0};
     std::atomic<int> busCount{0};
+    std::atomic<int> auxCount{0};
+    std::atomic<int> fxCount{0};
     std::atomic<int> outCount{0};
 
     ModelArray<StripModel,  kMaxStrips> strips;
     ModelArray<BusModel,    kMaxBuses>  buses;
+    ModelArray<AuxModel,    kMaxAuxes>  auxes;
+    ModelArray<FxModel,     kMaxFx>     fx;
     ModelArray<OutputModel, kMaxOuts>   outs;
     MasterModel master;
 

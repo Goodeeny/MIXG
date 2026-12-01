@@ -19,6 +19,7 @@
 #include <mutex>
 #include <string>
 #include <thread>
+#include <vector>
 
 namespace mixg {
 
@@ -61,6 +62,9 @@ public:
     float masterMeterDb() const noexcept;
     void  clearClips() noexcept;
 
+    // Диагностика: пик каждого входа до обработки (линейный 0..1).
+    std::vector<float> inputPeaks() const;
+
     // Статистика для API.
     struct Status {
         bool     running       = false;
@@ -76,6 +80,8 @@ public:
         double   dspLoadPct    = 0.0;
         uint64_t planRevision  = 0;
         size_t   deferredPlans = 0;
+        uint64_t reconnects    = 0;      // сколько раз движок сам переоткрыл устройство
+        bool     deviceLost    = false;  // устройство недоступно, идёт ожидание
     };
     Status status() const;
 
@@ -102,6 +108,10 @@ private:
 
     std::thread       ctrlThread_;
     std::atomic<bool> ctrlQuit_{false};
+
+    // Диагностика: пик каждого входа до обработки (RT пишет, API читает).
+    std::atomic<float> inPeak_[kMaxDevIn]{};
+    std::atomic<int>   inPeakCount_{0};
 };
 
 } // namespace mixg

@@ -377,21 +377,19 @@ let running = false;
 
 runBtn.addEventListener('click', async () => {
   try {
+    // ВАЖНО: устройство задаётся при запуске процесса (--in/--out).
+    // UI не вправе менять его на 'null' — раньше кнопка сбрасывала звук
+    // в пустышку. Сейчас она останавливает/возобновляет уже открытое.
     if (!running) {
-      await api.startEngine({ in_device: 'null', out_device: 'null', rate: 48000, period: 64 });
-      running = true;
-      runBtn.textContent = 'СТОП';
-      runBtn.classList.add('stop');
-      toast('Движок запущен (null-устройство)');
-      await refreshState();
-    } else {
-      await api.stopEngine();
-      running = false;
-      runBtn.textContent = 'ПУСК';
-      runBtn.classList.remove('stop');
-      toast('Движок остановлен');
+      toast('Движок не запущен. Запустите его из терминала с нужным устройством.');
+      return;
     }
-  } catch (e) { toast('ошибка движка: ' + e.message, true); }
+    await api.stopEngine();
+    running = false;
+    runBtn.textContent = 'ПУСК';
+    runBtn.classList.remove('stop');
+    toast('Движок остановлен');
+  } catch (e) { toast('ошибка: ' + e.message, true); }
 });
 
 /* ==========================================================================

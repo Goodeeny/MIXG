@@ -3,6 +3,8 @@
 #include "control/FastPath.h"
 
 #include <algorithm>
+
+#include <algorithm>
 #include <chrono>
 #include <cstring>
 
@@ -108,14 +110,13 @@ bool Session::openDevice(const AlsaEngine::Config& cfg, std::string& err) {
     model_.sampleRate = static_cast<int>(cfg.rate);
     model_.period     = static_cast<int>(cfg.period);
 
-    if (!engine_.open(cfg, err)) return false;
-
+    // Обработчик ставим ДО open: он не зависит от устройства.
     engine_.setCallback([this](const float* const* in, int nIn,
                                float* const* out, int nOut, int frames) {
         rtCallback(in, nIn, out, nOut, frames);
     });
 
-    // Патчи по умолчанию — identity по доступным каналам.
+    // Патчи по умолчанию — identity по доступным каналам (не зависят от open).
     for (int i = 0; i < model_.stripCount.load(); ++i) {
         auto& s = model_.strips[static_cast<size_t>(i)];
         if (s.physInput.load() < 0 && i < cfg.inCh) s.physInput.store(i);
@@ -125,11 +126,14 @@ bool Session::openDevice(const AlsaEngine::Config& cfg, std::string& err) {
         if (out.physOutput.load() < 0 && o < cfg.outCh) out.physOutput.store(o);
     }
 
+    const bool deviceOk = engine_.open(cfg, err);
+
+    // План собираем в любом случае: устройство может появиться позже.
     if (!recompileLocked(err)) {
         engine_.close();
         return false;
     }
-    return true;
+    return deviceOk;
 }
 
 void Session::startEngine() {
@@ -180,6 +184,18 @@ bool Session::recompileLocked(std::string& err) {
 void Session::rtCallback(const float* const* in, int nIn,
                          float* const* out, int nOut, int frames) {
     // RT-контракт: без аллокаций, блокировок и системных вызовов.
+
+    // Диагностика входов (для /api/status) — пик каждого канала входа
+    // ДО обработки. Позволяет отличить «нет сигнала» от «сигнал теряется».
+    {
+        const int nc = std::min(nIn, kMaxDevIn);
+        for (int c = 0; c < nc; ++c) {
+            float pk = 0.0f;
+            if (in[c]) pk = peakOf(in[c], static_cast<PFrames>(frames));
+            inPeak_[c] = pk;
+        }
+        inPeakCount_ = nc;
+    }
     if (!emit_.load(std::memory_order_acquire)) {
         for (int c = 0; c < nOut; ++c)
             if (out[c]) std::memset(out[c], 0, sizeof(float) * static_cast<size_t>(frames));
@@ -301,6 +317,15 @@ void Session::clearClips() noexcept {
     for (int i = 0; i < p->strips.size(); ++i) p->strips[i].clip.store(0, std::memory_order_relaxed);
     for (int i = 0; i < p->buses.size(); ++i)  p->buses[i].clip.store(0, std::memory_order_relaxed);
 }
+
+std::vector<float> Session::inputPeaks() const {
+    std::vector<float> out;
+    const int n = inPeakCount_.load(std::memory_order_relaxed);
+    out.reserve(static_cast<size_t>(n));
+    for (int c = 0; c < n; ++c)
+        out.push_back(inPeak_[c].load(std::memory_order_relaxed));
+    return out;
+}
 Session::Status Session::status() const {
     const auto& cfg = engine_.config();
     const auto  st  = engine_.stats();
@@ -315,6 +340,8 @@ Session::Status Session::status() const {
     s.inCh          = cfg.inCh;
     s.outCh         = cfg.outCh;
     s.xruns         = st.xruns;
+    s.reconnects    = st.reconnects;
+    s.deviceLost    = st.deviceLost;
     s.avgProcUs     = st.avgProcUs;
     s.maxProcUs     = st.maxProcUs;
     s.dspLoadPct    = st.dspLoadPct;

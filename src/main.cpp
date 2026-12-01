@@ -69,8 +69,11 @@ int main(int argc, char** argv) {
         cfg.outCh  = 2;
 
         if (!session.openDevice(cfg, err)) {
-            std::fprintf(stderr, "MIX.G: engine open failed: %s\n", err.c_str());
-            std::fprintf(stderr, "MIX.G: running in API-only mode; use POST /api/engine/start\n");
+            // Устройство недоступно — это норма для живого пульта (USB выдернули).
+            // Движок всё равно стартует и сам подхватит его, когда появится.
+            std::fprintf(stderr, "MIX.G: %s\n", err.c_str());
+            std::fprintf(stderr, "MIX.G: waiting for device; UI/API available\n");
+            session.startEngine();
         } else {
             session.startEngine();
             std::printf("MIX.G: engine running (%s -> %s, period %d)\n",

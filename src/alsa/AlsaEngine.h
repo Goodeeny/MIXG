@@ -31,6 +31,11 @@ public:
         int         outCh  = 2;
         bool        capture = true;
         bool        sync   = false;  // snd_pcm_link in/out (одна карта)
+
+        /// true — открыть устройство напрямую (hw:), без plug-слоя,
+        /// только если оно само умеет FLOAT non-interleaved и нужный период.
+        /// Иначе — plug-слой (default/plughw) с собственным конвертером.
+        bool        direct = true;
     };
 
     using Callback = std::function<void(const float* const* in, int nIn,
@@ -54,8 +59,13 @@ public:
         uint64_t maxProcUs = 0;
         double   avgProcUs = 0.0;
         double   dspLoadPct = 0.0;
+        uint64_t reconnects = 0;     // автопереоткрытий после потери устройства
+        bool     deviceLost = false; // прямо сейчас устройство недоступно
     };
     Stats stats() const noexcept;
+
+    /// Устройство потеряно и цикл пытается переоткрыть его (для UI).
+    bool deviceLost() const noexcept { return deviceLost_.load(std::memory_order_relaxed); }
 
     const Config& config() const noexcept { return cfg_; }
 
@@ -68,8 +78,21 @@ public:
 private:
     void threadMain();
     bool openPcm();
+
+    /// Открыть одно направление. На успех выставляет хэндл, фактическое число
+    /// каналов/период и режим конвертации кадров.
+    bool openStream(snd_pcm_t*& pcm, const std::string& name, unsigned rate,
+                    bool playback, unsigned& ch, snd_pcm_uframes_t& period,
+                    bool& convertFrames);
+
     void closePcm();
+    void allocateBuffers();
     int  recoverDevice(int err);
+
+    /// Закрыть мёртвые хэндлы и помечать устройство потерянным.
+    void markLost();
+    /// Попытаться открыть заново; true — удалось.
+    bool tryReopen();
 
     Config cfg_;
     Callback callback_;
@@ -81,14 +104,27 @@ private:
     unsigned outCh_ = 0;
     snd_pcm_uframes_t period_ = 0;
 
+    // true — девайс не умеет FLOAT/period напрямую: за один цикл читается и
+    // пишется меньше/больше кадров, чем period_ (packed float-слой между ними).
+    bool inConvert_ = false;
+    bool outConvert_ = false;
+
     // Промежуточные non-interleaved буферы (float).
     std::vector<float*>  inPtr_;
     std::vector<float>   inData_;
     std::vector<float*>  outPtr_;
     std::vector<float>   outData_;
 
+    // Слой на время чтения/записи в устройство, когда его период больше
+    // периода RT-обработки (plug-слой: 96 vs 1024).
+    std::vector<float*>  inStagePtr_;
+    std::vector<float>   inStaging_;
+    std::vector<float*>  outStagePtr_;
+    std::vector<float>   outStaging_;
+
     std::atomic<bool> running_{false};
     std::atomic<bool> quit_{false};
+    std::atomic<bool> deviceLost_{false};
 
     mutable Stats stats_;
 };

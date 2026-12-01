@@ -4,6 +4,7 @@
 #include <alsa/asoundlib.h>
 
 #include <algorithm>
+#include <cerrno>
 #include <chrono>
 #include <cstring>
 #include <thread>
@@ -13,8 +14,11 @@ namespace mixg {
 namespace {
 
 // Единственный формат на горячем пути: float32, non-interleaved.
-// Сомнительный выбор устройства отсекается на открытии (plughw сконвертирует).
 constexpr snd_pcm_format_t kPcmFormat = SND_PCM_FORMAT_FLOAT_LE;
+
+// Период RT-цикла. Девайс может навязать свой (hw:R4 — минимум 8, plug — 1024),
+// тогда работаем по его периоду и конвертируем кадры промежуточным float-слоем.
+constexpr unsigned kMaxDevicePeriod = 8192;
 
 } // namespace
 
@@ -25,10 +29,9 @@ AlsaEngine::~AlsaEngine() { close(); }
 bool AlsaEngine::open(const Config& cfg, std::string& err) {
     if (running_.load()) { err = "already running"; return false; }
     cfg_ = cfg;
-    if (!openPcm()) {
-        err = "cannot open ALSA PCM (" + cfg_.pcmIn + " / " + cfg_.pcmOut + ")";
-        return false;
-    }
+
+    // Буферы известны заранее — даже если устройство не открылось,
+    // поток должен уметь стартовать и ждать его появления.
     inCh_ = static_cast<unsigned>(cfg_.inCh);
     outCh_ = static_cast<unsigned>(cfg_.outCh);
     period_ = cfg_.period;
@@ -40,77 +43,145 @@ bool AlsaEngine::open(const Config& cfg, std::string& err) {
     for (unsigned c = 0; c < inCh_; ++c) inPtr_[c] = inData_.data() + c * cfg_.period;
     for (unsigned c = 0; c < outCh_; ++c) outPtr_[c] = outData_.data() + c * cfg_.period;
 
+    if (!openPcm()) {
+        closePcm();
+        deviceLost_.store(true, std::memory_order_relaxed);
+        stats_.deviceLost = true;
+        err = "cannot open ALSA PCM (" + cfg_.pcmIn + " / " + cfg_.pcmOut +
+              "); will keep trying in background";
+        return false;
+    }
     return true;
 }
 
 bool AlsaEngine::openPcm() {
-    const int rate = cfg_.rate;
+    const unsigned rate = cfg_.rate;
+    snd_pcm_uframes_t per = 0;
 
-    // --- Output ---
-    snd_pcm_hw_params_t* hwp = nullptr;
-    snd_pcm_hw_params_alloca(&hwp);
-    if (snd_pcm_open(&play_, cfg_.pcmOut.c_str(), SND_PCM_STREAM_PLAYBACK, SND_PCM_NONBLOCK) < 0) {
-        play_ = nullptr;
+    if (!openStream(play_, cfg_.pcmOut, rate, /*playback=*/true, outCh_, per, outConvert_)) {
+        closePcm();
         return false;
     }
-    if (snd_pcm_hw_params_any(play_, hwp) < 0) return false;
-    snd_pcm_hw_params_set_access(play_, hwp, SND_PCM_ACCESS_RW_NONINTERLEAVED);
-    snd_pcm_hw_params_set_format(play_, hwp, kPcmFormat);
-    unsigned nch = static_cast<unsigned>(cfg_.outCh);
-    snd_pcm_hw_params_set_channels_near(play_, hwp, &nch);
-    unsigned r = static_cast<unsigned>(rate);
-    snd_pcm_hw_params_set_rate_near(play_, hwp, &r, nullptr);
-    snd_pcm_uframes_t per = cfg_.period;
-    int dir = 1;
-    snd_pcm_hw_params_set_period_size_near(play_, hwp, &per, &dir);
-    unsigned nper = cfg_.periods;
-    snd_pcm_hw_params_set_periods_near(play_, hwp, &nper, nullptr);
+    period_ = per;
 
-    snd_pcm_hw_params(play_, hwp);
-
-    // software params: no-stop не нужен, но xrun → восстанавливаем сами.
-    snd_pcm_sw_params_t* swp = nullptr;
-    snd_pcm_sw_params_alloca(&swp);
-    snd_pcm_sw_params_current(play_, swp);
-    snd_pcm_sw_params_set_start_threshold(play_, swp, per * 2);
-    snd_pcm_sw_params_set_avail_min(play_, swp, per);
-    snd_pcm_sw_params(play_, swp);
-    snd_pcm_prepare(play_);
-
-    // --- Input (если нужен; для dev по умолчанию 'default' может не открыться в duplex) ---
-    if (cfg_.capture) {
-        snd_pcm_hw_params_t* chp = nullptr;
-        snd_pcm_hw_params_alloca(&chp);
-        if (snd_pcm_open(&capt_, cfg_.pcmIn.c_str(), SND_PCM_STREAM_CAPTURE, SND_PCM_NONBLOCK) >= 0) {
-            if (snd_pcm_hw_params_any(capt_, chp) >= 0) {
-                snd_pcm_hw_params_set_access(capt_, chp, SND_PCM_ACCESS_RW_NONINTERLEAVED);
-                snd_pcm_hw_params_set_format(capt_, chp, kPcmFormat);
-                unsigned chin = static_cast<unsigned>(cfg_.inCh);
-                snd_pcm_hw_params_set_channels_near(capt_, chp, &chin);
-                unsigned rr = static_cast<unsigned>(rate);
-                snd_pcm_hw_params_set_rate_near(capt_, chp, &rr, nullptr);
-                snd_pcm_uframes_t cper = cfg_.period;
-                int cdir = 1;
-                snd_pcm_hw_params_set_period_size_near(capt_, chp, &cper, &cdir);
-                unsigned cnper = cfg_.periods;
-                snd_pcm_hw_params_set_periods_near(capt_, chp, &cnper, nullptr);
-                snd_pcm_hw_params(capt_, chp);
-
-                snd_pcm_sw_params_t* csw = nullptr;
-                snd_pcm_sw_params_alloca(&csw);
-                snd_pcm_sw_params_current(capt_, csw);
-                snd_pcm_sw_params_set_start_threshold(capt_, csw, 1);
-                snd_pcm_sw_params_set_avail_min(capt_, csw, cper);
-                snd_pcm_sw_params(capt_, csw);
-                snd_pcm_prepare(capt_);
-            } else {
-                snd_pcm_close(capt_); capt_ = nullptr;
-            }
+    if (cfg_.capture && !cfg_.pcmIn.empty()) {
+        snd_pcm_uframes_t cper = 0;
+        // Вход опционален: без него микшер работает как воспроизводящий.
+        if (!openStream(capt_, cfg_.pcmIn, rate, /*playback=*/false, inCh_, cper, inConvert_)) {
+            capt_ = nullptr;
+            inCh_ = 0;
         }
     }
 
-    period_ = per;
+    cfg_.inCh = static_cast<int>(inCh_);
+    cfg_.outCh = static_cast<int>(outCh_);
+    allocateBuffers();
     return true;
+}
+
+bool AlsaEngine::openStream(snd_pcm_t*& pcm, const std::string& name, unsigned rate,
+                            bool playback, unsigned& ch, snd_pcm_uframes_t& period,
+                            bool& convertFrames) {
+    const auto stream = playback ? SND_PCM_STREAM_PLAYBACK : SND_PCM_STREAM_CAPTURE;
+    convertFrames = false;
+
+    snd_pcm_hw_params_t* hwp = nullptr;
+    snd_pcm_hw_params_alloca(&hwp);
+
+    if (snd_pcm_open(&pcm, name.c_str(), stream, 0) < 0) {
+        pcm = nullptr;
+        return false;
+    }
+    if (snd_pcm_hw_params_any(pcm, hwp) < 0) {
+        return false;
+    }
+
+    // Ключевая проверка: умеет ли само устройство FLOAT non-interleaved.
+    // hw:R4 умеет, а, скажем, hw внутренней карты — нет (только S16/S32).
+    // Если не умеет (или явно запрошен plug) — идём через libasound с
+    // собственным конвертером кадров: период может измениться.
+    bool native = !cfg_.direct;
+    if (native) {
+        native = snd_pcm_hw_params_set_access(pcm, hwp, SND_PCM_ACCESS_RW_NONINTERLEAVED) == 0 &&
+                 snd_pcm_hw_params_set_format(pcm, hwp, kPcmFormat) == 0;
+        if (!native) {
+            // Микс формата и доступа уже мог изменить hwp — начинаем заново.
+            snd_pcm_hw_params_any(pcm, hwp);
+            snd_pcm_hw_params_set_access(pcm, hwp, SND_PCM_ACCESS_RW_NONINTERLEAVED);
+            snd_pcm_hw_params_set_format(pcm, hwp, kPcmFormat);
+        }
+    } else {
+        snd_pcm_hw_params_set_access(pcm, hwp, SND_PCM_ACCESS_RW_NONINTERLEAVED);
+        snd_pcm_hw_params_set_format(pcm, hwp, kPcmFormat);
+    }
+
+    unsigned nch = static_cast<unsigned>(playback ? cfg_.outCh : cfg_.inCh);
+    snd_pcm_hw_params_set_channels_near(pcm, hwp, &nch);
+    unsigned r = rate;
+    snd_pcm_hw_params_set_rate_near(pcm, hwp, &r, nullptr);
+
+    snd_pcm_uframes_t per = cfg_.period;
+    int dir = 1;
+    snd_pcm_hw_params_set_period_size_near(pcm, hwp, &per, &dir);
+    unsigned nper = cfg_.periods;
+    snd_pcm_hw_params_set_periods_near(pcm, hwp, &nper, nullptr);
+
+    if (snd_pcm_hw_params(pcm, hwp) < 0) {
+        return false;
+    }
+
+    // Фактические параметры могут отличаться от запрошенных — от них зависит
+    // размер буферов и шаг чтения/записи.
+    unsigned actualCh = 0, actualRate = 0;
+    snd_pcm_hw_params_get_channels(hwp, &actualCh);
+    snd_pcm_hw_params_get_rate(hwp, &actualRate, nullptr);
+    snd_pcm_hw_params_get_period_size(hwp, &period, nullptr);
+
+    if (actualCh == 0 || actualCh > 256 || period == 0 || period > kMaxDevicePeriod) {
+        return false;
+    }
+    if (actualRate && actualRate != rate) {
+        // Отказываемся молча ресемплировать на RT-потоке: libasound не умеет
+        // качественно и дёшево, а задержка станет неопределимой.
+        return false;
+    }
+
+    ch = actualCh;
+    convertFrames = native;
+
+    snd_pcm_sw_params_t* swp = nullptr;
+    snd_pcm_sw_params_alloca(&swp);
+    snd_pcm_sw_params_current(pcm, swp);
+    snd_pcm_sw_params_set_start_threshold(pcm, swp, playback ? period * 2 : 1);
+    snd_pcm_sw_params_set_avail_min(pcm, swp, period);
+    snd_pcm_sw_params(pcm, swp);
+    snd_pcm_prepare(pcm);
+    return true;
+}
+
+void AlsaEngine::allocateBuffers() {
+    // Буферы всегда под RT-период (cfg_.period). Девайс может требовать
+    // больший период: тогда в dequeue/enqueue используется промежуточный
+    // float-слой и берётся/отдаётся столько кадров, сколько реально нужно.
+    const size_t n = static_cast<size_t>(cfg_.period);
+    inData_.assign(static_cast<size_t>(inCh_) * n, 0.0f);
+    outData_.assign(static_cast<size_t>(outCh_) * n, 0.0f);
+    inPtr_.resize(inCh_);
+    outPtr_.resize(outCh_);
+    for (unsigned c = 0; c < inCh_; ++c) inPtr_[c] = inData_.data() + static_cast<size_t>(c) * n;
+    for (unsigned c = 0; c < outCh_; ++c) outPtr_[c] = outData_.data() + static_cast<size_t>(c) * n;
+
+    // Промежуточный слой для устройств с периодом > RT-периода.
+    if (period_ > cfg_.period) {
+        inStaging_.assign(static_cast<size_t>(inCh_) * period_, 0.0f);
+        outStaging_.assign(static_cast<size_t>(outCh_) * period_, 0.0f);
+        inStagePtr_.resize(inCh_);
+        outStagePtr_.resize(outCh_);
+        for (unsigned c = 0; c < inCh_; ++c)
+            inStagePtr_[c] = inStaging_.data() + static_cast<size_t>(c) * period_;
+        for (unsigned c = 0; c < outCh_; ++c)
+            outStagePtr_[c] = outStaging_.data() + static_cast<size_t>(c) * period_;
+    }
 }
 
 void AlsaEngine::closePcm() {
@@ -121,7 +192,15 @@ void AlsaEngine::closePcm() {
 void AlsaEngine::close() { stop(); closePcm(); }
 
 void AlsaEngine::start() {
-    if (!play_ || running_.load()) return;
+    if (running_.load()) return;
+    // После потери устройства хэндлов нет — пробуем открыть сразу.
+    // Если не вышло — поток всё равно стартует и уйдёт в режим ожидания.
+    if (!play_) {
+        if (!openPcm()) {
+            deviceLost_.store(true, std::memory_order_relaxed);
+            stats_.deviceLost = true;
+        }
+    }
     quit_.store(false);
     running_.store(true);
     std::thread([this] { threadMain(); }).detach();
@@ -136,60 +215,163 @@ void AlsaEngine::stop() {
 }
 
 int AlsaEngine::recoverDevice(int err) {
-    if (play_) {
-        if (err == -EPIPE || err == -ESTRPIPE || err == -EBADFD) {
-            snd_pcm_prepare(play_);
-        }
+    // -EPIPE: xrun, -ESTRPIPE: suspend, -EBADFD: неверное состояние.
+    // Всё это лечится snd_pcm_recover (prepare / resume).
+    if (play_ && (err == -EPIPE || err == -ESTRPIPE || err == -EBADFD)) {
+        if (snd_pcm_recover(play_, err, 1) < 0) return -1;
     }
-    if (capt_) {
-        int e = snd_pcm_recover(capt_, err, 1);
-        (void)e;
+    if (capt_ && (err == -EPIPE || err == -ESTRPIPE || err == -EBADFD)) {
+        if (snd_pcm_recover(capt_, err, 1) < 0) return -1;
     }
     return 0;
+}
+
+// Ошибки, означающие «устройства больше нет» — их нельзя вылечить recover'ом.
+static bool isFatalDeviceError(int err) {
+    return err == -ENODEV || err == -EBADFD || err == -ENOENT || err == -EIO;
+}
+
+void AlsaEngine::markLost() {
+    // Закрываем мёртвые хэндлы один раз: дальше цикл входит в режим ожидания.
+    if (play_ || capt_) closePcm();
+    deviceLost_.store(true, std::memory_order_relaxed);
+    stats_.deviceLost = true;
+}
+
+bool AlsaEngine::tryReopen() {
+    // Открываем заново теми же параметрами. Вызывается не чаще раза в секунду.
+    if (!openPcm()) {
+        closePcm();
+        return false;
+    }
+    deviceLost_.store(false, std::memory_order_relaxed);
+    stats_.deviceLost = false;
+    stats_.reconnects++;
+    // Сбрасываем пик, чтобы не тащить задержку от старого девайса.
+    stats_.maxProcUs = 0;
+    return true;
 }
 
 void AlsaEngine::threadMain() {
     setupFpu();
     using clk = std::chrono::steady_clock;
 
-    while (!quit_.load()) {
-        const auto t0 = clk::now();
+    // Конечный автомат:
+    //   WORK  — читаем / обрабатываем / пишем
+    //   LOST  — устройства нет: спим 1 с и пробуем открыть заново
+    //
+    // Раньше при отключении USB цикл крутился вхолостую, накручивая миллионы
+    // ложных xrun, и после возврата устройства уже не восстанавливался.
+    auto lastReopen = clk::now() - std::chrono::seconds(5);
 
-        // Чтение входов (асинхронно: не критично, если отстаём на кадр).
+    while (!quit_.load()) {
+        // --- LOST: ждём возвращения устройства ---
+        if (deviceLost_.load(std::memory_order_relaxed)) {
+            const auto now = clk::now();
+            if (now - lastReopen >= std::chrono::seconds(1)) {
+                lastReopen = now;
+                tryReopen();
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+            continue;
+        }
+
+        // --- WORK: обычный цикл ---
+        bool lostNow = false;
+
+        // Шаг 1. Чтение: блокирующее — здесь мы ЖДЁМ карту.
+        // Девайс может требовать больший период, чем RT-блок (plug-слой: 1024
+        // против 96). Тогда читаем его блок в staging и выдаём RT-кусками.
+        bool haveStagingIn = (period_ > cfg_.period && !inStagePtr_.empty());
+
         if (capt_) {
-            const snd_pcm_sframes_t err = snd_pcm_readn(
-                capt_, reinterpret_cast<void**>(inPtr_.data()), period_);
-            if (err != static_cast<snd_pcm_sframes_t>(period_)) {
-                recoverDevice(static_cast<int>(err));
-                for (auto* p : inPtr_) std::memset(p, 0, period_ * sizeof(float));
+            auto* dst = (haveStagingIn ? inStagePtr_ : inPtr_).data();
+            const snd_pcm_uframes_t want = haveStagingIn ? period_
+                                                         : static_cast<snd_pcm_uframes_t>(cfg_.period);
+            const snd_pcm_sframes_t err = snd_pcm_readn(capt_, reinterpret_cast<void**>(dst), want);
+            if (err < 0) {
+                const int e = static_cast<int>(err);
+                if (isFatalDeviceError(e) || recoverDevice(e) < 0) {
+                    lostNow = true;
+                } else {
+                    stats_.xruns++;
+                    for (auto* p : inPtr_) std::memset(p, 0, cfg_.period * sizeof(float));
+                }
+                haveStagingIn = false;
+            } else if (err < static_cast<snd_pcm_sframes_t>(want)) {
+                for (unsigned c = 0; c < inCh_; ++c) {
+                    float* base = haveStagingIn ? inStagePtr_[c] : inPtr_[c];
+                    std::memset(base + err, 0, static_cast<size_t>(want - err) * sizeof(float));
+                }
             }
         } else {
-            for (auto* p : inPtr_) std::memset(p, 0, period_ * sizeof(float));
+            for (auto* p : inPtr_) std::memset(p, 0, cfg_.period * sizeof(float));
+            haveStagingIn = false;
         }
 
-        // Обработка.
-        if (callback_) {
-            callback_(inPtr_.data(), static_cast<int>(inCh_), outPtr_.data(), static_cast<int>(outCh_), static_cast<int>(period_));
-        }
+        if (!lostNow) {
+            const auto t0 = clk::now();
 
-        // Запись выходов.
-        if (play_) {
-            const snd_pcm_sframes_t err = snd_pcm_writen(
-                play_, reinterpret_cast<void**>(outPtr_.data()), period_);
-            if (err != static_cast<snd_pcm_sframes_t>(period_)) {
-                if (err < 0) recoverDevice(static_cast<int>(err));
-                stats_.xruns++;
+            // Шаг 2. Обработка RT-кусками по cfg_.period. При совпадении
+            // периодов (прямой hw-доступ) это ровно один вызов без копий.
+            const unsigned rt = cfg_.period;
+            const unsigned nChunks = haveStagingIn
+                ? static_cast<unsigned>((period_ + rt - 1) / rt) : 1u;
+
+            for (unsigned c = 0; c < nChunks; ++c) {
+                if (haveStagingIn) {
+                    const size_t off = static_cast<size_t>(c) * rt;
+                    const size_t n = std::min<size_t>(rt, period_ - off);
+                    for (unsigned ch = 0; ch < inCh_; ++ch)
+                        std::memcpy(inPtr_[ch], inStagePtr_[ch] + off, n * sizeof(float));
+                    for (unsigned ch = 0; ch < inCh_; ++ch)
+                        if (n < rt) std::memset(inPtr_[ch] + n, 0, (rt - n) * sizeof(float));
+                    for (auto* p : outPtr_) std::memset(p, 0, rt * sizeof(float));
+                }
+                if (callback_) {
+                    callback_(inPtr_.data(), static_cast<int>(inCh_), outPtr_.data(),
+                              static_cast<int>(outCh_), static_cast<int>(rt));
+                }
+                if (haveStagingIn) {
+                    const size_t off = static_cast<size_t>(c) * rt;
+                    const size_t n = std::min<size_t>(rt, period_ - off);
+                    for (unsigned ch = 0; ch < outCh_; ++ch)
+                        std::memcpy(outStagePtr_[ch] + off, outPtr_[ch], n * sizeof(float));
+                }
             }
+            const auto t1 = clk::now();
+            const auto us = std::chrono::duration_cast<std::chrono::microseconds>(t1 - t0).count();
+
+            // Шаг 3. Запись: тоже блокирующая (ждёт места в буфере карты).
+            if (play_) {
+                auto* src = (haveStagingIn ? outStagePtr_ : outPtr_).data();
+                const snd_pcm_uframes_t want = haveStagingIn ? period_
+                                                             : static_cast<snd_pcm_uframes_t>(rt);
+                const snd_pcm_sframes_t err =
+                    snd_pcm_writen(play_, reinterpret_cast<void**>(src), want);
+                if (err < 0) {
+                    const int e = static_cast<int>(err);
+                    if (isFatalDeviceError(e) || recoverDevice(e) < 0) {
+                        lostNow = true;
+                    } else {
+                        stats_.xruns++;
+                    }
+                } else if (err < static_cast<snd_pcm_sframes_t>(want)) {
+                    stats_.xruns++;   // частичная запись = реальный недобор
+                }
+            }
+
+            // Статистика — только время DSP (t0..t1).
+            stats_.blocks++;
+            if (static_cast<uint64_t>(us) > stats_.maxProcUs)
+                stats_.maxProcUs = static_cast<uint64_t>(us);
+            stats_.avgProcUs = stats_.avgProcUs * 0.995 + static_cast<double>(us) * 0.005;
+            const double budget = 1.0e6 * static_cast<double>(cfg_.period) /
+                                  static_cast<double>(cfg_.rate);
+            stats_.dspLoadPct = 100.0 * stats_.avgProcUs / std::max(1.0, budget);
         }
 
-        // Сбор статистики.
-        const auto t1 = clk::now();
-        const auto us = std::chrono::duration_cast<std::chrono::microseconds>(t1 - t0).count();
-        stats_.blocks++;
-        if (static_cast<uint64_t>(us) > stats_.maxProcUs) stats_.maxProcUs = static_cast<uint64_t>(us);
-        stats_.avgProcUs = stats_.avgProcUs * 0.995 + static_cast<double>(us) * 0.005;
-        const double budget = 1.0e6 * static_cast<double>(period_) / static_cast<double>(cfg_.rate);
-        stats_.dspLoadPct = 100.0 * stats_.avgProcUs / std::max(1.0, budget);
+        if (lostNow) markLost();
     }
 
     running_.store(false, std::memory_order_release);

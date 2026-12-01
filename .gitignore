@@ -4,8 +4,15 @@ build-*/
 cmake-build-*/
 
 # --- внешние зависимости (подключаются при сборке) ---
-extern/
+extern/*
 third_party/
+
+# CLAP SDK заголовки: только include/, нужен для сборки без сети.
+# Источник: https://github.com/free-audio/clap (tag 1.2.2), MIT.
+# Их держим в репозитории, остальное в extern/ — нет.
+!extern/clap/
+!extern/clap/include/
+!extern/clap/include/**
 
 # --- редакторы/IDE ---
 .zed/

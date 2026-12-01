@@ -1,5 +1,6 @@
 #include "plan/KernelRegistry.h"
 
+#include "clap/PluginBridge.h"
 #include "dsp/Compressor.h"
 #include "dsp/Delay.h"
 #include "dsp/EQ8.h"
@@ -8,10 +9,38 @@
 #include <algorithm>
 #include <cstring>
 #include <new>
+#include <string>
 
 namespace mixg {
 
 namespace {
+
+// "clap:<path>:<plugin-id>". Путь может содержать ':', поэтому разделитель —
+// последний ':' перед ID (ID без ':').
+constexpr const char* kClapPrefix = "clap:";
+
+// Разобрать "clap:<path>:<id>" на части. false — формат неверный.
+bool parseClapType(const char* type, std::string& path, std::string& id) {
+    const std::string s(type);
+    const size_t idSep = s.rfind(':');
+    if (idSep == std::string::npos || idSep <= 5) return false;
+    path = s.substr(5, idSep - 5);
+    id   = s.substr(idSep + 1);
+    return !path.empty() && !id.empty();
+}
+
+void* makeClapSlot(const char* type, int sampleRate, int period) {
+    std::string path, id;
+    if (!parseClapType(type, path, id)) return nullptr;
+    return clap::makeClapKernelState(path, id, sampleRate, period, nullptr);
+}
+
+// Применить значения параметров CLAP-слота (в порядке params()).
+void applyClapParams(void* state, const SlotSpec& spec) {
+    if (!spec.values || spec.n_values <= 0) return;
+    const KernelDesc& d = clap::clapKernelDesc();
+    d.set(state, spec.values, spec.bypass);   // set не зависит от n_params
+}
 
 struct NativeEntry {
     const char* type;
@@ -29,6 +58,12 @@ const NativeEntry kNative[] = {
 constexpr size_t kStateAlign = 16;
 
 } // namespace
+
+bool isClapSlotType(const char* type) noexcept {
+    if (!type || std::strncmp(type, kClapPrefix, 5) != 0) return false;
+    // Голый префикс "clap:" — не слот.
+    return type[5] != '\0';
+}
 
 const KernelDesc* findNativeKernel(const char* type) noexcept {
     if (!type || !type[0]) return nullptr;
@@ -60,22 +95,44 @@ void* makeKernelState(const KernelDesc* desc, int sampleRate) {
 
 void freeKernelState(const KernelDesc* desc, void* state) noexcept {
     if (!state) return;
+
+    // CLAP-ядро создаёт состояние обычным new и само удаляет его в destroy().
+    // Остальные ядра — сырые буферы с выравниванием 16.
+    if (desc == &clap::clapKernelDesc()) {
+        desc->destroy(state);
+        return;
+    }
+
     if (desc && desc->destroy) desc->destroy(state);
     ::operator delete(state, std::align_val_t(kStateAlign));
 }
 
 int fillChain(ChainNode* out, int maxNodes, const SlotSpec* slots, int slotCount,
-              int sampleRate) {
+              int sampleRate, int period) {
     if (!out || maxNodes <= 0) return 0;
     int count = 0;
     const int lim = std::min({ slotCount, maxNodes, kMaxSlots });
     for (int i = 0; i < lim; ++i) {
+        ChainNode& node = out[count];
+
+        // CLAP-плагин: "clap:<path>:<id>"
+        if (isClapSlotType(slots[i].type)) {
+            void* st = makeClapSlot(slots[i].type, sampleRate, period);
+            if (!st) continue;          // не удалось — слот пропускается
+            node.desc   = &clap::clapKernelDesc();
+            node.state  = st;
+            node.bypass = slots[i].bypass;
+            applyClapParams(st, slots[i]);
+            node.latencySamples = node.desc->latency(st);
+            ++count;
+            continue;
+        }
+
         const KernelDesc* desc = findNativeKernel(slots[i].type);
         if (!desc) continue;
         void* st = makeKernelState(desc, sampleRate);
         if (!st) continue;
 
-        ChainNode& node = out[count];
         node.desc   = desc;
         node.state  = st;
         node.bypass = slots[i].bypass;

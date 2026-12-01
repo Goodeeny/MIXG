@@ -38,11 +38,11 @@ void collectSlots(const ModelArray<SlotModel, kMaxSlots>& slots, uint8_t count,
 
 void buildChain(ChainNode* nodes, int capacity,
                 const ModelArray<SlotModel, kMaxSlots>& slots, uint8_t count,
-                int sampleRate, int* chainCount, int* latency) {
+                int sampleRate, int period, int* chainCount, int* latency) {
     SlotSpec specs[kMaxSlots];
     float    values[static_cast<size_t>(kMaxSlots) * kMaxKernelParams]{};
     collectSlots(slots, count, specs, values);
-    *chainCount = fillChain(nodes, capacity, specs, count, sampleRate);
+    *chainCount = fillChain(nodes, capacity, specs, count, sampleRate, period);
     *latency    = chainLatency(nodes, *chainCount);
 }
 
@@ -104,7 +104,7 @@ void buildStrip(const StripModel& src, StripNodeState& dst, int stripId,
     dst.postR = allocFrames(frames);
 
     buildChain(dst.chain, kMaxSlots, src.slots,
-               src.slotCount.load(std::memory_order_relaxed), sampleRate,
+               src.slotCount.load(std::memory_order_relaxed), sampleRate, frames,
                &dst.chainCount, &dst.ownLatency);
 }
 
@@ -130,7 +130,7 @@ void buildBus(const BusModel& src, BusNodeState& dst, int busId,
     dst.busR = allocFrames(frames);
 
     buildChain(dst.chain, kMaxSlots, src.slots,
-               src.slotCount.load(std::memory_order_relaxed), sampleRate,
+               src.slotCount.load(std::memory_order_relaxed), sampleRate, frames,
                &dst.chainCount, &dst.ownLatency);
 }
 

@@ -29,14 +29,18 @@ add_library(mixg_rt STATIC
     src/plan/PlanBuild.cpp
     src/plan/PlanPdc.cpp
     src/plan/PlanRouting.cpp
+    src/clap/Scanner.cpp
+    src/clap/PluginBridge.cpp
+    src/clap/ClapKernel.cpp
     src/plan/PlanCompiler.cpp
     src/core/DeferredFree.cpp
 )
 target_include_directories(mixg_rt
     PUBLIC  ${CMAKE_CURRENT_SOURCE_DIR}/src
     PRIVATE ${ALSA_INCLUDE_DIRS}
+            ${CMAKE_CURRENT_SOURCE_DIR}/extern/clap/include
 )
-target_link_libraries(mixg_rt PUBLIC ${ALSA_LIBRARIES})
+target_link_libraries(mixg_rt PUBLIC ${ALSA_LIBRARIES} ${CMAKE_DL_LIBS})
 target_compile_options(mixg_rt PRIVATE
     -fno-exceptions
     -fno-rtti
@@ -66,6 +70,7 @@ enable_testing()
 function(mixg_add_test name source)
     add_executable(${name} ${source})
     target_link_libraries(${name} PRIVATE mixg_rt)
+    target_include_directories(${name} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/extern/clap/include)
     target_compile_options(${name} PRIVATE -O2)
     if(MIXG_SANITIZE)
         target_compile_options(${name} PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
@@ -87,3 +92,4 @@ mixg_add_test(mixg_fastpath_test tests/fastpath_test.cpp)
 mixg_add_test(mixg_pdc_test     tests/pdc_test.cpp)
 mixg_add_test(mixg_routing_test tests/routing_test.cpp)
 mixg_add_test(mixg_solo_test    tests/solo_test.cpp)
+mixg_add_test(mixg_clap_test    tests/clap_test.cpp)

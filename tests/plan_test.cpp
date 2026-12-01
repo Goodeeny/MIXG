@@ -120,7 +120,7 @@ int main() {
         SlotSpec specs[4] = {
             { "eq8", false }, { "nonexistent", false }, { "comp", false }, { "", false }
         };
-        const int n = fillChain(nodes, 4, specs, 4, 48000);
+        const int n = fillChain(nodes, 4, specs, 4, 48000, 64);
         std::printf("chain: %d nodes created (expect 2)\n", n);
         CHECK(n == 2, "unknown types must be skipped");
         for (int i = 0; i < n; ++i) freeKernelState(nodes[i].desc, nodes[i].state);

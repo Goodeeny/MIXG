@@ -1,6 +1,7 @@
 #include "net/Api.h"
 
 #include "alsa/AlsaEngine.h"
+#include "clap/Scanner.h"
 
 #include <httplib.h>
 #include <nlohmann/json.hpp>
@@ -315,6 +316,48 @@ bool Api::start(const std::string& bindAddr, int port, std::string& err) {
             else { res.status = 400; return; }
 
             res.set_content(R"({"ok":true})", "application/json");
+        } catch (const std::exception&) { res.status = 400; }
+    });
+
+    // GET /api/plugins — установленные CLAP-плагины (скан стандартных путей).
+    svr->Get("/api/plugins", [](const httplib::Request&, httplib::Response& res) {
+        json list = json::array();
+        for (const auto& p : clap::scanDefault()) {
+            list.push_back({ { "id", p.id }, { "name", p.name },
+                             { "vendor", p.vendor }, { "version", p.version },
+                             { "path", p.path } });
+        }
+        json j = { { "plugins", list } };
+        res.set_content(j.dump(), "application/json");
+    });
+
+    // POST /api/slot/add_plugin {"ch":0,"plugin":{"path":"...","id":"..."}}
+    // В слот кладётся CLAP-плагин; тип слота "clap:<path>:<id>".
+    svr->Post("/api/slot/add_plugin", [this](const httplib::Request& req, httplib::Response& res) {
+        try {
+            auto j = json::parse(req.body);
+            EngineModel& m = session_.model();
+            const int ch = j.value("ch", -1);
+            if (ch < 0 || ch >= m.stripCount.load()) { res.status = 400; return; }
+            if (!j.contains("plugin")) { res.status = 400; return; }
+            const std::string path = j["plugin"].value("path", "");
+            const std::string id   = j["plugin"].value("id", "");
+            if (path.empty() || id.empty()) { res.status = 400; return; }
+
+            auto& s = m.strips[static_cast<size_t>(ch)];
+            const int n = s.slotCount.load();
+            if (n >= kMaxSlots) {
+                res.status = 400;
+                res.set_content(R"({"ok":false,"error":"max slots"})", "application/json");
+                return;
+            }
+            s.slots[n].type = "clap:" + path + ":" + id;
+            s.slots[n].bypass.store(0);
+            s.slotCount.store(n + 1);
+            m.bumpRevision();
+            session_.requestRecompile();
+            json r = { { "ok", true }, { "slot", n } };
+            res.set_content(r.dump(), "application/json");
         } catch (const std::exception&) { res.status = 400; }
     });
 

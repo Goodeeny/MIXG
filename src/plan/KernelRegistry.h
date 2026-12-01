@@ -30,7 +30,11 @@ struct SlotSpec {
 
 // Заполнить цепочку узлов из описания слотов. Возвращает число созданных.
 // latencySamples узла берётся после применения параметров слота.
+// period — максимальный размер блока (нужен CLAP-плагину при activate).
 int fillChain(ChainNode* out, int maxNodes, const SlotSpec* slots, int slotCount,
-              int sampleRate);
+              int sampleRate, int period);
+
+// Является ли тип слотом CLAP: "clap:<path>:<plugin-id>".
+bool isClapSlotType(const char* type) noexcept;
 
 } // namespace mixg

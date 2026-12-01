@@ -1,0 +1,124 @@
+#include "plan/PlanBuild.h"
+
+#include "core/Dsp.h"
+#include "plan/KernelRegistry.h"
+
+#include <algorithm>
+
+namespace mixg::detail {
+namespace {
+
+float* allocFrames(int frames) {
+    if (frames <= 0) return nullptr;
+    return new float[static_cast<size_t>(frames)]();
+}
+
+DelayLine makeDelay(int size) {
+    DelayLine d;
+    const int sz = std::max(1, size);
+    d.buf   = new float[static_cast<size_t>(sz)]();
+    d.size  = sz;
+    d.write = 0;
+    d.delay = 0;
+    return d;
+}
+
+void collectSlots(const ModelArray<SlotModel, kMaxSlots>& slots, uint8_t count,
+                  SlotSpec* out, float* valueStorage) {
+    for (uint8_t i = 0; i < count && i < kMaxSlots; ++i) {
+        const SlotModel& sm = slots[i];
+        float* vals = valueStorage + static_cast<size_t>(i) * kMaxKernelParams;
+        const int nv = std::min<int>(sm.valueCount.load(std::memory_order_relaxed),
+                                    kMaxKernelParams);
+        for (int k = 0; k < nv; ++k) vals[k] = paramValue(sm.values[k]);
+        out[i] = SlotSpec{ sm.type.c_str(), paramFlag(sm.bypass),
+                           nv > 0 ? vals : nullptr, nv };
+    }
+}
+
+void buildChain(ChainNode* nodes, int capacity,
+                const ModelArray<SlotModel, kMaxSlots>& slots, uint8_t count,
+                int sampleRate, int* chainCount, int* latency) {
+    SlotSpec specs[kMaxSlots];
+    float    values[static_cast<size_t>(kMaxSlots) * kMaxKernelParams]{};
+    collectSlots(slots, count, specs, values);
+    *chainCount = fillChain(nodes, capacity, specs, count, sampleRate);
+    *latency    = chainLatency(nodes, *chainCount);
+}
+
+} // namespace
+
+int chainLatency(const ChainNode* chain, int count) noexcept {
+    int sum = 0;
+    for (int k = 0; k < count; ++k) {
+        if (!chain[k].valid() || chain[k].bypass.load(std::memory_order_relaxed)) continue;
+        sum += chain[k].latencySamples;
+    }
+    return sum;
+}
+
+void buildStrip(const StripModel& src, StripNodeState& dst, int stripId,
+                int sampleRate, int frames) {
+    dst.stripId    = stripId;
+    dst.physInput  = paramInt(src.physInput);
+
+    dst.faderDb.store(paramValue(src.faderDb), std::memory_order_relaxed);
+    dst.trimDb.store(paramValue(src.trimDb),   std::memory_order_relaxed);
+    dst.pan.store(paramValue(src.pan),         std::memory_order_relaxed);
+    dst.mute.store(paramFlag(src.mute) ? 1 : 0, std::memory_order_relaxed);
+
+    const int delaySize = std::max(1, delaySamplesFor(kMaxInputDelayMs, sampleRate));
+    const int pdcSize   = std::max(1, delaySamplesFor(kMaxPdcMs, sampleRate));
+
+    dst.inputDelay.L = makeDelay(delaySize);
+    dst.inputDelay.R = makeDelay(delaySize);
+    dst.inputDelaySamples = std::clamp(delaySamplesFor(paramValue(src.inputDelayMs), sampleRate),
+                                       0, delaySize - 1);
+    dst.inputDelay.L.delay = dst.inputDelaySamples;
+    dst.inputDelay.R.delay = dst.inputDelaySamples;
+
+    dst.pdc.L = makeDelay(pdcSize);
+    dst.pdc.R = makeDelay(pdcSize);
+
+    dst.preL  = allocFrames(frames);
+    dst.preR  = allocFrames(frames);
+    dst.postL = allocFrames(frames);
+    dst.postR = allocFrames(frames);
+
+    buildChain(dst.chain, kMaxSlots, src.slots,
+               src.slotCount.load(std::memory_order_relaxed), sampleRate,
+               &dst.chainCount, &dst.ownLatency);
+}
+
+void buildBus(const BusModel& src, BusNodeState& dst, int busId,
+              int sampleRate, int frames) {
+    dst.busId = busId;
+    dst.faderDb.store(paramValue(src.faderDb), std::memory_order_relaxed);
+    dst.mute.store(paramFlag(src.mute) ? 1 : 0, std::memory_order_relaxed);
+    dst.outTarget   = src.outTarget.load(std::memory_order_relaxed);
+    dst.addToMaster = src.addToMaster.load(std::memory_order_relaxed);
+
+    const int pdcSize = std::max(1, delaySamplesFor(kMaxPdcMs, sampleRate));
+    dst.pdc.L = makeDelay(pdcSize);
+    dst.pdc.R = makeDelay(pdcSize);
+
+    dst.busL = allocFrames(frames);
+    dst.busR = allocFrames(frames);
+
+    buildChain(dst.chain, kMaxSlots, src.slots,
+               src.slotCount.load(std::memory_order_relaxed), sampleRate,
+               &dst.chainCount, &dst.ownLatency);
+}
+
+void buildOut(const OutputModel& src, OutputNodeState& dst, int sampleRate) {
+    dst.physOut       = paramInt(src.physOutput);
+    dst.enableMasterL = paramFlag(src.enabled[0]);
+    dst.enableMasterR = paramFlag(src.enabled[1]);
+    for (int b = 0; b < kMaxBuses; ++b) dst.enableBus[b] = paramFlag(src.enabled[2 + b]);
+    dst.delaySamples  = std::max(0, delaySamplesFor(paramValue(src.delayMs), sampleRate));
+
+    const int pdcSize = std::max(1, delaySamplesFor(kMaxOutputDelayMs, sampleRate));
+    dst.pdc = makeDelay(pdcSize);
+}
+
+} // namespace mixg::detail

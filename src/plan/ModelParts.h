@@ -17,10 +17,13 @@ struct Param {
 };
 
 // Слот вставки. Native-ядро задаётся type; pluginId — для CLAP/LV2/VST3.
+// values — параметры ядра в порядке его KernelDesc::params (NaN = «по умолчанию»).
 struct SlotModel {
     std::string          type;
     std::string          pluginId;
     std::atomic<uint8_t> bypass{0};
+    std::atomic<uint8_t> valueCount{0};
+    Param                values[kMaxKernelParams];
 };
 
 } // namespace mixg

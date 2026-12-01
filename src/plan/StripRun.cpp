@@ -1,6 +1,7 @@
 #include "plan/StripRun.h"
 
 #include "core/Dsp.h"
+#include "plan/KernelRegistry.h"
 
 #include <cmath>
 #include <cstring>
@@ -94,11 +95,9 @@ void freeStrip(StripNodeState& s) noexcept {
     delete[] s.pdc.R.buf;        s.pdc.R.buf = nullptr;
 
     for (int k = 0; k < s.chainCount; ++k) {
-        if (s.chain[k].state) {
-            ::operator delete(s.chain[k].state, std::align_val_t(16));
-            s.chain[k].state = nullptr;
-        }
-        s.chain[k].desc = nullptr;
+        freeKernelState(s.chain[k].desc, s.chain[k].state);
+        s.chain[k].state = nullptr;
+        s.chain[k].desc  = nullptr;
     }
     s.chainCount = 0;
 }

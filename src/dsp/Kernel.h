@@ -58,6 +58,10 @@ struct KernelDesc {
     int  (*latency)(const void* state);   // задержка ядра в сэмплах
     // meter: readout (дБ и т.п.) по индексу; может быть nullptr.
     float (*meter) (const void* state, int idx);
+    // destroy: освободить ресурсы, выделенные init (буферы задержки и т.п.).
+    // nullptr — init не выделяет память. Вызывается control-потоком.
+    // ПОСЛЕДНЕЕ поле: позиционные инициализаторы ядер задают его в конце.
+    void (*destroy)(void* state);
 };
 
 // Один экземпляр ядра в плане: дескриптор + принадлежащее планy состояние.

@@ -18,15 +18,18 @@ inline bool hasKernel(const char* type) noexcept { return findNativeKernel(type)
 void* makeKernelState(const KernelDesc* desc, int sampleRate);
 
 // Освободить состояние, созданное makeKernelState.
-void freeKernelState(void* state) noexcept;
+void freeKernelState(const KernelDesc* desc, void* state) noexcept;
 
 // Описание одного слота для компиляции плана (без зависимостей от Model).
 struct SlotSpec {
-    const char* type;    // "" — пусто
+    const char* type;      // "" — пусто
     bool        bypass;
+    const float* values;   // параметры ядра в порядке desc->params; nullptr — дефолты
+    int          n_values;
 };
 
 // Заполнить цепочку узлов из описания слотов. Возвращает число созданных.
+// latencySamples узла берётся после применения параметров слота.
 int fillChain(ChainNode* out, int maxNodes, const SlotSpec* slots, int slotCount,
               int sampleRate);
 

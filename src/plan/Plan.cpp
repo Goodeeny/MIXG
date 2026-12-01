@@ -95,11 +95,8 @@ int Plan::run(const float* const* in, int numIn,
             if (src) mixNoGain(dst, src, n);
         }
 
-        const int d = o.delaySamples.load(std::memory_order_relaxed);
-        if (d > 0) {
-            o.pdc.delay = d;
-            o.pdc.process(dst, dst, n);
-        }
+        const int d = o.pdc.delay;
+        if (d > 0) o.pdc.process(dst, dst, n);
     }
 
     (void)ramp;
@@ -107,11 +104,13 @@ int Plan::run(const float* const* in, int numIn,
 }
 
 Plan::~Plan() {
-    for (auto& s : strips) detail::freeStrip(s);
-    for (auto& b : buses)  detail::freeBus(b);
-    for (auto& o : outs) {
-        delete[] o.pdc.buf;
-        o.pdc.buf = nullptr;
+    // PlanArray уничтожает элементы после тела деструктора, поэтому
+    // освобождаем ресурсы узлов явно и в детерминированном порядке.
+    for (int i = 0; i < strips.size(); ++i) detail::freeStrip(strips[i]);
+    for (int i = 0; i < buses.size(); ++i)  detail::freeBus(buses[i]);
+    for (int i = 0; i < outs.size(); ++i) {
+        delete[] outs[i].pdc.buf;
+        outs[i].pdc.buf = nullptr;
     }
     delete[] masterL;
     delete[] masterR;

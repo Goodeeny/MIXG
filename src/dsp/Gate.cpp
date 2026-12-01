@@ -117,6 +117,9 @@ bool init(void* st, int sr) {
     return true;
 }
 
+// Ядро не выделяет память в init — освобождать нечего.
+void destroy(void*) {}
+
 void reset(void* st) {
     auto& g = *static_cast<State*>(st);
     g.env = 0.f; g.gain = 1.f; g.holdCounter = 0.f; g.open = false;
@@ -267,6 +270,7 @@ const KernelDesc kDesc = {
     &process,
     &latency,
     &meter,
+    &destroy,
 };
 
 } // namespace

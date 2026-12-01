@@ -1,6 +1,7 @@
 #include "plan/KernelRegistry.h"
 
 #include "dsp/Compressor.h"
+#include "dsp/Delay.h"
 #include "dsp/EQ8.h"
 #include "dsp/Gate.h"
 
@@ -18,9 +19,10 @@ struct NativeEntry {
 };
 
 const NativeEntry kNative[] = {
-    { "gate", &dsp::gateDesc },
-    { "eq8",  &dsp::eq8Desc  },
-    { "comp", &dsp::compDesc },
+    { "gate",  &dsp::gateDesc  },
+    { "eq8",   &dsp::eq8Desc   },
+    { "comp",  &dsp::compDesc  },
+    { "delay", &dsp::delayDesc },
 };
 
 // Выравнивание состояния под 16 байт — SSE-friendly.
@@ -56,8 +58,10 @@ void* makeKernelState(const KernelDesc* desc, int sampleRate) {
     return st;
 }
 
-void freeKernelState(void* state) noexcept {
-    if (state) ::operator delete(state, std::align_val_t(kStateAlign));
+void freeKernelState(const KernelDesc* desc, void* state) noexcept {
+    if (!state) return;
+    if (desc && desc->destroy) desc->destroy(state);
+    ::operator delete(state, std::align_val_t(kStateAlign));
 }
 
 int fillChain(ChainNode* out, int maxNodes, const SlotSpec* slots, int slotCount,
@@ -75,6 +79,16 @@ int fillChain(ChainNode* out, int maxNodes, const SlotSpec* slots, int slotCount
         node.desc   = desc;
         node.state  = st;
         node.bypass = slots[i].bypass;
+
+        // Параметры слота из модели — до снятия latency.
+        if (slots[i].values && slots[i].n_values > 0) {
+            float values[kMaxKernelParams];
+            const int np = std::min({ slots[i].n_values, static_cast<int>(desc->n_params),
+                                     kMaxKernelParams });
+            for (int p = 0; p < np; ++p) values[p] = slots[i].values[p];
+            desc->set(st, values, slots[i].bypass);
+        }
+
         node.latencySamples = desc->latency(st);
         ++count;
     }

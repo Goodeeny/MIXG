@@ -1,6 +1,7 @@
 #include "plan/BusRun.h"
 
 #include "core/Dsp.h"
+#include "plan/KernelRegistry.h"
 
 #include <cstring>
 
@@ -60,11 +61,9 @@ void freeBus(BusNodeState& b) noexcept {
     delete[] b.pdc.R.buf; b.pdc.R.buf = nullptr;
 
     for (int k = 0; k < b.chainCount; ++k) {
-        if (b.chain[k].state) {
-            ::operator delete(b.chain[k].state, std::align_val_t(16));
-            b.chain[k].state = nullptr;
-        }
-        b.chain[k].desc = nullptr;
+        freeKernelState(b.chain[k].desc, b.chain[k].state);
+        b.chain[k].state = nullptr;
+        b.chain[k].desc  = nullptr;
     }
     b.chainCount = 0;
 }

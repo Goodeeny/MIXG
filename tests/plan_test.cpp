@@ -123,7 +123,7 @@ int main() {
         const int n = fillChain(nodes, 4, specs, 4, 48000);
         std::printf("chain: %d nodes created (expect 2)\n", n);
         CHECK(n == 2, "unknown types must be skipped");
-        for (int i = 0; i < n; ++i) freeKernelState(nodes[i].state);
+        for (int i = 0; i < n; ++i) freeKernelState(nodes[i].desc, nodes[i].state);
     }
 
     if (failures == 0) std::printf("Plan: all tests passed\n");

@@ -16,6 +16,7 @@ struct Plan final {
     int      sampleRate = 48000;
     int      period     = 64;
     int      maxFrames  = 64;
+    int      latencySamples = 0;   // суммарная задержка системы (PDC)
 
     PlanArray<StripNodeState>  strips;
     std::vector<int>           stripOrder;

@@ -43,6 +43,8 @@ struct StereoDelay {
 struct StripNodeState {
     int  stripId   = -1;
     int  physInput = -1;
+    int  inputDelaySamples = 0;   // физическое выравнивание входа (на момент компиляции)
+    int  ownLatency = 0;           // сумма latency ядер цепочки, сэмплы
 
     std::atomic<float>   faderDb{0.0f};
     std::atomic<float>   trimDb{0.0f};
@@ -74,6 +76,7 @@ struct BusNodeState {
 
     uint8_t outTarget   = 0;
     uint8_t addToMaster = 1;
+    int     ownLatency  = 0;      // сумма latency ядер цепочки шины
 
     StereoDelay pdc;
 

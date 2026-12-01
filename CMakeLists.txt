@@ -21,10 +21,13 @@ add_library(mixg_rt STATIC
     src/dsp/EQ8.cpp
     src/dsp/Gate.cpp
     src/dsp/Compressor.cpp
+    src/dsp/Delay.cpp
     src/plan/Plan.cpp
     src/plan/StripRun.cpp
     src/plan/BusRun.cpp
     src/plan/KernelRegistry.cpp
+    src/plan/PlanBuild.cpp
+    src/plan/PlanPdc.cpp
     src/plan/PlanCompiler.cpp
     src/core/DeferredFree.cpp
 )
@@ -80,3 +83,4 @@ mixg_add_test(mixg_gate_test  tests/gate_test.cpp)
 mixg_add_test(mixg_comp_test  tests/comp_test.cpp)
 mixg_add_test(mixg_plan_test  tests/plan_test.cpp)
 mixg_add_test(mixg_fastpath_test tests/fastpath_test.cpp)
+mixg_add_test(mixg_pdc_test     tests/pdc_test.cpp)

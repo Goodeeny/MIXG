@@ -1,0 +1,384 @@
+/* ==========================================================================
+   MIX.G — рендерер раскладки.
+
+   Берёт модель (layout-model.js) + данные сессии и рисует экран:
+     • зоны размножают ТЕМПЛЕЙТ полосы по числу каналов/шин/AUX/FX;
+     • блоки шаблона рисуются компонентами из референса;
+     • привязка блока решает, к какому параметру он привязан.
+
+   Рендерер НЕ содержит стилей компонентов — они берутся из reference.css,
+   скопированного из approved-референса без изменений.
+   ========================================================================== */
+
+import {
+  BLOCK_KINDS, ZONE_KINDS, blockStyle, gridX, gridY
+} from './layout-model.js';
+
+/* ---------- Canvas-рисование кноба (1:1 из референса) ---------- */
+export function drawKnob(cv, o) {
+  const dpr = Math.max(1, devicePixelRatio || 1), size = o.size;
+  if (cv.width !== size * dpr) {
+    cv.width = size * dpr; cv.height = size * dpr;
+    cv.style.width = size + 'px'; cv.style.height = size + 'px';
+  }
+  const g = cv.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, size, size);
+  const cx = size / 2, cy = size / 2, R = size / 2 - 6;
+  const a0 = Math.PI * 0.75, a1 = Math.PI * 2.25;
+  const ang = a0 + (a1 - a0) * o.n;
+  const arc = o.fromCenter === false ? ang : a0;
+
+  const outer = g.createLinearGradient(0, 0, 0, size);
+  outer.addColorStop(0, '#454b57'); outer.addColorStop(.45, '#2a2e38'); outer.addColorStop(1, '#0e1014');
+  g.beginPath(); g.arc(cx, cy, R, 0, 7); g.fillStyle = outer; g.fill();
+  g.beginPath(); g.arc(cx, cy, R - 0.6, Math.PI * 1.05, Math.PI * 1.95);
+  g.strokeStyle = 'rgba(255,255,255,.14)'; g.lineWidth = 1.2; g.stroke();
+  g.beginPath(); g.arc(cx, cy, R - 2, a0, a1);
+  g.strokeStyle = '#14161b'; g.lineWidth = 4.5; g.lineCap = 'round'; g.stroke();
+  g.beginPath(); g.arc(cx, cy, R - 2, Math.min(arc, ang), Math.max(arc, ang));
+  g.strokeStyle = o.color; g.lineWidth = 4.5;
+  g.shadowColor = o.color; g.shadowBlur = 8; g.stroke(); g.shadowBlur = 0;
+
+  const body = g.createRadialGradient(cx - R * .32, cy - R * .38, 2, cx, cy, R * .8);
+  body.addColorStop(0, '#3c4250'); body.addColorStop(.5, '#242731'); body.addColorStop(1, '#13151a');
+  g.beginPath(); g.arc(cx, cy, R * .8, 0, 7); g.fillStyle = body; g.fill();
+  g.strokeStyle = 'rgba(0,0,0,.85)'; g.lineWidth = 1.6; g.stroke();
+  g.beginPath(); g.moveTo(cx, cy);
+  g.lineTo(cx + Math.cos(ang) * (R * .74), cy + Math.sin(ang) * (R * .74));
+  g.strokeStyle = o.color; g.lineWidth = 3.2; g.lineCap = 'round';
+  g.shadowColor = o.color; g.shadowBlur = 6; g.stroke(); g.shadowBlur = 0;
+}
+
+/* ---------- Вспомогательные ---------- */
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+
+function el(tag, cls, html) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (html != null) e.innerHTML = html;
+  return e;
+}
+
+/* ==========================================================================
+   Блоки: каждый возвращает DOM-элемент, заполняющий свой прямоугольник.
+   Все классы — из reference.css (референс).
+   ========================================================================== */
+
+function renderKnob(screen, b, value, onChange) {
+  const cv = el('canvas', 'knob');
+  const wrap = el('div', 'knob-fill');
+  wrap.appendChild(cv);
+  const min = b.props.min ?? 0, max = b.props.max ?? 1;
+  let v = value ?? b.props.def ?? min;
+  const norm = (v - min) / (max - min || 1);
+  const color = `var(${b.color})`;
+  const redraw = () => {
+    const r = wrap.getBoundingClientRect();
+    const size = Math.max(28, Math.min(r.width, r.height) - 4);
+    drawKnob(cv, { size, n: clamp(norm, 0, 1), color, fromCenter: true });
+  };
+  queueMicrotask(redraw);
+  window.addEventListener('resize', redraw);
+
+  let drag = null;
+  cv.style.cursor = 'ns-resize';
+  cv.addEventListener('pointerdown', e => {
+    e.preventDefault(); cv.setPointerCapture(e.pointerId);
+    drag = { y: e.clientY, n: clamp(norm, 0, 1) };
+  });
+  cv.addEventListener('pointermove', e => {
+    if (!drag) return;
+    const n = clamp(drag.n + (drag.y - e.clientY) / 140, 0, 1);
+    v = min + n * (max - min);
+    redraw();
+    if (onChange) onChange(v);
+  });
+  const stop = () => { drag = null; };
+  cv.addEventListener('pointerup', stop);
+  cv.addEventListener('pointercancel', stop);
+  return wrap;
+}
+
+function renderFader(b, value, onChange) {
+  const f = el('div', 'fader-fill-wrap');
+  const cap = el('div', 'fader-cap');
+  const track = el('div', 'fader-track');
+  const fill = el('div', 'fader-fill');
+  const zero = el('div', 'fader-zero');
+  f.append(track, fill, zero, cap);
+  f.style.setProperty('--fc', `var(${b.color})`);
+
+  const min = b.props.min ?? -60, max = b.props.max ?? 10;
+  let v = value ?? b.props.def ?? 0;
+
+  const layout = () => {
+    const H = f.clientHeight || 200, pad = 10, capH = Math.min(52, H * 0.2);
+    const usable = H - 2 * pad;
+    const frac = clamp((max - v) / (max - min), 0, 1);
+    const y = pad + frac * usable;
+    cap.style.width = cap.style.height = capH + 'px';
+    cap.style.marginLeft = (-capH / 2) + 'px';
+    cap.style.top = (y - capH / 2) + 'px';
+    fill.style.top = (y + capH / 2 - 2) + 'px';
+    zero.style.top = (pad + (10 / 70) * usable - 1) + 'px';
+  };
+  queueMicrotask(layout);
+  window.addEventListener('resize', layout);
+
+  let drag = null;
+  cap.addEventListener('pointerdown', e => {
+    e.preventDefault(); cap.setPointerCapture(e.pointerId);
+    const r = f.getBoundingClientRect();
+    drag = { off: e.clientY - r.top };
+  });
+  cap.addEventListener('pointermove', e => {
+    if (!drag) return;
+    const H = f.clientHeight || 200, pad = 10, usable = H - 2 * pad;
+    const r = f.getBoundingClientRect();
+    const frac = clamp((e.clientY - r.top - pad) / usable, 0, 1);
+    v = max - frac * (max - min);
+    layout();
+    if (onChange) onChange(v);
+  });
+  const stop = () => { drag = null; };
+  cap.addEventListener('pointerup', stop);
+  cap.addEventListener('pointercancel', stop);
+  return f;
+}
+
+function renderMeter(level) {
+  const m = el('div', 'ch-meter');
+  const bar = el('div', 'ch-meter-bar');
+  bar.style.height = (clamp(level, 0, 1) * 100) + '%';
+  // Смещение: шкала −60..+10 → доля высоты.
+  m.appendChild(bar);
+  m.style.height = '100%';
+  return m;
+}
+
+function renderScale() {
+  const s = el('div', 'ch-scale');
+  [[10,'+10'],[6,'+6'],[2,'+2'],[0,'0'],[-2,'−2'],[-6,'−6'],[-10,'−10'],
+   [-20,'−20'],[-30,'−30'],[-40,'−40'],[-60,'−∞']].forEach(([db, lab]) => {
+    const i = el('i');
+    i.style.top = ((10 - db) / 70 * 100) + '%';
+    if (db === 0 || db === 10 || db === -60) i.className = 'major';
+    i.appendChild(el('span', null, lab));
+    s.appendChild(i);
+  });
+  s.style.height = '100%';
+  return s;
+}
+
+function renderButton(b, on, onToggle) {
+  const btn = el('button', b.props.style === 'solo' ? 'solo-btn'
+                     : b.props.style === 'mute' ? 'mute-btn' : 'btn');
+  btn.textContent = b.props.text || '—';
+  if (on) btn.classList.add('on');
+  btn.addEventListener('click', () => {
+    btn.classList.toggle('on');
+    if (onToggle) onToggle(btn.classList.contains('on'));
+  });
+  return btn;
+}
+
+function renderToggle(b, on, onToggle) {
+  const t = el('div', 'tgl' + (on ? ' on' : ''));
+  t.style.setProperty('--fc', `var(${b.color})`);
+  t.addEventListener('click', () => {
+    t.classList.toggle('on');
+    if (onToggle) onToggle(t.classList.contains('on'));
+  });
+  return t;
+}
+
+function renderSelect(b) {
+  const s = el('select', 'sel');
+  (b.props.options || []).forEach(o => {
+    const op = el('option', null, o);
+    s.appendChild(op);
+  });
+  return s;
+}
+
+function renderLed() {
+  return el('div', 'clip-led');
+}
+
+function renderLabel(b) {
+  const l = el('div', 'block-label', b.props.text || '');
+  return l;
+}
+
+function renderSlider(b, onChange) {
+  const s = el('div', 'sl');
+  s.style.setProperty('--fc', `var(${b.color})`);
+  s.append(el('div', 'sl-trk'), el('div', 'sl-fill'), el('div', 'sl-kn'));
+  const fill = s.querySelector('.sl-fill'), kn = s.querySelector('.sl-kn');
+  const min = b.props.min ?? -60, max = b.props.max ?? 6;
+  let v = b.props.def ?? min;
+  const layout = () => {
+    const n = clamp((v - min) / (max - min), 0, 1);
+    fill.style.width = (n * 100) + '%';
+    kn.style.left = (n * 100) + '%';
+  };
+  queueMicrotask(layout);
+  const fromX = cx => {
+    const r = s.getBoundingClientRect();
+    const n = clamp((cx - r.left) / r.width, 0, 1);
+    return min + n * (max - min);
+  };
+  let drag = false;
+  s.addEventListener('pointerdown', e => { drag = true; s.setPointerCapture(e.pointerId); v = fromX(e.clientX); layout(); if (onChange) onChange(v); });
+  s.addEventListener('pointermove', e => { if (drag) { v = fromX(e.clientX); layout(); if (onChange) onChange(v); } });
+  s.addEventListener('pointerup', () => { drag = false; });
+  return s;
+}
+
+function renderPanner(b, value, onChange) {
+  const wrap = el('div', 'panner-fill');
+  const cv = el('canvas', 'panner-knob');
+  let pan = value ?? 0;
+  const draw = () => {
+    // Кноб панорамы в референсе — 72px. Не раздуваем его на высоких блоках.
+    const size = 72;
+    const dpr = Math.max(1, devicePixelRatio || 1);
+    cv.width = size * dpr; cv.height = size * dpr;
+    cv.style.width = size + 'px'; cv.style.height = size + 'px';
+    const g = cv.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, size, size);
+    const cx = size / 2, cy = size / 2, R = size / 2 - 5;
+    const a0 = Math.PI * 0.75, a1 = Math.PI * 2.25;
+    const ang = a0 + (a1 - a0) * ((pan + 1) / 2), mid = (a0 + a1) / 2;
+    const outer = g.createLinearGradient(0, 0, 0, size);
+    outer.addColorStop(0, '#454b57'); outer.addColorStop(.45, '#2a2e38'); outer.addColorStop(1, '#0e1014');
+    g.beginPath(); g.arc(cx, cy, R, 0, 7); g.fillStyle = outer; g.fill();
+    g.beginPath(); g.arc(cx, cy, R - 2, a0, a1);
+    g.strokeStyle = '#14161b'; g.lineWidth = 3.5; g.lineCap = 'round'; g.stroke();
+    g.beginPath(); g.arc(cx, cy, R - 2, Math.min(mid, ang), Math.max(mid, ang));
+    g.strokeStyle = `var(${b.color})`; g.strokeStyle = getComputedColor(b.color);
+    g.lineWidth = 3.5; g.shadowColor = g.strokeStyle; g.shadowBlur = 6; g.stroke(); g.shadowBlur = 0;
+    const body = g.createRadialGradient(cx - R * .32, cy - R * .38, 1, cx, cy, R * .78);
+    body.addColorStop(0, '#3c4250'); body.addColorStop(.5, '#242731'); body.addColorStop(1, '#13151a');
+    g.beginPath(); g.arc(cx, cy, R * .78, 0, 7); g.fillStyle = body; g.fill();
+    g.strokeStyle = 'rgba(0,0,0,.85)'; g.lineWidth = 1.3; g.stroke();
+    g.beginPath(); g.moveTo(cx, cy);
+    g.lineTo(cx + Math.cos(ang) * (R * .72), cy + Math.sin(ang) * (R * .72));
+    g.strokeStyle = getComputedColor(b.color); g.lineWidth = 2.6; g.lineCap = 'round'; g.stroke();
+  };
+  const getComputedColor = (name) => getComputedStyle(document.documentElement)
+    .getPropertyValue(name).trim() || '#888';
+
+  queueMicrotask(draw);
+  window.addEventListener('resize', draw);
+
+  let drag = null;
+  cv.addEventListener('pointerdown', e => {
+    e.preventDefault(); cv.setPointerCapture(e.pointerId);
+    drag = { y: e.clientY, v: pan };
+  });
+  cv.addEventListener('pointermove', e => {
+    if (!drag) return;
+    pan = clamp(drag.v + (drag.y - e.clientY) / 70, -1, 1);
+    draw();
+    if (onChange) onChange(pan);
+  });
+  const stop = () => { drag = null; };
+  cv.addEventListener('pointerup', stop);
+  cv.addEventListener('pointercancel', stop);
+  cv.addEventListener('dblclick', () => { pan = 0; draw(); });
+  wrap.appendChild(cv);
+  return wrap;
+}
+
+function renderName(b, text, color) {
+  const n = el('div', 'ch-name');
+  n.textContent = text || 'CH';
+  n.style.color = `var(${color})`;
+  return n;
+}
+
+/* ==========================================================================
+   Отрисовка одного блока внутри полосы
+   ========================================================================== */
+
+export function renderBlock(screen, b, ctx) {
+  const box = el('div', 'block');
+  Object.assign(box.style, blockStyle(screen, b));
+  box.style.setProperty('--fc', `var(${b.color})`);
+  box.dataset.blockId = b.id;
+  box.dataset.scope = ctx.scope || 'strip';
+
+  const bind = b.bind || {};
+  const p = bind.param;
+
+  let inner;
+  switch (b.kind) {
+    case 'knob':    inner = renderKnob(screen, b, ctx.value?.(p), v => ctx.set?.(p, v)); break;
+    case 'fader':   inner = renderFader(b, ctx.value?.(p), v => ctx.set?.(p, v)); break;
+    case 'meter':   inner = renderMeter(ctx.level?.() ?? 0); break;
+    case 'scale':   inner = renderScale(); break;
+    case 'button':  inner = renderButton(b, ctx.state?.(p), on => ctx.toggle?.(p, on)); break;
+    case 'toggle':  inner = renderToggle(b, ctx.state?.(p), on => ctx.toggle?.(p, on)); break;
+    case 'select':  inner = renderSelect(b); break;
+    case 'led':     inner = renderLed(); break;
+    case 'label':   inner = renderLabel(b); break;
+    case 'slider':  inner = renderSlider(b, v => ctx.set?.(p, v)); break;
+    case 'panner':  inner = renderPanner(b, ctx.value?.(p), v => ctx.set?.(p, v)); break;
+    case 'name':    inner = renderName(b, ctx.title?.(), ctx.titleColor?.() || b.color); break;
+    case 'tabs':    inner = el('div', 'tabs-inline'); break;
+    default:        inner = el('div', null, b.kind);
+  }
+  box.appendChild(inner);
+
+  // Уголок ресайза (виден только в режиме редактирования и у выделенного блока).
+  const handle = el('div', 'resize-handle');
+  box.appendChild(handle);
+
+  return box;
+}
+
+/* ==========================================================================
+   Отрисовка полосы (шаблон, размноженный на объект)
+   ========================================================================== */
+
+export function renderStrip(screen, template, ctx) {
+  const strip = el('div', 'strip grid-strip');
+  strip.style.position = 'relative';
+  strip.style.width = (template.w * gridX(screen)) + 'px';
+  strip.style.height = (template.h * gridY(screen)) + 'px';
+  strip.style.padding = '0';
+  strip.style.setProperty('--fc', `var(${ctx.color || '--a1'})`);
+
+  template.blocks.forEach(b => strip.appendChild(renderBlock(screen, b, ctx)));
+  return strip;
+}
+
+/* ==========================================================================
+   Отрисовка зоны: полосы подряд
+   ========================================================================== */
+
+export function renderZone(screen, zone, items, template, makeCtx) {
+  const z = el('div', 'zone');
+  z.dataset.kind = zone.kind;
+  z.style.display = 'flex';
+  z.style.alignItems = 'flex-start';
+  z.style.gap = '0';
+
+  items.forEach((item, i) => {
+    if (i > 0) {
+      const d = el('div', 'divider');
+      z.appendChild(d);
+    }
+    const ctx = makeCtx(item);
+    const s = renderStrip(screen, template, ctx);
+    s.dataset.localIndex = i;
+    s.dataset.ref = `${zone.kind}:${item.id ?? i}`;
+    z.appendChild(s);
+  });
+  return z;
+}
+
+export { ZONE_KINDS, BLOCK_KINDS };

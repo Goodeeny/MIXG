@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MIX.G — микшер</title>
+<link rel="stylesheet" href="reference.css">
+<style>
+  body{display:flex;flex-direction:column;overflow:hidden}
+
+  /* ---- верхняя строка: бренд + режимы ---- */
+  .top{display:flex;align-items:center;gap:10px;padding:10px 18px;
+       border-bottom:1px solid var(--edge);background:rgba(20,22,26,.86);z-index:10}
+  .brand{font:700 16px 'Segoe UI';letter-spacing:4px;color:var(--dim);margin-right:10px}
+  .modes{display:flex;gap:4px}
+  .mode{font:700 12.5px 'Segoe UI';letter-spacing:1.4px;height:32px;padding:0 18px;
+        border-radius:6px;cursor:pointer;color:var(--faint);text-transform:uppercase;
+        background:transparent;border:1px solid transparent}
+  .mode:hover{color:var(--dim);background:rgba(255,255,255,.03)}
+  .mode.active{color:var(--info);border-color:rgba(79,195,247,.45);
+               background:rgba(79,195,247,.08);
+               box-shadow:0 0 12px rgba(79,195,247,.18) inset}
+  .grow{flex:1}
+  .stat{font:12px ui-monospace,monospace;color:var(--faint)}
+  .btn-editor{font:700 12.5px 'Segoe UI';letter-spacing:1px;height:32px;padding:0 16px;
+    border-radius:6px;cursor:pointer;text-transform:uppercase;
+    background:linear-gradient(180deg,var(--raised),var(--panel2));
+    border:1px solid var(--edgeHi);color:var(--dim)}
+  .btn-editor.on{background:linear-gradient(180deg,#4fc3f7,#0288d1);border-color:#81d4fa;
+    color:#04222e;box-shadow:0 0 16px rgba(79,195,247,.4)}
+
+  /* ---- поле экрана ---- */
+  .deck{flex:1;min-height:0;overflow:auto;padding:16px 0 60px 12px;
+        display:flex;align-items:flex-start;gap:14px}
+  .deck .zone{display:flex}
+  .zone-label{font:600 10.5px 'Segoe UI';letter-spacing:1.4px;color:var(--faint);
+              text-transform:uppercase;margin:0 0 8px 4px}
+  .zone-wrap{display:flex;flex-direction:column;align-items:flex-start}
+  .hint{position:fixed;left:12px;bottom:52px;font:600 10.5px ui-monospace,monospace;
+        color:var(--info);background:rgba(79,195,247,.1);border:1px solid rgba(79,195,247,.3);
+        padding:4px 9px;border-radius:5px;z-index:70}
+  .editor-help{position:fixed;left:12px;bottom:16px;font:12px 'Segoe UI';color:var(--faint);
+               z-index:70}
+</style>
+</head>
+<body>
+
+<div class="top">
+  <span class="brand">MIX.G</span>
+  <div class="modes" id="modes"></div>
+  <span class="grow"></span>
+  <span class="stat" id="stat">48 kHz · блок 64 · 0 xrun</span>
+  <button class="btn-editor" id="editBtn">Редактор</button>
+</div>
+
+<div class="deck" id="deck"></div>
+<div class="hint" id="hint" style="display:none">МАКЕТ A · элементы из approved-референса</div>
+
+<script type="module">
+import * as M from './layout-model.js';
+import { renderZone } from './renderer.js';
+import { LayoutEditor, buildPropertyPanel } from './editor.js';
+
+/* --------- модель: начинаем с макета A (по умолчанию) --------- */
+let layout = M.makeLayout(M.defaultScreens());
+let currentMode = 'mix';
+
+/* --------- демо-данные сессии (позже придут из /api/state) --------- */
+const CH = ['KICK','SNARE','HATS','BASS','GUITAR','KEYS','VOX','FX'];
+const SESSION = {
+  channels: CH.map((n,i) => ({ id:'c'+i, name:n, color:M.ACCENTS[i%8], value:-4-i*0.7 })),
+  subgroup: [{id:'s0',name:'DRUMS',color:M.ACCENTS[0],value:-2},
+             {id:'s1',name:'SYNTH',color:M.ACCENTS[2],value:-5}],
+  aux:      [{id:'a0',name:'AUX 1',color:M.ACCENTS[1],value:0},
+             {id:'a1',name:'AUX 2',color:M.ACCENTS[1],value:0}],
+  fx:       [{id:'f0',name:'FX 1',color:M.ACCENTS[6],value:-6}],
+  master:   [{id:'m',name:'MASTER',color:'--warn',value:-1.5}]
+};
+
+const ZONE_LABELS = { channels:'Каналы', subgroup:'Сабгруппы', aux:'AUX', fx:'FX', master:'Мастер' };
+
+/* --------- элементы управления --------- */
+const deck = document.getElementById('deck');
+const modesEl = document.getElementById('modes');
+const editBtn = document.getElementById('editBtn');
+
+let editor = null;
+let props = null;
+
+M.MODE_ORDER.forEach(m => {
+  const b = document.createElement('button');
+  b.className = 'mode' + (m === currentMode ? ' active' : '');
+  b.textContent = M.MODE_LABELS[m];
+  b.dataset.mode = m;
+  b.addEventListener('click', () => { currentMode = m; render(); });
+  modesEl.appendChild(b);
+});
+
+/* --------- контекст полосы для рендера --------- */
+function makeCtx(item, zoneKind) {
+  const vals = { faderDb: item.value, pan: 0 };
+  const states = { mute:false, solo:false };
+  return {
+    scope: 'strip',
+    color: item.color,
+    title: () => item.name,
+    titleColor: () => item.color,
+    value: (p) => vals[p],
+    set: (p,v) => { vals[p] = v; },
+    state: (p) => states[p],
+    toggle: (p,on) => { states[p] = on; },
+    level: () => 0.3 + 0.4*Math.abs(Math.sin(performance.now()/900 + item.name.length))
+  };
+}
+
+/* --------- отрисовка экрана --------- */
+function render() {
+  modesEl.querySelectorAll('.mode').forEach(b =>
+    b.classList.toggle('active', b.dataset.mode === currentMode));
+
+  deck.innerHTML = '';
+  const screen = layout.screens.find(s => s.mode === currentMode) || layout.screens[0];
+
+  if (currentMode === 'mix') {
+    for (const z of screen.zones) {
+      const wrap = document.createElement('div');
+      wrap.className = 'zone-wrap';
+      const lab = document.createElement('div');
+      lab.className = 'zone-label';
+      lab.textContent = ZONE_LABELS[z.kind] || z.kind;
+      const zoneEl = renderZone(screen, z, SESSION[z.kind] || [], screen.stripTemplate,
+                                item => makeCtx(item, z.kind));
+      wrap.append(lab, zoneEl);
+      deck.appendChild(wrap);
+    }
+  } else {
+    // Заглушки остальных режимов до следующего шага
+    const ph = document.createElement('div');
+    ph.style.cssText = 'padding:40px;color:var(--faint);font:14px "Segoe UI"';
+    ph.textContent = `Режим ${M.MODE_LABELS[currentMode]} — проектируется`;
+    deck.appendChild(ph);
+  }
+
+  // Подключить редактор к новому DOM
+  if (editor) {
+    editor.screen = screen;
+    editor.root = deck;
+    editor.bindDom = bindEditorDom;
+    bindEditorDom();
+    editorsSetScreen(screen);
+  }
+}
+
+/* --------- редактор --------- */
+function editorsSetScreen(screen) {
+  editor.screen = screen;
+}
+
+function bindEditorDom() {
+  if (!editor || !editor.enabled) return;
+  deck.querySelectorAll('.block').forEach(box => {
+    const found = editor.findBlockFor(box);
+    if (!found || !found.block) return;
+    box.addEventListener('pointerdown', e => {
+      if (!editor.enabled) return;
+      if (e.target.classList.contains('resize-handle')) {
+        editor.select(found.block, found.scope, box);
+        editor.beginDrag(box, found.block, found.scope, e, 'resize');
+        return;
+      }
+      editor.select(found.block, found.scope, box);
+      editor.beginDrag(box, found.block, found.scope, e, 'move');
+    });
+  });
+}
+
+/* --------- инициализация --------- */
+editor = new LayoutEditor({
+  screen: layout.screens[0],
+  root: deck,
+  onChange: () => render(),
+  onSelect: (block, scope) => props && props.show(block, scope)
+});
+
+props = buildPropertyPanel({
+  onAdd: kind => {
+    editor.addBlock(kind, 0, layout.screens.find(s => s.mode === currentMode).stripTemplate.h);
+  },
+  onDelete: () => editor.removeSelected(),
+  onDuplicate: () => editor.duplicateSelected(),
+  onChanged: () => render()
+});
+document.body.appendChild(props.el);
+
+editBtn.addEventListener('click', () => {
+  const on = !editor.enabled;
+  editor.setEnabled(on);
+  editBtn.classList.toggle('on', on);
+  document.body.classList.toggle('editing-mode', on);
+  document.getElementById('hint').style.display = on ? 'block' : 'none';
+  document.getElementById('hint').textContent = on
+    ? 'РЕДАКТОР · тяните блоки по сетке · уголок = размер'
+    : 'МАКЕТ A · элементы из approved-референса';
+  render();
+});
+
+render();
+
+/* живой метр */
+(function tick(now) {
+  deck.querySelectorAll('.ch-meter-bar').forEach((bar, i) => {
+    const v = 0.22 + 0.5*Math.abs(Math.sin(now/520 + i*0.7));
+    bar.style.height = (v*100)+'%';
+  });
+  requestAnimationFrame(tick);
+})(performance.now());
+</script>
+</body></html>

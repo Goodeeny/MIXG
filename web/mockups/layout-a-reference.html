@@ -265,7 +265,10 @@
   .master{flex:0 0 176px;display:flex;flex-direction:column;align-items:flex-start;
           padding:14px 12px 20px 16px;border-left:1px solid var(--edge);
           background:linear-gradient(180deg,#1d2027,#15171c);overflow-y:auto}
+  /* Мастер без SOLO: чтобы клип/метр стояли на одной линии со стрипами,
+     добавляем эквивалент высоты кнопки SOLO (36px + отступы 15+15). */
   .master .strip{width:144px;padding-top:8px}
+  .master .pan-wrap{padding-top:66px}
   .master-title{font:600 11.5px 'Segoe UI';letter-spacing:1.8px;color:var(--faint);
                 text-transform:uppercase;margin:0 0 6px 6px}
   .master-extra{display:flex;flex-direction:column;gap:10px;margin-top:16px;width:144px}
@@ -310,28 +313,6 @@
   <aside class="master">
     <div class="master-title">Мастер</div>
     <div class="strips" id="masterStrip"></div>
-    <div class="master-extra">
-      <div class="grp">Управление</div>
-      <div class="mini-row">
-        <div class="tgl on" style="--fc:var(--warn)" id="limTgl"></div>
-        <span>Лимитер</span>
-      </div>
-      <div class="mini-row">
-        <div class="tgl on" style="--fc:var(--a2)" id="safeTgl"></div>
-        <span>Соло-безопасно</span>
-      </div>
-      <div class="mini-row">
-        <div class="tgl" style="--fc:var(--a4)" id="dimTgl"></div>
-        <span>Dim</span>
-      </div>
-      <div class="mini-row">
-        <span class="chk on" style="--fc:var(--a1)" id="phaseChk"><span class="chk-box"></span>Фаза</span>
-      </div>
-      <select class="sel" id="meterSel">
-        <option>Пик</option><option>RMS</option><option>LUFS</option>
-      </select>
-      <button class="btn" id="pflBtn" style="--fc:var(--a3)">PFL</button>
-    </div>
   </aside>
 </div>
 
@@ -572,10 +553,13 @@ function makeChannelStrip(opts) {
   panCv.addEventListener('pointercancel', panStop);
   panCv.addEventListener('dblclick', () => { panVal = 0; drawPan(); });
 
-  /* SOLO */
-  const solo = document.createElement('button'); solo.className='solo-btn';
-  solo.textContent='SOLO';
-  solo.addEventListener('click', () => solo.classList.toggle('on'));
+  /* SOLO — не у мастера: соло на шине мастер-секции не имеет смысла */
+  let solo = null;
+  if (opts.solo !== false) {
+    solo = document.createElement('button'); solo.className='solo-btn';
+    solo.textContent='SOLO';
+    solo.addEventListener('click', () => solo.classList.toggle('on'));
+  }
 
   /* шкала панорамы L/C/R */
   const panScale = document.createElement('div'); panScale.className='pan-scale';
@@ -584,7 +568,8 @@ function makeChannelStrip(opts) {
     if (i % 2 === 0) { t.textContent = ['L','C','R'][i/2]; t.classList.add('lit'); }
     panScale.appendChild(t);
   });
-  panWrap.append(panCv, panScale, panPos, solo);
+  panWrap.append(panCv, panScale, panPos);
+  if (solo) panWrap.appendChild(solo);
   strip.appendChild(panWrap);
 
   /* клип-лампочка */
@@ -721,7 +706,8 @@ const live = [];
 
 function mount(host, def, sep) {
   if (sep) { const d = document.createElement('div'); d.className='divider'; host.appendChild(d); }
-  const s = makeChannelStrip({ name:def.name, value:def.value, color:def.color });
+  const s = makeChannelStrip({ name:def.name, value:def.value, color:def.color,
+                               solo: def.solo !== false });
   host.appendChild(s.el);
   live.push({ s, phase: Math.random()*6.28, base: def.level ?? 0.5 });
   return s;
@@ -729,7 +715,7 @@ function mount(host, def, sep) {
 
 CHANNELS.forEach((d,i) => mount(rack, d, i > 0));
 BUSES.forEach((d,i)  => mount(busHost, d, i > 0));
-mount(masterHost, { name:'MASTER', value:-1.5, color: cssv('--warn'), level:0.93 }, false);
+mount(masterHost, { name:'MASTER', value:-1.5, color: cssv('--warn'), level:0.93, solo:false }, false);
 
 /* посыл (слайдер + кноб) рядом с шинами */
 const sendKnob = document.getElementById('sendKnob');
@@ -741,10 +727,6 @@ sendKnob.appendChild(makeKnob({
 /* интерактив верхних контролов */
 document.getElementById('linkBtn').addEventListener('click', e => e.currentTarget.classList.toggle('on'));
 document.getElementById('editBtn').addEventListener('click', e => e.currentTarget.classList.toggle('on'));
-['limTgl','safeTgl','dimTgl'].forEach(id =>
-  document.getElementById(id).addEventListener('click', e => e.currentTarget.classList.toggle('on')));
-document.getElementById('phaseChk').addEventListener('click', e => e.currentTarget.classList.toggle('on'));
-document.getElementById('pflBtn').addEventListener('click', e => e.currentTarget.classList.toggle('on'));
 
 /* имитация уровней (как в референсе) */
 let t0 = performance.now(), v = live.map(()=>0.3);

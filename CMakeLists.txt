@@ -55,6 +55,7 @@ target_compile_options(mixg_rt PRIVATE
 add_executable(mixg
     src/main.cpp
     src/control/Session.cpp
+    src/control/SessionStore.cpp
     src/net/Api.cpp
 )
 target_include_directories(mixg PRIVATE
@@ -95,4 +96,20 @@ mixg_add_test(mixg_pdc_test     tests/pdc_test.cpp)
 mixg_add_test(mixg_routing_test tests/routing_test.cpp)
 mixg_add_test(mixg_solo_test    tests/solo_test.cpp)
 mixg_add_test(mixg_auxfx_test   tests/auxfx_test.cpp)
+
+# Тесты control-слоя: нужны Session/SessionStore, а не только RT-ядро.
+add_executable(mixg_session_test
+    tests/session_test.cpp
+    src/control/Session.cpp
+    src/control/SessionStore.cpp
+    src/net/Api.cpp
+)
+target_link_libraries(mixg_session_test PRIVATE mixg_rt pthread)
+target_include_directories(mixg_session_test PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/src
+    ${CMAKE_CURRENT_SOURCE_DIR}/extern/cpp-httplib
+    ${CMAKE_CURRENT_SOURCE_DIR}/extern/json
+)
+target_compile_options(mixg_session_test PRIVATE -O2 -Wall -Wextra -Wno-unused-parameter)
+add_test(NAME mixg_session_test COMMAND mixg_session_test)
 mixg_add_test(mixg_clap_test    tests/clap_test.cpp)

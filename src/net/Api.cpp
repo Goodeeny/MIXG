@@ -2,12 +2,15 @@
 
 #include "alsa/AlsaEngine.h"
 #include "clap/Scanner.h"
+#include "control/SessionStore.h"
+#include "plan/KernelRegistry.h"
 #include "plan/PlanMatrix.h"
 
 #include <httplib.h>
 #include <nlohmann/json.hpp>
 
 #include <cstdlib>
+#include <filesystem>
 #include <string>
 #include <thread>
 
@@ -98,10 +101,10 @@ bool Api::start(const std::string& bindAddr, int port, std::string& err) {
                                   { "bypass", !!s.slots[k].bypass.load() } });
             }
             json sends = json::array();
-            for (int b = 0; b < kMaxBuses; ++b) {
+            for (int b = 0; b < kMaxSends; ++b) {
                 const float lvl = s.sends[b].value.load();
                 if (lvl <= kSilenceDb) continue;
-                sends.push_back({ { "bus", b }, { "level_db", lvl },
+                sends.push_back({ { "dest", b }, { "level_db", lvl },
                                   { "pre", !!s.sendPre[b].load() } });
             }
             strips.push_back({
@@ -443,16 +446,72 @@ bool Api::start(const std::string& bindAddr, int port, std::string& err) {
         } catch (const std::exception&) { res.status = 400; }
     });
 
-    // GET /api/plugins — установленные CLAP-плагины (скан стандартных путей).
+    // GET /api/plugins — установленные CLAP-плагины (скан стандартных путей)
+    // плюс нативные ядра — источник для диалога выбора плагина в UI.
     svr->Get("/api/plugins", [](const httplib::Request&, httplib::Response& res) {
         json list = json::array();
         for (const auto& p : clap::scanDefault()) {
-            list.push_back({ { "id", p.id }, { "name", p.name },
+            list.push_back({ { "kind", "clap" }, { "id", p.id }, { "name", p.name },
                              { "vendor", p.vendor }, { "version", p.version },
                              { "path", p.path } });
         }
-        json j = { { "plugins", list } };
+        json natives = json::array();
+        for (const auto& k : nativeKernelCatalog()) {
+            natives.push_back({ { "kind", "native" }, { "type", k.type },
+                                { "name", k.name }, { "vendor", "MIX.G" },
+                                { "params", k.params } });
+        }
+        json j = { { "plugins", list }, { "natives", natives } };
         res.set_content(j.dump(), "application/json");
+    });
+
+    // --- Сессии: сохранение и загрузка раскладки ---
+    // GET  /api/session/list
+    svr->Get("/api/session/list", [](const httplib::Request&, httplib::Response& res) {
+        const std::string dir = SessionStore::defaultDir();
+        json j = { { "dir", dir }, { "sessions", SessionStore::list(dir) } };
+        res.set_content(j.dump(), "application/json");
+    });
+
+    // POST /api/session/save {"name":"live-01"}
+    svr->Post("/api/session/save", [this](const httplib::Request& req, httplib::Response& res) {
+        try {
+            const auto j = json::parse(req.body);
+            const std::string name = j.value("name", "default");
+            const std::string dir  = SessionStore::defaultDir();
+            std::error_code ec;
+            std::filesystem::create_directories(dir, ec);
+            std::string err;
+            SessionStore store(session_);
+            const std::string path = dir + "/" + name + ".json";
+            if (!store.save(path, err)) {
+                res.status = 400;
+                json e = { { "ok", false }, { "error", err } };
+                res.set_content(e.dump(), "application/json");
+                return;
+            }
+            json r = { { "ok", true }, { "path", path } };
+            res.set_content(r.dump(), "application/json");
+        } catch (const std::exception&) { res.status = 400; }
+    });
+
+    // POST /api/session/load {"name":"live-01"}
+    svr->Post("/api/session/load", [this](const httplib::Request& req, httplib::Response& res) {
+        try {
+            const auto j = json::parse(req.body);
+            const std::string name = j.value("name", "");
+            if (name.empty()) { res.status = 400; return; }
+            const std::string path = SessionStore::defaultDir() + "/" + name + ".json";
+            std::string err;
+            SessionStore store(session_);
+            if (!store.load(path, err)) {
+                res.status = 400;
+                json e = { { "ok", false }, { "error", err } };
+                res.set_content(e.dump(), "application/json");
+                return;
+            }
+            res.set_content(R"({"ok":true})", "application/json");
+        } catch (const std::exception&) { res.status = 400; }
     });
 
     // POST /api/slot/add_plugin {"ch":0,"plugin":{"path":"...","id":"..."}}

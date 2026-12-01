@@ -1,0 +1,41 @@
+// MIX.G — сохранение/загрузка сессии (control-поток).
+//
+// Формат — JSON с полем "proto". По образцу PresetManager из livemixer:
+//   * proto  — версия формата; при загрузке несовпадение = отказ, а не тихая порча;
+//   * sampleRate/bufferSize — запоминаются, но при загрузке подчиняются железу;
+//   * активные объекты пишутся только те, что реально слышны (без «мусорных»
+//     слотов), но при загрузке индексы восстанавливаются на исходные места.
+//
+// Всё, что касается звука, сериализуется как человекочитаемые значения
+// (дБ, панорама, мс), а не как внутренние линейные коэффициенты: файл должен
+// читаться и правиться руками.
+#pragma once
+
+#include <string>
+#include <vector>
+
+namespace mixg {
+
+class Session;
+
+class SessionStore {
+public:
+    explicit SessionStore(Session& session);
+
+    // Записать сессию в файл. false — ошибка (текст в error).
+    bool save(const std::string& path, std::string& error) const;
+
+    // Прочитать и применить. Автобэкап текущей раскладки в <path>.bak.
+    bool load(const std::string& path, std::string& error);
+
+    // Каталог сессий по умолчанию (~/.config/mixg или MIXG_SESSIONS).
+    static std::string defaultDir();
+
+    // Список имён файлов сессий в каталоге (без .json).
+    static std::vector<std::string> list(const std::string& dir);
+
+private:
+    Session& session_;
+};
+
+} // namespace mixg

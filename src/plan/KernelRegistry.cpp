@@ -152,4 +152,15 @@ int fillChain(ChainNode* out, int maxNodes, const SlotSpec* slots, int slotCount
     return count;
 }
 
+const std::vector<NativeInfo>& nativeKernelCatalog() {
+    // Порядок — как в меню выбора плагина: сначала часто используемые обработки.
+    static const std::vector<NativeInfo> catalog = {
+        { "eq8",   "EQ 8",   static_cast<int>(dsp::eq8Desc().n_params) },
+        { "gate",  "Gate",   static_cast<int>(dsp::gateDesc().n_params) },
+        { "comp",  "Comp",   static_cast<int>(dsp::compDesc().n_params) },
+        { "delay", "Delay",  static_cast<int>(dsp::delayDesc().n_params) },
+    };
+    return catalog;
+}
+
 } // namespace mixg

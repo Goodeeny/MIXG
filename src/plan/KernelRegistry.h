@@ -5,10 +5,22 @@
 #include "dsp/Kernel.h"
 #include "plan/PlanNodes.h"
 
+#include <vector>
+
 namespace mixg {
 
 // Найти дескриптор native-ядра по имени ("gate"/"eq8"/"comp"). nullptr — нет.
 const KernelDesc* findNativeKernel(const char* type) noexcept;
+
+// Справка о native-ядрах для UI (диалог выбора плагина).
+struct NativeInfo {
+    const char* type;
+    const char* name;     // человеческое имя ("EQ 8", "Gate", ...)
+    int         params;   // число параметров
+};
+
+// Таблица native-ядер в порядке для меню.
+const std::vector<NativeInfo>& nativeKernelCatalog();
 
 // Есть ли такое ядро (валидирует вход API до изменения модели).
 inline bool hasKernel(const char* type) noexcept { return findNativeKernel(type) != nullptr; }

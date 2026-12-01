@@ -43,8 +43,10 @@ const NATIVE_UI = {
   delay:{ label: 'Delay',     knobs: [['TIME', 0, 2000, 250, true]] }
 };
 
-/* ---------- Карточка нативного плагина (фиксированный UI) ---------- */
-function nativePluginCard(type) {
+/* ---------- Карточка нативного плагина (фиксированный UI) ----------
+   Ручки живые: значения берутся из модели (slot.values) и пишутся в движок
+   через onParam(index, value). Если их нет — рисуем дефолты только для чтения. */
+function nativePluginCard(type, { slot, onParam } = {}) {
   const ui = NATIVE_UI[type];
   const card = el('div', 'slot-card native');
   const head = el('div', 'slot-head');
@@ -54,17 +56,55 @@ function nativePluginCard(type) {
   );
   card.appendChild(head);
 
+  const values = slot?.values || [];
   const grid = el('div', 'knob-grid');
-  (ui?.knobs || []).forEach(([name, min, max, def, log]) => {
+  (ui?.knobs || []).forEach(([name, min, max, def, log], i) => {
     const w = el('div', 'mini-knob');
     const cv = el('canvas', 'mini-knob-cv');
     const lab = el('div', 'mini-knob-lab', name);
-    w.append(cv, lab);
+    const val = el('div', 'mini-knob-val');
+    w.append(cv, lab, val);
     grid.appendChild(w);
-    const norm = log ? Math.log(def / min) / Math.log(max / min) : (def - min) / (max - min);
-    requestAnimationFrame(() => {
-      drawKnob(cv, { size: 64, n: Math.min(1, Math.max(0, norm)), color: cssColor('--a2') });
+
+    const toNorm = x => log
+      ? Math.log(Math.max(min, x) / min) / Math.log(max / min)
+      : (x - min) / (max - min);
+    const fromNorm = n => log
+      ? min * Math.pow(max / min, n)
+      : min + n * (max - min);
+
+    // Реальное значение из модели, иначе — дефолт макета.
+    let cur = values[i] !== undefined ? values[i] : def;
+    const paint = () => {
+      drawKnob(cv, { size: 64, n: Math.max(0, Math.min(1, toNorm(cur))),
+                     color: cssColor('--a2') });
+      val.textContent = Math.abs(cur) >= 100 ? cur.toFixed(0) : cur.toFixed(1);
+    };
+    requestAnimationFrame(paint);
+
+    if (!onParam) return;      // только просмотр
+
+    const cvWrap = cv;
+    cvWrap.style.cursor = 'ns-resize';
+    cvWrap.style.touchAction = 'none';
+    let dragStart = null;
+    cvWrap.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      cvWrap.setPointerCapture(e.pointerId);
+      dragStart = { y: e.clientY, norm: toNorm(cur) };
     });
+    cvWrap.addEventListener('pointermove', e => {
+      if (!dragStart) return;
+      // 200 px по вертикали = вся шкала; Shift — точная подстройка.
+      const scale = e.shiftKey ? 1000 : 200;
+      const n = Math.max(0, Math.min(1, dragStart.norm + (dragStart.y - e.clientY) / scale));
+      cur = fromNorm(n);
+      paint();
+      onParam(i, cur);
+    });
+    const end = () => { dragStart = null; };
+    cvWrap.addEventListener('pointerup', end);
+    cvWrap.addEventListener('pointercancel', end);
   });
   card.appendChild(grid);
   return card;
@@ -168,7 +208,7 @@ function cfgPane(item, kind) {
 /* ---------- Окно EDIT ---------- */
 export function renderEditScreen({
   screen, session, activeIndex, onSelectIndex, onSlotPick, onSlotSkip, onTabChange,
-  onSlotReplace, onSlotClear, onSlotToggleBypass
+  onSlotReplace, onSlotClear, onSlotToggleBypass, onSlotParam
 }) {
   const root = el('div', 'edit-screen');
 
@@ -240,7 +280,12 @@ export function renderEditScreen({
       );
       pane.appendChild(c);
     } else {
-      pane.appendChild(nativePluginCard(slot.type));
+      pane.appendChild(nativePluginCard(slot.type, {
+        slot,
+        onParam: onSlotParam
+          ? (paramIdx, v) => onSlotParam(item, slotIdx, paramIdx, v)
+          : null
+      }));
     }
   }
   body.appendChild(pane);

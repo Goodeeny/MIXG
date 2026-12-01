@@ -273,6 +273,25 @@ void Session::controlLoop() {
     }
 }
 
+Session::SlotRef Session::slotRef(const std::string& kind, int index) noexcept {
+    SlotRef r;
+    if (index < 0) return r;
+    if (kind == "strip" && index < model_.stripCount.load()) {
+        r.slots = &model_.strips[static_cast<size_t>(index)].slots;
+        r.count = &model_.strips[static_cast<size_t>(index)].slotCount;
+    } else if (kind == "bus" && index < model_.busCount.load()) {
+        r.slots = &model_.buses[static_cast<size_t>(index)].slots;
+        r.count = &model_.buses[static_cast<size_t>(index)].slotCount;
+    } else if (kind == "aux" && index < model_.auxCount.load()) {
+        r.slots = &model_.auxes[static_cast<size_t>(index)].slots;
+        r.count = &model_.auxes[static_cast<size_t>(index)].slotCount;
+    } else if (kind == "fx" && index < model_.fxCount.load()) {
+        r.slots = &model_.fx[static_cast<size_t>(index)].slots;
+        r.count = &model_.fx[static_cast<size_t>(index)].slotCount;
+    }
+    return r;
+}
+
 bool Session::trySetStripParam(int ch, const std::string& name, float v) noexcept {
     if (ch < 0 || ch >= model_.stripCount.load(std::memory_order_relaxed)) return false;
 

@@ -32,6 +32,14 @@ public:
     Session& operator=(const Session&) = delete;
 
     EngineModel& model() noexcept { return model_; }
+
+    // Доступ к слотам любой сущности по единому kind ('strip'|'bus'|'aux'|'fx').
+    // Возвращает nullptr, если такой сущности нет — API отвечает 400.
+    struct SlotRef {
+        ModelArray<SlotModel, kMaxSlots>* slots = nullptr;
+        std::atomic<uint8_t>*             count = nullptr;
+    };
+    SlotRef slotRef(const std::string& kind, int index) noexcept;
     AlsaEngine&  engine() noexcept { return engine_; }
     const Plan*  plan() const noexcept { return live_.load(std::memory_order_acquire); }
     /// План для записи fast-path параметров (атомики узлов). Структура

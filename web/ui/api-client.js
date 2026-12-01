@@ -50,8 +50,10 @@ export const api = {
   route: (body) => post('/api/route', body),
 
   slotAdd:       (ch, type, kind = 'strip') => post('/api/slot/add', { ch, type, kind }),
-  slotRemove:    (ch, slot) => post('/api/slot/remove', { ch, slot }),
-  slotBypass:    (ch, slot, bypass) => post('/api/slot/bypass', { ch, slot, bypass }),
+  slotRemove:    (ch, slot, kind = 'strip') => post('/api/slot/remove', { ch, slot, kind }),
+  slotBypass:    (ch, slot, bypass, kind = 'strip') => post('/api/slot/bypass', { ch, slot, bypass, kind }),
+  slotParam:     (ch, slot, param, value, kind = 'strip') =>
+    post('/api/slot/param', { ch, slot, param, value, kind }),
   slotAddPlugin: (ch, path, id) =>
     post('/api/slot/add_plugin', { ch, plugin: { path, id } }),
 

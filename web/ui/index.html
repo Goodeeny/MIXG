@@ -310,6 +310,14 @@ const EDIT_SOURCES = () => [
   ...session.strips, ...session.buses, ...session.auxes, ...session.fx
 ];
 
+/* Тип сущности для /api/slot/* — определяется по принадлежности к списку. */
+function kindOf(item) {
+  if (session.auxes.includes(item)) return 'aux';
+  if (session.fx.includes(item))     return 'fx';
+  if (session.buses.includes(item))  return 'bus';
+  return 'strip';
+}
+
 function renderEdit(screen) {
   const items = EDIT_SOURCES();
   if (editIndex >= items.length) editIndex = 0;
@@ -324,7 +332,7 @@ function renderEdit(screen) {
     onSlotReplace: i => pickPlugin(i, items[editIndex], /*replace=*/true),
     onSlotClear: async i => {
       try {
-        await api.slotRemove(items[editIndex].id, i);
+        await api.slotRemove(items[editIndex].id, i, kindOf(items[editIndex]));
         toast(`Слот ${i + 1} очищен`);
         await refreshState();
       } catch (e) { toast(e.message, true); }
@@ -333,8 +341,18 @@ function renderEdit(screen) {
       const slot = (items[editIndex].slots || [])[i];
       if (!slot) return;
       try {
-        await api.slotBypass(items[editIndex].id, i, !slot.bypass);
+        await api.slotBypass(items[editIndex].id, i, !slot.bypass, kindOf(items[editIndex]));
         await refreshState();
+      } catch (e) { toast(e.message, true); }
+    },
+    // Ручки нативного плагина: пишут значение в модель движка.
+    // Без полного refreshState: перерисовка убила бы перетаскиваемую ручку.
+    onSlotParam: async (item, slotIdx, paramIdx, value) => {
+      const kind = kindOf(item);
+      try {
+        await api.slotParam(item.id, slotIdx, paramIdx, value, kind);
+        const slot = (item.slots || [])[slotIdx];
+        if (slot) (slot.values ||= [])[paramIdx] = value;
       } catch (e) { toast(e.message, true); }
     }
   });

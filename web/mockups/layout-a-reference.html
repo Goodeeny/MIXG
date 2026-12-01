@@ -1,0 +1,763 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MIX.G — макет A (по approved-референсу)</title>
+<!--
+  ======================================================================
+  MIX.G — МАКЕТ A: КОЛОНКИ-СТРИПЫ + ШИНЫ + МАСТЕР СПРАВА
+  ======================================================================
+  Элементы взяты СТРОГО из approved-референса
+  (livemixer/.refs/ui-reference-approved.html), без изменения вида:
+
+    • токены темы (:root)          — 1:1
+    • полоса канала (.strip)       — панорама → SOLO → клип → [метр|шкала|фейдер]
+                                     → MUTE → экран имени, ширина ~144px
+    • кноб (canvas .pan-knob)      — дуга значения + указатель в цвет канала
+    • фейдер (.fader)              — щель-трек 18px, ЗАЛИВКА ДО НИЗА,
+                                     ручка-круг 58px, шкала dB сбоку съедена
+                                     (у полосы своя шкала .ch-scale)
+    • шкала канала (.ch-scale)     — черта — цифра — черта, 56px
+    • метр (.ch-meter)             — щель 14px, градиент зелёный→жёлтый→красный
+    • кнопки MUTE/SOLO             — тёмно-красная / тёмно-жёлтая, яркие в .on
+    • кнопки .btn, тумблер .tgl, чекбокс .chk, select .sel
+    • слайдер .sl (горизонтальный) — для уровня посыла в панели шины
+
+  Отличие от референса только КОМПОНОВКА: стрипы горизонтальной лентой,
+  шины — второй стойкой, мастер — закреплённой колонкой справа.
+  Ни один компонент не перерисован.
+  ======================================================================
+-->
+<style>
+  /* ---- 1. ТОКЕНЫ ТЕМЫ (из референса, без изменений) ---- */
+  :root{
+    --bg:#14161a; --panel:#1c1e24; --panel2:#23262e; --raised:#2b2f38;
+    --edge:#33373f; --edgeHi:#414755; --edgeLo:#0c0e11;
+    --txt:#d8dbe2; --dim:#8b909a; --faint:#5b606a;
+    --ok:#3ddc84; --warn:#ffd54f; --danger:#ff5252; --info:#4fc3f7;
+    --a1:#3ddc84; --a2:#4fc3f7; --a3:#b07cf0; --a4:#ffb74d;
+    --a5:#f06292; --a6:#4db6ac; --a7:#ffd54f; --a8:#90a4ae;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{background:radial-gradient(1400px 700px at 25% -15%, #1f2229 0%, var(--bg) 65%);
+       color:var(--txt);font:16px 'Segoe UI',Roboto,Helvetica,Arial,sans-serif;
+       user-select:none;-webkit-user-select:none;display:flex;flex-direction:column;
+       overflow:hidden}
+
+  /* ---- ПОЛОСА КАНАЛА (точная копия стилей референса) ---- */
+  .strips{display:flex;gap:0;align-items:stretch}
+  .strip{display:flex;flex-direction:column;gap:0;align-items:flex-start;
+         padding:20px 6px 0;--fc:var(--a1);width:144px}
+  .clip-row{display:flex;justify-content:flex-start;width:100%;height:12px;
+            align-items:flex-end;margin:0 0 5px 0;padding:0}
+  .clip-led{width:12px;height:12px;border-radius:50%;flex:0 0 auto;
+    background:radial-gradient(circle at 35% 30%,#3a2020,#16181d);
+    box-shadow:inset 0 1px 2px rgba(0,0,0,.8),0 0 0 1px #0a0b0e}
+  .clip-led.on{background:radial-gradient(circle at 35% 30%,
+      color-mix(in srgb,var(--danger) 70%,#fff), var(--danger) 55%, #240808);
+    box-shadow:0 0 10px var(--danger), 0 0 18px color-mix(in srgb,var(--danger) 50%,transparent),
+               inset 0 1px 2px rgba(255,255,255,.3)}
+  .mute-btn,.solo-btn{width:calc(100% - 14px);height:36px;border-radius:6px;cursor:pointer;
+    font:700 13px 'Segoe UI';letter-spacing:.8px;color:var(--txt);
+    margin:15px 0;transition:background .12s, box-shadow .12s}
+  .ch-name{width:calc(100% - 6px);height:52px;display:flex;align-items:center;
+    justify-content:center;border-radius:6px;padding:0 8px;
+    font:700 14px 'Segoe UI';letter-spacing:.8px;color:var(--txt);
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+    background:linear-gradient(180deg,#0b0d11,#14171d);
+    border:1px solid var(--edgeLo);
+    box-shadow:inset 0 3px 7px rgba(0,0,0,.85), inset 0 -1px 0 rgba(255,255,255,.05)}
+  .mute-btn:active,.solo-btn:active{transform:translateY(1px)}
+  .mute-btn{
+    background:linear-gradient(180deg,#4a2426 0%,#3a1c1e 45%,#2a1315 100%);
+    border:1px solid #6e3438;border-bottom-color:#1a0c0d;color:#d9b8ba;
+    box-shadow:0 2px 0 #0a0c0e, inset 0 1px 0 rgba(255,255,255,.08)}
+  .mute-btn:hover{filter:brightness(1.18)}
+  .mute-btn.on{background:linear-gradient(180deg,#ff6b6b,#e33b3b 60%,#b52a2a);
+    border-color:#ff9a9a;color:#2a0505;
+    box-shadow:0 2px 0 #5c1414, inset 0 1px 0 rgba(255,255,255,.35),
+               0 0 14px rgba(255,82,82,.6)}
+  .solo-btn{
+    background:linear-gradient(180deg,#4a4020 0%,#3a3218 45%,#2a2410 100%);
+    border:1px solid #6e5f2c;border-bottom-color:#1a160a;color:#d9cfae;
+    box-shadow:0 2px 0 #0a0c0e, inset 0 1px 0 rgba(255,255,255,.08)}
+  .solo-btn:hover{filter:brightness(1.18)}
+  .solo-btn.on{background:linear-gradient(180deg,#ffe082,#ffd54f 60%,#c8a021);
+    border-color:#fff0b3;color:#2a2305;
+    box-shadow:0 2px 0 #6b5510, inset 0 1px 0 rgba(255,255,255,.4),
+               0 0 14px rgba(255,213,79,.6)}
+  .pan-wrap{display:flex;flex-direction:column;align-items:center;width:100%;margin-bottom:4px}
+  .pan-knob{width:72px;height:72px;cursor:ns-resize;touch-action:none;
+            filter:drop-shadow(0 3px 5px rgba(0,0,0,.6))}
+  .pan-pos{font-size:10px;font-weight:600;color:color-mix(in srgb, var(--fc) 80%, #fff);
+           letter-spacing:.6px;margin-top:2px;
+           text-shadow:0 0 6px color-mix(in srgb, var(--fc) 45%, transparent)}
+  .pan-scale{display:flex;justify-content:space-between;align-items:flex-start;
+             width:78px;height:16px;margin-top:-5px;padding:0 3px;
+             font-size:9.5px;color:var(--faint)}
+  .pan-scale span{position:relative;flex:0 0 auto;min-width:6px;text-align:center;
+                  line-height:1;padding-top:5px}
+  .pan-scale span::before{content:'';position:absolute;left:50%;top:0;
+                  width:1px;height:4px;margin-left:-0.5px;background:var(--edgeHi)}
+  .pan-scale span.lit{color:var(--dim)}
+  /* Панорама в референсе: кноб 72 → шкала L/C/R (сдвинута вверх -5px)
+     → значение. На полосе 144px крайние риски упираются в край, поэтому
+     шкалу делаем 88px и даём значение ниже, чтобы не наезжало. */
+  .pan-scale{width:88px;margin-top:0}
+  .pan-pos{margin-top:3px}
+  .strip-head{display:flex;align-items:center;justify-content:center;width:100%;margin-top:8px}
+  .strip-body{display:flex;gap:2px;align-items:flex-start;margin-top:0}
+  .strip .fader-val{top:-18px;font-size:12px}
+  .divider{width:1px;flex:0 0 1px;align-self:stretch;margin:0 6px;
+    background:linear-gradient(180deg,transparent,#000 8%,#0a0c10 50%,#000 92%,transparent);
+    box-shadow:1px 0 0 rgba(255,255,255,.05), -1px 0 0 rgba(0,0,0,.8)}
+  .ch-meter{position:relative;width:14px;height:340px;border-radius:7px;overflow:hidden;
+    background:linear-gradient(90deg,#07080b,#101319 45%,#0b0d11);
+    box-shadow:inset 0 0 0 1px #000, inset 2px 0 4px rgba(0,0,0,.9),
+               inset -2px 0 4px rgba(0,0,0,.9)}
+  .ch-meter-bar{position:absolute;left:2px;right:2px;bottom:2px;border-radius:6px;
+    background:linear-gradient(to top,
+      var(--ok) 0%, var(--ok) 77.1%, var(--warn) 85.7%, var(--danger) 100%);
+    box-shadow:0 0 8px color-mix(in srgb, var(--ok) 90%, transparent),
+               0 0 18px color-mix(in srgb, var(--ok) 65%, transparent);
+    transition:height .07s linear}
+  .ch-scale{position:relative;width:56px;height:340px;font-size:11.5px;
+            color:var(--faint);font-variant-numeric:tabular-nums}
+  .ch-scale i{position:absolute;left:0;right:0;transform:translateY(-50%);font-style:normal;
+    display:flex;align-items:center;justify-content:center;gap:4px;white-space:nowrap}
+  .ch-scale i::before,.ch-scale i::after{content:'';height:1px;background:var(--faint)}
+  .ch-scale i::before{width:8px}
+  .ch-scale i::after{width:8px}
+  .ch-scale i span{min-width:26px;text-align:center}
+  .ch-scale i.major{color:var(--dim);font-weight:600}
+  .ch-scale i.major::before,.ch-scale i.major::after{height:1.5px;background:var(--dim)}
+  .ch-scale i.major::before{width:13px}
+  .ch-scale i.major::after{width:13px}
+
+  /* ---- ФЕЙДЕР (точная копия) ---- */
+  .fader{position:relative;width:58px;height:340px;--fc:var(--a1)}
+  .fader-val{position:absolute;left:50%;top:-22px;transform:translateX(-50%);
+             font:600 13px 'Segoe UI';color:var(--txt);white-space:nowrap}
+  .fader-track{position:absolute;left:50%;top:0;bottom:0;width:18px;margin-left:-9px;
+    border-radius:9px;
+    background:linear-gradient(90deg,#050608,#101319 45%,#0b0d11 55%,#050608);
+    box-shadow:inset 0 0 0 1px #000, inset 2px 0 4px rgba(0,0,0,.9),
+               inset -2px 0 4px rgba(0,0,0,.9), 0 1px 0 rgba(255,255,255,.05)}
+  .fader-fill{position:absolute;left:50%;width:12px;margin-left:-6px;border-radius:6px;
+    background:linear-gradient(180deg,
+      color-mix(in srgb, var(--fc) 78%, #fff) 0%,
+      var(--fc) 18%,
+      color-mix(in srgb, var(--fc) 72%, #000) 100%);
+    box-shadow:0 0 8px color-mix(in srgb, var(--fc) 65%, transparent),
+               0 0 18px color-mix(in srgb, var(--fc) 35%, transparent)}
+  .fader-zero{position:absolute;left:50%;width:28px;margin-left:-14px;height:2px;
+    border-radius:1px;background:var(--fc);box-shadow:0 0 8px var(--fc);opacity:.9}
+  .fader-cap{position:absolute;left:50%;width:58px;height:58px;margin-left:-29px;
+    border-radius:50%;display:flex;align-items:center;justify-content:center;
+    cursor:ns-resize;touch-action:none;
+    background:radial-gradient(circle at 34% 28%, #3c4250 0%, #2b2f3a 38%, #242731 62%, #13151a 100%);
+    box-shadow:0 6px 14px rgba(0,0,0,.85), 0 0 0 1px rgba(0,0,0,.7),
+               inset 0 1px 1px rgba(255,255,255,.18), inset 0 -3px 7px rgba(0,0,0,.75)}
+  .fader-cap::after{content:'';width:26px;height:26px;border-radius:50%;pointer-events:none;
+    background:radial-gradient(circle at 36% 30%,
+      color-mix(in srgb, var(--fc) 55%, #fff), var(--fc) 58%,
+      color-mix(in srgb, var(--fc) 55%, #000));
+    box-shadow:0 0 0 2px rgba(0,0,0,.5), 0 2px 5px rgba(0,0,0,.7),
+               0 0 12px color-mix(in srgb, var(--fc) 70%, transparent),
+               inset 0 2px 3px rgba(255,255,255,.45)}
+  .fader-cap.drag{box-shadow:0 6px 18px rgba(0,0,0,.9), 0 0 0 1px rgba(0,0,0,.7),
+                  0 0 18px color-mix(in srgb, var(--fc) 55%, transparent),
+                  inset 0 1px 1px rgba(255,255,255,.22), inset 0 -3px 7px rgba(0,0,0,.75)}
+
+  /* ---- КНОБ (общий, 92px) ---- */
+  .knobw{display:flex;flex-direction:column;align-items:center;gap:5px;width:104px}
+  .knob{width:92px;height:92px;filter:drop-shadow(0 4px 5px rgba(0,0,0,.55));
+        cursor:ns-resize;touch-action:none}
+  .knob-val{font:600 13px 'Segoe UI';color:var(--txt);white-space:nowrap}
+  .knob-name{font:500 11.5px 'Segoe UI';color:var(--dim);letter-spacing:.6px;
+             text-transform:uppercase;white-space:nowrap}
+  .knob.drag{filter:drop-shadow(0 4px 12px rgba(255,255,255,.18))}
+
+  /* ---- СЛАЙДЕР (горизонтальный) ---- */
+  .sl{position:relative;height:56px;--fc:var(--a1);touch-action:none;cursor:pointer}
+  .sl-trk{position:absolute;left:0;right:0;top:50%;height:10px;margin-top:-5px;
+    border-radius:5px;background:linear-gradient(180deg,#0a0c0f,#1b1e24);
+    box-shadow:inset 0 1px 3px rgba(0,0,0,.85)}
+  .sl-fill{position:absolute;left:0;top:50%;height:10px;margin-top:-5px;border-radius:5px;
+    background:linear-gradient(180deg,
+      color-mix(in srgb, var(--fc) 78%, #fff), var(--fc) 30%,
+      color-mix(in srgb, var(--fc) 70%, #000));
+    box-shadow:0 0 8px color-mix(in srgb, var(--fc) 60%, transparent)}
+  .sl-kn{position:absolute;top:50%;width:48px;height:48px;margin-top:-24px;margin-left:-24px;
+    border-radius:50%;display:flex;align-items:center;justify-content:center;
+    background:radial-gradient(circle at 34% 28%, #3c4250 0%, #2b2f3a 38%, #242731 62%, #13151a 100%);
+    box-shadow:0 4px 9px rgba(0,0,0,.8), 0 0 0 1px rgba(0,0,0,.7),
+               inset 0 1px 1px rgba(255,255,255,.18), inset 0 -2px 5px rgba(0,0,0,.75)}
+  .sl-kn::after{content:'';width:20px;height:20px;border-radius:50%;pointer-events:none;
+    background:radial-gradient(circle at 36% 30%,
+      color-mix(in srgb, var(--fc) 55%, #fff), var(--fc) 58%,
+      color-mix(in srgb, var(--fc) 55%, #000));
+    box-shadow:0 0 0 2px rgba(0,0,0,.5), 0 1px 4px rgba(0,0,0,.7),
+               0 0 10px color-mix(in srgb, var(--fc) 70%, transparent),
+               inset 0 1px 2px rgba(255,255,255,.45)}
+  .sl-ticks{position:absolute;left:0;right:0;top:calc(50% + 24px);display:flex;
+    justify-content:space-between;font-size:10.5px;color:var(--faint);pointer-events:none}
+
+  /* ---- КНОПКИ / ТУМБЛЕР / ЧЕКБОКС / СЕЛЕКТ ---- */
+  .btn{font:600 13.5px 'Segoe UI';letter-spacing:.8px;color:var(--txt);
+    height:36px;padding:0 17px;border-radius:6px;cursor:pointer;--fc:var(--a1);
+    background:linear-gradient(180deg,var(--raised) 0%,var(--panel2) 45%,#1b1e24 100%);
+    border:1px solid var(--edgeHi);border-bottom-color:var(--edgeLo);
+    box-shadow:0 2px 0 #0a0c0e, inset 0 1px 0 rgba(255,255,255,.10)}
+  .btn:hover{filter:brightness(1.14)}
+  .btn:active{transform:translateY(1px);box-shadow:inset 0 2px 5px rgba(0,0,0,.65)}
+  .btn.on{background:linear-gradient(180deg,var(--fc) 0%,
+      color-mix(in srgb,var(--fc) 72%,#000) 60%,color-mix(in srgb,var(--fc) 55%,#000) 100%);
+    border-color:color-mix(in srgb,var(--fc) 80%,#fff);color:#08120c;
+    box-shadow:0 2px 0 rgba(0,0,0,.65), inset 0 1px 0 rgba(255,255,255,.38)}
+  .tgl{position:relative;width:54px;height:27px;border-radius:14px;cursor:pointer;--fc:var(--a1);
+    background:linear-gradient(180deg,#0d0f12,#1d2026);border:1px solid var(--edge);
+    box-shadow:inset 0 2px 5px rgba(0,0,0,.75);transition:background .15s;flex:0 0 auto}
+  .tgl::after{content:'';position:absolute;top:2px;left:2px;width:21px;height:21px;
+    border-radius:50%;background:linear-gradient(180deg,#f2f5f9,#a9b0bb);transition:left .15s}
+  .tgl.on{background:linear-gradient(180deg,var(--fc),color-mix(in srgb,var(--fc) 65%,#000));
+    border-color:color-mix(in srgb,var(--fc) 75%,#fff)}
+  .tgl.on::after{left:29px}
+  .chk{display:inline-flex;align-items:center;gap:9px;cursor:pointer;font-size:13.5px;color:var(--dim)}
+  .chk-box{width:21px;height:21px;border-radius:5px;position:relative;--fc:var(--a1);
+    background:linear-gradient(180deg,#0d0f12,#1d2026);border:1px solid var(--edgeHi);
+    box-shadow:inset 0 2px 3px rgba(0,0,0,.75)}
+  .chk.on .chk-box{background:linear-gradient(180deg,var(--fc),color-mix(in srgb,var(--fc) 68%,#000));
+    border-color:color-mix(in srgb,var(--fc) 75%,#fff)}
+  .chk.on .chk-box::after{content:'';position:absolute;left:6px;top:2px;width:5px;height:11px;
+    border:solid #08120c;border-width:0 2.5px 2.5px 0;transform:rotate(45deg)}
+  select.sel{appearance:none;-webkit-appearance:none;font:600 13.5px 'Segoe UI';color:var(--txt);
+    height:36px;padding:0 32px 0 13px;border-radius:6px;cursor:pointer;
+    background-color:#22252d;
+    background-image:linear-gradient(180deg,var(--raised),#1b1e24),
+      conic-gradient(from 45deg at 50% 45%, transparent 0 25%, var(--dim) 0 75%, transparent 0);
+    background-repeat:no-repeat;background-position:0 0, right 11px center;
+    background-size:100% 100%, 10px 8px;
+    border:1px solid var(--edgeHi);border-bottom-color:var(--edgeLo)}
+  select.sel option{background:#22252d;color:var(--txt)}
+
+  /* ======================================================================
+     КОМПОНОВКА A (только она — новое; всё выше — элементы референса)
+     ====================================================================== */
+  .top{display:flex;align-items:center;gap:14px;padding:12px 20px;
+       border-bottom:1px solid var(--edge);background:rgba(20,22,26,.86)}
+  .top .brand{font:700 16px 'Segoe UI';letter-spacing:4px;color:var(--dim)}
+  .top .stat{font:12.5px ui-monospace,monospace;color:var(--faint)}
+  .top .grow{flex:1}
+
+  .deck{flex:1;display:flex;min-height:0}
+
+  /* лента стрипов */
+  .rack{flex:1 1 auto;min-width:0;display:flex;align-items:flex-start;
+        padding:16px 0 24px 6px;overflow-x:auto;overflow-y:hidden}
+  .rack .strip{flex:0 0 auto}
+
+  /* стойка шин */
+  .busses{flex:0 0 auto;display:flex;align-items:flex-start;padding:16px 0 24px;
+          border-left:1px solid var(--edge);overflow-y:auto}
+
+  /* мастер справа — закреплён */
+  .master{flex:0 0 176px;display:flex;flex-direction:column;align-items:flex-start;
+          padding:14px 12px 20px 16px;border-left:1px solid var(--edge);
+          background:linear-gradient(180deg,#1d2027,#15171c);overflow-y:auto}
+  .master .strip{width:144px;padding-top:8px}
+  .master-title{font:600 11.5px 'Segoe UI';letter-spacing:1.8px;color:var(--faint);
+                text-transform:uppercase;margin:0 0 6px 6px}
+  .master-extra{display:flex;flex-direction:column;gap:10px;margin-top:16px;width:144px}
+  .master-extra .btn{width:100%}
+  .master-extra .mini-row{display:flex;align-items:center;gap:10px;font-size:12.5px;color:var(--dim)}
+  .master-extra .grp{font:600 11px 'Segoe UI';letter-spacing:1.4px;color:var(--faint);
+                     text-transform:uppercase;margin-bottom:2px}
+
+  /* панель элемента (посыл) в стойке шин — компактная */
+  .bus-side{display:flex;flex-direction:column;align-items:center;gap:0;
+            padding:26px 8px 0 10px;width:150px;flex:0 0 auto}
+  .bus-side .knobw{width:104px}
+  .bus-side .cap{font-size:11.5px;color:var(--dim);text-align:center;margin-top:6px}
+
+  .tip{position:fixed;left:12px;bottom:10px;font:600 10.5px ui-monospace,monospace;
+       color:var(--info);background:rgba(79,195,247,.1);border:1px solid rgba(79,195,247,.3);
+       padding:4px 9px;border-radius:5px}
+</style>
+</head>
+<body>
+
+<div class="top">
+  <span class="brand">MIX.G</span>
+  <span class="stat" id="stat">48 kHz · блок 64 · 0 xrun · задержка 0</span>
+  <span class="grow"></span>
+  <button class="btn" id="linkBtn" style="--fc:var(--a1)">LINK</button>
+  <button class="btn" id="editBtn" style="--fc:var(--a2)">Редактор</button>
+  <button class="btn on" style="--fc:var(--ok)">ПУСК</button>
+</div>
+
+<div class="deck">
+  <section class="rack strips" id="rack"></section>
+
+  <section class="busses" id="busses">
+    <div class="strips" id="busStrips"></div>
+    <div class="bus-side">
+      <div class="knobw" id="sendKnob"></div>
+      <div class="cap">уровень посыла</div>
+    </div>
+  </section>
+
+  <aside class="master">
+    <div class="master-title">Мастер</div>
+    <div class="strips" id="masterStrip"></div>
+    <div class="master-extra">
+      <div class="grp">Управление</div>
+      <div class="mini-row">
+        <div class="tgl on" style="--fc:var(--warn)" id="limTgl"></div>
+        <span>Лимитер</span>
+      </div>
+      <div class="mini-row">
+        <div class="tgl on" style="--fc:var(--a2)" id="safeTgl"></div>
+        <span>Соло-безопасно</span>
+      </div>
+      <div class="mini-row">
+        <div class="tgl" style="--fc:var(--a4)" id="dimTgl"></div>
+        <span>Dim</span>
+      </div>
+      <div class="mini-row">
+        <span class="chk on" style="--fc:var(--a1)" id="phaseChk"><span class="chk-box"></span>Фаза</span>
+      </div>
+      <select class="sel" id="meterSel">
+        <option>Пик</option><option>RMS</option><option>LUFS</option>
+      </select>
+      <button class="btn" id="pflBtn" style="--fc:var(--a3)">PFL</button>
+    </div>
+  </aside>
+</div>
+
+<div class="tip">МАКЕТ A · элементы 1:1 из approved-референса · отличается только компоновка</div>
+
+<script>
+/* ==========================================================================
+   Интерактив — правила 1:1 из референса (drawKnob/makeFader/панорама).
+   ========================================================================== */
+const cssv = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const A = i => ['--a1','--a2','--a3','--a4','--a5','--a6','--a7','--a8'].map(cssv)[i % 8];
+const clamp = (v,a,b) => v < a ? a : (v > b ? b : v);
+
+/* --- ФЕЙДЕР: щель-трек, заливка до низа, ручка-круг (как в референсе) --- */
+function makeFader(opts) {
+  const st = { min: opts.min ?? -60, max: opts.max ?? 10, value: opts.value ?? 0 };
+  const H = opts.height || 340, pad = 10, usable = H - 2*pad, capH = 58;
+
+  const wrap = document.createElement('div');
+  const f = document.createElement('div');
+  f.className = 'fader';
+  f.style.cssText = `--fc:${opts.color};height:${H}px`;
+  f.innerHTML =
+    `<div class="fader-val"></div>
+     <div class="fader-track"></div>
+     <div class="fader-fill"></div>
+     <div class="fader-zero"></div>
+     <div class="fader-cap"></div>`;
+  const valEl = f.querySelector('.fader-val');
+  const fill = f.querySelector('.fader-fill');
+  const zero = f.querySelector('.fader-zero');
+  const cap = f.querySelector('.fader-cap');
+
+  zero.style.top = (pad + (10/70)*usable - 1) + 'px';
+
+  let onChange = null;
+  const frac = () => clamp((st.max - st.value) / (st.max - st.min), 0, 1);
+
+  function layout(silent) {
+    const y = pad + frac() * usable;
+    cap.style.top = (y - capH/2) + 'px';
+    fill.style.top = (y + capH/2 - 2) + 'px';
+    fill.style.bottom = '2px';
+    valEl.textContent = (st.value <= st.min) ? '−∞'
+      : (st.value > 0 ? '+' : '') + st.value.toFixed(1) + ' dB';
+    if (!silent && onChange) onChange(st.value);
+  }
+
+  let drag = null;
+  cap.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    try { cap.setPointerCapture(e.pointerId); } catch (_) {}
+    const r = f.getBoundingClientRect();
+    drag = { off: (e.clientY - r.top) - (pad + frac()*usable) };
+    cap.classList.add('drag');
+  });
+  cap.addEventListener('pointermove', e => {
+    if (!drag) return;
+    const r = f.getBoundingClientRect();
+    const ff = clamp((e.clientY - r.top - drag.off - pad) / usable, 0, 1);
+    st.value = st.max - ff * (st.max - st.min);
+    layout();
+  });
+  const stop = e => {
+    if (!drag) return;
+    drag = null; cap.classList.remove('drag');
+    try { cap.releasePointerCapture(e.pointerId); } catch (_) {}
+  };
+  cap.addEventListener('pointerup', stop);
+  cap.addEventListener('pointercancel', stop);
+  cap.addEventListener('wheel', e => {
+    e.preventDefault();
+    st.value = clamp(st.value + (e.deltaY < 0 ? 0.5 : -0.5), st.min, st.max);
+    layout();
+  }, { passive: false });
+  cap.addEventListener('dblclick', () => { st.value = 0; layout(); });
+
+  wrap.appendChild(f);
+  const obj = {
+    el: wrap,
+    get value() { return st.value; },
+    set value(v) { st.value = clamp(v, st.min, st.max); layout(); },
+    set ref(v) { st.value = v; layout(true); }
+  };
+  obj.onChange = fn => { onChange = fn; };
+  layout(true);
+  return obj;
+}
+
+/* --- КНОБ (92px): дуга значения + указатель --- */
+function drawKnob(cv, o) {
+  const dpr = Math.max(1, devicePixelRatio || 1), size = o.size;
+  if (cv.width !== size*dpr) {
+    cv.width = size*dpr; cv.height = size*dpr;
+    cv.style.width = size+'px'; cv.style.height = size+'px';
+  }
+  const g = cv.getContext('2d'); g.setTransform(dpr,0,0,dpr,0,0);
+  g.clearRect(0,0,size,size);
+  const cx=size/2, cy=size/2, R=size/2-6;
+  const a0=Math.PI*0.75, a1=Math.PI*2.25, ang=a0+(a1-a0)*o.n;
+  const outer=g.createLinearGradient(0,0,0,size);
+  outer.addColorStop(0,'#454b57'); outer.addColorStop(.45,'#2a2e38'); outer.addColorStop(1,'#0e1014');
+  g.beginPath(); g.arc(cx,cy,R,0,7); g.fillStyle=outer; g.fill();
+  g.beginPath(); g.arc(cx,cy,R-0.6,Math.PI*1.05,Math.PI*1.95);
+  g.strokeStyle='rgba(255,255,255,.14)'; g.lineWidth=1.2; g.stroke();
+  g.beginPath(); g.arc(cx,cy,R-2,a0,a1);
+  g.strokeStyle='#14161b'; g.lineWidth=4.5; g.lineCap='round'; g.stroke();
+  g.beginPath(); g.arc(cx,cy,R-2,a0,ang);
+  g.strokeStyle=o.color; g.lineWidth=4.5;
+  g.shadowColor=o.color; g.shadowBlur=8; g.stroke(); g.shadowBlur=0;
+  const body=g.createRadialGradient(cx-R*.32,cy-R*.38,2,cx,cy,R*.8);
+  body.addColorStop(0,'#3c4250'); body.addColorStop(.5,'#242731'); body.addColorStop(1,'#13151a');
+  g.beginPath(); g.arc(cx,cy,R*.8,0,7); g.fillStyle=body; g.fill();
+  g.strokeStyle='rgba(0,0,0,.85)'; g.lineWidth=1.6; g.stroke();
+  g.beginPath(); g.moveTo(cx,cy);
+  g.lineTo(cx+Math.cos(ang)*(R*.74), cy+Math.sin(ang)*(R*.74));
+  g.strokeStyle=o.color; g.lineWidth=3.2; g.lineCap='round';
+  g.shadowColor=o.color; g.shadowBlur=6; g.stroke(); g.shadowBlur=0;
+}
+
+function makeKnob(opts) {
+  const st = { min: opts.min ?? 0, max: opts.max ?? 1,
+               log: !!opts.log && (opts.min > 0), value: opts.value ?? 0 };
+  const toNorm = v => st.log ? Math.log(v/st.min)/Math.log(st.max/st.min)
+                             : (v-st.min)/(st.max-st.min);
+  const fromNorm = n => {
+    n = clamp(n,0,1);
+    let v = st.log ? st.min*Math.pow(st.max/st.min,n) : st.min+n*(st.max-st.min);
+    return clamp(v, st.min, st.max);
+  };
+  const fmt = opts.fmt || (v => String(+v.toFixed(2)));
+  const wrap = document.createElement('div'); wrap.className='knobw';
+  const name = document.createElement('div'); name.className='knob-name';
+  name.textContent = opts.label || '';
+  const cv = document.createElement('canvas'); cv.className='knob';
+  const val = document.createElement('div'); val.className='knob-val';
+  wrap.append(name, cv, val);
+
+  let onChange = null;
+  const obj = { el: wrap, get value(){ return st.value; },
+    set value(v){ st.value = clamp(v, st.min, st.max); redraw(); } };
+  obj.onChange = fn => { onChange = fn; };
+
+  function redraw(silent) {
+    drawKnob(cv, { size: opts.size || 92, n: clamp(toNorm(st.value),0,1), color: opts.color });
+    val.textContent = fmt(st.value);
+    if (!silent && onChange) onChange(st.value);
+  }
+  let drag = null;
+  cv.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    try { cv.setPointerCapture(e.pointerId); } catch (_) {}
+    drag = { y: e.clientY, n: toNorm(st.value) };
+    cv.classList.add('drag');
+  });
+  cv.addEventListener('pointermove', e => {
+    if (!drag) return;
+    const k = e.shiftKey ? 0.25 : 1;
+    st.value = fromNorm(drag.n + (drag.y - e.clientY)/140 * k);
+    redraw();
+  });
+  const stop = e => {
+    if (!drag) return;
+    drag = null; cv.classList.remove('drag');
+    try { cv.releasePointerCapture(e.pointerId); } catch (_) {}
+  };
+  cv.addEventListener('pointerup', stop);
+  cv.addEventListener('pointercancel', stop);
+  cv.addEventListener('wheel', e => {
+    e.preventDefault();
+    st.value = fromNorm(toNorm(st.value) + (e.deltaY < 0 ? 1 : -1)*(e.shiftKey ? 0.005 : 0.02));
+    redraw();
+  }, { passive:false });
+  cv.addEventListener('dblclick', () => { st.value = opts.def ?? st.min; redraw(); });
+  redraw(true);
+  return obj;
+}
+
+/* --- ПОЛОСА КАНАЛА: точная сборка референса --- */
+function makeChannelStrip(opts) {
+  const H = opts.height || 340;
+  const color = opts.color || A(0);
+  const strip = document.createElement('div'); strip.className='strip';
+  strip.style.setProperty('--fc', color);
+
+  /* панорама-кноб 72px */
+  const panWrap = document.createElement('div'); panWrap.className='pan-wrap';
+  const panCv = document.createElement('canvas'); panCv.className='pan-knob';
+  const panPos = document.createElement('div'); panPos.className='pan-pos';
+  let panVal = 0;
+  const drawPan = () => {
+    const size = 72, dpr = Math.max(1, devicePixelRatio || 1);
+    if (panCv.width !== size*dpr) {
+      panCv.width = size*dpr; panCv.height = size*dpr;
+      panCv.style.width = size+'px'; panCv.style.height = size+'px';
+    }
+    const g = panCv.getContext('2d');
+    g.setTransform(dpr,0,0,dpr,0,0); g.clearRect(0,0,size,size);
+    const cx=size/2, cy=size/2, R=size/2-5;
+    const a0=Math.PI*0.75, a1=Math.PI*2.25;
+    const ang = a0 + (a1-a0)*((panVal+1)/2), mid=(a0+a1)/2;
+    const outer=g.createLinearGradient(0,0,0,size);
+    outer.addColorStop(0,'#454b57'); outer.addColorStop(.45,'#2a2e38'); outer.addColorStop(1,'#0e1014');
+    g.beginPath(); g.arc(cx,cy,R,0,7); g.fillStyle=outer; g.fill();
+    g.beginPath(); g.arc(cx,cy,R-2,a0,a1);
+    g.strokeStyle='#14161b'; g.lineWidth=3.5; g.lineCap='round'; g.stroke();
+    g.beginPath(); g.arc(cx,cy,R-2,Math.min(mid,ang),Math.max(mid,ang));
+    g.strokeStyle=color; g.lineWidth=3.5;
+    g.shadowColor=color; g.shadowBlur=6; g.stroke(); g.shadowBlur=0;
+    const body=g.createRadialGradient(cx-R*.32,cy-R*.38,1,cx,cy,R*.78);
+    body.addColorStop(0,'#3c4250'); body.addColorStop(.5,'#242731'); body.addColorStop(1,'#13151a');
+    g.beginPath(); g.arc(cx,cy,R*.78,0,7); g.fillStyle=body; g.fill();
+    g.strokeStyle='rgba(0,0,0,.85)'; g.lineWidth=1.3; g.stroke();
+    g.beginPath(); g.moveTo(cx,cy);
+    g.lineTo(cx+Math.cos(ang)*(R*.72), cy+Math.sin(ang)*(R*.72));
+    g.strokeStyle=color; g.lineWidth=2.6; g.lineCap='round'; g.stroke();
+    panPos.textContent = Math.abs(panVal) < 0.02 ? 'C'
+      : (panVal < 0 ? 'L ' + Math.round(-panVal*100) : 'R ' + Math.round(panVal*100));
+  };
+  drawPan();
+  let panDrag=null;
+  panCv.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    try { panCv.setPointerCapture(e.pointerId); } catch (_) {}
+    panDrag = { y:e.clientY, v:panVal };
+  });
+  panCv.addEventListener('pointermove', e => {
+    if (!panDrag) return;
+    panVal = clamp(panDrag.v + (panDrag.y - e.clientY)/70, -1, 1);
+    drawPan();
+  });
+  const panStop = e => {
+    if (!panDrag) return;
+    panDrag = null;
+    try { panCv.releasePointerCapture(e.pointerId); } catch (_) {}
+  };
+  panCv.addEventListener('pointerup', panStop);
+  panCv.addEventListener('pointercancel', panStop);
+  panCv.addEventListener('dblclick', () => { panVal = 0; drawPan(); });
+
+  /* SOLO */
+  const solo = document.createElement('button'); solo.className='solo-btn';
+  solo.textContent='SOLO';
+  solo.addEventListener('click', () => solo.classList.toggle('on'));
+
+  /* шкала панорамы L/C/R */
+  const panScale = document.createElement('div'); panScale.className='pan-scale';
+  [-1,-0.5,0,0.5,1].forEach((p,i) => {
+    const t = document.createElement('span');
+    if (i % 2 === 0) { t.textContent = ['L','C','R'][i/2]; t.classList.add('lit'); }
+    panScale.appendChild(t);
+  });
+  panWrap.append(panCv, panScale, panPos, solo);
+  strip.appendChild(panWrap);
+
+  /* клип-лампочка */
+  const clipRow = document.createElement('div'); clipRow.className='clip-row';
+  const clip = document.createElement('div'); clip.className='clip-led';
+  clipRow.appendChild(clip);
+  strip.appendChild(clipRow);
+
+  /* тело: метр | шкала | фейдер */
+  const body = document.createElement('div'); body.className='strip-body';
+  const meter = document.createElement('div'); meter.className='ch-meter';
+  meter.style.height = H+'px';
+  meter.innerHTML = '<div class="ch-meter-bar" style="height:0%"></div>';
+  body.appendChild(meter);
+
+  const scale = document.createElement('div'); scale.className='ch-scale';
+  scale.style.height = H+'px';
+  [[10,'+10'],[6,'+6'],[2,'+2'],[0,'0'],[-2,'−2'],[-6,'−6'],[-10,'−10'],
+   [-20,'−20'],[-30,'−30'],[-40,'−40'],[-60,'−∞']].forEach(([db,lab]) => {
+    const i = document.createElement('i');
+    i.style.top = ((10-db)/70*100)+'%';
+    if (db===0||db===10||db===-60) i.className='major';
+    const sp = document.createElement('span'); sp.textContent = lab; i.appendChild(sp);
+    scale.appendChild(i);
+  });
+  body.appendChild(scale);
+
+  const f = makeFader({ value:opts.value, color, height:H });
+  body.appendChild(f.el);
+  strip.appendChild(body);
+
+  /* MUTE + экран имени */
+  const mute = document.createElement('button'); mute.className='mute-btn';
+  mute.textContent='MUTE';
+  const head = document.createElement('div'); head.className='strip-head';
+  const nameEl = document.createElement('div'); nameEl.className='ch-name';
+  nameEl.textContent = opts.name || 'CH';
+  nameEl.style.color = color;
+  head.appendChild(nameEl);
+  strip.appendChild(mute);
+  strip.appendChild(head);
+  mute.addEventListener('click', () => {
+    mute.classList.toggle('on');
+    meter.style.opacity = mute.classList.contains('on') ? '0.35' : '';
+  });
+
+  return {
+    el: strip, meter, fader: f, clip, muteBtn: mute, soloBtn: solo,
+    setLevel(v) {
+      const f2 = Math.max(0.02, Math.min(1, v));
+      meter.querySelector('.ch-meter-bar').style.height = (f2*100)+'%';
+      if (f2 > 0.95) {
+        clip.classList.add('on');
+        clearTimeout(clip._t);
+        clip._t = setTimeout(() => clip.classList.remove('on'), 900);
+      }
+    }
+  };
+}
+
+/* --- СЛАЙДЕР (горизонтальный) --- */
+function makeSlider(opts) {
+  const st = { min:opts.min ?? 0, max:opts.max ?? 1, step:opts.step || 0, value:opts.value ?? 0 };
+  const wrap = document.createElement('div'); wrap.style.textAlign='center';
+  if (opts.label) {
+    const l = document.createElement('div');
+    l.style.cssText = "font:500 11.5px 'Segoe UI';color:var(--dim);letter-spacing:.6px;text-transform:uppercase;margin-bottom:2px";
+    l.textContent = opts.label; wrap.appendChild(l);
+  }
+  const valEl = document.createElement('div');
+  valEl.style.cssText = "font:600 13px 'Segoe UI';color:var(--txt);margin-bottom:6px";
+  wrap.appendChild(valEl);
+
+  const sl = document.createElement('div'); sl.className='sl';
+  sl.style.cssText = `--fc:${opts.color};width:${opts.width || 200}px`;
+  sl.innerHTML = '<div class="sl-trk"></div><div class="sl-fill"></div><div class="sl-kn"></div>';
+  const ticks = document.createElement('div'); ticks.className='sl-ticks';
+  (opts.ticks || []).forEach(t => { const s = document.createElement('span'); s.textContent=t; ticks.appendChild(s); });
+  sl.appendChild(ticks); wrap.appendChild(sl);
+
+  const fill = sl.querySelector('.sl-fill');
+  const kn = sl.querySelector('.sl-kn');
+  const norm = () => clamp((st.value-st.min)/(st.max-st.min), 0, 1);
+  const fmt = opts.fmt || (v => String(+v.toFixed(1)));
+  function layout() {
+    fill.style.width = norm()*100+'%';
+    kn.style.left = norm()*100+'%';
+    valEl.textContent = fmt(st.value);
+  }
+  const fromPos = cx => {
+    const r = sl.getBoundingClientRect();
+    let n = clamp((cx-r.left)/r.width, 0, 1);
+    let v = st.min + n*(st.max-st.min);
+    if (st.step) v = Math.round(v/st.step)*st.step;
+    return clamp(v, st.min, st.max);
+  };
+  let drag=false;
+  sl.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    try { sl.setPointerCapture(e.pointerId); } catch (_) {}
+    drag = true; st.value = fromPos(e.clientX); layout();
+  });
+  sl.addEventListener('pointermove', e => { if (drag) { st.value = fromPos(e.clientX); layout(); } });
+  const stop = e => { drag=false; try { sl.releasePointerCapture(e.pointerId); } catch (_) {} };
+  sl.addEventListener('pointerup', stop);
+  sl.addEventListener('pointercancel', stop);
+  layout();
+  return { el: wrap };
+}
+
+/* ==========================================================================
+   Данные макета
+   ========================================================================== */
+const CHANNELS = [
+  { name:'KICK',   value:-3.0,  color:A(0), level:0.74 },
+  { name:'SNARE',  value:-5.5,  color:A(1), level:0.55 },
+  { name:'HATS',   value:-9.0,  color:A(2), level:0.33 },
+  { name:'BASS',   value:-2.0,  color:A(3), level:0.82 },
+  { name:'GUITAR', value:-4.0,  color:A(4), level:0.48 },
+  { name:'KEYS',   value:-6.0,  color:A(5), level:0.41 },
+  { name:'VOX',    value:-1.0,  color:A(6), level:0.88 },
+  { name:'FX',     value:-11.0, color:A(7), level:0.22 }
+];
+const BUSES = [
+  { name:'DRUMS', value:-2.0, color:A(0) },
+  { name:'SYNTH', value:-5.0, color:A(2) },
+  { name:'FX BUS',value:-8.0, color:A(6) }
+];
+
+const rack = document.getElementById('rack');
+const busHost = document.getElementById('busStrips');
+const masterHost = document.getElementById('masterStrip');
+const live = [];
+
+function mount(host, def, sep) {
+  if (sep) { const d = document.createElement('div'); d.className='divider'; host.appendChild(d); }
+  const s = makeChannelStrip({ name:def.name, value:def.value, color:def.color });
+  host.appendChild(s.el);
+  live.push({ s, phase: Math.random()*6.28, base: def.level ?? 0.5 });
+  return s;
+}
+
+CHANNELS.forEach((d,i) => mount(rack, d, i > 0));
+BUSES.forEach((d,i)  => mount(busHost, d, i > 0));
+mount(masterHost, { name:'MASTER', value:-1.5, color: cssv('--warn'), level:0.93 }, false);
+
+/* посыл (слайдер + кноб) рядом с шинами */
+const sendKnob = document.getElementById('sendKnob');
+sendKnob.appendChild(makeKnob({
+  label:'SEND 1', min:-60, max:6, value:-12, def:-12, color:A(0),
+  fmt:v => (v<=-60?'−∞':(v>0?'+':'')+v.toFixed(1))+' dB'
+}).el);
+
+/* интерактив верхних контролов */
+document.getElementById('linkBtn').addEventListener('click', e => e.currentTarget.classList.toggle('on'));
+document.getElementById('editBtn').addEventListener('click', e => e.currentTarget.classList.toggle('on'));
+['limTgl','safeTgl','dimTgl'].forEach(id =>
+  document.getElementById(id).addEventListener('click', e => e.currentTarget.classList.toggle('on')));
+document.getElementById('phaseChk').addEventListener('click', e => e.currentTarget.classList.toggle('on'));
+document.getElementById('pflBtn').addEventListener('click', e => e.currentTarget.classList.toggle('on'));
+
+/* имитация уровней (как в референсе) */
+let t0 = performance.now(), v = live.map(()=>0.3);
+(function tick(now) {
+  const t = (now - t0)/1000;
+  live.forEach((it,i) => {
+    const tgt = clamp(it.base * (0.62 + 0.38*Math.abs(Math.sin(t*2.3 + it.phase)))
+                              * (0.86 + 0.14*Math.sin(t*7.1 + it.phase)), 0.02, 1);
+    v[i] += (tgt - v[i]) * 0.22;
+    it.s.setLevel(v[i]);
+  });
+  requestAnimationFrame(tick);
+})(t0);
+</script>
+</body>
+</html>

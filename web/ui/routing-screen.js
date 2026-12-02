@@ -46,8 +46,9 @@ function colHead(label, sub, onDel) {
 function table(headRow, bodyRows) {
   const tbl = el('table', 'patch-tbl');
   const thead = el('thead');
-  const hr = el('tr'); hr.appendChild(headRow);
-  thead.appendChild(hr); tbl.appendChild(thead);
+  // headRow — уже готовый <tr>: не заворачиваем повторно (иначе вложенные tr ломают сетку).
+  thead.appendChild(headRow);
+  tbl.appendChild(thead);
   const body = el('tbody');
   bodyRows.forEach(r => body.appendChild(r));
   tbl.appendChild(body);
@@ -134,7 +135,6 @@ export function renderRouting({ data, handlers = {}, tab = 'in' }) {
     const mk = (label, fn) => { const b = el('button', 'patch-add', label); b.addEventListener('click', fn); return b; };
     bar.append(
       mk('+ Сабгруппа', () => handlers.onAddBus?.()),
-      mk('+ AUX', () => handlers.onAddAux?.()),
       mk('+ FX', () => handlers.onAddFx?.()),
       el('span', 'patch-hint', `${chans.length} канала × ${buses.length} сабгрупп`)
     );
@@ -216,6 +216,9 @@ export function renderRouting({ data, handlers = {}, tab = 'in' }) {
       handlers.onRefresh?.();
     });
     bar.append(p11, el('span', 'patch-hint', `${outs.length} вых. × источники`));
+    const addAux = el('button', 'patch-add', '+ AUX');
+    addAux.addEventListener('click', () => handlers.onAddAux?.());
+    bar.append(addAux);
     outPane.appendChild(bar);
 
     if (!outs.length) outPane.appendChild(el('div', 'patch-empty', 'Нет выходов.'));

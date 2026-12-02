@@ -41,6 +41,38 @@ cmake --build build -j"$(nproc)"
 | `--bind` / `--port` | адрес и порт HTTP |
 | `--no-start` | только HTTP; движок стартует через API |
 
+Фоновый запуск (переживает закрытие терминала):
+
+```bash
+sh run.sh                 # поднять
+sh run.sh restart         # перезапустить
+```
+
+### Многоканальный вход (4×4)
+
+Движок работает с любым числом каналов входа: при `in_ch:4` сам создаёт
+4 канала (CH1…CH4) с физическими входами 0…3. В окне «Настройки → Аудио»
+есть селекторы «Входов/Выходов»; или через API:
+
+```bash
+curl -X POST localhost:8080/api/engine/start -H 'Content-Type: application/json' \
+  -d '{"in_device":"hw:Loopback,1,0","out_device":"default","rate":48000,"period":128,"in_ch":4}'
+```
+
+### Виртуальное устройство 4×4 (стенд без железа)
+
+`snd-aloop` + встроенный генератор `siggen`: CH1 синус 440 Гц −6 дБ,
+CH2 синус 1 кГц −18 дБ, CH3 kick, CH4 snare.
+
+```bash
+sh tools/virtual-device.sh start      # нужен sudo: modprobe snd-aloop
+MIXG_SESSIONS=/tmp/s sh run.sh restart --in hw:Loopback,1,0 --out default --period 128
+sh tools/virtual-device.sh stop
+```
+
+`hw:Loopback,0,0` — сюда пишет генератор, `hw:Loopback,1,0` — отсюда
+читает MIX.G (одни и те же 4 канала).
+
 ## API
 
 | Метод | Endpoint |

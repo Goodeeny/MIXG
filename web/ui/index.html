@@ -837,7 +837,7 @@ let running = false;
 
 // Последняя открытая конфигурация. «ПУСК» не должен отправлять 'null':
 // именно так раньше сбрасывался звук в пустышку.
-let lastCfg = { in: '', out: 'default', rate: 48000, period: 64 };
+let lastCfg = { in: '', out: 'default', rate: 48000, period: 64, inCh: 2, outCh: 2 };
 
 /* ==========================================================================
    Настройки: Аудио (движок) и Шоу (сессии)
@@ -852,7 +852,8 @@ async function openSettings(tab = 'show') {
     tab,
     audio: {
       devices: devices || [],
-      current: { in: lastCfg.in, out: lastCfg.out, rate: lastCfg.rate, period: lastCfg.period },
+      current: { in: lastCfg.in, out: lastCfg.out, rate: lastCfg.rate, period: lastCfg.period,
+                 inCh: lastCfg.inCh, outCh: lastCfg.outCh },
       running,
       status: lastStatus,
       onStart: async (cfg) => {

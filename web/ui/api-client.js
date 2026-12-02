@@ -34,6 +34,7 @@ export const api = {
   devices: () => j('/api/devices'),
   plugins: () => j('/api/plugins'),
 
+  // in_ch/out_ch — число каналов входа/выхода (4×4 для виртуального стенда).
   startEngine: (cfg) => post('/api/engine/start', cfg),
   stopEngine:  () => post('/api/engine/stop'),
 

@@ -363,6 +363,26 @@ export function exportLayout(layout) {
   }, null, 2);
 }
 
+/** Миграция шаблонов при загрузке старой раскладки.
+ *  AUX/FX в старых сессиях были без панорамы — добавляем panner сверху,
+ *  сдвигая остальные блоки вниз на высоту паннера (4 клетки).
+ *  Идемпотентно: если panner уже есть — не трогаем. */
+function migrateTemplates(screen) {
+  const tpls = screen.templates || {};
+  for (const kind of ['aux', 'fx']) {
+    const t = tpls[kind];
+    if (!t || !Array.isArray(t.blocks)) continue;
+    if (t.blocks.some(b => b.kind === 'panner')) continue;
+    const H = 4;
+    t.blocks.forEach(b => { b.y += H; });
+    t.blocks.unshift(makeBlock('panner', {
+      x: 0, y: 0, w: Math.min(6, t.w || 6), h: H,
+      bind: { target: kind, param: 'pan' }
+    }));
+    t.h = (t.h || 0) + H;
+  }
+}
+
 export function importLayout(text) {
   const data = JSON.parse(text);
   if (!data || !Array.isArray(data.screens) || !data.screens.length)
@@ -377,7 +397,14 @@ export function importLayout(text) {
     (s.fixedBlocks || []).forEach(b => bump(b.id));
     (s.stripTemplate?.blocks || []).forEach(b => bump(b.id));
     (s.zones || []).forEach(z => bump(z.id));
+    // Блоки шаблонов зон — тоже id, иначе новые могут совпасть со старыми.
+    const tpls = s.templates || {};
+    for (const k of Object.keys(tpls)) (tpls[k]?.blocks || []).forEach(b => bump(b.id));
   });
+
+  // Миграция: в старых сессиях у AUX/FX не было панорамы. Добавляем её сверху
+  // (сдвигая остальное вниз), чтобы у существующих шин появился паннер.
+  data.screens.forEach(s => migrateTemplates(s));
 
   return {
     version: 1,

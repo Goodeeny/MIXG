@@ -117,9 +117,22 @@ export function showSettings({ tab = 'show', audio = {}, sessions = {} }) {
     period.appendChild(o);
   });
 
+  // Каналы входа/выхода. 4×4 — виртуальный источник, многоканальный интерфейс.
+  const inCh = el('select', 'cfg-select sd-select');
+  const outCh = el('select', 'cfg-select sd-select');
+  for (const [v, l] of [[2, '2'], [4, '4'], [6, '6'], [8, '8']]) {
+    const oi = el('option', null, l); oi.value = String(v);
+    if (v === (cur.inCh ?? 2)) oi.selected = true;
+    inCh.appendChild(oi);
+    const oo = el('option', null, l); oo.value = String(v);
+    if (v === (cur.outCh ?? 2)) oo.selected = true;
+    outCh.appendChild(oo);
+  }
+
   const grid = el('div', 'st-grid');
   grid.append(field('Вход', inSel), field('Выход', outSel),
-              field('Частота, Гц', rate), field('Блок, сэмплов', period));
+              field('Частота, Гц', rate), field('Блок, сэмплов', period),
+              field('Входов', inCh), field('Выходов', outCh));
 
   const statusLine = el('div', 'st-status');
   const refreshStatus = () => {
@@ -143,7 +156,9 @@ export function showSettings({ tab = 'show', audio = {}, sessions = {} }) {
         in_device: inSel.value,
         out_device: outSel.value,
         rate: Number(rate.value) || 48000,
-        period: Number(period.value) || 64
+        period: Number(period.value) || 64,
+        in_ch: Number(inCh.value) || 2,
+        out_ch: Number(outCh.value) || 2
       });
       closeAll();
     } catch (e) {

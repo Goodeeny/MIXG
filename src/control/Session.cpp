@@ -150,6 +150,28 @@ bool Session::openDevice(const AlsaEngine::Config& cfg, std::string& err) {
     });
 
     // Патчи по умолчанию — identity по доступным каналам (не зависят от open).
+    // Если входов больше, чем активных каналов (например 4×4), докидываем
+    // каналы: каждому новому — свой физический вход. Так 4-канальный источник
+    // сразу виден по всем стрипам, без ручного «добавить канал».
+    {
+        int need = static_cast<int>(cfg.inCh);
+        if (need > kMaxStrips) need = kMaxStrips;
+        int active = 0;
+        for (int i = 0; i < kMaxStrips; ++i) if (model_.strips[i].active.load()) ++active;
+        for (int i = 0; i < kMaxStrips && active < need; ++i) {
+            auto& s = model_.strips[static_cast<size_t>(i)];
+            if (s.active.load()) continue;
+            s.active.store(1);
+            s.name    = "CH " + std::to_string(i + 1);
+            s.physInput.store(i);
+            s.faderDb.value.store(0.0f);
+            s.pan.value.store(0.0f);
+            s.mainSend.store(1);
+            s.slotCount.store(0);
+            model_.stripCount.store(std::max(model_.stripCount.load(), i + 1));
+            ++active;
+        }
+    }
     for (int i = 0; i < model_.stripCount.load(); ++i) {
         auto& s = model_.strips[static_cast<size_t>(i)];
         if (s.physInput.load() < 0 && i < cfg.inCh) s.physInput.store(i);

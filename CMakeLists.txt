@@ -69,6 +69,13 @@ target_include_directories(mixg PRIVATE
 target_link_libraries(mixg PRIVATE mixg_rt pthread)
 target_compile_options(mixg PRIVATE -Wall -Wextra -Wno-unused-parameter)
 
+# ---------- Утилиты ----------
+# siggen — генератор многоканального тест-сигнала в ALSA (стенд без железа).
+add_executable(siggen tools/siggen.cpp)
+target_include_directories(siggen PRIVATE ${ALSA_INCLUDE_DIRS})
+target_link_libraries(siggen PRIVATE ${ALSA_LIBRARIES})
+target_compile_options(siggen PRIVATE -O2 -Wall -Wextra)
+
 # ---------- Тесты ----------
 enable_testing()
 

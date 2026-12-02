@@ -390,7 +390,7 @@ export function renderEditScreen({
   screen, session, activeIndex, onSelectIndex, onSlotPick, onSlotSkip, onTabChange,
   onSlotReplace, onSlotClear, onSlotToggleBypass, onSlotParam, onCfgChange,
   cfgKindOf, cfgBusItems, clapParamLoader, onEntityDelete,
-  onSlotMoveLeft, onSlotMoveRight, meterOf
+  onSlotMoveLeft, onSlotMoveRight, meterOf, onEditParam
 }) {
   const root = el('div', 'edit-screen');
 
@@ -431,14 +431,26 @@ export function renderEditScreen({
 
   const bigWrap = el('div', 'edit-strip');
   const tpl = templateFor(screen, kind);
-  // Живой уровень: тот же метер, что в MIX. Без него "большой стрип" — картинка.
+  // Большой стрип полностью живой: фейдер, панорама, mute/solo меняют звук
+  // так же, как в MIX. Раньше здесь были пустые set/toggle — элементы
+  // двигались на вид, а в движок ничего не уходило.
   const ctx = {
-    scope: 'template', zone: itemKind === 'strip' ? 'channels' : itemKind,
+    scope: 'template',
+    zone: itemKind === 'strip' ? 'channels' : itemKind,
     color: item.color,
     title: () => item.name,
     titleColor: () => item.color,
-    value: () => item.value, set: () => {},
-    state: () => false, toggle: () => {},
+    value: (p) => p === 'pan' ? (item.pan ?? 0) : item.value,
+    set: (p, v) => {
+      if (p === 'pan') item.pan = v;
+      else if (p === 'faderDb') item.value = v;
+      onEditParam?.(item, p, v);
+    },
+    state: (p) => !!item[p],
+    toggle: (p, on) => {
+      item[p] = on;
+      onEditParam?.(item, p, on ? 1 : 0);
+    },
     level: () => meterOf?.(item) ?? 0
   };
   bigWrap.appendChild(renderStrip(screen, tpl, ctx));

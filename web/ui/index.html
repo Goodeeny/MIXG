@@ -438,7 +438,13 @@ function renderEdit(screen) {
     onSelectIndex: i => { editIndex = i; render(); },
     onTabChange: () => render(),
     onSlotPick: i => pickPlugin(i, items[editIndex]),
-    onSlotSkip: () => {},
+    // «Пропустить» — перейти к следующему слоту, но НЕ создавать плагин.
+    onSlotSkip: i => {
+      const scr = screenFor(currentMode);
+      const n = scr.editSlots ?? 8;
+      if (i + 1 < n) { scr.editActiveTab = i + 2; render(); }
+      else toast('Это последний слот');
+    },
     onSlotReplace: i => pickPlugin(i, items[editIndex], /*replace=*/true),
     onSlotClear: async i => {
       try {
@@ -488,6 +494,9 @@ function renderEdit(screen) {
     cfgBusItems: session.buses,
 
     meterOf,
+
+    // Большой стрип в EDIT пишет в движок тем же путём, что и полосы в MIX.
+    onEditParam: (item, p, v) => sendParam(item, kindOf(item) === 'strip' ? 'channels' : kindOf(item), p, v),
 
     // Порядок слотов = порядок обработки. Перестановка пересобирает план.
     onSlotMoveLeft: async i => {

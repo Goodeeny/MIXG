@@ -51,6 +51,9 @@
     color:#2a0505}
 
   .deck{flex:1;min-height:0;overflow:auto;padding:0;display:block}
+  /* Мастер: колонка на всю высоту; полоса тянется до низа, как каналы. */
+  .mix-master .zone-wrap,.mix-master .zone{height:100%;}
+  .mix-master .strip{height:100%;width:100%;}
   /* Лента стрипов: клип по краю, свайп влево/вправо (мышь/палец). */
   .strip-lane{grid-column:1;min-width:0;min-height:0;overflow:hidden;
        position:relative;touch-action:pan-y;cursor:grab}
@@ -637,6 +640,9 @@ function openEditFor(kind, item) {
 }
 
 function renderMix(screen) {
+  // Подгонка шаблонов под высоту тела ДО рендера: блоки сразу рисуются
+  // с нужными высотами, а не пачкой после.
+  stretchStripHeights();
   // Лента: всё, кроме мастера — в #deck (свайп по горизонтали).
   // Мастер — отдельная закреплённая колонка справа (#masterCol).
   const stage = document.createElement('div');
@@ -669,18 +675,63 @@ function renderMix(screen) {
     (z.kind === 'master' ? masterCol : stage).appendChild(wrap);
   }
   deck.appendChild(stage);
+  // Применить ширину стрипов (1/12 окна) после рендера.
   fitStripWidths();
   bindEditorDom();
 }
 
-/* Ширина стрипа = 1/12 ширины окна (не зависит от ленты).
-   Стрипы в ленте выстраиваются в ряд, лишние уходят за край (свайп). */
+/* Ширина стрипа = 1/12 ширины окна. Плюс подгонка ВЫСОТЫ: полоса
+   должна заполнить 10/12 окна (тело фейдера тянется, кнопки — вниз). */
 function fitStripWidths() {
   const w = Math.round(window.innerWidth / 12);
   document.documentElement.style.setProperty('--strip-w', w + 'px');
   document.querySelectorAll('.mix-body .zone').forEach(z => {
     z.querySelectorAll('.strip').forEach(s => { s.style.width = w + 'px'; });
   });
+  stretchStripHeights();
+}
+
+/* Растянуть шаблоны зон до высоты ленты (10/12): тело (meter/scale/fader)
+   получает остаток, хвост (кнопки/имя) сдвигается вниз. Идемпотентно:
+   считаем дельту от БАЗОВОЙ геометрии, чтобы не накапливать при ресайзе. */
+const _stripBase = new WeakMap();   // tpl → {h, blocks:[{id,y,h}]}
+function stretchStripHeights() {
+  const bodyH = document.querySelector('.mix-body')?.clientHeight;
+  if (!bodyH) return;
+  const screen = screenFor('mix');
+  const gridY = 22 + (screen.gap ?? 4);
+  const targetRows = Math.max(1, Math.floor(bodyH / gridY) - 1);
+  for (const k of ['channels', 'subgroup', 'aux', 'fx', 'master']) {
+    const tpl = screen.templates?.[k];
+    if (!tpl) continue;
+    if (!_stripBase.has(tpl)) {
+      _stripBase.set(tpl, {
+        h: tpl.h, blocks: tpl.blocks.map(b => ({ id: b.id, y: b.y, h: b.h }))
+      });
+    }
+    const base = _stripBase.get(tpl);
+    const baseMaxY = base.blocks.reduce((m, b) => Math.max(m, b.y + b.h), 0);
+    // Растягиваем только при наличии места; если лента ниже шаблона —
+    // оставляем базовую высоту (полоса прокручивается/обрезается).
+    const delta = Math.max(0, targetRows - baseMaxY);
+    if (delta === 0) {
+      for (const b of tpl.blocks) { const bb = base.blocks.find(x => x.id === b.id); if (bb) { b.y = bb.y; b.h = bb.h; } }
+      tpl.h = base.h;
+      continue;
+    }
+    // Тело: фейдер/метр/шкала (берём базовую высоту).
+    const bodyIds = new Set(tpl.blocks.filter(b => ['fader', 'meter', 'scale'].includes(b.kind)).map(b => b.id));
+    const bodyBottom = base.blocks.filter(b => bodyIds.has(b.id))
+      .reduce((m, b) => Math.max(m, b.y + b.h), 0);
+    for (const b of tpl.blocks) {
+      const bb = base.blocks.find(x => x.id === b.id);
+      if (!bb) continue;
+      b.y = bb.y; b.h = bb.h;               // сброс к базе
+      if (bodyIds.has(b.id) && delta > 0) b.h += delta;
+      if (bb.y >= bodyBottom) b.y += delta;   // хвост вниз
+    }
+    tpl.h = base.h + delta;
+  }
 }
 
 /* ---------- Добавление сущностей ---------- */

@@ -24,6 +24,11 @@
    ========================================================================== */
 
 /* ---------- Виды блоков (1:1 с компонентами референса) ---------- */
+
+/* Версия КОДОВЫХ шаблонов. Повышайте при изменении геометрии шаблонов
+   (channel/subgroup/aux/fx/master): сохранённые сессии со старой версией
+   получат новые шаблоны из кода, а пользовательские зоны/правки сохранятся. */
+export const TEMPLATES_REV = 2;
 export const BLOCK_KINDS = {
   knob:   { label: 'Кноб',      component: 'knob',   minW: 2, minH: 4 },
   fader:  { label: 'Фейдер',    component: 'fader',  minW: 2, minH: 8 },
@@ -342,18 +347,25 @@ export function fxTemplate() {
   return makeStripTemplate(out, { w: 6, h: 20 });
 }
 
-/** Шаблон МАСТЕРА: стерео-метр (L/R), панорама, MUTE + LIMIT, имя.
- *  Без SOLO/PFL/Dim — по согласованной концепции. */
+/** Шаблон МАСТЕРА: геометрия — как у КАНАЛА (тот же ритм и высота),
+ *  отличается только кнопками: MUTE + LIMIT (без SOLO/PFL/Dim). */
 export function masterTemplate() {
   const { blocks, nextY } = stripHeadAndBody(true, /*stereoMeter=*/true);
-  blocks.push(makeBlock('button', { x: 0, y: nextY, w: 6, h: 2,
+  // Те же сдвиги, что в канале: средний ряд кнопок встаёт на y=4 (+2 сдвиг).
+  const btnY = 4;
+  blocks.forEach(b => { if (b.y > btnY || (b.y === btnY && b.kind !== 'led')) b.y += 2; });
+  // Верхняя кнопка: MUTE (в канале здесь SOLO).
+  blocks.push(makeBlock('button', { x: 0, y: btnY, w: 6, h: 2,
     props: { text: 'MUTE', style: 'mute' },
     bind: { target: 'master', param: 'mute' } }));
-  blocks.push(makeBlock('button', { x: 0, y: nextY + 2, w: 6, h: 2,
+  // Нижняя: LIMIT (в канале здесь MUTE) — те же координаты, что у канала.
+  const y = nextY + 2;
+  blocks.push(makeBlock('button', { x: 0, y, w: 6, h: 2,
     props: { text: 'LIMIT', style: 'solo' },
     bind: { target: 'master', param: 'limiter' } }));
-  blocks.push(makeBlock('name', { x: 0, y: nextY + 4, w: 6, h: 2 }));
-  return makeStripTemplate(blocks, { w: 6, h: nextY + 6 });
+  blocks.push(makeBlock('name', { x: 0, y: y + 2, w: 6, h: 2 }));
+  // ВАЖНО: h — как у канала (y+4), чтобы полосы были одинаковой высоты.
+  return makeStripTemplate(blocks, { w: 6, h: y + 4 });
 }
 
 export function defaultTemplates() {
@@ -393,6 +405,7 @@ export function defaultScreens() {
 export function exportLayout(layout) {
   return JSON.stringify({
     version: 1,
+    templatesRev: TEMPLATES_REV,
     activeMode: layout.activeMode,
     screens: layout.screens
   }, null, 2);
@@ -531,9 +544,26 @@ export function importLayout(text) {
   // (сдвигая остальное вниз), чтобы у существующих шин появился паннер.
   data.screens.forEach(s => migrateTemplates(s));
 
+  // Кодовые шаблоны — источник истины для ГЕОМЕТРИИ полос.
+  // Если файл со старой версией шаблонов, берём шаблоны из кода, сохраняя
+  // пользовательское: активный режим, ЗОНЫ и fixed-блоки экрана.
+  const savedRev = data.templatesRev || 0;
+  const useCodeTemplates = savedRev < TEMPLATES_REV;
+
   return {
     version: 1,
+    templatesRev: TEMPLATES_REV,
     activeMode: data.activeMode || 'mix',
-    screens: data.screens.map(s => Object.assign(makeScreen(s.mode || 'mix'), s))
+    screens: data.screens.map(s => {
+      const base = makeScreen(s.mode || 'mix');
+      const merged = Object.assign(base, s);
+      if (useCodeTemplates) {
+        // Свежие шаблоны из кода + свежая копия defaultScreens того же режима.
+        const fresh = defaultScreens().find(x => x.mode === s.mode) || base;
+        merged.templates = fresh.templates;
+        merged.stripTemplate = fresh.stripTemplate;
+      }
+      return merged;
+    })
   };
 }

@@ -51,6 +51,8 @@ void applyModelParams(const EngineModel& m, Plan& p) noexcept {
         auto& dst = p.buses[b];
         dst.faderDb.store(src.faderDb.value.load(std::memory_order_relaxed),
                           std::memory_order_relaxed);
+        dst.pan.store(src.pan.value.load(std::memory_order_relaxed),
+                      std::memory_order_relaxed);
         dst.mute.store(src.mute.load(std::memory_order_relaxed) ? 1 : 0,
                        std::memory_order_relaxed);
     }
@@ -82,6 +84,8 @@ void applyModelParams(const EngineModel& m, Plan& p) noexcept {
     }
     p.master.gainDb.store(m.master.gainDb.value.load(std::memory_order_relaxed),
                           std::memory_order_relaxed);
+    p.master.pan.store(m.master.pan.value.load(std::memory_order_relaxed),
+                       std::memory_order_relaxed);
     p.master.limiterThresh.store(m.master.limiterThresh.value.load(std::memory_order_relaxed),
                                  std::memory_order_relaxed);
     p.master.emergencyMute.store(m.master.emergencyMute.load(std::memory_order_relaxed) ? 1 : 0,
@@ -399,6 +403,7 @@ bool Session::trySetBusParam(int bus, const std::string& name, float v) noexcept
 
     BusModel& m = model_.buses[static_cast<size_t>(bus)];
     if (name == "faderDb")      m.faderDb.value.store(v, std::memory_order_relaxed);
+    else if (name == "pan")     m.pan.value.store(v, std::memory_order_relaxed);
     else if (name == "mute")    m.mute.store(v != 0.0f ? 1 : 0, std::memory_order_relaxed);
     else if (name == "solo")    m.solo.store(v != 0.0f ? 1 : 0, std::memory_order_relaxed);
     else return false;
@@ -441,6 +446,7 @@ bool Session::trySetFxParam(int fx, const std::string& name, float v) noexcept {
 
 bool Session::trySetMasterParam(const std::string& name, float v) noexcept {
     if (name == "gainDb")         model_.master.gainDb.value.store(v, std::memory_order_relaxed);
+    else if (name == "pan")      model_.master.pan.value.store(v, std::memory_order_relaxed);
     else if (name == "limiter")   model_.master.limiterThresh.value.store(v, std::memory_order_relaxed);
     else if (name == "emergency") model_.master.emergencyMute.store(
                                       v != 0.0f ? 1 : 0, std::memory_order_relaxed);

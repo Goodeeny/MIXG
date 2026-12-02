@@ -15,12 +15,18 @@ struct BusFxCore {
     float*   L         = nullptr;
     float*   R         = nullptr;
     std::atomic<float>*   faderDb  = nullptr;
+    std::atomic<float>*   pan      = nullptr;   // −1..+1, баланс L/R
     std::atomic<uint8_t>* mute     = nullptr;
-    std::atomic<float>*   meterPeak = nullptr;
+    std::atomic<float>*   meterPeak = nullptr;   // общий (max L,R) для одного метр
     std::atomic<float>*   meterPeakDb = nullptr;
     std::atomic<uint8_t>* clip     = nullptr;
+    // L/R раздельно — для двойного индикатора шин.
+    std::atomic<float>*   meterPeakL = nullptr;
+    std::atomic<float>*   meterPeakR = nullptr;
     float*   curGain   = nullptr;
     float*   curMute   = nullptr;
+    float*   curPanL   = nullptr;   // баланс (центр = unity)
+    float*   curPanR   = nullptr;
     StereoDelay* pdc   = nullptr;
 };
 

@@ -150,10 +150,17 @@ function renderFader(b, value, onChange) {
   return f;
 }
 
+// Уровень 0..1 (шкала −60…+10) → clip-path бара.
+// Бар залит полным градиентом по шкале; открываем снизу до уровня.
+function meterClip(level01) {
+  const hidden = 100 - clamp(level01, 0, 1) * 100;
+  return `inset(${hidden}% 0 0 0)`;
+}
+
 function renderMeter(level) {
   const m = el('div', 'ch-meter');
   const bar = el('div', 'ch-meter-bar');
-  bar.style.height = (clamp(level, 0, 1) * 100) + '%';
+  bar.style.clipPath = meterClip(typeof level === 'function' ? level() : level);
   // Смещение: шкала −60..+10 → доля высоты.
   m.appendChild(bar);
   m.style.height = '100%';
@@ -163,7 +170,7 @@ function renderMeter(level) {
   if (typeof level === 'function') {
     const tick = () => {
       if (!m.isConnected) return;
-      bar.style.height = (clamp(level(), 0, 1) * 100) + '%';
+      bar.style.clipPath = meterClip(level());
       requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
@@ -344,7 +351,17 @@ export function renderBlock(screen, b, ctx) {
     case 'fader':   inner = renderFader(b, ctx.value?.(p), v => ctx.set?.(p, v)); break;
     case 'meter':
       // Передаём саму функцию: renderMeter сам тянет значение в кадре.
-      inner = renderMeter(ctx.level || 0);
+      // Блок с props.chan='L'|'R' — канал стерео-метра (шины/мастер всегда
+      // стерео) — берёт свой уровень и маркируется data-chan.
+      {
+        const ch = b.props?.chan;
+        const src = ch === 'L' ? (ctx.levelL || ctx.level)
+                  : ch === 'R' ? (ctx.levelR || ctx.level)
+                  : (ctx.level || 0);
+        const meter = renderMeter(src || 0);
+        if (ch) meter.dataset.chan = ch;
+        inner = meter;
+      }
       break;
     case 'scale':   inner = renderScale(); break;
     case 'button':  inner = renderButton(b, ctx.state?.(p), on => ctx.toggle?.(p, on)); break;
@@ -434,4 +451,4 @@ export function renderZone(screen, zone, items, template, makeCtx, opts = {}) {
   return z;
 }
 
-export { ZONE_KINDS, BLOCK_KINDS };
+export { ZONE_KINDS, BLOCK_KINDS, meterClip };

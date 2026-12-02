@@ -131,7 +131,7 @@
 
 <script type="module">
 import * as M from './layout-model.js';
-import { renderZone } from './renderer.js';
+import { renderZone, meterClip } from './renderer.js';
 import { LayoutEditor, buildPropertyPanel } from './editor.js';
 import { renderEditScreen } from './edit-screen.js';
 import { renderAuxFxScreen } from './auxfx-screen.js';
@@ -242,6 +242,7 @@ async function refreshState() {
       name: b.name || `BUS ${(b.id ?? i) + 1}`,
       color: colorFor((b.id ?? i) + 4),
       value: b.fader_db ?? 0,
+      pan: b.pan ?? 0,
       mute: !!b.mute, solo: !!b.solo,
       slots: b.slots || []
     }));
@@ -273,6 +274,7 @@ async function refreshState() {
     session.master = {
       name: 'MASTER', color: '--warn',
       value: st.master?.gain_db ?? 0,
+      pan: st.master?.pan ?? 0,
       limiter: st.master?.limiter_db ?? 0,
       emergency: !!st.master?.emergency_mute,
       soloMuteDb: st.master?.solo_mute_db ?? -12,
@@ -297,22 +299,31 @@ function applyMeters() {
     aux:      meters.auxes,
     fx:       meters.fx
   };
+  const clipToFrac = db => Math.max(0, Math.min(1, (db + 60) / 70));
+
   deck.querySelectorAll('[data-strip-id]').forEach(el => {
     const kind = el.dataset.zone;
     const id = Number(el.dataset.stripId);
 
     // Мастер — единственная полоса, метер не по id, а общий.
     const m = kind === 'master'
-      ? (meters.master ? { db: meters.master.db, clip: false } : null)
+      ? (meters.master || null)
       : (byZone[kind] || []).find(x => x.id === id);
+    if (!m) return;
 
-    const bar = el.querySelector('.ch-meter-bar');
-    if (bar && m) {
-      const frac = Math.max(0, Math.min(1, (m.db + 60) / 60));   // −60..0 дБ
-      bar.style.height = (frac * 100) + '%';
-    }
+    // Каждый метр полосы: стерео-шины имеют два (data-chan=L/R),
+    // каналы — один. Шкала −60…+10 дБ (как градиент бара).
+    el.querySelectorAll('.ch-meter').forEach(mm => {
+      const chan = mm.dataset.chan;
+      const db = chan === 'L' ? (m.dbL ?? m.db)
+               : chan === 'R' ? (m.dbR ?? m.db)
+               : m.db;
+      const b = mm.querySelector('.ch-meter-bar');
+      if (b) b.style.clipPath = meterClip(clipToFrac(db ?? -60));
+    });
+
     const led = el.querySelector('.clip-led');
-    if (led && m) led.classList.toggle('on', !!m.clip);
+    if (led) led.classList.toggle('on', !!m.clip);
   });
 }
 
@@ -368,16 +379,23 @@ function zoneItems(kind) {
 
 const liveCtx = new Map();   // ключ zone:id → { value, set, ... }
 
-/* Уровень сущности в 0..1 по шкале −60..0 дБ. Единый для MIX и EDIT. */
-function meterOf(item) {
+/* Уровень сущности в 0..1 по шкале −60..+10 дБ. Единый для MIX и EDIT. */
+function meterOf(item, chan = 'mono') {
   if (!item) return 0;
-  if (item === session.master) return 0;   // у мастера свой метер снаружи
+  if (item === session.master) {
+    const m = meters?.master;
+    if (!m) return 0;
+    const db = chan === 'L' ? (m.dbL ?? m.db) : chan === 'R' ? (m.dbR ?? m.db) : m.db;
+    return Math.max(0, Math.min(1, (db + 60) / 70));
+  }
   const arr = session.strips.includes(item) ? meters?.strips
             : session.buses.includes(item)  ? meters?.buses
             : session.auxes.includes(item)  ? meters?.auxes
             : session.fx.includes(item)     ? meters?.fx : null;
   const m = arr?.find(x => x.id === item.id);
-  return m ? Math.max(0, Math.min(1, (m.db + 60) / 60)) : 0;
+  if (!m) return 0;
+  const db = chan === 'L' ? (m.dbL ?? m.db) : chan === 'R' ? (m.dbR ?? m.db) : m.db;
+  return Math.max(0, Math.min(1, (db + 60) / 70));
 }
 
 function ctxFor(kind, item) {
@@ -421,7 +439,9 @@ function ctxFor(kind, item) {
       c.item[p] = on;
       sendParam(c.item, kind, p, on ? 1 : 0);
     },
-    level: () => meterOf(c.item)
+    level:  () => meterOf(c.item, 'mono'),
+    levelL: () => meterOf(c.item, 'L'),
+    levelR: () => meterOf(c.item, 'R')
   };
   liveCtx.set(key, c);
   return c;

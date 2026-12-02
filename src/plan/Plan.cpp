@@ -88,21 +88,30 @@ int Plan::run(const float* const* in, int numIn,
     for (auto& a : auxes)        detail::runAux(a, masterL, masterR, frames);
     for (auto& f : fx)           detail::runFx(f, masterL, masterR, frames);
 
-    // Мастер: gain и клип. Параметры читаются один раз на блок.
+    // Мастер: gain, панорама и клип. Параметры читаются один раз на блок.
     const float gainTarget = dbToLin(master.gainDb.load(std::memory_order_relaxed));
+    const float panM       = master.pan.load(std::memory_order_relaxed);
+    const float panLT      = panM > 0.0f ? 1.0f - panM : 1.0f;
+    const float panRT      = panM < 0.0f ? 1.0f + panM : 1.0f;
     const float thrDb      = master.limiterThresh.load(std::memory_order_relaxed);
     const float limTarget  = (thrDb > 0.0f) ? std::min(1.0f, dbToLin(thrDb)) : 1.0f;
 
     const float gStep = (gainTarget - master.curGain) / static_cast<float>(n);
     const float lStep = (limTarget  - master.curLim)  / static_cast<float>(n);
+    const float pLStep = (panLT - master.curPanL) / static_cast<float>(n);
+    const float pRStep = (panRT - master.curPanR) / static_cast<float>(n);
 
     float g   = master.curGain;
     float lim = master.curLim;
+    float mpl = master.curPanL;
+    float mpr = master.curPanR;
     for (PFrames i = 0; i < n; ++i) {
         g   += gStep;
         lim += lStep;
-        float l = masterL[i] * g;
-        float r = masterR[i] * g;
+        mpl += pLStep;
+        mpr += pRStep;
+        float l = masterL[i] * g * mpl;
+        float r = masterR[i] * g * mpr;
         if (!std::isfinite(l)) l = 0.0f;
         if (!std::isfinite(r)) r = 0.0f;
         l = std::clamp(l, -lim, lim);
@@ -112,15 +121,22 @@ int Plan::run(const float* const* in, int numIn,
     }
     master.curGain = gainTarget;
     master.curLim  = limTarget;
+    master.curPanL = panLT;
+    master.curPanR = panRT;
 
-    // Метр мастера
+    // Метр мастера: L и R раздельно + клип (двойной индикатор).
     {
-        float peak = peakOf(masterL, n);
-        const float pr = peakOf(masterR, n);
-        if (pr > peak) peak = pr;
+        const float peakL = peakOf(masterL, n);
+        const float peakR = peakOf(masterR, n);
+        master.masterPeakL.store(peakL > 1e-6f ? 20.0f * std::log10(peakL) : -60.0f,
+                                 std::memory_order_relaxed);
+        master.masterPeakR.store(peakR > 1e-6f ? 20.0f * std::log10(peakR) : -60.0f,
+                                 std::memory_order_relaxed);
+        const float peak = peakL > peakR ? peakL : peakR;
         master.masterPeak.store(peak, std::memory_order_relaxed);
         master.masterPeakDb.store(peak > 1e-6f ? 20.0f * std::log10(peak) : -60.0f,
                                   std::memory_order_relaxed);
+        if (peak > 1.0f) master.masterClip.store(1, std::memory_order_relaxed);
     }
 
     // Выходная матрица: источник → физический канал.

@@ -24,27 +24,44 @@ void runBusCore(const BusFxCore& c, float* destL, float* destR,
     // Фейдер + mute + соло: снимок параметров раз в блок, ramp по сэмплам.
     const float target = dbToLin(c.faderDb->load(std::memory_order_relaxed));
     const float mute   = (c.mute->load(std::memory_order_relaxed) ? 0.0f : 1.0f) * soloAttn;
+    // Баланс: центр = unity с обеих сторон, влево/вправо — глушим
+    // противоположный канал. Сглажен, как и громкость.
+    const float pan  = c.pan ? c.pan->load(std::memory_order_relaxed) : 0.0f;
+    const float plT  = pan > 0.0f ? 1.0f - pan : 1.0f;
+    const float prT  = pan < 0.0f ? 1.0f + pan : 1.0f;
 
     const float invN = 1.0f / static_cast<float>(n);
     const float d  = (target - *c.curGain) * invN;
     const float dm = (mute   - *c.curMute) * invN;
+    const float dpL = c.curPanL ? (plT - *c.curPanL) * invN : 0.0f;
+    const float dpR = c.curPanR ? (prT - *c.curPanR) * invN : 0.0f;
     float g  = *c.curGain;
     float gm = *c.curMute;
+    float pl = c.curPanL ? *c.curPanL : 1.0f;
+    float pr = c.curPanR ? *c.curPanR : 1.0f;
     for (PFrames i = 0; i < n; ++i) {
         g  += d;
         gm += dm;
+        pl += dpL;
+        pr += dpR;
         const float k = g * gm;
-        c.L[i] *= k;
-        c.R[i] *= k;
+        c.L[i] *= k * pl;
+        c.R[i] *= k * pr;
     }
     *c.curGain = target;
     *c.curMute = mute;
+    if (c.curPanL) *c.curPanL = plT;
+    if (c.curPanR) *c.curPanR = prT;
 
-    // Метр — пик после фейдера.
+    // Метр — пик после фейдера/панорамы. L и R раздельно + общий + клип.
     {
-        float peak = peakOf(c.L, n);
-        const float pr = peakOf(c.R, n);
-        if (pr > peak) peak = pr;
+        const float peakL = peakOf(c.L, n);
+        const float peakR = peakOf(c.R, n);
+        if (c.meterPeakL) c.meterPeakL->store(peakL > 1e-6f ? 20.0f * std::log10(peakL) : -60.0f,
+                                             std::memory_order_relaxed);
+        if (c.meterPeakR) c.meterPeakR->store(peakR > 1e-6f ? 20.0f * std::log10(peakR) : -60.0f,
+                                             std::memory_order_relaxed);
+        const float peak = peakL > peakR ? peakL : peakR;
         c.meterPeak->store(peak, std::memory_order_relaxed);
         c.meterPeakDb->store(peak > 1e-6f ? 20.0f * std::log10(peak) : -60.0f,
                              std::memory_order_relaxed);

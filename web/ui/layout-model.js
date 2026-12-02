@@ -236,7 +236,7 @@ export function blockProblems(b) {
  * Общая часть полосы: панорама, клип, тело [метр·шкала·фейдер].
  * Используется всеми шаблонами — чтобы отличались только хвосты.
  */
-function stripHeadAndBody(withPan = true) {
+function stripHeadAndBody(withPan = true, stereoMeter = false) {
   const out = [];
   let y = 0;
   if (withPan) {
@@ -245,11 +245,22 @@ function stripHeadAndBody(withPan = true) {
     y += 4;
   }
   out.push(makeBlock('led',   { x: 0, y, w: 1, h: 1, bind: { target: 'channel', param: 'clip' } }));
-  out.push(makeBlock('meter', { x: 0, y: y + 1, w: 1, h: 10,
-                                bind: { target: 'channel', param: 'meter' } }));
-  out.push(makeBlock('scale', { x: 1, y: y + 1, w: 2, h: 10 }));
-  out.push(makeBlock('fader', { x: 3, y: y + 1, w: 2, h: 10,
-                                bind: { target: 'channel', param: 'faderDb' } }));
+  if (stereoMeter) {
+    // Шины и мастер всегда стерео: две колонки метра (L и R).
+    out.push(makeBlock('meter', { x: 0, y: y + 1, w: 1, h: 10, props: { chan: 'L' },
+                                  bind: { target: 'bus', param: 'meter' } }));
+    out.push(makeBlock('meter', { x: 1, y: y + 1, w: 1, h: 10, props: { chan: 'R' },
+                                  bind: { target: 'bus', param: 'meter' } }));
+    out.push(makeBlock('scale', { x: 2, y: y + 1, w: 1, h: 10 }));
+    out.push(makeBlock('fader', { x: 3, y: y + 1, w: 3, h: 10,
+                                  bind: { target: 'channel', param: 'faderDb' } }));
+  } else {
+    out.push(makeBlock('meter', { x: 0, y: y + 1, w: 1, h: 10,
+                                  bind: { target: 'channel', param: 'meter' } }));
+    out.push(makeBlock('scale', { x: 1, y: y + 1, w: 2, h: 10 }));
+    out.push(makeBlock('fader', { x: 3, y: y + 1, w: 2, h: 10,
+                                  bind: { target: 'channel', param: 'faderDb' } }));
+  }
   return { blocks: out, nextY: y + 11 };
 }
 
@@ -270,9 +281,9 @@ export function channelTemplate() {
   return makeStripTemplate(blocks, { w: 6, h: y + 4 });
 }
 
-/** Шаблон САБГРУППЫ: без SOLO, но с кнопкой MUTE и именем. */
+/** Шаблон САБГРУППЫ: стерео-метр (L/R), панорама, MUTE, имя. */
 export function subgroupTemplate() {
-  const { blocks, nextY } = stripHeadAndBody(true);
+  const { blocks, nextY } = stripHeadAndBody(true, /*stereoMeter=*/true);
   blocks.push(makeBlock('button', { x: 0, y: nextY, w: 6, h: 2,
     props: { text: 'MUTE', style: 'mute' },
     bind: { target: 'bus', param: 'mute' } }));
@@ -306,11 +317,10 @@ export function fxTemplate() {
   return makeStripTemplate(out, { w: 6, h: 18 });
 }
 
-/** Шаблон МАСТЕРА: без панорамы и без SOLO — чистая полоса. */
+/** Шаблон МАСТЕРА: стерео-метр (L/R), панорама, MUTE + LIMIT, имя.
+ *  Без SOLO/PFL/Dim — по согласованной концепции. */
 export function masterTemplate() {
-  const { blocks, nextY } = stripHeadAndBody(false);
-  // Мастер: mute (emergency) + limiter. Согласно согласованной концепции
-  // у мастера НЕТ solo, PFL, Dim и фазового переключателя.
+  const { blocks, nextY } = stripHeadAndBody(true, /*stereoMeter=*/true);
   blocks.push(makeBlock('button', { x: 0, y: nextY, w: 6, h: 2,
     props: { text: 'MUTE', style: 'mute' },
     bind: { target: 'master', param: 'mute' } }));
@@ -364,22 +374,40 @@ export function exportLayout(layout) {
 }
 
 /** Миграция шаблонов при загрузке старой раскладки.
- *  AUX/FX в старых сессиях были без панорамы — добавляем panner сверху,
- *  сдвигая остальные блоки вниз на высоту паннера (4 клетки).
- *  Идемпотентно: если panner уже есть — не трогаем. */
+ *  Шины и мастер всегда стерео (решение пользователя):
+ *   1) если нет панорамы — добавляем panner сверху (+4 клетки, сдвиг вниз);
+ *   2) если метр один — раздваиваем на L/R рядом.
+ *  Идемпотентно: уже обновлённые шаблоны не трогаем. */
 function migrateTemplates(screen) {
   const tpls = screen.templates || {};
-  for (const kind of ['aux', 'fx']) {
+  for (const kind of ['aux', 'fx', 'subgroup', 'master']) {
     const t = tpls[kind];
     if (!t || !Array.isArray(t.blocks)) continue;
-    if (t.blocks.some(b => b.kind === 'panner')) continue;
-    const H = 4;
-    t.blocks.forEach(b => { b.y += H; });
-    t.blocks.unshift(makeBlock('panner', {
-      x: 0, y: 0, w: Math.min(6, t.w || 6), h: H,
-      bind: { target: kind, param: 'pan' }
-    }));
-    t.h = (t.h || 0) + H;
+
+    // 1) Панорама сверху.
+    if (!t.blocks.some(b => b.kind === 'panner')) {
+      const H = 4;
+      t.blocks.forEach(b => { b.y += H; });
+      t.blocks.unshift(makeBlock('panner', {
+        x: 0, y: 0, w: Math.min(6, t.w || 6), h: H,
+        bind: { target: kind, param: 'pan' }
+      }));
+      t.h = (t.h || 0) + H;
+    }
+
+    // 2) Раздвоить метр на L/R (если он один и без chan).
+    const meters = t.blocks.filter(b => b.kind === 'meter');
+    if (meters.length === 1 && !meters[0].props?.chan) {
+      const m = meters[0];
+      m.props = Object.assign({}, m.props, { chan: 'L' });
+      m.bind = { target: kind, param: 'meter' };
+      m.w = Math.max(1, Math.min(m.w, 1));
+      const r = makeBlock('meter', {
+        x: m.x + 1, y: m.y, w: 1, h: m.h,
+        props: { chan: 'R' }, bind: { target: kind, param: 'meter' }
+      });
+      t.blocks.push(r);
+    }
   }
 }
 

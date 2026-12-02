@@ -57,6 +57,7 @@ inline bool storeBusParam(Plan* p, int bus, const std::string& name, float v) no
     if (!p || bus < 0 || bus >= p->buses.size()) return false;
     BusNodeState& b = p->buses[bus];
     if (name == "faderDb")      b.faderDb.store(v, std::memory_order_relaxed);
+    else if (name == "pan")     b.pan.store(v, std::memory_order_relaxed);
     else if (name == "mute")    b.mute.store(v != 0.0f ? 1 : 0, std::memory_order_relaxed);
     else if (name == "solo") {
         b.solo.store(v != 0.0f ? 1 : 0, std::memory_order_relaxed);
@@ -92,6 +93,7 @@ inline bool storeFxParam(Plan* p, int fx, const std::string& name, float v) noex
 inline bool storeMasterParam(Plan* p, const std::string& name, float v) noexcept {
     if (!p) return false;
     if (name == "gainDb")        p->master.gainDb.store(v, std::memory_order_relaxed);
+    else if (name == "pan")      p->master.pan.store(v, std::memory_order_relaxed);
     else if (name == "limiter")  p->master.limiterThresh.store(v, std::memory_order_relaxed);
     else if (name == "emergency") p->master.emergencyMute.store(v != 0.0f ? 1 : 0,
                                                                 std::memory_order_relaxed);

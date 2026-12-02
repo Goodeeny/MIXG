@@ -100,6 +100,7 @@ struct BusNodeState {
     int outTarget = -1;           // -1 = мастер, иначе индекс шины (без петель)
 
     std::atomic<float>   faderDb{0.0f};
+    std::atomic<float>   pan{0.0f};        // −1..+1: шины всегда стерео
     std::atomic<uint8_t> mute{0};
     std::atomic<uint8_t> solo{0};
     std::atomic<uint8_t> mainOn{1};
@@ -107,6 +108,8 @@ struct BusNodeState {
     // Метр (см. StripNodeState)
     std::atomic<float>   meterPeak{0.0f};
     std::atomic<float>   meterPeakDb{-60.0f};
+    std::atomic<float>   meterPeakL{-60.0f};
+    std::atomic<float>   meterPeakR{-60.0f};
     std::atomic<uint8_t> clip{0};
 
     int     ownLatency  = 0;      // сумма latency ядер цепочки шины
@@ -118,6 +121,8 @@ struct BusNodeState {
 
     float curGain = 1.0f;
     float curMute = 1.0f;
+    float curPanL = 1.0f;
+    float curPanR = 1.0f;
 
     int       chainCount = 0;
     ChainNode chain[kMaxSlots];
@@ -149,6 +154,8 @@ struct AuxNodeState {
 
     std::atomic<float>   meterPeak{0.0f};
     std::atomic<float>   meterPeakDb{-60.0f};
+    std::atomic<float>   meterPeakL{-60.0f};
+    std::atomic<float>   meterPeakR{-60.0f};
     std::atomic<uint8_t> clip{0};
 
     int ownLatency = 0;
@@ -183,6 +190,8 @@ struct FxNodeState {
 
     std::atomic<float>   meterPeak{0.0f};
     std::atomic<float>   meterPeakDb{-60.0f};
+    std::atomic<float>   meterPeakL{-60.0f};
+    std::atomic<float>   meterPeakR{-60.0f};
     std::atomic<uint8_t> clip{0};
 
     int ownLatency = 0;
@@ -208,6 +217,7 @@ struct FxNodeState {
 struct MasterNodeState {
     std::atomic<float>   gainDb{0.0f};
     std::atomic<float>   limiterThresh{0.0f};
+    std::atomic<float>   pan{0.0f};        // −1..+1: баланс L/R мастера
     std::atomic<uint8_t> emergencyMute{0};
 
     // Соло-логика: сколько соло активно и уровень приглушения остальных.
@@ -218,10 +228,15 @@ struct MasterNodeState {
     float curGain = 1.0f;
     float curLim  = 1.0f;
     float curSoloMute = 1.0f;   // ramp уровня приглушения
+    float curPanL = 1.0f;       // баланс (центр = unity)
+    float curPanR = 1.0f;
 
-    // Метр мастера
+    // Метр мастера: L и R раздельно + клип.
     std::atomic<float> masterPeak{0.0f};
     std::atomic<float> masterPeakDb{-60.0f};
+    std::atomic<float> masterPeakL{-60.0f};
+    std::atomic<float> masterPeakR{-60.0f};
+    std::atomic<uint8_t> masterClip{0};
 };
 
 } // namespace mixg

@@ -11,12 +11,17 @@ BusFxCore core(BusNodeState& b) {
     c.L           = b.busL;
     c.R           = b.busR;
     c.faderDb     = &b.faderDb;
+    c.pan         = &b.pan;
     c.mute        = &b.mute;
     c.meterPeak   = &b.meterPeak;
     c.meterPeakDb = &b.meterPeakDb;
+    c.meterPeakL  = &b.meterPeakL;
+    c.meterPeakR  = &b.meterPeakR;
     c.clip        = &b.clip;
     c.curGain     = &b.curGain;
     c.curMute     = &b.curMute;
+    c.curPanL     = &b.curPanL;
+    c.curPanR     = &b.curPanR;
     c.pdc         = &b.pdc;
     return c;
 }

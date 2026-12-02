@@ -116,6 +116,7 @@ void buildBus(const BusModel& src, BusNodeState& dst, int busId,
               int sampleRate, int frames) {
     dst.busId = busId;
     dst.faderDb.store(paramValue(src.faderDb), std::memory_order_relaxed);
+    dst.pan.store(paramValue(src.pan), std::memory_order_relaxed);
     dst.mute.store(paramFlag(src.mute) ? 1 : 0, std::memory_order_relaxed);
     dst.solo.store(paramFlag(src.solo) ? 1 : 0, std::memory_order_relaxed);
     dst.mainOn.store(paramFlag(src.addToMaster) ? 1 : 0, std::memory_order_relaxed);

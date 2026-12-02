@@ -188,6 +188,7 @@ bool Api::start(const std::string& bindAddr, int port, std::string& err) {
                 { "mute", !!x.mute.load() },
                 { "solo", !!x.solo.load() },
                 { "fader_db", x.faderDb.value.load() },
+                { "pan", x.pan.value.load() },
                 { "out_target", x.outTarget.load() }   // 0 = мастер, b+1 = шина
             });
         }
@@ -243,6 +244,7 @@ bool Api::start(const std::string& bindAddr, int port, std::string& err) {
             // Мастер: по этим полям UI строит его полосу и настройки.
             { "master", {
                 { "gain_db", m.master.gainDb.value.load() },
+                { "pan", m.master.pan.value.load() },
                 { "limiter_db", m.master.limiterThresh.value.load() },
                 { "emergency_mute", !!m.master.emergencyMute.load() },
                 { "solo_mute_db", m.master.soloAttnDb.load() },
@@ -1047,6 +1049,8 @@ svr->Delete("/api/session/remove", [](const httplib::Request& req, httplib::Resp
                 buses.push_back({
                     { "id", i },
                     { "db", b.meterPeakDb.load(std::memory_order_relaxed) },
+                    { "dbL", b.meterPeakL.load(std::memory_order_relaxed) },
+                    { "dbR", b.meterPeakR.load(std::memory_order_relaxed) },
                     { "peak", b.meterPeak.load(std::memory_order_relaxed) },
                     { "clip", b.clip.load(std::memory_order_relaxed) != 0 }
                 });
@@ -1057,6 +1061,8 @@ svr->Delete("/api/session/remove", [](const httplib::Request& req, httplib::Resp
                 auxes.push_back({
                     { "id", i },
                     { "db", a.meterPeakDb.load(std::memory_order_relaxed) },
+                    { "dbL", a.meterPeakL.load(std::memory_order_relaxed) },
+                    { "dbR", a.meterPeakR.load(std::memory_order_relaxed) },
                     { "peak", a.meterPeak.load(std::memory_order_relaxed) },
                     { "clip", a.clip.load(std::memory_order_relaxed) != 0 }
                 });
@@ -1066,15 +1072,21 @@ svr->Delete("/api/session/remove", [](const httplib::Request& req, httplib::Resp
                 fx.push_back({
                     { "id", i },
                     { "db", f.meterPeakDb.load(std::memory_order_relaxed) },
+                    { "dbL", f.meterPeakL.load(std::memory_order_relaxed) },
+                    { "dbR", f.meterPeakR.load(std::memory_order_relaxed) },
                     { "peak", f.meterPeak.load(std::memory_order_relaxed) },
                     { "clip", f.clip.load(std::memory_order_relaxed) != 0 }
                 });
             }
         }
+        json master = { { "db", p ? session_.masterMeterDb() : -60.0f } };
+        if (p) {
+            master["dbL"] = p->master.masterPeakL.load(std::memory_order_relaxed);
+            master["dbR"] = p->master.masterPeakR.load(std::memory_order_relaxed);
+            master["clip"] = p->master.masterClip.load(std::memory_order_relaxed) != 0;
+        }
         json j = { { "strips", strips }, { "buses", buses },
-                   { "auxes", auxes }, { "fx", fx },
-                   { "master",
-                    { { "db", p ? session_.masterMeterDb() : -60.0f } } } };
+                   { "auxes", auxes }, { "fx", fx }, { "master", master } };
         res.set_header("Cache-Control", "no-store");
         res.set_content(j.dump(), "application/json");
     });

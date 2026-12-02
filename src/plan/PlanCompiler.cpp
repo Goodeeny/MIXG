@@ -67,6 +67,8 @@ std::unique_ptr<Plan> PlanCompiler::compile(const EngineModel& model,
     plan->masterR = new float[static_cast<size_t>(std::max(1, frames))]();
     plan->master.gainDb.store(detail::paramValue(model.master.gainDb),
                               std::memory_order_relaxed);
+    plan->master.pan.store(detail::paramValue(model.master.pan),
+                           std::memory_order_relaxed);
     plan->master.limiterThresh.store(detail::paramValue(model.master.limiterThresh),
                                      std::memory_order_relaxed);
     plan->master.emergencyMute.store(detail::paramFlag(model.master.emergencyMute) ? 1 : 0,

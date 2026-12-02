@@ -168,7 +168,7 @@ bool SessionStore::save(const std::string& path, std::string& error,
         const BusModel& x = m.buses[static_cast<size_t>(b)];
         buses.push_back({
             { "id", b }, { "name", x.name },
-            { "fader_db", v(x.faderDb) },
+            { "fader_db", v(x.faderDb) }, { "pan", v(x.pan) },
             { "mute", f(x.mute) }, { "solo", f(x.solo) },
             { "out_target", x.outTarget.load(std::memory_order_relaxed) },
             { "add_to_master", f(x.addToMaster) },
@@ -224,6 +224,7 @@ bool SessionStore::save(const std::string& path, std::string& error,
     // --- Мастер ---
     j["master"] = {
         { "gain_db", v(m.master.gainDb) },
+        { "pan", v(m.master.pan) },
         { "limiter_db", v(m.master.limiterThresh) },
         { "solo_mute_db", m.master.soloAttnDb.load(std::memory_order_relaxed) }
     };
@@ -336,6 +337,7 @@ bool SessionStore::load(const std::string& path, std::string& error) {
             BusModel& b = m.buses[static_cast<size_t>(id)];
             b.name = x.value("name", "BUS " + std::to_string(id + 1));
             b.faderDb.value.store(x.value("fader_db", 0.0f));
+            b.pan.value.store(x.value("pan", 0.0f));
             b.mute.store(x.value("mute", false) ? 1 : 0);
             b.solo.store(x.value("solo", false) ? 1 : 0);
             b.outTarget.store(x.value("out_target", 0));
@@ -406,6 +408,7 @@ bool SessionStore::load(const std::string& path, std::string& error) {
     if (j.contains("master") && j["master"].is_object()) {
         const auto& mm = j["master"];
         m.master.gainDb.value.store(mm.value("gain_db", 0.0f));
+        m.master.pan.value.store(mm.value("pan", 0.0f));
         m.master.limiterThresh.value.store(mm.value("limiter_db", 0.0f));
         m.master.soloAttnDb.store(mm.value("solo_mute_db", -12.0f));
     }

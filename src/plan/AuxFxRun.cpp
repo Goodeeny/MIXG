@@ -13,12 +13,17 @@ BusFxCore core(AuxNodeState& a) {
     c.L           = a.auxL;
     c.R           = a.auxR;
     c.faderDb     = &a.faderDb;
+    c.pan         = &a.pan;
     c.mute        = &a.mute;
     c.meterPeak   = &a.meterPeak;
     c.meterPeakDb = &a.meterPeakDb;
+    c.meterPeakL  = &a.meterPeakL;
+    c.meterPeakR  = &a.meterPeakR;
     c.clip        = &a.clip;
     c.curGain     = &a.curGain;
     c.curMute     = &a.curMute;
+    c.curPanL     = &a.curPanL;
+    c.curPanR     = &a.curPanR;
     c.pdc         = &a.pdc;
     return c;
 }
@@ -28,42 +33,28 @@ BusFxCore core(FxNodeState& f) {
     c.L           = f.fxL;
     c.R           = f.fxR;
     c.faderDb     = &f.faderDb;
+    c.pan         = &f.pan;
     c.mute        = &f.mute;
     c.meterPeak   = &f.meterPeak;
     c.meterPeakDb = &f.meterPeakDb;
+    c.meterPeakL  = &f.meterPeakL;
+    c.meterPeakR  = &f.meterPeakR;
     c.clip        = &f.clip;
     c.curGain     = &f.curGain;
     c.curMute     = &f.curMute;
+    c.curPanL     = &f.curPanL;
+    c.curPanR     = &f.curPanR;
     c.pdc         = &f.pdc;
     return c;
 }
 
 } // namespace
 
-// Сглаженный баланс шины. Сигнал шины уже стерео (посылы панорамированы
-// на каналах), поэтому это БАЛАНС, а не равномощный паннер: в центре
-// (pan=0) оба канала остаются unity, иначе −3 дБ тише.
-static void applyPan(float* L, float* R, float pan, float& cl, float& cr,
-                     PFrames n) noexcept {
-    const float tl = pan > 0.0f ? 1.0f - pan : 1.0f;   // право → левый глуше
-    const float tr = pan < 0.0f ? 1.0f + pan : 1.0f;   // лево  → правый глуше
-    const float dl = (tl - cl) / static_cast<float>(n);
-    const float dr = (tr - cr) / static_cast<float>(n);
-    float gl = cl, gr = cr;
-    for (PFrames i = 0; i < n; ++i) {
-        gl += dl; gr += dr;
-        L[i] *= gl; R[i] *= gr;
-    }
-    cl = tl; cr = tr;
-}
-
 void runAux(AuxNodeState& a, float* masterL, float* masterR, int frames) noexcept {
     if (!a.auxL || !a.auxR) return;
     const PFrames n = static_cast<PFrames>(frames);
 
     runChain(a.chain, a.chainCount, a.auxL, a.auxR, n);
-    applyPan(a.auxL, a.auxR, a.pan.load(std::memory_order_relaxed),
-             a.curPanL, a.curPanR, n);
 
     const bool toMaster = a.toMaster.load(std::memory_order_relaxed) != 0;
     runBusCore(core(a), toMaster ? masterL : nullptr, toMaster ? masterR : nullptr,
@@ -75,8 +66,6 @@ void runFx(FxNodeState& f, float* masterL, float* masterR, int frames) noexcept 
     const PFrames n = static_cast<PFrames>(frames);
 
     runChain(f.chain, f.chainCount, f.fxL, f.fxR, n);
-    applyPan(f.fxL, f.fxR, f.pan.load(std::memory_order_relaxed),
-             f.curPanL, f.curPanR, n);
 
     const bool toMaster = f.toMaster.load(std::memory_order_relaxed) != 0;
     runBusCore(core(f), toMaster ? masterL : nullptr, toMaster ? masterR : nullptr,

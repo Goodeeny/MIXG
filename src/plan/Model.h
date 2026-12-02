@@ -55,6 +55,7 @@ struct StripModel {
 struct BusModel {
     std::string name;
     Param faderDb;
+    Param pan;                          // −1..+1: шины всегда стерео
     std::atomic<uint8_t> mute{0};
     std::atomic<uint8_t> solo{0};
     std::atomic<uint8_t> active{0};
@@ -103,6 +104,7 @@ struct OutputModel {
 
 struct MasterModel {
     Param gainDb;
+    Param pan;             // −1..+1: мастер всегда стерео
     Param limiterThresh;   // dB, 0 = без лимитера
     std::atomic<uint8_t> emergencyMute{0};
     std::atomic<float>   soloAttnDb{-12.0f};

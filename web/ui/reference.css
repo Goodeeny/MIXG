@@ -467,3 +467,37 @@ select.sel option{background:#22252d;color:var(--txt)}
    перекрывает полосы и жест обрывается. */
 /* Во время перетаскивания блока панель не мешает (она и так плавающая). */
 body.gesturing .props-panel{pointer-events:none;opacity:.85}
+
+/* ==========================================================================
+   Нативные плагины: кнобы, EQ8, Gate
+   ========================================================================== */
+.nk{display:flex;flex-direction:column;align-items:center;gap:1px;user-select:none}
+.nk-cv{cursor:ns-resize;touch-action:none;display:block}
+.nk-lbl{font:600 9.5px 'Segoe UI';letter-spacing:.4px;color:var(--faint);text-transform:uppercase}
+.nk-val{font:600 9.5px ui-monospace,monospace;color:var(--dim)}
+
+/* EQ8 */
+.eq-graph{position:relative;height:260px;background:#0a0a0f;border:1px solid var(--edge);
+  border-radius:8px;overflow:hidden}
+.eq-cv{width:100%;height:100%;display:block}
+.eq-panel{display:flex;flex-direction:column;gap:10px}
+.eq-panel-top{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.eq-lbl{font:600 10px 'Segoe UI';color:var(--faint);text-transform:uppercase}
+.eq-select{font:600 11px 'Segoe UI';color:var(--txt);background:#1a1e26;
+  border:1px solid var(--line,#2a3442);border-radius:5px;height:24px;padding:0 6px}
+.eq-chk{display:flex;align-items:center;gap:5px;font:600 11px 'Segoe UI';color:var(--dim);cursor:pointer}
+.eq-knobs{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start}
+.eq-dyn{display:flex;gap:10px;flex-wrap:wrap;padding-left:8px;border-left:1px solid var(--line,#2a3442)}
+
+/* Gate */
+.gate-body{display:flex;gap:12px;align-items:stretch;flex-wrap:wrap}
+.gate-thr{display:flex;gap:6px;height:260px}
+.gate-scale{display:flex;flex-direction:column;justify-content:space-between;
+  font:600 9.5px ui-monospace,monospace;color:var(--faint)}
+.gate-thr-range{-webkit-appearance:slider-vertical;width:20px;height:100%;accent-color:var(--a2)}
+.gate-graph{flex:1;min-width:260px;height:260px;background:#0a0a0f;border:1px solid var(--edge);
+  border-radius:8px;overflow:hidden}
+.gate-cv{width:100%;height:100%;display:block}
+.gate-knobs{display:grid;grid-template-columns:repeat(2,auto);gap:10px 14px;align-content:start}
+.gate-ro{font:600 11px ui-monospace,monospace;color:#ffb0b0;margin-left:10px}
+.native-wrap{display:flex;flex-direction:column;gap:8px}

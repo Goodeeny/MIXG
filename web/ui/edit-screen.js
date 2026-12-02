@@ -15,6 +15,8 @@
 
 import { renderStrip, renderBlock, drawKnob } from './renderer.js';
 import { templateFor } from './layout-model.js';
+import { renderEq8 } from './native-eq8.js';
+import { renderGate } from './native-gate.js';
 
 const el = (tag, cls, html) => {
   const e = document.createElement(tag);
@@ -558,15 +560,39 @@ export function renderEditScreen({
         fetchParams: clapParamLoader
       }));
     } else {
-      pane.appendChild(nativePluginCard(slot.type, {
+      // Нативные ядра: EQ8 и Gate — полноценные UI (как в livemixer),
+      // на УНИВЕРСАЛЬНОМ протоколе: params через /api/slot/params, метры
+      // через /api/slot/meters. Остальные — простой список кнобов.
+      const simpleNative = () => nativePluginCard(slot.type, {
         slot,
-        onParam: onSlotParam
-          ? (paramIdx, v) => onSlotParam(item, slotIdx, paramIdx, v)
-          : null,
-        onBypass: onSlotToggleBypass
-          ? on => onSlotToggleBypass(slotIdx, on)
-          : null
-      }));
+        onParam: onSlotParam ? (paramIdx, v) => onSlotParam(item, slotIdx, paramIdx, v) : null,
+        onBypass: onSlotToggleBypass ? on => onSlotToggleBypass(slotIdx, on) : null
+      });
+
+      if (slot.type === 'eq8' || slot.type === 'gate') {
+        const holder = el('div', 'native-wrap');
+        holder.appendChild(el('div', 'clap-loading', 'Загрузка параметров…'));
+        pane.appendChild(holder);
+        const kindCode = itemKind;               // strip|bus|aux|fx
+        const setParam = (idx, v) => onSlotParam?.(item, slotIdx, idx, v);
+        Promise.resolve(clapParamLoader ? clapParamLoader(item, slotIdx, kindCode) : [])
+          .then((list) => {
+            if (!holder.isConnected) return;
+            holder.innerHTML = '';
+            const params = (list || []).map(p => ({ ...p, value: p.value ?? p.def }));
+            const card = slot.type === 'eq8'
+              ? renderEq8({ params, setParam, onBypass: onSlotToggleBypass
+                  ? on => onSlotToggleBypass(slotIdx, on) : null,
+                  bypass: !!slot.bypass, kind: kindCode, ch: item.id, slotIdx, host: holder })
+              : renderGate({ params, setParam, onBypass: onSlotToggleBypass
+                  ? on => onSlotToggleBypass(slotIdx, on) : null,
+                  bypass: !!slot.bypass, kind: kindCode, ch: item.id, slotIdx, host: holder });
+            holder.appendChild(card);
+          })
+          .catch(() => { holder.innerHTML = ''; holder.appendChild(simpleNative()); });
+      } else {
+        pane.appendChild(simpleNative());
+      }
     }
   }
   body.appendChild(pane);

@@ -111,4 +111,8 @@ const KernelDesc& clapKernelDesc();
 void* makeClapKernelState(const std::string& path, const std::string& pluginId,
                           int sampleRate, int period, std::string* error);
 
+// Экземпляр плагина, обёрнутый состоянием узла. nullptr — состояние не CLAP.
+// Нужен API для чтения/записи параметров и сохранения plugin state.
+Instance* instanceOf(void* state) noexcept;
+
 } // namespace mixg::clap

@@ -409,3 +409,16 @@ select.sel option{background:#22252d;color:var(--txt)}
   color:#2a1500;box-shadow:0 0 10px rgba(255,183,77,.35)}
 .slot-bypass:disabled{opacity:.4;cursor:default}
 .slot-card.bypassed .knob-grid{opacity:.35;filter:grayscale(.6)}
+
+/* CLAP-плагин: универсальный список параметров (до UI-конструктора). */
+.clap-params{display:flex;flex-direction:column;gap:6px;max-height:340px;overflow:auto;
+  padding:2px 2px 4px}
+.clap-search{font:12px 'Segoe UI';padding:6px 9px;border-radius:6px;
+  background:var(--well,#0b0d11);border:1px solid var(--edgeHi);color:var(--txt)}
+.clap-list{display:flex;flex-direction:column;gap:3px}
+.clap-row{display:grid;grid-template-columns:1fr 130px 54px;gap:8px;align-items:center}
+.clap-name{font:11.5px 'Segoe UI';color:var(--dim);overflow:hidden;
+  text-overflow:ellipsis;white-space:nowrap}
+.clap-range{width:100%;accent-color:var(--a2,#4fc3f7)}
+.clap-val{font:600 11px ui-monospace,monospace;color:var(--dim);text-align:right}
+.clap-loading{font:11.5px 'Segoe UI';color:var(--faint);padding:10px 4px}

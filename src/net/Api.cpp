@@ -1,6 +1,7 @@
 #include "net/Api.h"
 
 #include "alsa/AlsaEngine.h"
+#include "clap/PluginBridge.h"
 #include "clap/Scanner.h"
 #include "control/SessionStore.h"
 #include "plan/KernelRegistry.h"
@@ -363,16 +364,47 @@ bool Api::start(const std::string& bindAddr, int port, std::string& err) {
             const int par  = j.value("param", -1);
             const std::string kind = j.value("kind", "strip");
             const float value = j.value("value", 0.0f);
-            if (ch < 0 || idx < 0 || par < 0 || par >= kMaxKernelParams) { res.status = 400; return; }
+            // par — для натива индекс (≤ kMaxKernelParams), для CLAP — clap_id,
+            // а он произвольный и в тот предел не гарантированно влезает.
+            if (ch < 0 || idx < 0 || par < 0) { res.status = 400; return; }
 
             auto ref = session_.slotRef(kind, ch);
             if (!ref.slots || idx >= ref.count->load()) { res.status = 400; return; }
 
             SlotModel& slot = (*ref.slots)[idx];
-            if (par >= slot.valueCount.load()) { res.status = 400; return; }
 
+            // Нативное ядро: параметр по индексу, клампим по ParamDesc.
+            // CLAP: параметр по clap_id через живой экземпляр плагина.
             const KernelDesc* kd = findNativeKernel(slot.type.c_str());
-            if (!kd || par >= kd->n_params) { res.status = 400; return; }
+            if (!kd) {
+                if (!isClapSlotType(slot.type.c_str())) { res.status = 400; return; }
+                clap::Instance* inst = nullptr;
+                if (Plan* p = session_.planForWrite()) {
+                    ChainNode* node = nullptr;
+                    int count = 0;
+                    if (kind == "strip" && ch < p->strips.size()) {
+                        node = p->strips[ch].chain; count = p->strips[ch].chainCount;
+                    } else if (kind == "bus" && ch < p->buses.size()) {
+                        node = p->buses[ch].chain;  count = p->buses[ch].chainCount;
+                    } else if (kind == "aux" && ch < p->auxes.size()) {
+                        node = p->auxes[ch].chain;  count = p->auxes[ch].chainCount;
+                    } else if (kind == "fx" && ch < p->fx.size()) {
+                        node = p->fx[ch].chain;     count = p->fx[ch].chainCount;
+                    }
+                    if (node && idx < count) inst = clap::instanceOf(node[idx].state);
+                }
+                if (!inst) { res.status = 409; res.set_content(R"({"error":"plugin not loaded"})", "application/json"); return; }
+                const auto& plist = inst->params();
+                if (par < 0 || par >= static_cast<int>(plist.size())) { res.status = 400; return; }
+                const auto& pi = plist[static_cast<size_t>(par)];
+                const double clamped = std::clamp(static_cast<double>(value), pi.min, pi.max);
+                inst->setParam(pi.id, clamped);
+                json r = { { "ok", true }, { "value", clamped }, { "id", pi.id } };
+                res.set_content(r.dump(), "application/json");
+                return;
+            }
+            if (par >= kd->n_params) { res.status = 400; return; }
+            if (par >= slot.valueCount.load()) { res.status = 400; return; }
             const ParamDesc& pd = kd->params[par];
             const float clamped = std::clamp(value, pd.min, pd.max);
 
@@ -739,34 +771,103 @@ bool Api::start(const std::string& bindAddr, int port, std::string& err) {
         } catch (const std::exception&) { res.status = 400; }
     });
 
-    // POST /api/slot/add_plugin {"ch":0,"plugin":{"path":"...","id":"..."}}
+    // POST /api/slot/add_plugin {"ch":0,"kind":"strip","plugin":{"path":"...","id":"..."}}
     // В слот кладётся CLAP-плагин; тип слота "clap:<path>:<id>".
     svr->Post("/api/slot/add_plugin", [this](const httplib::Request& req, httplib::Response& res) {
         try {
             auto j = json::parse(req.body);
             EngineModel& m = session_.model();
             const int ch = j.value("ch", -1);
-            if (ch < 0 || ch >= m.stripCount.load()) { res.status = 400; return; }
+            const std::string kind = j.value("kind", "strip");
             if (!j.contains("plugin")) { res.status = 400; return; }
             const std::string path = j["plugin"].value("path", "");
             const std::string id   = j["plugin"].value("id", "");
-            if (path.empty() || id.empty()) { res.status = 400; return; }
 
-            auto& s = m.strips[static_cast<size_t>(ch)];
-            const int n = s.slotCount.load();
+            std::string err;
+            auto ref = session_.slotRef(kind, ch);
+            if (ref.slots && (path.empty() || id.empty())) {
+                res.status = 400;
+                res.set_content(R"({"ok":false,"error":"path and id required"})", "application/json");
+                return;
+            }
+            if (!ref.slots) {
+                res.status = 400;
+                res.set_content(R"({"ok":false,"error":"unknown entity"})", "application/json");
+                return;
+            }
+            const int n = ref.count->load();
             if (n >= kMaxSlots) {
                 res.status = 400;
                 res.set_content(R"({"ok":false,"error":"max slots"})", "application/json");
                 return;
             }
-            s.slots[n].type = "clap:" + path + ":" + id;
-            s.slots[n].bypass.store(0);
-            s.slotCount.store(n + 1);
+
+            // Плагин проверяем ДО модели: битый .clap не должен попадать
+            // в слот — иначе пересборка плана молча пропустит слот, и UI
+            // покажет плагин, которого на самом деле нет.
+            std::string probeErr;
+            void* probe = clap::makeClapKernelState(path, id, m.sampleRate, m.period, &probeErr);
+            if (!probe) {
+                res.status = 400;
+                json e = { { "ok", false }, { "error", probeErr.empty() ? "plugin load failed" : probeErr } };
+                res.set_content(e.dump(), "application/json");
+                return;
+            }
+            freeKernelState(&clap::clapKernelDesc(), probe);
+
+            SlotModel& slot = (*ref.slots)[n];
+            slot.type = "clap:" + path + ":" + id;
+            slot.pluginId = id;
+            slot.bypass.store(0);
+            slot.valueCount.store(0);
+            ref.count->store(n + 1);
             m.bumpRevision();
             session_.requestRecompile();
             json r = { { "ok", true }, { "slot", n } };
             res.set_content(r.dump(), "application/json");
         } catch (const std::exception&) { res.status = 400; }
+    });
+
+    // GET /api/slot/params?kind=strip&ch=0&slot=0
+    // Параметры CLAP-плагина в слоте: id/имя/диапазон/текущее значение.
+    svr->Get("/api/slot/params", [this](const httplib::Request& req, httplib::Response& res) {
+        const std::string kind = req.has_param("kind") ? req.get_param_value("kind") : "strip";
+        const int ch   = req.has_param("ch")   ? std::stoi(req.get_param_value("ch"))   : -1;
+        const int slot = req.has_param("slot") ? std::stoi(req.get_param_value("slot")) : -1;
+
+        auto ref = session_.slotRef(kind, ch);
+        if (!ref.slots || slot < 0 || slot >= ref.count->load()) { res.status = 400; return; }
+
+        json list = json::array();
+        // Живой экземпляр плагина берём из опубликованного плана — только
+        // там он существует после компиляции.
+        if (const Plan* p = session_.plan()) {
+            const ChainNode* node = nullptr;
+            int count = 0;
+            if (kind == "strip" && ch < p->strips.size()) {
+                node = p->strips[ch].chain; count = p->strips[ch].chainCount;
+            } else if (kind == "bus" && ch < p->buses.size()) {
+                node = p->buses[ch].chain;  count = p->buses[ch].chainCount;
+            } else if (kind == "aux" && ch < p->auxes.size()) {
+                node = p->auxes[ch].chain;  count = p->auxes[ch].chainCount;
+            } else if (kind == "fx" && ch < p->fx.size()) {
+                node = p->fx[ch].chain;     count = p->fx[ch].chainCount;
+            }
+            if (node && slot < count) {
+                if (clap::Instance* inst = clap::instanceOf(node[slot].state)) {
+                    int i = 0;
+                    for (const auto& pi : inst->params()) {
+                        list.push_back({ { "index", i++ }, { "id", pi.id },
+                                         { "name", pi.name.empty() ? ("P" + std::to_string(pi.id)) : pi.name },
+                                         { "min", pi.min }, { "max", pi.max },
+                                         { "def", pi.def }, { "flags", pi.flags },
+                                         { "value", inst->getParam(pi.id) } });
+                    }
+                }
+            }
+        }
+        json r = { { "ok", true }, { "params", list } };
+        res.set_content(r.dump(), "application/json");
     });
 
     // GET /api/meters — уровни всех узлов для UI (опрашивается 15–30 раз/с).

@@ -54,8 +54,11 @@ export const api = {
   slotBypass:    (ch, slot, bypass, kind = 'strip') => post('/api/slot/bypass', { ch, slot, bypass, kind }),
   slotParam:     (ch, slot, param, value, kind = 'strip') =>
     post('/api/slot/param', { ch, slot, param, value, kind }),
-  slotAddPlugin: (ch, path, id) =>
-    post('/api/slot/add_plugin', { ch, plugin: { path, id } }),
+  /** Параметры CLAP-плагина в слоте: {params:[{index,id,name,min,max,def,value}]} */
+  slotParams:    (kind, ch, slot) =>
+    j(`/api/slot/params?kind=${encodeURIComponent(kind)}&ch=${ch}&slot=${slot}`),
+  slotAddPlugin: (ch, path, id, kind = 'strip') =>
+    post('/api/slot/add_plugin', { ch, kind, plugin: { path, id } }),
 
   /* --- AUX / FX --- */
   auxAdd:  (name) => post('/api/aux/add', { name }),

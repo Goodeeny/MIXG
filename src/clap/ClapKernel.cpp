@@ -86,6 +86,11 @@ const KernelDesc kDesc = {
 
 const KernelDesc& clapKernelDesc() { return kDesc; }
 
+Instance* instanceOf(void* state) noexcept {
+    auto* s = static_cast<State*>(state);
+    return s ? s->inst : nullptr;
+}
+
 void* makeClapKernelState(const std::string& path, const std::string& pluginId,
                          int sampleRate, int period, std::string* error) {
     auto inst = std::make_unique<Instance>();

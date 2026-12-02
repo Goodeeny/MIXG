@@ -43,7 +43,96 @@ const NATIVE_UI = {
   delay:{ label: 'Delay',     knobs: [['TIME', 0, 2000, 250, true]] }
 };
 
-/* ---------- Карточка нативного плагина (фиксированный UI) ----------
+/* ---------- Карточка CLAP-плагина ----------
+   Внешний плагин не отдаёт макет: строим универсальный список параметров
+   из /api/slot/params (имя/диапазон/текущее значение). UI-конструктор (решение C)
+   позже заменит этот список своей раскладкой на те же параметры. */
+function clapPluginCard(item, slotIdx, kind, { onParam, onBypass, bypass, fetchParams }) {
+  const card = el('div', 'slot-card clap' + (bypass ? ' bypassed' : ''));
+  const head = el('div', 'slot-head');
+  const title = el('span', 'slot-name', 'CLAP');
+  const tag = el('span', 'slot-tag', 'внешний');
+  const bypassBtn = el('button', 'slot-bypass' + (bypass ? ' on' : ''), 'BYPASS');
+  if (onBypass) bypassBtn.addEventListener('click', () => onBypass(!bypass));
+  else bypassBtn.disabled = true;
+  head.append(title, tag, bypassBtn);
+
+  const body = el('div', 'clap-params');
+  body.appendChild(el('div', 'clap-loading', 'Загрузка параметров…'));
+  card.append(head, body);
+
+  if (!fetchParams) return card;
+
+  fetchParams(item, slotIdx, kind).then(params => {
+    if (!card.isConnected) return;
+    title.textContent = item.name ? `${item.name}` : 'CLAP';
+    body.innerHTML = '';
+    if (!params.length) {
+      body.appendChild(el('div', 'clap-loading',
+        'Параметры недоступны: плагин не загружен или его нет на диске.'));
+      return;
+    }
+
+    const search = el('input', 'clap-search');
+    search.placeholder = `Фильтр по имени… (${params.length})`;
+    body.appendChild(search);
+
+    const list = el('div', 'clap-list');
+    body.appendChild(list);
+
+    const rows = [];
+    const renderRows = (filter = '') => {
+      list.innerHTML = '';
+      rows.length = 0;
+      const q = filter.trim().toLowerCase();
+      for (const p of params) {
+        if (q && !p.name.toLowerCase().includes(q)) continue;
+        const row = el('div', 'clap-row');
+        const name = el('span', 'clap-name', p.name);
+        name.title = `id ${p.id} · ${p.min}…${p.max}`;
+
+        const range = el('input', 'clap-range');
+        range.type = 'range';
+        range.min = String(p.min); range.max = String(p.max);
+        range.step = String((p.max - p.min) / 1000 || 0.001);
+        range.value = String(p.value);
+
+        const val = el('span', 'clap-val', fmtParam(p.value));
+        const commit = () => {
+          const v = Number(range.value);
+          val.textContent = fmtParam(v);
+          onParam?.(p.index, v);
+        };
+        range.addEventListener('input', () => { val.textContent = fmtParam(Number(range.value)); });
+        range.addEventListener('change', commit);
+        // Двойной клик — к дефолту плагина.
+        range.addEventListener('dblclick', () => {
+          range.value = String(p.def);
+          commit();
+        });
+
+        row.append(name, range, val);
+        list.appendChild(row);
+        rows.push({ p, row });
+      }
+      if (!list.children.length) list.appendChild(el('div', 'clap-loading', 'Ничего не найдено'));
+    };
+
+    search.addEventListener('input', () => renderRows(search.value));
+    renderRows();
+  }).catch(err => {
+    if (!card.isConnected) return;
+    body.innerHTML = '';
+    body.appendChild(el('div', 'clap-loading', 'Ошибка: ' + (err?.message || err)));
+  });
+
+  return card;
+}
+
+const fmtParam = v => Math.abs(v) >= 1000 ? v.toFixed(0)
+  : Math.abs(v) >= 10 ? v.toFixed(1) : v.toFixed(2);
+
+/* ---------- Карточка нативного плагина (фиксированный UI) ---------- */
    Ручки живые: значения берутся из модели (slot.values) и пишутся в движок
    через onParam(index, value). Если их нет — рисуем дефолты только для чтения. */
 function nativePluginCard(type, { slot, onParam, onBypass } = {}) {
@@ -272,7 +361,7 @@ function cfgPane(item, kind, { onUpdate, busItems } = {}) {
 export function renderEditScreen({
   screen, session, activeIndex, onSelectIndex, onSlotPick, onSlotSkip, onTabChange,
   onSlotReplace, onSlotClear, onSlotToggleBypass, onSlotParam, onCfgChange,
-  cfgKindOf, cfgBusItems
+  cfgKindOf, cfgBusItems, clapParamLoader
 }) {
   const root = el('div', 'edit-screen');
 
@@ -338,16 +427,13 @@ export function renderEditScreen({
       pane.appendChild(emptySlotCard(slotIdx,
         () => onSlotPick && onSlotPick(slotIdx),
         () => onSlotSkip && onSlotSkip(slotIdx)));
-    } else if (slot.type === 'clap') {
-      // Внешний плагин: UI строится конструктором (решение C) — заглушка.
-      const c = el('div', 'slot-card clap');
-      c.append(
-        el('div', 'slot-head', `<span class="slot-name">${slot.name || 'CLAP'}</span>
-          <span class="slot-tag">внешний</span>`),
-        el('div', 'slot-empty-hint',
-           'UI внешнего плагина собирается конструктором блоков — следующий шаг.')
-      );
-      pane.appendChild(c);
+    } else if (slot.type.startsWith('clap:')) {
+      pane.appendChild(clapPluginCard(item, slotIdx, itemKind, {
+        onParam: onSlotParam ? (i, v) => onSlotParam(item, slotIdx, i, v) : null,
+        onBypass: onSlotToggleBypass ? on => onSlotToggleBypass(slotIdx, on) : null,
+        bypass: !!slot.bypass,
+        fetchParams: clapParamLoader
+      }));
     } else {
       pane.appendChild(nativePluginCard(slot.type, {
         slot,

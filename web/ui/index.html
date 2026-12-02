@@ -414,7 +414,13 @@ function renderEdit(screen) {
       } catch (e) { toast(e.message, true); }
     },
     cfgKindOf: kindOf,
-    cfgBusItems: session.buses
+    cfgBusItems: session.buses,
+
+    // CLAP: параметры запрашиваем у движка асинхронно, после монтирования.
+    clapParamLoader: async (item, slotIdx, kind) => {
+      const r = await api.slotParams(kind || kindOf(item), item.id, slotIdx);
+      return r?.params || [];
+    }
   });
   deck.appendChild(ed);
   deck.style.padding = '0';
@@ -436,11 +442,12 @@ async function pickPlugin(slotIndex, item, replace = false) {
     catalog,
     slotLabel: `Слот ${slotIndex + 1}`,
     onPick: async (sel) => {
-      if (replace) await api.slotRemove(item.id, slotIndex);
+      const kind = kindOf(item);
+      if (replace) await api.slotRemove(item.id, slotIndex, kind);
       if (sel.kind === 'native') {
-        await api.slotAdd(item.id, sel.type);
+        await api.slotAdd(item.id, sel.type, kind);
       } else {
-        await api.slotAddPlugin(item.id, sel.path, sel.id);
+        await api.slotAddPlugin(item.id, sel.path, sel.id, kind);
       }
       toast(`${sel.name} → слот ${slotIndex + 1}`);
       await refreshState();

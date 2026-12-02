@@ -8,10 +8,18 @@
 <link rel="stylesheet" href="settings.css">
 <link rel="stylesheet" href="subgroups.css">
 <style>
-  body{display:flex;flex-direction:column;overflow:hidden}
+  /* Каркас окна: по вертикали 12 строк (верх 1, служебная 1, тело 10),
+     по горизонтали лента стрипов + Мастер + Панель. */
+  html,body{margin:0;height:100%;overflow:hidden}
+  body{display:grid;grid-template-rows:1fr 1fr 10fr;overflow:hidden}
 
-  .top{display:flex;align-items:center;gap:10px;padding:10px 18px;
-       border-bottom:1px solid var(--edge);background:rgba(20,22,26,.86);z-index:10}
+  .top{grid-row:1;display:flex;align-items:center;gap:10px;padding:0 18px;
+       border-bottom:1px solid var(--edge);background:rgba(20,22,26,.86);z-index:10;min-height:0}
+  .subtop{grid-row:2;display:flex;align-items:center;gap:10px;padding:0 14px;
+       border-bottom:1px solid var(--edgeLo);background:rgba(17,19,23,.9);min-height:0;overflow:hidden}
+  /* Тело (10/12): лента 10/12 ширины + мастер 1/12 + панель 1/12. */
+  .mix-body{grid-row:3;min-height:0;display:grid;
+       grid-template-columns:10fr 1fr 1fr;gap:0} 
   .brand{font:700 16px 'Segoe UI';letter-spacing:4px;color:var(--dim);margin-right:10px}
   .modes{display:flex;gap:4px}
   .mode{font:700 12.5px 'Segoe UI';letter-spacing:1.4px;height:32px;padding:0 18px;
@@ -42,13 +50,24 @@
   .btn-start.stop{background:linear-gradient(180deg,#ff6b6b,#c62828);border-color:#ff9a9a;
     color:#2a0505}
 
-  .deck{flex:1;min-height:0;overflow:auto;padding:16px 0 60px 12px;
-        display:flex;align-items:flex-start;gap:14px}
+  .deck{flex:1;min-height:0;overflow:auto;padding:0;display:block}
+  /* Лента стрипов: клип по краю, свайп влево/вправо (мышь/палец). */
+  .strip-lane{grid-column:1;min-width:0;min-height:0;overflow:hidden;
+       position:relative;touch-action:pan-y;cursor:grab}
+  .strip-lane.dragging{cursor:grabbing}
+  .strip-lane .deck{height:100%;overflow:hidden}
+  .mix-master{grid-column:2;min-width:0;min-height:0;overflow:hidden;
+       border-left:1px solid var(--edge);background:#111318}
+  .mix-panel{grid-column:3;min-width:0;min-height:0;overflow:hidden;
+       border-left:1px solid var(--edgeLo);background:#0f1115}
   /* Полосы прокрутки скрыты: прокрутка — колесом/жестами (UI на всё окно). */
   .deck{scrollbar-width:none;overscroll-behavior:contain}
   .deck::-webkit-scrollbar{width:0;height:0}
   /* Стадия MIX: зоны в строку; масштабируется JS'ом (fitStage). */
-  .stage{display:flex;align-items:flex-start;gap:14px;transform-origin:top left}
+  .stage{display:flex;align-items:flex-start;gap:10px;width:max-content;height:100%;
+         will-change:transform}
+  .stage .zone-wrap{display:flex;flex-direction:column;align-items:flex-start;height:100%}
+  .stage .zone{display:flex;height:100%}
   .deck .zone{display:flex}
   .zone-label{font:600 10.5px 'Segoe UI';letter-spacing:1.4px;color:var(--faint);
               text-transform:uppercase;margin:0 0 8px 4px}
@@ -86,7 +105,6 @@
 
 <div class="top">
   <span class="brand">MIX.G</span>
-  <div class="modes" id="modes"></div>
   <span class="grow"></span>
   <!-- Статус: точкой обозначен звук, текстом — частота/нагрузка. -->
   <span class="stat" id="stat" title="Состояние аудиодвижка">
@@ -98,7 +116,17 @@
   <button class="btn-editor" id="settingsBtn" title="Настройки (Ctrl+,)">Настройки</button>
 </div>
 
-<div class="deck" id="deck"></div>
+<!-- Служебная панель: режимы и прочие инструменты. -->
+<div class="subtop">
+  <div class="modes" id="modes"></div>
+</div>
+
+<!-- Тело: лента (10/12) + мастер (1/12) + панель (1/12). -->
+<div class="mix-body">
+  <div class="strip-lane" id="lane"><div class="deck" id="deck"></div></div>
+  <div class="mix-master" id="masterCol"></div>
+  <div class="mix-panel" id="sidePanel"></div>
+</div>
 <div class="hint" id="hint" style="display:none"></div>
 <div class="toast" id="toast"></div>
 
@@ -609,10 +637,12 @@ function openEditFor(kind, item) {
 }
 
 function renderMix(screen) {
-  // Стадия: зоны в одну строку. Больше стрипов — горизонтальная прокрутка
-  // (мышью/жестами); масштабирования под окно нет — размеры 1:1.
+  // Лента: всё, кроме мастера — в #deck (свайп по горизонтали).
+  // Мастер — отдельная закреплённая колонка справа (#masterCol).
   const stage = document.createElement('div');
   stage.className = 'stage';
+  const masterCol = document.getElementById('masterCol');
+  masterCol.innerHTML = '';
   for (const z of screen.zones) {
     const items = zoneItems(z.kind);
     if (!items.length) continue;
@@ -636,10 +666,21 @@ function renderMix(screen) {
       stripEl.dataset.zone = z.kind;
     });
     wrap.append(lab, zoneEl);
-    stage.appendChild(wrap);
+    (z.kind === 'master' ? masterCol : stage).appendChild(wrap);
   }
   deck.appendChild(stage);
+  fitStripWidths();
   bindEditorDom();
+}
+
+/* Ширина стрипа = 1/12 ширины окна (не зависит от ленты).
+   Стрипы в ленте выстраиваются в ряд, лишние уходят за край (свайп). */
+function fitStripWidths() {
+  const w = Math.round(window.innerWidth / 12);
+  document.documentElement.style.setProperty('--strip-w', w + 'px');
+  document.querySelectorAll('.mix-body .zone').forEach(z => {
+    z.querySelectorAll('.strip').forEach(s => { s.style.width = w + 'px'; });
+  });
 }
 
 /* ---------- Добавление сущностей ---------- */
@@ -1212,6 +1253,47 @@ async function pollStatus() {
 
 startMeterPolling(m => { meters = m; applyMeters(); }, 50);
 setInterval(pollStatus, 1000);
+
+/* ==========================================================================
+   Свайп ленты стрипов (мышь/палец) + пересчёт ширины стрипов при ресайзе.
+   Лента = .strip-lane, внутри .deck с overflow:hidden; двигаем scrollLeft.
+   ========================================================================== */
+(function initLaneSwipe() {
+  const lane = document.getElementById('lane');
+  const scroller = lane?.querySelector('.deck');
+  if (!lane || !scroller) return;
+  let drag = null;
+  lane.addEventListener('pointerdown', (e) => {
+    // Клики по кнопкам/фейдерам не должны превращаться в панораму.
+    if (e.target.closest('button, input, .fader, .knob, .panner, canvas')) return;
+    drag = { x: e.clientX, left: scroller.scrollLeft, id: e.pointerId };
+    lane.classList.add('dragging');
+    lane.setPointerCapture?.(e.pointerId);
+  });
+  lane.addEventListener('pointermove', (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    scroller.scrollLeft = drag.left - (e.clientX - drag.x);
+  });
+  const end = (e) => {
+    if (!drag) return;
+    drag = null;
+    lane.classList.remove('dragging');
+    lane.releasePointerCapture?.(e.pointerId);
+  };
+  lane.addEventListener('pointerup', end);
+  lane.addEventListener('pointercancel', end);
+  // Колесо мыши по горизонтали — тоже листает ленту.
+  lane.addEventListener('wheel', (e) => {
+    if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
+      scroller.scrollLeft += e.deltaX;
+      e.preventDefault();
+    }
+  }, { passive: false });
+})();
+
+window.addEventListener('resize', () => {
+  if (currentMode === 'mix') fitStripWidths();
+});
 
 /* ==========================================================================
    Старт: подхватываем сохранённую раскладку

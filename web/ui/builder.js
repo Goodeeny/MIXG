@@ -1,28 +1,23 @@
 /* ==========================================================================
    MIX.G — КОНСТРУКТОР ИНТЕРФЕЙСА.
 
-   Отдельная страница-песочница: палитра элементов слева, холст по центру,
-   свойства справа. Элементы можно добавлять, двигать (драг), менять размер
-   (уголок), удалять, дублировать; раскладка сохраняется в localStorage,
-   экспортируется/импортируется в JSON.
+   Отдельная страница-песочница: палитра элементов слева, вьюпорт 16:9 по
+   центру, свойства справа. Элементы можно добавлять, двигать, менять размер,
+   удалять, дублировать; раскладка сохраняется в localStorage и в JSON.
 
-   Модель и рендеринг — те же, что в MIX (layout-model.js / renderer.js):
-   конструктор не плодит дубликатов, а превью показывает реальные элементы.
+   ВАЖНО: координаты хранятся ОТНОСИТЕЛЬНО вьюпорта — в долях 0..1.
+   Поэтому та же раскладка в микшере растягивается на весь экран.
+
+   Превью — реальные элементы renderer.js (одна модель с MIX).
    ========================================================================== */
 
 import {
-  BLOCK_KINDS, KIND_DEFAULTS, ACCENTS, BINDABLE, clampBlock, makeBlock,
-  gridX, gridY
+  BLOCK_KINDS, KIND_DEFAULTS, ACCENTS, BINDABLE, makeBlock
 } from './layout-model.js';
 import { renderBlock } from './renderer.js';
 
-/* Псевдо-экран: нужен blockStyle()/gridX(). Сетка 24px, шаг по вертикали 8px —
-   плотнее, чем в стрипе: конструктор свободный, не шаблон полосы. */
-const SCREEN = { rowHeight: 6, gap: 2 };
-
 const STORE_KEY = 'mixg.builder.v1';
 
-/* Предпросмотр без звука: элементы получают нейтральные значения. */
 const PREVIEW = {
   scope: 'template',
   zone: 'builder',
@@ -37,9 +32,10 @@ const PREVIEW = {
   titleColor: () => 'var(--a1)'
 };
 
-let blocks = [];
+let blocks = [];         // {id, kind, x,y,w,h (доли 0..1), color, bind, props}
 let selectedId = null;
 let seq = 1;
+let viewportEl = null;   // DOM вьюпорта
 
 const $ = (s) => document.querySelector(s);
 const canvas = $('#bCanvas');
@@ -51,7 +47,7 @@ const statusEl = $('#bStatus');
 
 function save() {
   try {
-    localStorage.setItem(STORE_KEY, JSON.stringify({ version: 1, blocks, seq }));
+    localStorage.setItem(STORE_KEY, JSON.stringify({ version: 2, blocks, seq }));
     flash('сохранено локально');
   } catch (e) { flash('ошибка сохранения: ' + e.message, true); }
 }
@@ -62,7 +58,7 @@ function load() {
     if (!raw) return false;
     const d = JSON.parse(raw);
     if (!Array.isArray(d.blocks)) return false;
-    blocks = d.blocks;
+    blocks = d.blocks.filter(validBlock);
     seq = d.seq || 1;
     for (const b of blocks) {
       const m = /_(\d+)$/.exec(b.id || '');
@@ -71,6 +67,23 @@ function load() {
     return true;
   } catch { return false; }
 }
+
+/* Блок валиден, если координаты в долях (0..1). Старые «клеточные» —
+   конвертируем на ходу, чтобы не терять прежние наработки. */
+function validBlock(b) {
+  return b && b.kind && typeof b.x === 'number' && typeof b.y === 'number';
+}
+function normalizeBlock(b) {
+  // Если x/y больше 1 — это старый формат в клетках, переводим в доли.
+  if (b.x > 1 || b.y > 1 || b.w > 1 || b.h > 1) {
+    b.x = b.x / 60; b.w = b.w / 60; b.y = b.y / 90; b.h = b.h / 90;
+  }
+  b.x = clamp01(b.x); b.y = clamp01(b.y);
+  b.w = Math.max(0.02, Math.min(1 - b.x, b.w || 0.1));
+  b.h = Math.max(0.02, Math.min(1 - b.y, b.h || 0.1));
+  return b;
+}
+const clamp01 = (v) => Math.max(0, Math.min(1, v));
 
 function newId(kind) { return `${kind}_${seq++}`; }
 
@@ -103,19 +116,25 @@ function buildPalette() {
 
 /* --------------------------------------------------------------- Действия */
 
+/** Размер по умолчанию в долях вьюпорта (из KIND_DEFAULTS в клетках). */
+function defaultSize(kind) {
+  const d = KIND_DEFAULTS[kind] || { w: 2, h: 2 };
+  return {
+    w: Math.max(0.03, d.w / 60),         // 60 клеток ≈ ширина вьюпорта
+    h: Math.max(0.03, d.h / 45)          // 45 шагов ≈ высота
+  };
+}
+
 function addBlock(kind, x, y) {
-  // Без явной координаты — в первую свободную «полосу» справа от крайнего
-  // блока, чтобы новые элементы не ложились друг на друга.
+  const { w, h } = defaultSize(kind);
   if (x == null || y == null) {
     const right = blocks.reduce((m, b) => Math.max(m, b.x + b.w), 0);
-    x = blocks.length ? right + 1 : 0;
-    y = 0;
+    x = blocks.length ? Math.min(1 - w, right + 0.01) : 0.01;
+    y = 0.02;
   }
-  const b = makeBlock(kind, {
-    x, y,
-    color: ACCENTS[(blocks.length) % ACCENTS.length]
-  });
-  clampBlock(SCREEN, b);
+  const b = makeBlock(kind, { x: 0, y: 0, color: ACCENTS[blocks.length % ACCENTS.length] });
+  Object.assign(b, { x: clamp01(x), y: clamp01(y), w, h });
+  normalizeBlock(b);
   blocks.push(b);
   selectedId = b.id;
   render();
@@ -135,9 +154,9 @@ function duplicateSelected() {
   if (!b) return;
   const copy = JSON.parse(JSON.stringify(b));
   copy.id = newId(b.kind);
-  copy.x = b.x + 1;
-  copy.y = b.y + 1;
-  clampBlock(SCREEN, copy);
+  copy.x = clamp01(b.x + 0.02);
+  copy.y = clamp01(b.y + 0.02);
+  normalizeBlock(copy);
   blocks.push(copy);
   selectedId = copy.id;
   render();
@@ -146,36 +165,72 @@ function duplicateSelected() {
 
 /* --------------------------------------------------------------- Отрисовка */
 
+/** Пиксельная геометрия блока внутри текущего вьюпорта. */
+function blockPx(b) {
+  const rect = viewportEl.getBoundingClientRect();
+  return {
+    left: b.x * rect.width, top: b.y * rect.height,
+    width: b.w * rect.width, height: b.h * rect.height
+  };
+}
+
 function render() {
   canvas.innerHTML = '';
-  const grid = document.createElement('div');
-  grid.className = 'b-grid';
-  canvas.appendChild(grid);
+  viewportEl = document.createElement('div');
+  viewportEl.className = 'b-viewport';
+  viewportEl.innerHTML = '<div class="b-grid"></div>';
+  canvas.appendChild(viewportEl);
+  fitViewport();
 
   for (const b of blocks) {
-    const node = renderBlock(SCREEN, b, PREVIEW);
+    normalizeBlock(b);
+    // Масштабируем «экран» так, чтобы свёрстанный по клеткам блокStyle
+    // давал пиксели вьюпорта: передаём масштаб через временный screen.
+    const sc = { rowHeight: 1, gap: 0 };
+    const node = renderBlock(sc, b, PREVIEW);
     node.classList.add('b-block');
     if (b.id === selectedId) node.classList.add('sel');
+    applyPx(node, b);
 
     node.addEventListener('pointerdown', (e) => {
       if (e.target.classList.contains('b-resize')) return;
       select(b.id, node);
       startDrag(e, b, node, 'move');
     });
-
     const handle = document.createElement('div');
     handle.className = 'b-resize';
     handle.addEventListener('pointerdown', (e) => startDrag(e, b, node, 'resize'));
     node.appendChild(handle);
-
-    canvas.appendChild(node);
+    viewportEl.appendChild(node);
   }
+
   renderProps();
+}
+
+/* Вьюпорт 16:9, вписан в доступную область холста (как экран в микшере). */
+function fitViewport() {
+  if (!viewportEl) return;
+  const cw = canvas.clientWidth - 28;
+  const ch = canvas.clientHeight - 28;
+  if (cw <= 0 || ch <= 0) return;
+  let w = cw, h = w * 9 / 16;
+  if (h > ch) { h = ch; w = h * 16 / 9; }
+  viewportEl.style.width = Math.round(w) + 'px';
+  viewportEl.style.height = Math.round(h) + 'px';
+}
+
+/** blockStyle() работает в «клетках»: здесь кладём напрямую пиксели из долей. */
+function applyPx(node, b) {
+  const p = blockPx(b);
+  node.style.left = p.left + 'px';
+  node.style.top = p.top + 'px';
+  node.style.width = p.width + 'px';
+  node.style.height = p.height + 'px';
 }
 
 function select(id, node) {
   selectedId = id;
-  canvas.querySelectorAll('.b-block.sel').forEach(e => e.classList.remove('sel'));
+  viewportEl.querySelectorAll('.b-block.sel').forEach(e => e.classList.remove('sel'));
   if (node) node.classList.add('sel');
   renderProps();
 }
@@ -184,25 +239,23 @@ function select(id, node) {
 
 function startDrag(e, b, node, mode) {
   e.preventDefault();
-  const cw = gridX(SCREEN), chh = gridY(SCREEN);
-  const start = { mx: e.clientX, my: e.clientY, x: b.x, y: b.y, w: b.w, h: b.h };
+  const rect = viewportEl.getBoundingClientRect();
+  const start = { mx: e.clientX, my: e.clientY, x: b.x, y: b.y, w: b.w, h: b.h, rect };
   const pid = e.pointerId;
 
   const move = (ev) => {
-    const dx = Math.round((ev.clientX - start.mx) / cw);
-    const dy = Math.round((ev.clientY - start.my) / chh);
+    const dx = (ev.clientX - start.mx) / start.rect.width;
+    const dy = (ev.clientY - start.my) / start.rect.height;
     if (mode === 'move') {
-      b.x = Math.max(0, start.x + dx);
-      b.y = Math.max(0, start.y + dy);
+      b.x = clamp01(start.x + dx);
+      b.y = clamp01(start.y + dy);
+      if (b.x + b.w > 1) b.x = 1 - b.w;
+      if (b.y + b.h > 1) b.y = 1 - b.h;
     } else {
-      b.w = Math.max(1, start.w + dx);
-      b.h = Math.max(1, start.h + dy);
+      b.w = Math.max(0.02, Math.min(1 - b.x, start.w + dx));
+      b.h = Math.max(0.02, Math.min(1 - b.y, start.h + dy));
     }
-    clampBlock(SCREEN, b);
-    node.style.left = b.x * cw + 'px';
-    node.style.top = b.y * chh + 'px';
-    node.style.width = b.w * cw + 'px';
-    node.style.height = b.h * chh + 'px';
+    applyPx(node, b);
     syncPropsPosition();
   };
   const up = () => {
@@ -227,25 +280,27 @@ function field(label, node) {
   return w;
 }
 
-function numInput(value, onInput, min = 0) {
+/** Поле геометрии в процентах (доли × 100). */
+function pctInput(value, onInput, min = 0, max = 100) {
   const i = document.createElement('input');
   i.type = 'number';
-  i.min = String(min);
-  i.value = String(value);
-  i.addEventListener('input', () => onInput(Number(i.value) || 0));
+  i.min = String(min); i.max = String(max); i.step = '1';
+  i.value = String(Math.round(value * 100));
+  i.addEventListener('input', () => {
+    onInput(clamp01((Number(i.value) || 0) / 100));
+  });
   return i;
 }
 
-const posRefs = {};   // поля x/y/w/h для живого обновления при драге
+const refs = {};
 
 function renderProps() {
   propsEl.innerHTML = '';
-  posRefs.x = posRefs.y = posRefs.w = posRefs.h = null;
+  refs.x = refs.y = refs.w = refs.h = null;
   const b = blocks.find(x => x.id === selectedId);
   if (!b) {
-    propsEl.appendChild(Object.assign(document.createElement('div'), {
-      className: 'b-empty', textContent: 'Выберите элемент на холсте'
-    }));
+    propsEl.appendChild(Object.assign(document.createElement('div'),
+      { className: 'b-empty', textContent: 'Выберите элемент на холсте' }));
     return;
   }
 
@@ -254,31 +309,27 @@ function renderProps() {
   head.innerHTML = `<b>${BLOCK_KINDS[b.kind]?.label || b.kind}</b><code>${b.kind}</code>`;
   propsEl.appendChild(head);
 
-  // Геометрия
   const geo = document.createElement('div');
   geo.className = 'b-row';
-  posRefs.x = numInput(b.x, v => { b.x = Math.max(0, v); clampBlock(SCREEN, b); render(); save(); });
-  posRefs.y = numInput(b.y, v => { b.y = Math.max(0, v); clampBlock(SCREEN, b); render(); save(); });
-  posRefs.w = numInput(b.w, v => { b.w = Math.max(1, v); clampBlock(SCREEN, b); render(); save(); }, 1);
-  posRefs.h = numInput(b.h, v => { b.h = Math.max(1, v); clampBlock(SCREEN, b); render(); save(); }, 1);
-  geo.append(field('X', posRefs.x), field('Y', posRefs.y),
-             field('Ш', posRefs.w), field('В', posRefs.h));
+  refs.x = pctInput(b.x, v => { b.x = v; reflow(b); });
+  refs.y = pctInput(b.y, v => { b.y = v; reflow(b); });
+  refs.w = pctInput(b.w, v => { b.w = Math.max(0.02, v); reflow(b); });
+  refs.h = pctInput(b.h, v => { b.h = Math.max(0.02, v); reflow(b); });
+  geo.append(field('X %', refs.x), field('Y %', refs.y),
+             field('Ш %', refs.w), field('В %', refs.h));
   propsEl.appendChild(geo);
 
-  // Цвет акцента
   const sw = document.createElement('div');
   sw.className = 'b-swatches';
   for (const c of ACCENTS) {
     const d = document.createElement('button');
     d.className = 'b-swatch' + (b.color === c ? ' on' : '');
     d.style.background = `var(${c})`;
-    d.title = c;
     d.addEventListener('click', () => { b.color = c; render(); save(); });
     sw.appendChild(d);
   }
   propsEl.appendChild(field('Цвет', sw));
 
-  // Подпись (для кнопки/тумблера/подписи)
   if ('text' in (b.props || {}) || ['button', 'toggle', 'label'].includes(b.kind)) {
     const t = document.createElement('input');
     t.type = 'text';
@@ -288,7 +339,6 @@ function renderProps() {
     propsEl.appendChild(field('Подпись', t));
   }
 
-  // Привязка к параметру (для элементы, которые умеют)
   const allowed = BINDABLE[b.kind] || [];
   if (allowed.length) {
     const sel = document.createElement('select');
@@ -308,7 +358,6 @@ function renderProps() {
     propsEl.appendChild(field('Привязка', sel));
   }
 
-  // Действия
   const acts = document.createElement('div');
   acts.className = 'b-actions';
   const dup = document.createElement('button'); dup.textContent = 'Дублировать'; dup.className = 'b-btn';
@@ -319,16 +368,21 @@ function renderProps() {
   propsEl.appendChild(acts);
 }
 
+function reflow(b) { normalizeBlock(b); render(); }
+
 function syncPropsPosition() {
   const b = blocks.find(x => x.id === selectedId);
   if (!b) return;
-  for (const k of ['x', 'y', 'w', 'h']) if (posRefs[k]) posRefs[k].value = String(b[k]);
+  if (refs.x) refs.x.value = String(Math.round(b.x * 100));
+  if (refs.y) refs.y.value = String(Math.round(b.y * 100));
+  if (refs.w) refs.w.value = String(Math.round(b.w * 100));
+  if (refs.h) refs.h.value = String(Math.round(b.h * 100));
 }
 
 /* --------------------------------------------------------------- Экспорт */
 
 function exportJSON() {
-  const text = JSON.stringify({ version: 1, blocks }, null, 2);
+  const text = JSON.stringify({ version: 2, viewport: '16:9', blocks }, null, 2);
   const blob = new Blob([text], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
@@ -344,7 +398,7 @@ function importJSON(file) {
     try {
       const d = JSON.parse(String(r.result));
       if (!Array.isArray(d.blocks)) throw new Error('нет поля blocks');
-      blocks = d.blocks;
+      blocks = d.blocks.filter(validBlock).map(normalizeBlock);
       selectedId = null;
       render(); save();
       flash('импортировано: ' + blocks.length + ' элем.');
@@ -359,24 +413,24 @@ function clearAll() {
   render(); save();
 }
 
-/* --------------------------------------------------------------- Холст: drop */
+/* --------------------------------------------------------------- События */
 
 canvas.addEventListener('dragover', (e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; });
 canvas.addEventListener('drop', (e) => {
   e.preventDefault();
   const kind = e.dataTransfer.getData('text/kind');
-  if (!kind) return;
-  const r = canvas.getBoundingClientRect();
-  const x = Math.max(0, Math.floor((e.clientX - r.left) / gridX(SCREEN)));
-  const y = Math.max(0, Math.floor((e.clientY - r.top) / gridY(SCREEN)));
+  if (!kind || !viewportEl) return;
+  const r = viewportEl.getBoundingClientRect();
+  const x = (e.clientX - r.left) / r.width;
+  const y = (e.clientY - r.top) / r.height;
   addBlock(kind, x, y);
 });
 
-// Клик по пустому месту — снять выделение.
 canvas.addEventListener('pointerdown', (e) => {
-  if (e.target === canvas || e.target.classList.contains('b-grid')) {
+  if (e.target === canvas || e.target.classList.contains('b-grid') ||
+      e.target === viewportEl) {
     selectedId = null;
-    canvas.querySelectorAll('.b-block.sel').forEach(x => x.classList.remove('sel'));
+    viewportEl?.querySelectorAll('.b-block.sel').forEach(x => x.classList.remove('sel'));
     renderProps();
   }
 });
@@ -386,15 +440,25 @@ window.addEventListener('keydown', (e) => {
   if (e.key === 'Delete' || e.key === 'Backspace') { removeSelected(); e.preventDefault(); }
   if (e.key === 'Escape') {
     selectedId = null;
-    canvas.querySelectorAll('.b-block.sel').forEach(x => x.classList.remove('sel'));
+    viewportEl?.querySelectorAll('.b-block.sel').forEach(x => x.classList.remove('sel'));
     renderProps();
   }
+});
+
+// При изменении размера окна вьюпорт меняет пиксели — перекладываем блоки.
+window.addEventListener('resize', () => {
+  if (!viewportEl) return;
+  fitViewport();
+  viewportEl.querySelectorAll('.b-block').forEach(node => {
+    const b = blocks.find(x => x.id === node.dataset.blockId);
+    if (b) applyPx(node, b);
+  });
 });
 
 /* --------------------------------------------------------------- Старт */
 
 buildPalette();
-if (!load()) { /* пустой холст при первом запуске */ }
+load();
 render();
 
 $('#bSave').addEventListener('click', save);

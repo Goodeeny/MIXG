@@ -690,7 +690,9 @@ props = buildPropertyPanel({
   onAdd: kind => editor.addBlock(kind, 0, editor.template().h),
   onDelete: () => editor.removeSelected(),
   onDuplicate: () => editor.duplicateSelected(),
-  onChanged: () => render(),
+  // Любая правка из панели (X/Y/Ш/В/…) может расширить полосу —
+  // подгоняем рамку шаблона, иначе блоки окажутся вне её.
+  onChanged: () => { editor.fitTemplate(); render(); },
   onZoneChange: kind => { editor.setActiveZone(kind); render(); }
 });
 document.body.appendChild(props.el);

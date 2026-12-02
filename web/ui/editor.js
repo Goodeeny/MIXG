@@ -148,7 +148,11 @@ export class LayoutEditor {
 
       // Перерисовка — ПОСЛЕ снятия обработчиков, и только если что-то менялось:
       // иначе клик по блоку вызывал полную переработку DOM без причины.
-      if (moved) this.onChange();
+      if (moved) {
+        // блок мог выйти за рамку полосы — расширяем её
+        this.fitTemplate();
+        this.onChange();
+      }
       this.onSelect(block, scope);
     };
 
@@ -175,14 +179,35 @@ export class LayoutEditor {
     if (h) h.remove();
   }
 
+  /* ------------------------- Размер шаблона ------------------------- */
+
+  /**
+   * Подогнать размер шаблона под его блоки.
+   *
+   * Без этого полоса «не росла» вслед за блоками: тянешь фейдер вниз или
+   * двигаешь кнопку — она оказывается ВНЕ полосы и налезает на соседнюю
+   * зону. Шаблон — это рамка полосы, он обязан вмещать всё содержимое.
+   */
+  fitTemplate() {
+    const tpl = this.template();
+    if (!tpl) return;
+    let w = 0, h = 0;
+    for (const b of tpl.blocks) {
+      w = Math.max(w, b.x + b.w);
+      h = Math.max(h, b.y + b.h);
+    }
+    // Пустой шаблон не должен схлопнуться в ноль.
+    tpl.w = Math.max(1, w);
+    tpl.h = Math.max(1, h);
+  }
+
   /* ------------------------- Добавление / удаление ------------------------- */
 
   addBlock(kind, x, y) {
     const tpl = this.template();
     const b = makeBlock(kind, { x: x ?? 0, y: y ?? 0 });
     tpl.blocks.push(b);
-    tpl.h = Math.max(tpl.h, b.y + b.h);
-    tpl.w = Math.max(tpl.w, b.x + b.w);
+    this.fitTemplate();
     this.onChange();
     return b;
   }
@@ -199,6 +224,7 @@ export class LayoutEditor {
       if (i >= 0) a.splice(i, 1);
     }
     this.clearSelection();
+    this.fitTemplate();
     this.onChange();
   }
 

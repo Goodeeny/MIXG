@@ -36,6 +36,10 @@ void collectSlots(const ModelArray<SlotModel, kMaxSlots>& slots, uint8_t count,
     }
 }
 
+} // namespace
+
+// Собирает цепочку вставок из слотов модели (не в анонимном namespace —
+// нужна снаружи, в PlanCompiler, для цепочки мастера).
 void buildChain(ChainNode* nodes, int capacity,
                 const ModelArray<SlotModel, kMaxSlots>& slots, uint8_t count,
                 int sampleRate, int period, int* chainCount, int* latency) {
@@ -45,8 +49,6 @@ void buildChain(ChainNode* nodes, int capacity,
     *chainCount = fillChain(nodes, capacity, specs, count, sampleRate, period);
     *latency    = chainLatency(nodes, *chainCount);
 }
-
-} // namespace
 
 int chainLatency(const ChainNode* chain, int count) noexcept {
     int sum = 0;

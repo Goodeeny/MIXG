@@ -73,6 +73,13 @@ std::unique_ptr<Plan> PlanCompiler::compile(const EngineModel& model,
                                      std::memory_order_relaxed);
     plan->master.emergencyMute.store(detail::paramFlag(model.master.emergencyMute) ? 1 : 0,
                                      std::memory_order_relaxed);
+    // Цепочка вставок мастера (как у канала).
+    {
+        int lat = 0;
+        detail::buildChain(plan->master.chain, kMaxSlots, model.master.slots,
+                           model.master.slotCount.load(std::memory_order_relaxed),
+                           sampleRate, frames, &plan->master.chainCount, &lat);
+    }
 
     // Соло-логика: считаем активные соло по стрипам и шинам.
     // Приглушение — параметр, его можно менять без пересборки плана.

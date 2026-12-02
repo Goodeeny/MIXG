@@ -37,6 +37,11 @@ void buildAux(const AuxModel& src, AuxNodeState& dst, int auxId,
 void buildFx(const FxModel& src, FxNodeState& dst, int fxId,
              int sampleRate, int frames);
 
+// Построить цепочку вставок из слотов модели.
+void buildChain(ChainNode* nodes, int capacity,
+                const ModelArray<SlotModel, kMaxSlots>& slots, uint8_t count,
+                int sampleRate, int period, int* chainCount, int* latency);
+
 // Задержка ядра с учётом bypass (байпас не тянет PDC).
 int chainLatency(const ChainNode* chain, int count) noexcept;
 

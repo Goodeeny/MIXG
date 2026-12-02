@@ -325,6 +325,10 @@ Session::SlotRef Session::slotRef(const std::string& kind, int index) noexcept {
     } else if (kind == "fx" && index < model_.fxCount.load()) {
         r.slots = &model_.fx[static_cast<size_t>(index)].slots;
         r.count = &model_.fx[static_cast<size_t>(index)].slotCount;
+    } else if (kind == "master") {
+        // У мастера один экземпляр — index всегда 0.
+        r.slots = &model_.master.slots;
+        r.count = &model_.master.slotCount;
     }
     return r;
 }
@@ -336,6 +340,7 @@ ChainNode* Session::chainOf(const std::string& kind, int ch) noexcept {
     if (kind == "bus"   && ch < p->buses.size())  return p->buses[ch].chain;
     if (kind == "aux"   && ch < p->auxes.size())  return p->auxes[ch].chain;
     if (kind == "fx"    && ch < p->fx.size())     return p->fx[ch].chain;
+    if (kind == "master")                        return p->master.chain;
     return nullptr;
 }
 
@@ -345,6 +350,7 @@ static int chainCountOf(Plan* p, const std::string& kind, int ch) noexcept {
     if (kind == "bus"   && ch < p->buses.size())  return p->buses[ch].chainCount;
     if (kind == "aux"   && ch < p->auxes.size())  return p->auxes[ch].chainCount;
     if (kind == "fx"    && ch < p->fx.size())     return p->fx[ch].chainCount;
+    if (kind == "master")                        return p->master.chainCount;
     return 0;
 }
 

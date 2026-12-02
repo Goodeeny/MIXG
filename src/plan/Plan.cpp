@@ -3,10 +3,12 @@
 #include "core/Dsp.h"
 #include "plan/AuxFxRun.h"
 #include "plan/BusRun.h"
+#include "plan/BusFxRun.h"
 #include "plan/PlanMatrix.h"
 #include "plan/PlanRouting.h"
 #include "plan/StripRun.h"
 #include "plan/Solo.h"
+#include "plan/KernelRegistry.h"
 
 #include <algorithm>
 #include <cmath>
@@ -92,7 +94,12 @@ int Plan::run(const float* const* in, int numIn,
                       soloAttenuation(f.solo.load(std::memory_order_relaxed) != 0,
                                       soloCount, soloMuteDb), frames);
 
-    // Мастер: gain, панорама и клип. Параметры читаются один раз на блок.
+    // Мастер: сначала цепочка вставок (EQ/комп/гейт мастера), затем gain,
+    // панорама и клип. Параметры читаются один раз на блок.
+    if (master.chainCount > 0)
+        detail::runChain(master.chain, master.chainCount, masterL, masterR,
+                         static_cast<PFrames>(n));
+
     const float gainTarget = dbToLin(master.gainDb.load(std::memory_order_relaxed));
     const float panM       = master.pan.load(std::memory_order_relaxed);
     const float panLT      = panM > 0.0f ? 1.0f - panM : 1.0f;
@@ -184,6 +191,12 @@ Plan::~Plan() {
     for (int i = 0; i < buses.size(); ++i)  detail::freeBus(buses[i]);
     for (int i = 0; i < auxes.size(); ++i)  detail::freeAux(auxes[i]);
     for (int i = 0; i < fx.size(); ++i)     detail::freeFx(fx[i]);
+    for (int k = 0; k < master.chainCount; ++k) {
+        freeKernelState(master.chain[k].desc, master.chain[k].state);
+        master.chain[k].state = nullptr;
+        master.chain[k].desc = nullptr;
+    }
+    master.chainCount = 0;
     for (int i = 0; i < outs.size(); ++i) {
         delete[] outs[i].pdc.buf;
         outs[i].pdc.buf = nullptr;

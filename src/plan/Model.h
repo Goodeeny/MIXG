@@ -111,6 +111,9 @@ struct MasterModel {
     Param limiterThresh;   // dB, 0 = без лимитера
     std::atomic<uint8_t> emergencyMute{0};
     std::atomic<float>   soloAttnDb{-12.0f};
+    // Цепочка вставок мастера (как у канала): до гейна/панорамы.
+    ModelArray<SlotModel, kMaxSlots> slots;
+    std::atomic<uint8_t> slotCount{0};
 };
 
 struct EngineModel {

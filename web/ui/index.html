@@ -281,7 +281,7 @@ async function refreshState() {
       emergency: !!st.master?.emergency_mute,
       soloMuteDb: st.master?.solo_mute_db ?? -12,
       peakDb: st.master?.peak_db ?? -60,
-      slots: []
+      slots: st.master?.slots || []
     };
     session.ready = true;
     render();
@@ -561,6 +561,9 @@ function kindOf(item) {
   return 'strip';
 }
 
+// Индекс сущности для API слотов. У мастера своего id нет — всегда 0.
+function slotCh(item) { return item && item.id != null ? item.id : 0; }
+
 function renderEdit(screen) {
   const items = EDIT_SOURCES();
   if (editIndex >= items.length) editIndex = 0;
@@ -580,7 +583,6 @@ function renderEdit(screen) {
     templateScreen: mixScreen,
     session: { kind: activeZone, items },
     activeIndex: editIndex,
-    slotsEnabled: activeZone !== 'master',
     onSelectIndex: i => {
       editIndex = i;
       const it = items[i];
@@ -602,7 +604,7 @@ function renderEdit(screen) {
     onSlotReplace: i => pickPlugin(i, items[editIndex], /*replace=*/true),
     onSlotClear: async i => {
       try {
-        await api.slotRemove(items[editIndex].id, i, kindOf(items[editIndex]));
+        await api.slotRemove(slotCh(items[editIndex]), i, kindOf(items[editIndex]));
         toast(`Слот ${i + 1} очищен`);
         await refreshState();
       } catch (e) { toast(e.message, true); }
@@ -613,7 +615,7 @@ function renderEdit(screen) {
       // explicit — новое состояние (кнопка BYPASS); без него — переключение (меню).
       const bypass = explicit === undefined ? !slot.bypass : !!explicit;
       try {
-        await api.slotBypass(items[editIndex].id, i, bypass, kindOf(items[editIndex]));
+        await api.slotBypass(slotCh(items[editIndex]), i, bypass, kindOf(items[editIndex]));
         await refreshState();
       } catch (e) { toast(e.message, true); }
     },
@@ -622,7 +624,7 @@ function renderEdit(screen) {
     onSlotParam: async (item, slotIdx, paramIdx, value) => {
       const kind = kindOf(item);
       try {
-        await api.slotParam(item.id, slotIdx, paramIdx, value, kind);
+        await api.slotParam(slotCh(item), slotIdx, paramIdx, value, kind);
         const slot = (item.slots || [])[slotIdx];
         if (slot) (slot.values ||= [])[paramIdx] = value;
       } catch (e) { toast(e.message, true); }
@@ -656,13 +658,13 @@ function renderEdit(screen) {
     onSlotMoveLeft: async i => {
       if (i <= 0) return;
       try {
-        await api.slotMove(items[editIndex].id, i, i - 1, kindOf(items[editIndex]));
+        await api.slotMove(slotCh(items[editIndex]), i, i - 1, kindOf(items[editIndex]));
         await refreshState();
       } catch (e) { toast(e.message, true); }
     },
     onSlotMoveRight: async i => {
       try {
-        await api.slotMove(items[editIndex].id, i, i + 1, kindOf(items[editIndex]));
+        await api.slotMove(slotCh(items[editIndex]), i, i + 1, kindOf(items[editIndex]));
         await refreshState();
       } catch (e) { toast(e.message, true); }
     },
@@ -690,7 +692,7 @@ function renderEdit(screen) {
 
     // CLAP: параметры запрашиваем у движка асинхронно, после монтирования.
     clapParamLoader: async (item, slotIdx, kind) => {
-      const r = await api.slotParams(kind || kindOf(item), item.id, slotIdx);
+      const r = await api.slotParams(kind || kindOf(item), slotCh(item), slotIdx);
       return r?.params || [];
     },
 
@@ -728,11 +730,11 @@ async function pickPlugin(slotIndex, item, replace = false) {
     slotLabel: `Слот ${slotIndex + 1}`,
     onPick: async (sel) => {
       const kind = kindOf(item);
-      if (replace) await api.slotRemove(item.id, slotIndex, kind);
+      if (replace) await api.slotRemove(slotCh(item), slotIndex, kind);
       if (sel.kind === 'native') {
-        await api.slotAdd(item.id, sel.type, kind);
+        await api.slotAdd(slotCh(item), sel.type, kind);
       } else {
-        await api.slotAddPlugin(item.id, sel.path, sel.id, kind);
+        await api.slotAddPlugin(slotCh(item), sel.path, sel.id, kind);
       }
       toast(`${sel.name} → слот ${slotIndex + 1}`);
       await refreshState();

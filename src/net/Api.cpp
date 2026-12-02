@@ -251,7 +251,8 @@ bool Api::start(const std::string& bindAddr, int port, std::string& err) {
                 { "limiter_db", m.master.limiterThresh.value.load() },
                 { "emergency_mute", !!m.master.emergencyMute.load() },
                 { "solo_mute_db", m.master.soloAttnDb.load() },
-                { "peak_db", p ? p->master.masterPeakDb.load() : -60.0f }
+                { "peak_db", p ? p->master.masterPeakDb.load() : -60.0f },
+                { "slots", slotsOf(m.master.slots, m.master.slotCount.load()) }
             } },
             { "revision", m.revision.load() },
             { "latency_samples", p ? p->latencySamples : 0 },
@@ -416,6 +417,8 @@ bool Api::start(const std::string& bindAddr, int port, std::string& err) {
                     start = p->auxes[ch].chain;  count = p->auxes[ch].chainCount;
                 } else if (kind == "fx" && ch < p->fx.size()) {
                     start = p->fx[ch].chain;     count = p->fx[ch].chainCount;
+                } else if (kind == "master") {
+                    start = p->master.chain;      count = p->master.chainCount;
                 }
                 if (start && slot < count)
                     start[slot].bypass.store(on, std::memory_order_relaxed);
@@ -1020,6 +1023,8 @@ svr->Delete("/api/session/remove", [](const httplib::Request& req, httplib::Resp
                 node = p->auxes[ch].chain;  count = p->auxes[ch].chainCount;
             } else if (kind == "fx" && ch < p->fx.size()) {
                 node = p->fx[ch].chain;     count = p->fx[ch].chainCount;
+            } else if (kind == "master") {
+                node = p->master.chain;      count = p->master.chainCount;
             }
             if (node && slot < count) {
                 // CLAP — только если ЭТО CLAP-слот (по типу из модели).
@@ -1073,6 +1078,7 @@ svr->Delete("/api/session/remove", [](const httplib::Request& req, httplib::Resp
             else if (kind == "bus" && ch < p->buses.size()) { node = p->buses[ch].chain; count = p->buses[ch].chainCount; }
             else if (kind == "aux" && ch < p->auxes.size()) { node = p->auxes[ch].chain; count = p->auxes[ch].chainCount; }
             else if (kind == "fx"  && ch < p->fx.size())    { node = p->fx[ch].chain;    count = p->fx[ch].chainCount; }
+            else if (kind == "master")                    { node = p->master.chain;    count = p->master.chainCount; }
             if (node && slot >= 0 && slot < count) {
                 const int mn = node[slot].meterCount.load(std::memory_order_relaxed);
                 for (int m = 0; m < mn; ++m)

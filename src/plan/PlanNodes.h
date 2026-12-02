@@ -250,6 +250,10 @@ struct MasterNodeState {
     std::atomic<float> masterPeakL{-60.0f};
     std::atomic<float> masterPeakR{-60.0f};
     std::atomic<uint8_t> masterClip{0};
+
+    // Цепочка вставок мастера (до гейна/панорамы).
+    int       chainCount = 0;
+    ChainNode chain[kMaxSlots];
 };
 
 } // namespace mixg

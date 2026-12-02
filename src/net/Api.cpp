@@ -19,6 +19,44 @@
 using json = nlohmann::json;
 
 namespace mixg {
+namespace {
+
+// SlotModel содержит std::atomic и не копируется. Для перестановки слотов
+// нужен снимок: тип, id плагина, bypass, значения параметров.
+struct SlotSnapshot {
+    std::string type;
+    std::string pluginId;
+    uint8_t     bypass = 0;
+    uint8_t     valueCount = 0;
+    float       values[kMaxKernelParams]{};
+};
+
+SlotSnapshot snapshotSlot(const SlotModel& src) {
+    SlotSnapshot s;
+    s.type = src.type;
+    s.pluginId = src.pluginId;
+    s.bypass = src.bypass.load(std::memory_order_relaxed);
+    s.valueCount = src.valueCount.load(std::memory_order_relaxed);
+    for (int i = 0; i < s.valueCount; ++i)
+        s.values[i] = src.values[i].value.load(std::memory_order_relaxed);
+    return s;
+}
+
+void restoreSlot(SlotModel& dst, const SlotSnapshot& s) {
+    dst.type = s.type;
+    dst.pluginId = s.pluginId;
+    dst.bypass.store(s.bypass, std::memory_order_relaxed);
+    for (int i = 0; i < s.valueCount; ++i)
+        dst.values[i].value.store(s.values[i], std::memory_order_relaxed);
+    dst.valueCount.store(s.valueCount, std::memory_order_relaxed);
+}
+
+void copySlot(SlotModel& dst, const SlotModel& src) {
+    if (&dst == &src) return;
+    restoreSlot(dst, snapshotSlot(src));
+}
+
+} // namespace
 
 Api::Api(Session& s) : session_(s) {}
 
@@ -439,6 +477,39 @@ bool Api::start(const std::string& bindAddr, int port, std::string& err) {
 
             json r = { { "ok", true }, { "value", clamped } };
             res.set_content(r.dump(), "application/json");
+        } catch (const std::exception&) { res.status = 400; }
+    });
+
+    // POST /api/slot/move {"ch":0,"kind":"strip","from":0,"to":2}
+    // Перестановка слота: порядок обработки меняется, поэтому пересборка.
+    svr->Post("/api/slot/move", [this](const httplib::Request& req, httplib::Response& res) {
+        try {
+            auto j = json::parse(req.body);
+            EngineModel& m = session_.model();
+            const int ch   = j.value("ch", -1);
+            const int from = j.value("from", -1);
+            const int to   = j.value("to", -1);
+            const std::string kind = j.value("kind", "strip");
+
+            auto ref = session_.slotRef(kind, ch);
+            if (!ref.slots) { res.status = 400; return; }
+            const int n = ref.count->load();
+            if (from < 0 || from >= n || to < 0 || to >= n || from == to) { res.status = 400; return; }
+
+            // Сдвиг на месте: параметры и CLAP-состояние едут вместе со слотом.
+            auto& sl = *ref.slots;
+            if (from < to) {
+                const SlotSnapshot tmp = snapshotSlot(sl[from]);
+                for (int i = from; i < to; ++i) copySlot(sl[i], sl[i + 1]);
+                restoreSlot(sl[to], tmp);
+            } else {
+                const SlotSnapshot tmp = snapshotSlot(sl[from]);
+                for (int i = from; i > to; --i) copySlot(sl[i], sl[i - 1]);
+                restoreSlot(sl[to], tmp);
+            }
+            m.bumpRevision();
+            session_.requestRecompile();
+            res.set_content(R"({"ok":true})", "application/json");
         } catch (const std::exception&) { res.status = 400; }
     });
 

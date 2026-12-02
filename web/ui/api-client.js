@@ -54,7 +54,9 @@ export const api = {
   slotBypass:    (ch, slot, bypass, kind = 'strip') => post('/api/slot/bypass', { ch, slot, bypass, kind }),
   slotParam:     (ch, slot, param, value, kind = 'strip') =>
     post('/api/slot/param', { ch, slot, param, value, kind }),
-  /** Параметры CLAP-плагина в слоте: {params:[{index,id,name,min,max,def,value}]} */
+  /** Перестановка слота: порядок обработки меняется (пересборка плана). */
+  slotMove:      (ch, from, to, kind = 'strip') =>
+    post('/api/slot/move', { ch, kind, from, to }),
   slotParams:    (kind, ch, slot) =>
     j(`/api/slot/params?kind=${encodeURIComponent(kind)}&ch=${ch}&slot=${slot}`),
   slotAddPlugin: (ch, path, id, kind = 'strip') =>

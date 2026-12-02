@@ -389,7 +389,8 @@ function cfgPane(item, kind, { onUpdate, busItems, onDelete } = {}) {
 export function renderEditScreen({
   screen, session, activeIndex, onSelectIndex, onSlotPick, onSlotSkip, onTabChange,
   onSlotReplace, onSlotClear, onSlotToggleBypass, onSlotParam, onCfgChange,
-  cfgKindOf, cfgBusItems, clapParamLoader, onEntityDelete
+  cfgKindOf, cfgBusItems, clapParamLoader, onEntityDelete,
+  onSlotMoveLeft, onSlotMoveRight
 }) {
   const root = el('div', 'edit-screen');
 
@@ -413,10 +414,11 @@ export function renderEditScreen({
       if (onTabChange) onTabChange(i);
     });
     if (i > 0) {
-      // Долгий тап по вкладке слота — меню (заглушка до следующего шага)
+      // Долгий тап по вкладке слота — меню слота.
       let timer = null;
       t.addEventListener('pointerdown', () => {
-        timer = setTimeout(() => showSlotMenu(t, i - 1, onSlotReplace, onSlotClear, onSlotToggleBypass), 600);
+        timer = setTimeout(() => showSlotMenu(t, i - 1, onSlotReplace, onSlotClear,
+          onSlotToggleBypass, onSlotMoveLeft, onSlotMoveRight, nSlots), 600);
       });
       ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev =>
         t.addEventListener(ev, () => clearTimeout(timer)));
@@ -496,12 +498,15 @@ export function renderEditScreen({
 
 /* ---------- Долгий тап по вкладке слота: меню слота ---------- */
 // Пункты без обработчика показываются приглушёнными, а не молча ничего не делают.
-function showSlotMenu(anchor, slotIdx, onReplace, onClear, onBypass) {
+function showSlotMenu(anchor, slotIdx, onReplace, onClear, onBypass, onMoveLeft, onMoveRight, slotCount) {
   const items = [
     ['Заменить плагин', onReplace ? () => onReplace(slotIdx) : null],
     ['Очистить слот',   onClear   ? () => onClear(slotIdx)   : null],
-    ['Переместить ▸', null],
-    ['Копировать в канал…', null],
+    // Порядок обработки важен: гейт до компрессора и наоборот дают разный звук.
+    ['Переместить ◀ влево', (onMoveLeft && slotIdx > 0) ? () => onMoveLeft(slotIdx) : null],
+    ['Переместить ▶ вправо',
+      (onMoveRight && slotCount != null && slotIdx < slotCount - 1)
+        ? () => onMoveRight(slotIdx) : null],
     ['Bypass',           onBypass  ? () => onBypass(slotIdx)  : null]
   ];
   const menu = el('div', 'slot-menu');

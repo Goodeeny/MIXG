@@ -78,7 +78,7 @@ export function renderRouting({ data, handlers = {}, tab = 'in' }) {
 
   // ---- подвкладки ----
   const tabs = el('div', 'patch-tabs');
-  const panes = {};
+  const panes = {};   // k → pane-элемент; заполняется при создании панелей ниже
   [['in', 'IN'], ['buses', 'BUSES'], ['out', 'OUT']].forEach(([k, lbl]) => {
     const b = el('button', 'patch-tab' + (k === tab ? ' active' : ''), lbl);
     b.dataset.pt = k;
@@ -91,6 +91,7 @@ export function renderRouting({ data, handlers = {}, tab = 'in' }) {
 
   // ---- IN ----
   const inPane = el('div', 'patch-pane');
+  panes.in = inPane;
   inPane.style.display = tab === 'in' ? 'block' : 'none';
   {
     const bar = el('div', 'patch-bar');
@@ -100,10 +101,8 @@ export function renderRouting({ data, handlers = {}, tab = 'in' }) {
     inPane.appendChild(bar);
     if (!chans.length) inPane.appendChild(el('div', 'patch-empty', 'Нет каналов — нажмите + Канал.'));
     else {
-      const head = el('td', 'rowlbl', 'IN \\ CH');
       const hr = el('tr');
-      const corner = el('th', 'rowlbl', 'IN \\ CH');
-      hr.appendChild(corner);
+      hr.appendChild(el('th', 'rowlbl', 'IN \\ CH'));
       chans.forEach(c => {
         const sub = c.input >= 0 ? ('In ' + (c.input + 1)) : '—';
         hr.appendChild(colHead(c.name || ('CH ' + (c.id + 1)), sub,
@@ -128,6 +127,7 @@ export function renderRouting({ data, handlers = {}, tab = 'in' }) {
 
   // ---- BUSES ----
   const busPane = el('div', 'patch-pane');
+  panes.buses = busPane;
   busPane.style.display = tab === 'buses' ? 'block' : 'none';
   {
     const bar = el('div', 'patch-bar');
@@ -206,6 +206,7 @@ export function renderRouting({ data, handlers = {}, tab = 'in' }) {
 
   // ---- OUT ----
   const outPane = el('div', 'patch-pane');
+  panes.out = outPane;
   outPane.style.display = tab === 'out' ? 'block' : 'none';
   {
     const bar = el('div', 'patch-bar');

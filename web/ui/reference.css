@@ -518,19 +518,27 @@ body.gesturing .props-panel{pointer-events:none;opacity:.85}
 .patch-hint{font:600 11px ui-monospace,monospace;color:var(--faint)}
 .patch-empty{color:var(--faint);font:13px 'Segoe UI';padding:10px}
 .patch-tbl{border-collapse:separate;border-spacing:0;font-size:12px}
-.patch-tbl th,.patch-tbl td{padding:0;text-align:center}
-.patch-tbl thead th{position:sticky;top:0;z-index:2;background:#1b1d22;border-bottom:1px solid #2a2d33}
+.patch-tbl th,.patch-tbl td{padding:0;text-align:center;vertical-align:middle}
+.patch-tbl thead th{position:sticky;top:0;z-index:2;background:#1b1d22;
+  border-bottom:1px solid #2a2d33;height:84px;vertical-align:bottom}
 .patch-tbl .rowlbl{color:var(--txt);font-weight:600;background:#14161a;position:sticky;left:0;z-index:1;
-  padding:4px 10px;text-align:right;white-space:nowrap;border-right:1px solid #2a2d33}
-.collbl-wrap{display:flex;flex-direction:column;align-items:center;padding:2px}
+  padding:4px 10px;text-align:right;white-space:nowrap;border-right:1px solid #2a2d33;
+  min-width:74px;height:32px}
+.patch-tbl thead .rowlbl{vertical-align:bottom}
+.collbl-wrap{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:2px;
+  padding:0 2px;width:34px;position:relative}
 .collbl{writing-mode:vertical-rl;transform:rotate(180deg);font:600 11px 'Segoe UI';color:var(--dim);
-  max-height:120px;overflow:hidden;padding:4px 0}
-.collbl-sub{font:600 9px ui-monospace,monospace;color:var(--faint)}
-.coldel{font:700 12px 'Segoe UI';color:#ff8a8a;background:transparent;border:0;cursor:pointer;padding:0 4px}
-.xpt{width:32px;height:30px;margin:1px;border-radius:7px;cursor:pointer;font-size:13px;
+  max-height:56px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.collbl-sub{font:600 9px ui-monospace,monospace;color:var(--faint);line-height:1}
+.coldel{position:absolute;top:-1px;right:-1px;width:14px;height:14px;display:flex;align-items:center;
+  justify-content:center;font:700 10px 'Segoe UI';color:#ff8a8a;background:#1b1d22;
+  border:1px solid #2a2d33;border-radius:4px;cursor:pointer;line-height:1;opacity:.6}
+.coldel:hover{opacity:1;border-color:#ff8a8a}
+.xpt{width:32px;height:32px;margin:0;border-radius:7px;cursor:pointer;font-size:13px;
   color:var(--faint);background:#1a1d23;border:1px solid #2a2d33}
 .xpt:hover{border-color:#4b8d6a}
 .xpt.on{background:#1f4d33;border-color:#00b34d;color:#3ddc84}
+.patch-tbl tbody td{padding:1px 2px}
 .patch-sends{margin-top:18px}
 .patch-h{font:700 12px 'Segoe UI';letter-spacing:1px;color:var(--ok,#3ddc84);margin:0 0 8px}
 .send-cell{padding:2px}

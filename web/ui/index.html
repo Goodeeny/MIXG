@@ -871,8 +871,28 @@ async function pollStatus() {
 startMeterPolling(m => { meters = m; applyMeters(); }, 50);
 setInterval(pollStatus, 1000);
 
-/* старт */
+/* ==========================================================================
+   Старт: подхватываем сохранённую раскладку
+   ==========================================================================
+   Без этого вид сбрасывался к дефолтному при каждом обновлении страницы:
+   звук восстанавливался (он в движке), а раскладка — нет, хотя она лежит в
+   том же файле сессии. */
+async function restoreLastSession() {
+  try {
+    const { sessions } = await api.sessionList();
+    if (!sessions || !sessions.length) return;
+    // Берём сессию, с которой работали (или единственную).
+    const name = sessions.includes(currentSession) ? currentSession : sessions[0];
+    const { layout: doc } = await api.sessionLayout(name).catch(() => ({ layout: null }));
+    if (!doc) return;
+    currentSession = name;
+    layout = M.importLayout(JSON.stringify(doc));
+    editor.screen = screenFor(currentMode);
+  } catch { /* нет сохранённой сессии — остаёмся на дефолтной */ }
+}
+
+await restoreLastSession();
 pollStatus();
-refreshState();
+await refreshState();
 </script>
 </body></html>

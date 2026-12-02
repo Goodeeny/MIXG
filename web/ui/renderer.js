@@ -11,7 +11,7 @@
    ========================================================================== */
 
 import {
-  BLOCK_KINDS, ZONE_KINDS, blockStyle, gridX, gridY
+  BLOCK_KINDS, ZONE_KINDS, blockStyle, gridX, gridY, resolveStrip
 } from './layout-model.js';
 
 /* ---------- Canvas-рисование кноба (1:1 из референса) ---------- */
@@ -415,7 +415,14 @@ export function renderStrip(screen, template, ctx) {
   strip.style.padding = '0';
   strip.style.setProperty('--fc', `var(${ctx.color || '--a1'})`);
 
-  template.blocks.forEach(b => strip.appendChild(renderBlock(screen, b, ctx)));
+  // Адаптив по высоте: тело тянется, низ прижат (anchor:'bottom').
+  for (const { b, y, h } of resolveStrip(template)) {
+    const node = renderBlock(screen, b, ctx);
+    // Переопределяем вертикаль из resolveStrip (горизонталь — из blockStyle).
+    node.style.top = (y * gridY(screen)) + 'px';
+    node.style.height = (h * gridY(screen)) + 'px';
+    strip.appendChild(node);
+  }
   return strip;
 }
 

@@ -13,39 +13,39 @@
   html,body{margin:0;height:100%;overflow:hidden}
   body{display:grid;grid-template-rows:1fr 1fr 10fr;overflow:hidden}
 
-  .top{grid-row:1;display:flex;align-items:center;gap:10px;padding:0 18px;
+  .top{grid-row:1;display:flex;align-items:center;gap:calc(var(--u)*0.4);padding:0 calc(var(--u)*0.7);
        border-bottom:1px solid var(--edge);background:rgba(20,22,26,.86);z-index:10;min-height:0}
-  .subtop{grid-row:2;display:flex;align-items:center;gap:10px;padding:0 14px;
+  .subtop{grid-row:2;display:flex;align-items:center;gap:calc(var(--u)*0.4);padding:0 calc(var(--u)*0.55);
        border-bottom:1px solid var(--edgeLo);background:rgba(17,19,23,.9);min-height:0;overflow:hidden}
   /* Тело (10/12): лента 10/12 ширины + мастер 1/12 + панель 1/12. */
   .mix-body{grid-row:3;min-height:0;display:grid;
        grid-template-columns:10fr 1fr 1fr;gap:0} 
-  .brand{font:700 16px 'Segoe UI';letter-spacing:4px;color:var(--dim);margin-right:10px}
-  .modes{display:flex;gap:4px}
-  .mode{font:700 12.5px 'Segoe UI';letter-spacing:1.4px;height:32px;padding:0 18px;
-        border-radius:6px;cursor:pointer;color:var(--faint);text-transform:uppercase;
+  .brand{font:700 calc(var(--u)*0.62) 'Segoe UI';letter-spacing:.16em;color:var(--dim);margin-right:calc(var(--u)*0.4)}
+  .modes{display:flex;gap:calc(var(--u)*0.16)}
+  .mode{font:700 var(--fs) 'Segoe UI';letter-spacing:.06em;height:calc(var(--u)*1.25);padding:0 calc(var(--u)*0.7);
+        border-radius:calc(var(--u)*0.25);cursor:pointer;color:var(--faint);text-transform:uppercase;
         background:transparent;border:1px solid transparent}
   .mode:hover{color:var(--dim);background:rgba(255,255,255,.03)}
   .mode.active{color:var(--info);border-color:rgba(79,195,247,.45);
                background:rgba(79,195,247,.08)}
   .grow{flex:1}
-  .stat{display:flex;align-items:center;gap:7px;
-        font:12px ui-monospace,monospace;color:var(--faint)}
+  .stat{display:flex;align-items:center;gap:calc(var(--u)*0.27);
+        font:calc(var(--u)*0.48) ui-monospace,monospace;color:var(--faint)}
   .stat.bad{color:var(--danger)}
   .stat.warn{color:var(--warn)}
   /* Точка-индикатор: главное, что нужно видеть сбоку от сцены. */
-  .stat-dot{width:7px;height:7px;border-radius:50%;background:var(--faint);flex:0 0 auto}
+  .stat-dot{width:calc(var(--u)*0.27);height:calc(var(--u)*0.27);border-radius:50%;background:var(--faint);flex:0 0 auto}
   .stat.live .stat-dot{background:#3ddc84;box-shadow:0 0 7px rgba(61,220,132,.75)}
   .stat.warn .stat-dot{background:var(--warn);box-shadow:0 0 7px rgba(255,183,77,.6)}
   .stat.bad  .stat-dot{background:var(--danger);box-shadow:0 0 7px rgba(255,107,107,.6)}
-  .btn-editor{font:700 12.5px 'Segoe UI';letter-spacing:1px;height:32px;padding:0 16px;
-    border-radius:6px;cursor:pointer;text-transform:uppercase;
+  .btn-editor{font:700 var(--fs) 'Segoe UI';letter-spacing:.05em;height:calc(var(--u)*1.25);padding:0 calc(var(--u)*0.62);
+    border-radius:calc(var(--u)*0.25);cursor:pointer;text-transform:uppercase;
     background:linear-gradient(180deg,var(--raised),var(--panel2));
     border:1px solid var(--edgeHi);color:var(--dim)}
   .btn-editor.on{background:linear-gradient(180deg,#4fc3f7,#0288d1);border-color:#81d4fa;
     color:#04222e;box-shadow:0 0 16px rgba(79,195,247,.4)}
-  .btn-start{font:700 12.5px 'Segoe UI';letter-spacing:1px;height:32px;padding:0 16px;
-    border-radius:6px;cursor:pointer;text-transform:uppercase;color:#04220f;
+  .btn-start{font:700 var(--fs) 'Segoe UI';letter-spacing:.05em;height:calc(var(--u)*1.25);padding:0 calc(var(--u)*0.62);
+    border-radius:calc(var(--u)*0.25);cursor:pointer;text-transform:uppercase;color:#04220f;
     background:linear-gradient(180deg,#3ddc84,#1f9b57);border:1px solid #63e5a0}
   .btn-start.stop{background:linear-gradient(180deg,#ff6b6b,#c62828);border-color:#ff9a9a;
     color:#2a0505}
@@ -67,21 +67,21 @@
   .deck{scrollbar-width:none;overscroll-behavior:contain}
   .deck::-webkit-scrollbar{width:0;height:0}
   /* Стадия MIX: зоны в строку; масштабируется JS'ом (fitStage). */
-  .stage{display:flex;align-items:flex-start;gap:10px;width:max-content;height:100%;
+  .stage{display:flex;align-items:flex-start;gap:calc(var(--u)*0.4);width:max-content;height:100%;
          will-change:transform}
   .stage .zone-wrap{display:flex;flex-direction:column;align-items:flex-start;height:100%}
   .stage .zone{display:flex;height:100%}
   .deck .zone{display:flex}
-  .zone-label{font:600 10.5px 'Segoe UI';letter-spacing:1.4px;color:var(--faint);
-              text-transform:uppercase;margin:0 0 8px 4px}
+  .zone-label{font:600 calc(var(--u)*0.44) 'Segoe UI';letter-spacing:.06em;color:var(--faint);
+              text-transform:uppercase;margin:0 0 calc(var(--u)*0.3) calc(var(--u)*0.16)}
   .zone-wrap{display:flex;flex-direction:column;align-items:flex-start}
   .hint{position:fixed;left:12px;bottom:52px;font:600 10.5px ui-monospace,monospace;
         color:var(--info);background:rgba(79,195,247,.1);border:1px solid rgba(79,195,247,.3);
         padding:4px 9px;border-radius:5px;z-index:70}
-  .toast{position:fixed;right:16px;bottom:60px;z-index:200;display:flex;flex-direction:column;
-         gap:8px;align-items:flex-end}
+  .toast{position:fixed;right:calc(var(--u)*0.6);bottom:calc(var(--u)*2.3);z-index:200;display:flex;flex-direction:column;
+         gap:calc(var(--u)*0.3);align-items:flex-end}
   .toast div{background:rgba(20,22,26,.96);border:1px solid var(--edgeHi);color:var(--txt);
-    padding:9px 14px;border-radius:7px;font:13px 'Segoe UI';box-shadow:0 8px 24px rgba(0,0,0,.5)}
+    padding:calc(var(--u)*0.35) calc(var(--u)*0.55);border-radius:calc(var(--u)*0.27);font:var(--fs) 'Segoe UI';box-shadow:0 8px 24px rgba(0,0,0,.5)}
   .toast div.err{border-color:#6e3438;color:#ffb0b0}
   /* ==== Выделенная (активная для EDIT) полоса ====
      Не рамкой: живым свечением. Кружок в ручке фейдера мерцает цветом

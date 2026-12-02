@@ -98,37 +98,37 @@ body{background:radial-gradient(1400px 700px at 25% -15%, #1f2229 0%, var(--bg) 
 .ch-scale i{position:absolute;left:0;right:0;transform:translateY(-50%);font-style:normal;
   display:flex;align-items:center;justify-content:center;gap:4px;white-space:nowrap}
 .ch-scale i::before,.ch-scale i::after{content:'';height:1px;background:var(--faint)}
-.ch-scale i::before{width:8px}
-.ch-scale i::after{width:8px}
-.ch-scale i span{min-width:26px;text-align:center}
+.ch-scale i::before{width:calc(var(--u)*0.3)}
+.ch-scale i::after{width:calc(var(--u)*0.3)}
+.ch-scale i span{min-width:calc(var(--u)*0.96);text-align:center}
 .ch-scale i.major{color:var(--dim);font-weight:600}
 .ch-scale i.major::before,.ch-scale i.major::after{height:1.5px;background:var(--dim)}
-.ch-scale i.major::before{width:13px}
-.ch-scale i.major::after{width:13px}
+.ch-scale i.major::before{width:calc(var(--u)*0.48)}
+.ch-scale i.major::after{width:calc(var(--u)*0.48)}
 
 /* ---- ФЕЙДЕР (СЕТКА: заполняет блок, а не фиксированные 340px) ---- */
 .fader-fill-wrap{position:relative;width:100%;height:100%;--fc:var(--a1)}
-.fader-track{position:absolute;left:50%;top:0;bottom:0;width:18px;margin-left:-9px;
-  border-radius:9px;
+.fader-track{position:absolute;left:50%;top:0;bottom:0;width:calc(var(--u)*0.7);margin-left:calc(var(--u)*-0.35);
+  border-radius:calc(var(--u)*0.35);
   background:linear-gradient(90deg,#050608,#101319 45%,#0b0d11 55%,#050608);
   box-shadow:inset 0 0 0 1px #000, inset 2px 0 4px rgba(0,0,0,.9),
              inset -2px 0 4px rgba(0,0,0,.9), 0 1px 0 rgba(255,255,255,.05)}
-.fader-fill{position:absolute;left:50%;width:12px;margin-left:-6px;border-radius:6px;
+.fader-fill{position:absolute;left:50%;width:calc(var(--u)*0.46);margin-left:calc(var(--u)*-0.23);border-radius:calc(var(--u)*0.23);
   background:linear-gradient(180deg,
     color-mix(in srgb, var(--fc) 78%, #fff) 0%,
     var(--fc) 18%,
     color-mix(in srgb, var(--fc) 72%, #000) 100%);
   box-shadow:0 0 8px color-mix(in srgb, var(--fc) 65%, transparent),
              0 0 18px color-mix(in srgb, var(--fc) 35%, transparent)}
-.fader-zero{position:absolute;left:50%;width:28px;margin-left:-14px;height:2px;
+.fader-zero{position:absolute;left:50%;width:calc(var(--u)*1.1);margin-left:calc(var(--u)*-0.55);height:2px;
   border-radius:1px;background:var(--fc);box-shadow:0 0 8px var(--fc);opacity:.9}
-.fader-cap{position:absolute;left:50%;width:58px;height:58px;margin-left:-29px;
+.fader-cap{position:absolute;left:50%;width:calc(var(--u)*2.2);height:calc(var(--u)*2.2);margin-left:calc(var(--u)*-1.1);
   max-width:100%;max-height:60%;border-radius:50%;display:flex;align-items:center;justify-content:center;
   cursor:ns-resize;touch-action:none;
   background:radial-gradient(circle at 34% 28%, #3c4250 0%, #2b2f3a 38%, #242731 62%, #13151a 100%);
   box-shadow:0 6px 14px rgba(0,0,0,.85), 0 0 0 1px rgba(0,0,0,.7),
              inset 0 1px 1px rgba(255,255,255,.18), inset 0 -3px 7px rgba(0,0,0,.75)}
-.fader-cap::after{content:'';width:26px;height:26px;border-radius:50%;pointer-events:none;
+.fader-cap::after{content:'';width:calc(var(--u)*1.0);height:calc(var(--u)*1.0);border-radius:50%;pointer-events:none;
   background:radial-gradient(circle at 36% 30%,
     color-mix(in srgb, var(--fc) 55%, #fff), var(--fc) 58%,
     color-mix(in srgb, var(--fc) 55%, #000));
@@ -144,10 +144,10 @@ body{background:radial-gradient(1400px 700px at 25% -15%, #1f2229 0%, var(--bg) 
 
 /* ---- СЛАЙДЕР ---- */
 .sl{position:relative;height:100%;--fc:var(--a1);touch-action:none;cursor:pointer}
-.sl-trk{position:absolute;left:0;right:0;top:50%;height:10px;margin-top:-5px;
+.sl-trk{position:absolute;left:0;right:0;top:50%;height:calc(var(--u)*0.4);margin-top:calc(var(--u)*-0.2);
   border-radius:5px;background:linear-gradient(180deg,#0a0c0f,#1b1e24);
   box-shadow:inset 0 1px 3px rgba(0,0,0,.85)}
-.sl-fill{position:absolute;left:0;top:50%;height:10px;margin-top:-5px;border-radius:5px;
+.sl-fill{position:absolute;left:0;top:50%;height:calc(var(--u)*0.4);margin-top:calc(var(--u)*-0.2);border-radius:calc(var(--u)*0.2);
   background:linear-gradient(180deg,
     color-mix(in srgb, var(--fc) 78%, #fff), var(--fc) 30%,
     color-mix(in srgb, var(--fc) 70%, #000));
@@ -166,8 +166,8 @@ body{background:radial-gradient(1400px 700px at 25% -15%, #1f2229 0%, var(--bg) 
              inset 0 1px 2px rgba(255,255,255,.45)}
 
 /* ---- КНОПКИ / ТУМБЛЕР / СЕЛЕКТ ---- */
-.btn{font:600 13.5px 'Segoe UI';letter-spacing:.8px;color:var(--txt);
-  height:100%;width:100%;padding:0 17px;border-radius:6px;cursor:pointer;--fc:var(--a1);
+.btn{font:600 var(--fs) 'Segoe UI';letter-spacing:.06em;color:var(--txt);
+  height:100%;width:100%;padding:0 calc(var(--u)*0.35);border-radius:calc(var(--u)*0.25);cursor:pointer;--fc:var(--a1);
   background:linear-gradient(180deg,var(--raised) 0%,var(--panel2) 45%,#1b1e24 100%);
   border:1px solid var(--edgeHi);border-bottom-color:var(--edgeLo);
   box-shadow:0 2px 0 #0a0c0e, inset 0 1px 0 rgba(255,255,255,.10)}
@@ -177,7 +177,7 @@ body{background:radial-gradient(1400px 700px at 25% -15%, #1f2229 0%, var(--bg) 
     color-mix(in srgb,var(--fc) 72%,#000) 60%,color-mix(in srgb,var(--fc) 55%,#000) 100%);
   border-color:color-mix(in srgb,var(--fc) 80%,#fff);color:#08120c;
   box-shadow:0 2px 0 rgba(0,0,0,.65), inset 0 1px 0 rgba(255,255,255,.38)}
-.tgl{position:relative;width:100%;height:100%;max-height:27px;border-radius:14px;cursor:pointer;--fc:var(--a1);
+.tgl{position:relative;width:100%;height:100%;border-radius:calc(var(--u)*0.55);cursor:pointer;--fc:var(--a1);
   background:linear-gradient(180deg,#0d0f12,#1d2026);border:1px solid var(--edge);
   box-shadow:inset 0 2px 5px rgba(0,0,0,.75);transition:background .15s;flex:0 0 auto}
 .tgl::after{content:'';position:absolute;top:2px;left:2px;height:calc(100% - 4px);aspect-ratio:1;
@@ -186,29 +186,29 @@ body{background:radial-gradient(1400px 700px at 25% -15%, #1f2229 0%, var(--bg) 
   border-color:color-mix(in srgb,var(--fc) 75%,#fff)}
 .tgl.on::after{left:calc(100% - 2px - (100% - 4px))}
 .tgl.on::after{left:calc(100% - 2px);transform:translateX(-100%)}
-select.sel{appearance:none;-webkit-appearance:none;font:600 13.5px 'Segoe UI';color:var(--txt);
-  height:100%;width:100%;padding:0 32px 0 13px;border-radius:6px;cursor:pointer;
+select.sel{appearance:none;-webkit-appearance:none;font:600 var(--fs) 'Segoe UI';color:var(--txt);
+  height:100%;width:100%;padding:0 calc(var(--u)*0.7) 0 calc(var(--u)*0.3);border-radius:calc(var(--u)*0.25);cursor:pointer;
   background-color:#22252d;
   background-image:linear-gradient(180deg,var(--raised),#1b1e24),
     conic-gradient(from 45deg at 50% 45%, transparent 0 25%, var(--dim) 0 75%, transparent 0);
   background-repeat:no-repeat;background-position:0 0, right 11px center;
-  background-size:100% 100%, 10px 8px;
+  background-size:100% 100%, calc(var(--u)*0.45) calc(var(--u)*0.36);
   border:1px solid var(--edgeHi);border-bottom-color:var(--edgeLo)}
 select.sel option{background:#22252d;color:var(--txt)}
 
 /* ---- ПОДПИСЬ БЛОКА ---- */
 .block-label{width:100%;height:100%;display:flex;align-items:center;
-  font:500 11.5px 'Segoe UI';color:var(--dim);letter-spacing:.6px;text-transform:uppercase}
+  font:500 calc(var(--u)*0.44) 'Segoe UI';color:var(--dim);letter-spacing:.6px;text-transform:uppercase}
 
 /* ---- ПАНЕЛЬ (контейнер/фон) ---- */
-.ui-panel{width:100%;height:100%;border-radius:8px;overflow:hidden;
+.ui-panel{width:100%;height:100%;border-radius:calc(var(--u)*0.3);overflow:hidden;
   border:1px solid var(--edge);position:relative}
 .ui-panel.fill-soft{background:linear-gradient(180deg,rgba(35,38,46,.75),rgba(22,25,31,.75))}
 .ui-panel.fill-flat{background:var(--panel)}
 .ui-panel.fill-none{background:transparent;border-style:dashed}
 .ui-panel.fill-accent{background:color-mix(in srgb,var(--fc,#4fc3f7) 16%,transparent);
   border-color:color-mix(in srgb,var(--fc,#4fc3f7) 40%,transparent)}
-.ui-panel-title{position:absolute;left:8px;top:6px;font:600 10px 'Segoe UI';
+.ui-panel-title{position:absolute;left:calc(var(--u)*0.3);top:calc(var(--u)*0.25);font:600 calc(var(--u)*0.42) 'Segoe UI';
   letter-spacing:1.2px;text-transform:uppercase;color:var(--faint)}
 
 /* ---- РАЗДЕЛИТЕЛЬ ---- */

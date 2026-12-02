@@ -67,6 +67,40 @@
 <div class="hint" id="hint" style="display:none"></div>
 <div class="toast" id="toast"></div>
 
+<script>
+/* Ошибки загрузки модулей и рантайма видны на экране. Без этого белый экран
+   без объяснений: именно так выглядел отказ ES-модуля из кэша или 404. */
+(function () {
+  const show = (text) => {
+    let box = document.getElementById('bootErr');
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'bootErr';
+      box.style.cssText = 'position:fixed;inset:0;z-index:9999;display:flex;' +
+        'align-items:center;justify-content:center;white-space:pre-wrap;' +
+        'background:#0b0f14;color:#ffb0b0;font:13px/1.5 ui-monospace,monospace;padding:32px';
+      document.body.appendChild(box);
+    }
+    box.textContent = 'Не удалось запустить интерфейс:\n\n' + text +
+      '\n\nАдрес: ' + location.href +
+      '\nНужен http://localhost:8080/ (не file://)';
+  };
+  window.addEventListener('error', e => {
+    if (e.target && e.target.tagName === 'SCRIPT') return;   // ниже
+    show((e.message || 'ошибка') + (e.filename ? '\n' + e.filename + ':' + e.lineno : ''));
+  });
+  window.addEventListener('unhandledrejection', e => {
+    show('Необработанный отказ: ' + (e.reason?.message || e.reason));
+  });
+  // Ошибка загрузки самого module-скрипта или его зависимости.
+  document.addEventListener('error', e => {
+    const t = e.target;
+    if (t && (t.tagName === 'SCRIPT' || t.tagName === 'LINK'))
+      show('Не загрузился файл: ' + (t.src || t.href));
+  }, true);
+})();
+</script>
+
 <script type="module">
 import * as M from './layout-model.js';
 import { renderZone } from './renderer.js';

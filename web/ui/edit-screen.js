@@ -132,7 +132,7 @@ function clapPluginCard(item, slotIdx, kind, { onParam, onBypass, bypass, fetchP
 const fmtParam = v => Math.abs(v) >= 1000 ? v.toFixed(0)
   : Math.abs(v) >= 10 ? v.toFixed(1) : v.toFixed(2);
 
-/* ---------- Карточка нативного плагина (фиксированный UI) ---------- */
+/* ---------- Карточка нативного плагина (фиксированный UI) ----------
    Ручки живые: значения берутся из модели (slot.values) и пишутся в движок
    через onParam(index, value). Если их нет — рисуем дефолты только для чтения. */
 function nativePluginCard(type, { slot, onParam, onBypass } = {}) {

@@ -153,3 +153,9 @@ target_include_directories(mixg_entityops_test PRIVATE
 )
 target_compile_options(mixg_entityops_test PRIVATE -O2 -Wall -Wextra -Wno-unused-parameter)
 add_test(NAME mixg_entityops_test COMMAND mixg_entityops_test)
+
+# UI-модули должны парситься. Ошибка в одном .js даёт пустой экран, который
+# внешне неотличим от упавшего сервера — проверяем headless-браузером.
+add_test(NAME mixg_ui_check
+         COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui_check.sh)
+set_tests_properties(mixg_ui_check PROPERTIES TIMEOUT 180)

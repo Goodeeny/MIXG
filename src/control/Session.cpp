@@ -180,9 +180,30 @@ bool Session::openDevice(const AlsaEngine::Config& cfg, std::string& err) {
         auto& s = model_.strips[static_cast<size_t>(i)];
         if (s.physInput.load() < 0 && i < cfg.inCh) s.physInput.store(i);
     }
-    for (int o = 0; o < model_.outCount.load(); ++o) {
-        auto& out = model_.outs[static_cast<size_t>(o)];
-        if (out.physOutput.load() < 0 && o < cfg.outCh) out.physOutput.store(o);
+
+    // Выходы: устройство может отдать больше каналов, чем есть в модели
+    // (XR18 — 18 выходов). Досоздаём выходы под физканалы; master L/R
+    // сажаем на первые два, остальные остаются пустыми для ROUTING.
+    {
+        int need = static_cast<int>(cfg.outCh);
+        if (need > kMaxOuts) need = kMaxOuts;
+        const int had = model_.outCount.load();
+        for (int o = had; o < need; ++o) {
+            auto& out = model_.outs[static_cast<size_t>(o)];
+            out.physOutput.store(o);
+            out.active.store(1);
+            for (int e = 0; e < kMaxMatrixSrc; ++e) out.enabled[e].store(0);
+        }
+        model_.outCount.store(std::max(had, need));
+        for (int o = 0; o < model_.outCount.load(); ++o) {
+            auto& out = model_.outs[static_cast<size_t>(o)];
+            if (out.physOutput.load() < 0 && o < cfg.outCh) out.physOutput.store(o);
+        }
+        // Identity по умолчанию только для «новых» выходов (не затираем разводку).
+        for (int o = had; o < model_.outCount.load(); ++o) {
+            const int src = o == 0 ? 0 : o == 1 ? 1 : -1;
+            if (src >= 0) model_.outs[static_cast<size_t>(o)].enabled[src].store(1);
+        }
     }
 
     const bool deviceOk = engine_.open(cfg, err);

@@ -100,6 +100,11 @@ MixTargets stripTargets(const Plan& plan, int stripId, int soloCount,
     }
 
     t.soloAttn = stripSoloAttenuation(s, soloCount, soloMuteDb);
+    const int g = s.muteGroup.load(std::memory_order_relaxed);
+    if (g >= 0 && g < 32) {
+        const uint32_t mask = plan.master.muteGroupMask.load(std::memory_order_relaxed);
+        t.groupMuted = (mask & (1u << g)) != 0;
+    }
     return t;
 }
 

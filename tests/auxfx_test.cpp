@@ -252,6 +252,36 @@ int main() {
         }
     }
 
+    // 8) Мьют-группа: mute одного участника глушит всю группу.
+    {
+        EngineModel m;
+        baseModel(m, 2);
+        // Оба канала читают ВХОД 0: в тесте один входной канал.
+        m.strips[1].physInput.store(0);
+        // Сначала — без гpуппы и mute: два канала звучат.
+        {
+            auto p0 = compiler.compile(m, nullptr, &err);
+            Out y0 = runConst(*p0, 0.5f);
+        }
+        m.strips[0].muteGroup.store(0);
+        m.strips[1].muteGroup.store(0);
+        m.strips[0].mute.store(1);
+        m.muteGroupMask.store(1u << 0);   // группа 0 заглушена
+        auto p = compiler.compile(m, nullptr, &err);
+        CHECK(p != nullptr, "compile mute group");
+        if (p) {
+            // После ramp в тишину (несколько блоков).
+            Out y{};
+            for (int i = 0; i < 8; ++i) y = runConst(*p, 0.5f);
+            CHECK(std::fabs(y.mL) < 1e-3f, "muted group silences partner channel");
+
+            // Без маски — звучит.
+            p->master.muteGroupMask.store(0);
+            for (int i = 0; i < 8; ++i) y = runConst(*p, 0.5f);
+            CHECK(std::fabs(y.mL) > 0.1f, "cleared group mask restores audio");
+        }
+    }
+
     if (failures == 0) std::printf("AuxFx: all tests passed\n");
     else std::printf("AuxFx: %d failures\n", failures);
     return failures ? 1 : 0;

@@ -43,6 +43,85 @@ const NATIVE_UI = {
   delay:{ label: 'Delay',     knobs: [['TIME', 0, 2000, 250, true]] }
 };
 
+/* ---------- Типы контролов для параметров CLAP ----------
+   Плагин отдаёт min/max и флаги clap.param-info. По ним выбираем виджет:
+     readonly            → индикатор (только чтение)
+     bypass / bool        → тумблер (вкл/выкл)
+     stepped + enum       → список значений (select)
+     continuous           → ползунок (с двойным кликом→дефолт)
+   Это основа UI-конструктора плагина: у каждого параметра есть тип
+   контроллера, который пользователь сможет переопределить (knob/slider/…). */
+const CLAP_FLAG = {
+  STEPPED: 1 << 0, PERIODIC: 1 << 1, HIDDEN: 1 << 2, READONLY: 1 << 3,
+  BYPASS: 1 << 4, MODULATABLE: 1 << 5, MODULATED: 1 << 6, REQUIRES_PROCESS: 1 << 7,
+  ENUM: 1 << 8
+};
+
+function clapControlType(p) {
+  const f = p.flags | 0;
+  if (f & CLAP_FLAG.READONLY) return 'readonly';
+  if (f & CLAP_FLAG.BYPASS) return 'toggle';
+  const isBool = (f & CLAP_FLAG.STEPPED) && (p.min === 0 && p.max === 1);
+  if (isBool && !(f & CLAP_FLAG.ENUM)) return 'toggle';
+  if (f & CLAP_FLAG.ENUM) return 'enum';
+  if (f & CLAP_FLAG.STEPPED) return 'stepper';
+  return 'slider';
+}
+
+// Построить элемент управления по типу. Возвращает { el, val }.
+function buildClapControl(p, onParam) {
+  const type = clapControlType(p);
+  const val = el('span', 'clap-val');
+
+  if (type === 'readonly') {
+    val.textContent = fmtParam(p.value);
+    const box = el('span', 'clap-ro', '—');
+    return { el: box, val };
+  }
+
+  if (type === 'toggle') {
+    val.textContent = '';
+    const tg = el('button', 'clap-toggle' + (p.value >= 0.5 ? ' on' : ''), 'ON/OFF');
+    tg.addEventListener('click', () => {
+      const v = tg.classList.contains('on') ? p.min : p.max;
+      tg.classList.toggle('on');
+      onParam?.(v);
+    });
+    return { el: tg, val };
+  }
+
+  if (type === 'enum') {
+    val.textContent = '';
+    const sel = el('select', 'clap-select');
+    for (let i = Math.round(p.min); i <= Math.round(p.max); ++i) {
+      const o = el('option', null, `${i}`); o.value = String(i); sel.appendChild(o);
+    }
+    sel.value = String(Math.round(p.value));
+    sel.addEventListener('change', () => onParam?.(Number(sel.value)));
+    return { el: sel, val };
+  }
+
+  // stepper и slider — числовой ввод/ползунок.
+  const range = el('input', 'clap-range');
+  range.type = 'range';
+  range.min = String(p.min); range.max = String(p.max);
+  range.step = (type === 'stepper')
+    ? '1'
+    : String((p.max - p.min) / 1000 || 0.001);
+  range.value = String(p.value);
+
+  const committed = () => {
+    const v = Number(range.value);
+    val.textContent = fmtParam(v);
+    onParam?.(v);
+  };
+  val.textContent = fmtParam(p.value);
+  range.addEventListener('input', () => { val.textContent = fmtParam(Number(range.value)); });
+  range.addEventListener('change', committed);
+  range.addEventListener('dblclick', () => { range.value = String(p.def); committed(); });
+  return { el: range, val };
+}
+
 /* ---------- Карточка CLAP-плагина ----------
    Внешний плагин не отдаёт макет: строим универсальный список параметров
    из /api/slot/params (имя/диапазон/текущее значение). UI-конструктор (решение C)
@@ -89,29 +168,10 @@ function clapPluginCard(item, slotIdx, kind, { onParam, onBypass, bypass, fetchP
         if (q && !p.name.toLowerCase().includes(q)) continue;
         const row = el('div', 'clap-row');
         const name = el('span', 'clap-name', p.name);
-        name.title = `id ${p.id} · ${p.min}…${p.max}`;
+        name.title = `id ${p.id} · ${p.min}…${p.max} · тип ${clapControlType(p)}`;
 
-        const range = el('input', 'clap-range');
-        range.type = 'range';
-        range.min = String(p.min); range.max = String(p.max);
-        range.step = String((p.max - p.min) / 1000 || 0.001);
-        range.value = String(p.value);
-
-        const val = el('span', 'clap-val', fmtParam(p.value));
-        const commit = () => {
-          const v = Number(range.value);
-          val.textContent = fmtParam(v);
-          onParam?.(p.index, v);
-        };
-        range.addEventListener('input', () => { val.textContent = fmtParam(Number(range.value)); });
-        range.addEventListener('change', commit);
-        // Двойной клик — к дефолту плагина.
-        range.addEventListener('dblclick', () => {
-          range.value = String(p.def);
-          commit();
-        });
-
-        row.append(name, range, val);
+        const ctrl = buildClapControl(p, v => onParam?.(p.index, v));
+        row.append(name, ctrl.el, ctrl.val);
         list.appendChild(row);
         rows.push({ p, row });
       }
@@ -352,6 +412,21 @@ function cfgPane(item, kind, { onUpdate, busItems, onDelete } = {}) {
   trim.type = 'number'; trim.value = item.trim ?? 0; trim.step = 0.5;
   trim.addEventListener('change', () => onUpdate?.({ trim: Number(trim.value) }));
   field('Trim, дБ', trim);
+
+  // Мьют-группа (каналы и шины): mute любого участника глушит всю группу.
+  if (kind === 'strip' || kind === 'bus') {
+    const mg = el('select', 'cfg-select');
+    const none = el('option', null, '— нет —'); none.value = '-1';
+    mg.appendChild(none);
+    for (let g = 0; g < 8; ++g) {
+      const o = el('option', null, `Группа ${g + 1}`);
+      o.value = String(g);
+      mg.appendChild(o);
+    }
+    mg.value = String(item.muteGroup ?? -1);
+    mg.addEventListener('change', () => onUpdate?.({ mute_group: Number(mg.value) }));
+    field('Мьют-группа', mg);
+  }
 
   // Удаление — destructive, поэтому с подтверждением вторым нажатием.
   // Шины/AUX/FX удаляются только последними (см. EntityOps в движке).

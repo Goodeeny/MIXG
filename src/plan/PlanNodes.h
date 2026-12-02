@@ -61,6 +61,7 @@ struct StripNodeState {
     std::atomic<float>   inputDb{0.0f};      // подтяжка входа (до цепочки)
     std::atomic<float>   pan{0.0f};
     std::atomic<uint8_t> mute{0};
+    std::atomic<int>     muteGroup{-1};     // 0..7 (-1 = без группы)
     std::atomic<uint8_t> solo{0};
     std::atomic<uint8_t> phase{0};          // инверсия полярности (fast-path)
     std::atomic<uint8_t> mainOn{1};         // main в destination
@@ -102,6 +103,7 @@ struct BusNodeState {
     std::atomic<float>   faderDb{0.0f};
     std::atomic<float>   pan{0.0f};        // −1..+1: шины всегда стерео
     std::atomic<uint8_t> mute{0};
+    std::atomic<int>     muteGroup{-1};   // 0..7 (-1 = без группы)
     std::atomic<uint8_t> solo{0};
     std::atomic<uint8_t> mainOn{1};
 
@@ -225,6 +227,9 @@ struct MasterNodeState {
     // Счётчик вместо bool: два солированных стрипа не должны отменять друг друга.
     std::atomic<int>   soloCount{0};
     std::atomic<float> soloMuteDb{-20.0f};   // приглушение не-соло (Ardour: -20)
+    // Битмаска мьют-групп (0..7): старший бит группы включён = группа
+    // заглушена. Один mute любого участника глушит всю группу.
+    std::atomic<uint32_t> muteGroupMask{0};
 
     float curGain = 1.0f;
     float curLim  = 1.0f;

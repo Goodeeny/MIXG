@@ -80,7 +80,8 @@ int Plan::run(const float* const* in, int numIn,
         float* destR = nullptr;
         detail::busDestination(*this, id, &destL, &destR);
         detail::runBus(b, destL, destR,
-                       busSoloAttenuation(b, soloCount, soloMuteDb), frames);
+                       busSoloAttenuation(b, soloCount, soloMuteDb),
+                       &master.muteGroupMask, frames);
     }
 
     // AUX (мониторы) и FX (эффекты) — после сабгрупп: они не питают их.

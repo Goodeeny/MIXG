@@ -233,6 +233,7 @@ async function refreshState() {
       mute: !!s.mute, solo: !!s.solo,
       input: s.input,
       group: s.group,
+      muteGroup: s.mute_group ?? -1,
       main: !!s.main,
       sends: s.sends || [],
       slots: s.slots || []
@@ -243,6 +244,7 @@ async function refreshState() {
       color: colorFor((b.id ?? i) + 4),
       value: b.fader_db ?? 0,
       pan: b.pan ?? 0,
+      muteGroup: b.mute_group ?? -1,
       mute: !!b.mute, solo: !!b.solo,
       slots: b.slots || []
     }));

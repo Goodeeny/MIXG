@@ -71,7 +71,7 @@ void runStrip(StripNodeState& s,
     const float faderDb = s.faderDb.load(std::memory_order_relaxed);
 
     const float trimDb  = s.trimDb.load(std::memory_order_relaxed);
-    const float mute    = s.mute.load(std::memory_order_relaxed) ? 0.0f : 1.0f;
+    const float mute    = (s.mute.load(std::memory_order_relaxed) || t.groupMuted) ? 0.0f : 1.0f;
 
     if (trimDb != 0.0f) {
         const float g = dbToLin(trimDb);

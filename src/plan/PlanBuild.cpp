@@ -68,6 +68,8 @@ void buildStrip(const StripModel& src, StripNodeState& dst, int stripId,
     // inputDb — подтяжка сразу после АЦП, до trim и цепочки вставок.
     dst.inputDb.store(paramValue(src.inputDb), std::memory_order_relaxed);
     dst.mute.store(paramFlag(src.mute) ? 1 : 0, std::memory_order_relaxed);
+    dst.muteGroup.store(src.muteGroup.load(std::memory_order_relaxed),
+                        std::memory_order_relaxed);
     dst.solo.store(paramFlag(src.solo) ? 1 : 0, std::memory_order_relaxed);
     dst.phase.store(paramFlag(src.phase) ? 1 : 0, std::memory_order_relaxed);
     dst.mainOn.store(paramFlag(src.mainSend) ? 1 : 0, std::memory_order_relaxed);
@@ -118,6 +120,8 @@ void buildBus(const BusModel& src, BusNodeState& dst, int busId,
     dst.faderDb.store(paramValue(src.faderDb), std::memory_order_relaxed);
     dst.pan.store(paramValue(src.pan), std::memory_order_relaxed);
     dst.mute.store(paramFlag(src.mute) ? 1 : 0, std::memory_order_relaxed);
+    dst.muteGroup.store(src.muteGroup.load(std::memory_order_relaxed),
+                        std::memory_order_relaxed);
     dst.solo.store(paramFlag(src.solo) ? 1 : 0, std::memory_order_relaxed);
     dst.mainOn.store(paramFlag(src.addToMaster) ? 1 : 0, std::memory_order_relaxed);
 

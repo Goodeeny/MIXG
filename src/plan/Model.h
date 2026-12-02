@@ -39,6 +39,7 @@ struct StripModel {
 
     std::atomic<int>     physInput{-1};   // индекс в карте входов устройства
     std::atomic<int>     groupAssign{-1}; // шина-родитель main (-1 = прямой мастер)
+    std::atomic<int>     muteGroup{-1};   // мьют-группа 0..7 (-1 = без группы)
     std::atomic<uint8_t> mainSend{1};     // main включён (иначе канал молчит в master)
 
     // Посылы. Индекс b — единое пространство назначений (Types.h):
@@ -57,6 +58,7 @@ struct BusModel {
     Param faderDb;
     Param pan;                          // −1..+1: шины всегда стерео
     std::atomic<uint8_t> mute{0};
+    std::atomic<int>     muteGroup{-1};   // мьют-группа 0..7
     std::atomic<uint8_t> solo{0};
     std::atomic<uint8_t> active{0};
     std::atomic<uint8_t> outTarget{0};   // 0 = мастер, b+1 = другая сабгруппа
@@ -120,6 +122,8 @@ struct EngineModel {
     std::atomic<int> auxCount{0};
     std::atomic<int> fxCount{0};
     std::atomic<int> outCount{0};
+    // Битмаска мьют-групп: 1 = группа заглушена (mute любого участника).
+    std::atomic<uint32_t> muteGroupMask{0};
 
     ModelArray<StripModel,  kMaxStrips> strips;
     ModelArray<BusModel,    kMaxBuses>  buses;

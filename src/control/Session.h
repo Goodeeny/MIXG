@@ -80,6 +80,10 @@ public:
     bool trySetFxParam(int fx, const std::string& name, float v) noexcept;
     bool trySetMasterParam(const std::string& name, float v) noexcept;
 
+    // Пересчитать битмаску мьют-групп из модели (mute любого участника
+    // глушит всю группу) и записать в план. Вызывается при mute/muteGroup.
+    void recountMuteGroups() noexcept;
+
     // Метры и клипы для UI (RT уже положил их в атомики плана).
     float masterMeterDb() const noexcept;
     void  clearClips() noexcept;

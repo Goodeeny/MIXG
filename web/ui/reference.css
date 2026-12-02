@@ -436,6 +436,15 @@ select.sel option{background:#22252d;color:var(--txt)}
   text-overflow:ellipsis;white-space:nowrap}
 .clap-range{width:100%;accent-color:var(--a2,#4fc3f7)}
 .clap-val{font:600 11px ui-monospace,monospace;color:var(--dim);text-align:right}
+/* Типы контрола CLAP: тумблер / список / только-чтение. */
+.clap-toggle{width:100%;height:22px;border-radius:5px;cursor:pointer;font:700 10.5px 'Segoe UI';
+  letter-spacing:.6px;color:var(--faint);background:linear-gradient(180deg,#232833,#1a1e26);
+  border:1px solid var(--line,#2a3442)}
+.clap-toggle.on{color:#04220f;background:linear-gradient(180deg,#3ddc84,#1f9b57);border-color:#63e5a0}
+.clap-select{width:100%;height:22px;border-radius:5px;font:600 11px 'Segoe UI';
+  color:var(--txt);background:#1a1e26;border:1px solid var(--line,#2a3442)}
+.clap-ro{display:inline-block;width:100%;text-align:center;color:var(--faint);
+  font:600 11px ui-monospace,monospace}
 .clap-loading{font:11.5px 'Segoe UI';color:var(--faint);padding:10px 4px}
 
 /* Кнопка «+» в конце зоны: узкая, во всю высоту полос. */

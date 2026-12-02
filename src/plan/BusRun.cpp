@@ -6,13 +6,15 @@ namespace mixg::detail {
 
 namespace {
 
-BusFxCore core(BusNodeState& b) {
+BusFxCore core(BusNodeState& b, std::atomic<uint32_t>* mask) {
     BusFxCore c;
     c.L           = b.busL;
     c.R           = b.busR;
     c.faderDb     = &b.faderDb;
     c.pan         = &b.pan;
     c.mute        = &b.mute;
+    c.muteGroup   = &b.muteGroup;
+    c.groupMask   = mask;
     c.meterPeak   = &b.meterPeak;
     c.meterPeakDb = &b.meterPeakDb;
     c.meterPeakL  = &b.meterPeakL;
@@ -29,14 +31,14 @@ BusFxCore core(BusNodeState& b) {
 } // namespace
 
 void runBus(BusNodeState& b, float* destL, float* destR,
-            float soloAttn, int frames) noexcept {
+            float soloAttn, std::atomic<uint32_t>* mask, int frames) noexcept {
     if (!b.busL || !b.busR) return;
 
     // Цепочка вставок шины — до фейдера и суммирования.
     runChain(b.chain, b.chainCount, b.busL, b.busR, static_cast<PFrames>(frames));
 
     const bool mainOn = b.mainOn.load(std::memory_order_relaxed);
-    runBusCore(core(b), mainOn ? destL : nullptr, mainOn ? destR : nullptr,
+    runBusCore(core(b, mask), mainOn ? destL : nullptr, mainOn ? destR : nullptr,
                soloAttn, frames);
 }
 

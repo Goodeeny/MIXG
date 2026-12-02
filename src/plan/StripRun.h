@@ -19,6 +19,8 @@ struct MixTargets {
     float* destL[kMaxSends]{};
     float* destR[kMaxSends]{};
     float  soloAttn = 1.0f;
+    // true — канал в заглушённой мьют-группе (глушит всю группу).
+    bool   groupMuted = false;
 };
 
 namespace detail {

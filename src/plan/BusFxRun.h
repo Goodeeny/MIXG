@@ -17,6 +17,8 @@ struct BusFxCore {
     std::atomic<float>*   faderDb  = nullptr;
     std::atomic<float>*   pan      = nullptr;   // −1..+1, баланс L/R
     std::atomic<uint8_t>* mute     = nullptr;
+    std::atomic<int>*     muteGroup = nullptr;    // 0..7 (-1 = нет)
+    std::atomic<uint32_t>* groupMask = nullptr;   // битмаска заглушённых групп
     std::atomic<float>*   meterPeak = nullptr;   // общий (max L,R) для одного метр
     std::atomic<float>*   meterPeakDb = nullptr;
     std::atomic<uint8_t>* clip     = nullptr;

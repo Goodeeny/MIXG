@@ -173,6 +173,7 @@ bool Api::start(const std::string& bindAddr, int port, std::string& err) {
                 { "input_delay_ms", s.inputDelayMs.value.load() },
                 { "input", s.physInput.load() },
                 { "group", s.groupAssign.load() },
+                { "mute_group", s.muteGroup.load() },
                 { "main", !!s.mainSend.load() },
                 { "sends", sends },
                 { "slots", slots }
@@ -189,6 +190,7 @@ bool Api::start(const std::string& bindAddr, int port, std::string& err) {
                 { "solo", !!x.solo.load() },
                 { "fader_db", x.faderDb.value.load() },
                 { "pan", x.pan.value.load() },
+                { "mute_group", x.muteGroup.load() },
                 { "out_target", x.outTarget.load() }   // 0 = мастер, b+1 = шина
             });
         }
@@ -592,6 +594,8 @@ bool Api::start(const std::string& bindAddr, int port, std::string& err) {
                 }
                 if (j.contains("main"))
                     s.mainSend.store(j.value("main", true) ? 1 : 0, std::memory_order_relaxed);
+                if (j.contains("mute_group"))
+                    s.muteGroup.store(j.value("mute_group", -1), std::memory_order_relaxed);
                 if (j.contains("phase")) {
                     const bool ph = j.value("phase", false);
                     s.phase.store(ph ? 1 : 0, std::memory_order_relaxed);
@@ -621,10 +625,14 @@ bool Api::start(const std::string& bindAddr, int port, std::string& err) {
                     m.buses[static_cast<size_t>(ch)].outTarget.store(t < 0 ? 0 : t + 1);
                     structural = true;
                 }
+                if (kind == "bus" && j.contains("mute_group"))
+                    m.buses[static_cast<size_t>(ch)].muteGroup.store(
+                        j.value("mute_group", -1), std::memory_order_relaxed);
             } else { res.status = 400; return; }
 
             m.bumpRevision();
             if (structural) session_.requestRecompile();
+            else session_.recountMuteGroups();
             res.set_content(R"({"ok":true})", "application/json");
         } catch (const std::exception&) { res.status = 400; }
     });

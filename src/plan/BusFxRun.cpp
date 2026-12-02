@@ -23,7 +23,15 @@ void runBusCore(const BusFxCore& c, float* destL, float* destR,
 
     // Фейдер + mute + соло: снимок параметров раз в блок, ramp по сэмплам.
     const float target = dbToLin(c.faderDb->load(std::memory_order_relaxed));
-    const float mute   = (c.mute->load(std::memory_order_relaxed) ? 0.0f : 1.0f) * soloAttn;
+    bool muted = c.mute->load(std::memory_order_relaxed) != 0;
+    if (!muted && c.muteGroup && c.groupMask) {
+        const int g = c.muteGroup->load(std::memory_order_relaxed);
+        if (g >= 0 && g < 32) {
+            const uint32_t m = c.groupMask->load(std::memory_order_relaxed);
+            if (m & (1u << g)) muted = true;
+        }
+    }
+    const float mute   = (muted ? 0.0f : 1.0f) * soloAttn;
     // Баланс: центр = unity с обеих сторон, влево/вправо — глушим
     // противоположный канал. Сглажен, как и громкость.
     const float pan  = c.pan ? c.pan->load(std::memory_order_relaxed) : 0.0f;

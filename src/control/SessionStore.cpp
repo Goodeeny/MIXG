@@ -155,6 +155,7 @@ bool SessionStore::save(const std::string& path, std::string& error,
             { "mute", f(s.mute) }, { "solo", f(s.solo) }, { "phase", f(s.phase) },
             { "main", f(s.mainSend) },
             { "group", s.groupAssign.load(std::memory_order_relaxed) },
+            { "mute_group", s.muteGroup.load(std::memory_order_relaxed) },
             { "sends", sendsToJson(s) },
             { "slots", slotsToJson(s.slots, s.slotCount.load()) },
             { "plugin_state", pluginStates(session_, "strip", i) }
@@ -170,6 +171,7 @@ bool SessionStore::save(const std::string& path, std::string& error,
             { "id", b }, { "name", x.name },
             { "fader_db", v(x.faderDb) }, { "pan", v(x.pan) },
             { "mute", f(x.mute) }, { "solo", f(x.solo) },
+            { "mute_group", x.muteGroup.load(std::memory_order_relaxed) },
             { "out_target", x.outTarget.load(std::memory_order_relaxed) },
             { "add_to_master", f(x.addToMaster) },
             { "slots", slotsToJson(x.slots, x.slotCount.load()) },
@@ -310,6 +312,7 @@ bool SessionStore::load(const std::string& path, std::string& error) {
             s.phase.store(x.value("phase", false) ? 1 : 0);
             s.mainSend.store(x.value("main", true) ? 1 : 0);
             s.groupAssign.store(x.value("group", -1));
+            s.muteGroup.store(x.value("mute_group", -1));
 
             for (int b = 0; b < kMaxSends; ++b) {
                 s.sends[b].value.store(kSendOffDb);
@@ -341,6 +344,7 @@ bool SessionStore::load(const std::string& path, std::string& error) {
             b.pan.value.store(x.value("pan", 0.0f));
             b.mute.store(x.value("mute", false) ? 1 : 0);
             b.solo.store(x.value("solo", false) ? 1 : 0);
+            b.muteGroup.store(x.value("mute_group", -1));
             b.outTarget.store(x.value("out_target", 0));
             b.addToMaster.store(x.value("add_to_master", true) ? 1 : 0);
             if (x.contains("slots")) slotsFromJson(x["slots"], b.slots, b.slotCount);

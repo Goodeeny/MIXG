@@ -381,6 +381,8 @@ bool Session::trySetStripParam(int ch, const std::string& name, float v) noexcep
     else if (name == "phase")   m.phase.store(v != 0.0f ? 1 : 0, std::memory_order_relaxed);
     else if (name == "pan")     m.pan.value.store(v, std::memory_order_relaxed);
     else if (name == "mute")    m.mute.store(v != 0.0f ? 1 : 0, std::memory_order_relaxed);
+    else if (name == "muteGroup") m.muteGroup.store(v < 0 ? -1 : static_cast<int>(v),
+                                                    std::memory_order_relaxed);
     else if (name == "solo")    m.solo.store(v != 0.0f ? 1 : 0, std::memory_order_relaxed);
     else if (name == "mainOn")  m.mainSend.store(v != 0.0f ? 1 : 0, std::memory_order_relaxed);
     else if (name.rfind("send", 0) == 0) {
@@ -395,6 +397,8 @@ bool Session::trySetStripParam(int ch, const std::string& name, float v) noexcep
 
     std::lock_guard<std::mutex> lk(paramMtx_);
     storeStripParam(live_.load(std::memory_order_acquire), ch, name, v);
+    // mute/muteGroup канала влияют на всю группу — пересчёт маски.
+    if (name == "mute" || name == "muteGroup") recountMuteGroups();
     return true;
 }
 
@@ -405,11 +409,14 @@ bool Session::trySetBusParam(int bus, const std::string& name, float v) noexcept
     if (name == "faderDb")      m.faderDb.value.store(v, std::memory_order_relaxed);
     else if (name == "pan")     m.pan.value.store(v, std::memory_order_relaxed);
     else if (name == "mute")    m.mute.store(v != 0.0f ? 1 : 0, std::memory_order_relaxed);
+    else if (name == "muteGroup") m.muteGroup.store(v < 0 ? -1 : static_cast<int>(v),
+                                                    std::memory_order_relaxed);
     else if (name == "solo")    m.solo.store(v != 0.0f ? 1 : 0, std::memory_order_relaxed);
     else return false;
 
     std::lock_guard<std::mutex> lk(paramMtx_);
     storeBusParam(live_.load(std::memory_order_acquire), bus, name, v);
+    if (name == "mute" || name == "muteGroup") recountMuteGroups();
     return true;
 }
 
@@ -466,6 +473,28 @@ float Session::masterMeterDb() const noexcept {
     if (!p) return -60.0f;
     // Мастер-метр: пик masterL/masterR последнего блока.
     return p->master.masterPeakDb.load(std::memory_order_relaxed);
+}
+
+void Session::recountMuteGroups() noexcept {
+    uint32_t mask = 0;
+    const int ns = model_.stripCount.load(std::memory_order_relaxed);
+    for (int i = 0; i < ns; ++i) {
+        const auto& s = model_.strips[static_cast<size_t>(i)];
+        const int g = s.muteGroup.load(std::memory_order_relaxed);
+        if (g >= 0 && g < 32 && s.mute.load(std::memory_order_relaxed))
+            mask |= (1u << g);
+    }
+    const int nb = model_.busCount.load(std::memory_order_relaxed);
+    for (int i = 0; i < nb; ++i) {
+        const auto& b = model_.buses[static_cast<size_t>(i)];
+        const int g = b.muteGroup.load(std::memory_order_relaxed);
+        if (g >= 0 && g < 32 && b.mute.load(std::memory_order_relaxed))
+            mask |= (1u << g);
+    }
+    model_.muteGroupMask.store(mask, std::memory_order_relaxed);
+    // Вызывается под paramMtx_ (из trySet*Param) — не берём его заново.
+    if (Plan* p = live_.load(std::memory_order_acquire))
+        p->master.muteGroupMask.store(mask, std::memory_order_relaxed);
 }
 
 void Session::clearClips() noexcept {

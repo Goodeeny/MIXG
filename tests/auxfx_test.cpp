@@ -231,6 +231,27 @@ int main() {
         }
     }
 
+    // 7) Метр мастера: сигнал канала → мастер → masterPeakDb растёт.
+    // Именно это читает индикатор мастера в UI (/api/meters → master.db).
+    // Раньше такой проверки не было: «звук есть, а индикатор молчит»
+    // нельзя было отличить от ошибки в UI.
+    {
+        EngineModel m;
+        baseModel(m, 1);
+        auto p = compiler.compile(m, nullptr, &err);
+        CHECK(p != nullptr, "compile master meter");
+        if (p) {
+            runConst(*p, 0.5f);
+            const float db = p->master.masterPeakDb.load();
+            // 0.5 амплитуды по центру (0.707) → ~-9 дБ на канал.
+            CHECK(db > -20.0f && db < 0.0f, "master meter shows signal (not -60)");
+
+            // Тишина на входе — метр снова уходит к -60.
+            runConst(*p, 0.0f);
+            CHECK(p->master.masterPeakDb.load() <= -59.0f, "silent input → master meter -60");
+        }
+    }
+
     if (failures == 0) std::printf("AuxFx: all tests passed\n");
     else std::printf("AuxFx: %d failures\n", failures);
     return failures ? 1 : 0;

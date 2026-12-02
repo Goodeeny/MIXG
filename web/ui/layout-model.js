@@ -37,7 +37,9 @@ export const BLOCK_KINDS = {
   slider: { label: 'Слайдер',   component: 'slider', minW: 4, minH: 2 },
   panner: { label: 'Панорама',  component: 'panner', minW: 3, minH: 4 },
   name:   { label: 'Экран имени', component: 'name', minW: 4, minH: 2 },
-  tabs:   { label: 'Вкладки',   component: 'tabs',   minW: 6, minH: 2 }
+  tabs:   { label: 'Вкладки',   component: 'tabs',   minW: 6, minH: 2 },
+  panel:    { label: 'Панель',      component: 'panel',    minW: 3, minH: 3 },
+  divider:  { label: 'Разделитель', component: 'divider',  minW: 1, minH: 1 }
 };
 
 /* ---------- Значения по умолчанию для новых блоков ---------- */
@@ -54,7 +56,9 @@ export const KIND_DEFAULTS = {
   slider: { w: 5, h: 2, props: { min: -60, max: 6, def: -12 } },
   panner: { w: 3, h: 5, props: {} },
   name:   { w: 5, h: 2, props: {} },
-  tabs:   { w: 8, h: 2, props: {} }
+  tabs:   { w: 8, h: 2, props: {} },
+  panel:   { w: 10, h: 8, props: { radius: 8, fill: 'soft' } },
+  divider: { w: 6, h: 1, props: { orient: 'h' } }
 };
 
 /* ---------- Акцентные цвета (палитра референса) ---------- */
@@ -200,7 +204,9 @@ export const BINDABLE = {
   label:  [],
   panner: ['pan'],
   name:   [],
-  tabs:   []
+  tabs:   [],
+  panel:  [],
+  divider: []
 };
 
 export function describeBind(bind) {
@@ -210,7 +216,8 @@ export function describeBind(bind) {
 
 /** Предупреждения, из-за которых блок ничего не делает. */
 export function blockProblems(b) {
-  if (b.kind === 'label' || b.kind === 'scale' || b.kind === 'name' || b.kind === 'tabs')
+  if (b.kind === 'label' || b.kind === 'scale' || b.kind === 'name' ||
+      b.kind === 'tabs' || b.kind === 'panel' || b.kind === 'divider')
     return [];
   const allowed = BINDABLE[b.kind] || [];
   const out = [];

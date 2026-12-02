@@ -197,6 +197,22 @@ select.sel option{background:#22252d;color:var(--txt)}
 .block-label{width:100%;height:100%;display:flex;align-items:center;
   font:500 11.5px 'Segoe UI';color:var(--dim);letter-spacing:.6px;text-transform:uppercase}
 
+/* ---- ПАНЕЛЬ (контейнер/фон) ---- */
+.ui-panel{width:100%;height:100%;border-radius:8px;overflow:hidden;
+  border:1px solid var(--edge);position:relative}
+.ui-panel.fill-soft{background:linear-gradient(180deg,rgba(35,38,46,.75),rgba(22,25,31,.75))}
+.ui-panel.fill-flat{background:var(--panel)}
+.ui-panel.fill-none{background:transparent;border-style:dashed}
+.ui-panel.fill-accent{background:color-mix(in srgb,var(--fc,#4fc3f7) 16%,transparent);
+  border-color:color-mix(in srgb,var(--fc,#4fc3f7) 40%,transparent)}
+.ui-panel-title{position:absolute;left:8px;top:6px;font:600 10px 'Segoe UI';
+  letter-spacing:1.2px;text-transform:uppercase;color:var(--faint)}
+
+/* ---- РАЗДЕЛИТЕЛЬ ---- */
+.ui-divider{width:100%;height:100%;display:flex;align-items:center;justify-content:center}
+.ui-divider.h::before{content:'';width:100%;height:1px;background:var(--edgeHi)}
+.ui-divider.v::before{content:'';height:100%;width:1px;background:var(--edgeHi)}
+
 /* ---- СЕТКА БЛОКОВ ---- */
 .block{position:absolute;display:flex;align-items:stretch;justify-content:stretch}
 .block > *{flex:1 1 auto;min-width:0}

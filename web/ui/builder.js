@@ -36,12 +36,25 @@ let blocks = [];         // {id, kind, x,y,w,h (доли 0..1), color, bind, pro
 let selectedId = null;
 let seq = 1;
 let viewportEl = null;   // DOM вьюпорта
+let zoom = 1;            // масштаб вьюпорта: 0.25..2
+let snap = true;         // магнит к сетке (отключаемый)
 
 const $ = (s) => document.querySelector(s);
 const canvas = $('#bCanvas');
+
+/* Модуль импортируется в разных контекстах (в т.ч. тестом парсинга).
+   Если разметки конструктора нет — ничего не делаем: не трогаем чужой DOM. */
+if (!canvas) {
+  // no-op: не на странице конструктора
+} else {
+  initBuilder();
+}
+
+function initBuilder() {
 const palette = $('#bPalette');
 const propsEl = $('#bProps');
 const statusEl = $('#bStatus');
+let zoomEl = null;
 
 /* --------------------------------------------------------------- Хранилище */
 
@@ -207,17 +220,36 @@ function render() {
   renderProps();
 }
 
-/* Вьюпорт 16:9, вписан в доступную область холста (как экран в микшере). */
+/* Вьюпорт 16:9, вписан в доступную область холста (как экран в микшере),
+   умноженный на масштаб (зум для удобства монтажа). */
 function fitViewport() {
   if (!viewportEl) return;
-  const cw = canvas.clientWidth - 28;
-  const ch = canvas.clientHeight - 28;
-  if (cw <= 0 || ch <= 0) return;
-  let w = cw, h = w * 9 / 16;
-  if (h > ch) { h = ch; w = h * 16 / 9; }
-  viewportEl.style.width = Math.round(w) + 'px';
-  viewportEl.style.height = Math.round(h) + 'px';
+  // Базовая область — весь холст; зум >1 делает вьюпорт больше, и холст прокручивается.
+  const baseW = canvas.clientWidth - 28;
+  const baseH = canvas.clientHeight - 28;
+  if (baseW <= 0 || baseH <= 0) return;
+  let w = baseW, h = w * 9 / 16;
+  if (h > baseH) { h = baseH; w = h * 16 / 9; }
+  viewportEl.style.width = Math.round(w * zoom) + 'px';
+  viewportEl.style.height = Math.round(h * zoom) + 'px';
+  canvas.classList.toggle('zoomed', zoom > 1);
 }
+
+function setZoom(z) {
+  zoom = Math.max(0.25, Math.min(2, z));
+  if (zoomEl) zoomEl.textContent = Math.round(zoom * 100) + '%';
+  fitViewport();
+  // После изменения размера вьюпорта блоки надо переложить из долей в px.
+  if (viewportEl) viewportEl.querySelectorAll('.b-block').forEach(node => {
+    const b = blocks.find(x => x.id === node.dataset.blockId);
+    if (b) applyPx(node, b);
+  });
+}
+
+/* Снап доли к сетке (1% по X, 2% по Y) — магнит. */
+const STEP_X = 0.01, STEP_Y = 0.02;
+function snapX(v) { return snap ? Math.round(v / STEP_X) * STEP_X : v; }
+function snapY(v) { return snap ? Math.round(v / STEP_Y) * STEP_Y : v; }
 
 /** blockStyle() работает в «клетках»: здесь кладём напрямую пиксели из долей. */
 function applyPx(node, b) {
@@ -247,13 +279,13 @@ function startDrag(e, b, node, mode) {
     const dx = (ev.clientX - start.mx) / start.rect.width;
     const dy = (ev.clientY - start.my) / start.rect.height;
     if (mode === 'move') {
-      b.x = clamp01(start.x + dx);
-      b.y = clamp01(start.y + dy);
-      if (b.x + b.w > 1) b.x = 1 - b.w;
-      if (b.y + b.h > 1) b.y = 1 - b.h;
+      b.x = clamp01(snapX(start.x + dx));
+      b.y = clamp01(snapY(start.y + dy));
+      if (b.x + b.w > 1) b.x = clamp01(1 - b.w);
+      if (b.y + b.h > 1) b.y = clamp01(1 - b.h);
     } else {
-      b.w = Math.max(0.02, Math.min(1 - b.x, start.w + dx));
-      b.h = Math.max(0.02, Math.min(1 - b.y, start.h + dy));
+      b.w = Math.max(0.02, Math.min(1 - b.x, snapX(start.w + dx)));
+      b.h = Math.max(0.02, Math.min(1 - b.y, snapY(start.h + dy)));
     }
     applyPx(node, b);
     syncPropsPosition();
@@ -459,7 +491,30 @@ window.addEventListener('resize', () => {
 
 buildPalette();
 load();
+zoomEl = $('#bZoomVal');
+setZoom(1);
 render();
+
+/* ---------- Зум вьюпорта ---------- */
+$('#bZoomIn').addEventListener('click', () => setZoom(zoom + 0.1));
+$('#bZoomOut').addEventListener('click', () => setZoom(zoom - 0.1));
+$('#bZoomFit').addEventListener('click', () => setZoom(1));
+
+/* ---------- Магнит к сетке ---------- */
+const snapChk = $('#bSnap');
+snapChk.checked = snap;
+snapChk.addEventListener('change', () => {
+  snap = snapChk.checked;
+  flash(snap ? 'магнит включён' : 'магнит выключен');
+});
+
+/* Ctrl + / Ctrl − — зум. */
+window.addEventListener('keydown', (e) => {
+  if (!(e.ctrlKey || e.metaKey)) return;
+  if (e.key === '=' || e.key === '+') { setZoom(zoom + 0.1); e.preventDefault(); }
+  if (e.key === '-') { setZoom(zoom - 0.1); e.preventDefault(); }
+  if (e.key === '0') { setZoom(1); e.preventDefault(); }
+});
 
 $('#bSave').addEventListener('click', save);
 $('#bExport').addEventListener('click', exportJSON);
@@ -468,3 +523,4 @@ $('#bImport').addEventListener('change', (e) => {
   e.target.value = '';
 });
 $('#bClear').addEventListener('click', clearAll);
+} // initBuilder

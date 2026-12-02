@@ -227,6 +227,23 @@ function renderLed() {
   return el('div', 'clip-led');
 }
 
+/* Панель — визуальный контейнер/фон (рамка, мягкая заливка). Не параметр. */
+function renderPanel(b) {
+  const p = el('div', 'ui-panel');
+  const fill = b.props?.fill || 'soft';
+  p.classList.add('fill-' + fill);
+  if (b.props?.radius != null)
+    p.style.borderRadius = (b.props.radius | 0) + 'px';
+  if (b.props?.text) p.appendChild(el('div', 'ui-panel-title', b.props.text));
+  return p;
+}
+
+/* Разделитель — линия (горизонтальная/вертикальная). */
+function renderDivider(b) {
+  const d = el('div', 'ui-divider ' + (b.props?.orient === 'v' ? 'v' : 'h'));
+  return d;
+}
+
 function renderLabel(b) {
   const l = el('div', 'block-label', b.props.text || '');
   return l;
@@ -373,6 +390,8 @@ export function renderBlock(screen, b, ctx) {
     case 'panner':  inner = renderPanner(b, ctx.value?.(p), v => ctx.set?.(p, v)); break;
     case 'name':    inner = renderName(b, ctx.title?.(), ctx.titleColor?.() || b.color); break;
     case 'tabs':    inner = el('div', 'tabs-inline'); break;
+    case 'panel':   inner = renderPanel(b); break;
+    case 'divider': inner = renderDivider(b); break;
     default:        inner = el('div', null, b.kind);
   }
   box.appendChild(inner);

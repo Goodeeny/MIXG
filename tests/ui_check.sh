@@ -26,18 +26,23 @@ trap 'kill $SRV 2>/dev/null' EXIT
 sleep 1
 
 fail=0
+# Каждый запуск браузера ограничен по времени: зависший headless-процесс
+# крутит CPU и блокирует систему (так и случилось: ui_check «повесил» машину).
+# TMO сек. — потолок на одну браузерную команду.
+TMO=${MIXG_UI_TMO:-20}
+run_chrome() {
+  # run_chrome <budget_ms> <url> — с жёстким таймаутом.
+  timeout "$TMO" "$CHROME" --headless=new --disable-gpu --no-sandbox \
+    --disable-dev-shm-usage --no-first-run --no-default-browser-check \
+    --virtual-time-budget="$1" --dump-dom "$2" 2>/dev/null || true
+}
 for f in "$UI"/*.js; do
   name=$(basename "$f")
-  out=$("$CHROME" --headless=new --disable-gpu --no-sandbox \
-        --virtual-time-budget=2500 --dump-dom \
-        "http://127.0.0.1:$PORT/$name" 2>/dev/null || true)
-  # Браузер рендерит .js как текст; ошибку парсинга видно только через import.
+  # Ошибку парсинга ES-модуля видно только через import (а не как текст).
   probe=$(mktemp --suffix=.html)
   printf '<script type="module">import "./%s";</script>' "$name" > "$probe"
   cp "$probe" "$UI/__probe.html"
-  out=$("$CHROME" --headless=new --disable-gpu --no-sandbox \
-        --virtual-time-budget=2500 --dump-dom \
-        "http://127.0.0.1:$PORT/__probe.html" 2>/dev/null || true)
+  out=$(run_chrome 2500 "http://127.0.0.1:$PORT/__probe.html")
   rm -f "$probe" "$UI/__probe.html"
   if printf '%s' "$out" | grep -q "Uncaught"; then
     echo "FAIL: $name не парсится"
@@ -51,9 +56,7 @@ if [ "$fail" -eq 0 ]; then echo "UI: все модули парсятся"; fi
 # пустой тёмный экран при парсящемся модуле (так и случилось с запуском).
 if [ -f "$ROOT/tests/ui_dialog_check.html" ]; then
   cp "$ROOT/tests/ui_dialog_check.html" "$UI/__dlg.html"
-  dlg=$("$CHROME" --headless=new --disable-gpu --no-sandbox \
-        --virtual-time-budget=6000 --dump-dom \
-        "http://127.0.0.1:$PORT/__dlg.html" 2>/dev/null || true)
+  dlg=$(run_chrome 6000 "http://127.0.0.1:$PORT/__dlg.html")
   rm -f "$UI/__dlg.html"
   if ! printf '%s' "$dlg" | grep -q 'dialog=1 selects=3 startBtn=1 picker=2'; then
     echo "FAIL: диалоги не создаются — пустой экран вместо окна"

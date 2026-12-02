@@ -23,6 +23,12 @@
   .b-btn.danger{border-color:#6e3438;color:#ffb0b0}
   .b-status{font:12px ui-monospace,monospace;color:var(--ok);min-width:140px;text-align:right}
   .b-status.err{color:#ff8a8a}
+  .b-zoom{display:flex;align-items:center;gap:4px}
+  .b-zoom-val{font:600 12px ui-monospace,monospace;color:var(--dim);min-width:44px;text-align:center}
+  .b-zoom .zbtn{padding:6px 10px;min-width:32px}
+  .b-snap{display:inline-flex;align-items:center;gap:6px;font:600 12px 'Segoe UI';
+    color:var(--dim);cursor:pointer;user-select:none}
+  .b-snap input{accent-color:var(--ok);width:15px;height:15px;cursor:pointer}
 
   /* ===== Три колонки: палитра / холст / свойства ===== */
   .b-main{display:grid;grid-template-columns:200px 1fr 260px;min-height:0}
@@ -43,6 +49,9 @@
   /* ===== Холст ===== */
   .b-canvas{position:relative;overflow:auto;background:#0c0e12;
     min-height:0;padding:14px;display:flex;align-items:flex-start;justify-content:center}
+  /* При зуме >1 вьюпорт больше холста — прижимаем влево, чтобы прокрутка
+     доходила до края (центрирование обрезало бы левую часть). */
+  .b-canvas.zoomed{justify-content:flex-start}
   .b-canvas{scrollbar-width:thin}
   /* Вьюпорт = будущий экран: пропорции 16:9, растягивается в пределах окна.
      Элементы внутри — в долях вьюпорта, поэтому в микшере растянутся на экран. */
@@ -94,6 +103,16 @@
   <span class="b-sub">конструктор интерфейса</span>
   <span class="grow"></span>
   <span class="b-status" id="bStatus"></span>
+  <!-- Зум вьюпорта: удобно монтировать мeлкие элементы -->
+  <div class="b-zoom">
+    <button class="b-btn zbtn" id="bZoomOut" title="Уменьшить (Ctrl+−)">−</button>
+    <span class="b-zoom-val" id="bZoomVal">100%</span>
+    <button class="b-btn zbtn" id="bZoomIn" title="Увеличить (Ctrl+=)">+</button>
+    <button class="b-btn zbtn" id="bZoomFit" title="По размеру холста">⤢</button>
+  </div>
+  <label class="b-snap" title="Магнит: притягивать к сетке">
+    <input type="checkbox" id="bSnap" checked> Магнит
+  </label>
   <button class="b-btn" id="bSave" title="Сохранить в этом браузере">Сохранить</button>
   <button class="b-btn" id="bExport" title="Скачать JSON">Экспорт</button>
   <label class="b-btn" style="display:inline-flex;align-items:center">

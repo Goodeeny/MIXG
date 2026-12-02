@@ -245,10 +245,30 @@ bool Api::start(const std::string& bindAddr, int port, std::string& err) {
             for (int i = 0; i < kMaxStrips; ++i) if (!m.strips[i].active.load()) { idx = i; break; }
             if (idx < 0) { res.status = 400; res.set_content(R"({"error":"max strips"})", "application/json"); return; }
             auto& s = m.strips[idx];
+            // Канал мог быть удалён ранее — начинаем с чистого листа, иначе
+            // у «нового» канала остались бы чужие слоты и маршрут.
+            for (int k = 0; k < kMaxSlots; ++k) {
+                s.slots[k].type.clear();
+                s.slots[k].pluginId.clear();
+                s.slots[k].valueCount.store(0);
+                s.slots[k].bypass.store(0);
+            }
+            s.slotCount.store(0);
+            for (int b = 0; b < kMaxSends; ++b) {
+                s.sends[b].value.store(kSendOffDb);
+                s.sendPre[b].store(0);
+            }
             s.name = j.value("name", "CH " + std::to_string(idx + 1));
             s.physInput.store(j.value("input", idx));
             s.active.store(1);
             s.mainSend.store(1);
+            s.groupAssign.store(-1);
+            s.mute.store(0);
+            s.solo.store(0);
+            s.phase.store(0);
+            s.trimDb.value.store(0.0f);
+            s.inputDb.value.store(0.0f);
+            s.inputDelayMs.value.store(0.0f);
             s.faderDb.value.store(0.0f);
             s.pan.value.store(0.0f);
             m.stripCount.store(idx + 1);

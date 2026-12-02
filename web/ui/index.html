@@ -330,7 +330,10 @@ function renderMix(screen) {
     lab.className = 'zone-label';
     lab.textContent = ZONE_LABELS[z.kind] || z.kind;
     const tpl = M.templateFor(screen, z.kind);
-    const zoneEl = renderZone(screen, z, items, tpl, item => ctxFor(z.kind, item));
+    const zoneEl = renderZone(screen, z, items, tpl, item => ctxFor(z.kind, item), {
+      addTitle: `Добавить ${ZONE_LABELS[z.kind] || z.kind}`,
+      onAdd: () => addEntity(z.kind)
+    });
     // data-атрибуты для метров
     zoneEl.querySelectorAll('.strip').forEach((stripEl, i) => {
       stripEl.dataset.stripId = items[i]?.id ?? i;
@@ -340,6 +343,26 @@ function renderMix(screen) {
     deck.appendChild(wrap);
   }
   bindEditorDom();
+}
+
+/* ---------- Добавление сущностей ---------- */
+async function addEntity(zoneKind) {
+  try {
+    if (zoneKind === 'channels') {
+      // Новый вход — первый свободный канал карты (после назначенных).
+      const used = new Set(session.strips.map(s => s.input));
+      let inp = 0;
+      while (used.has(inp)) inp++;
+      await api.stripAdd(`CH ${session.strips.length + 1}`, inp);
+    } else if (zoneKind === 'subgroup') {
+      await api.busAdd(`BUS ${session.buses.length + 1}`);
+    } else if (zoneKind === 'aux') {
+      await api.auxAdd(`AUX ${session.auxes.length + 1}`);
+    } else if (zoneKind === 'fx') {
+      await api.fxAdd(`FX ${session.fx.length + 1}`);
+    } else return;
+    await refreshState();
+  } catch (e) { toast(e.message, true); }
 }
 
 /* ---------- EDIT ---------- */
@@ -415,6 +438,18 @@ function renderEdit(screen) {
     },
     cfgKindOf: kindOf,
     cfgBusItems: session.buses,
+
+    onEntityDelete: async (item) => {
+      try {
+        if (kindOf(item) === 'strip') await api.stripRemove(item.id);
+        // Прочие сущности пока не удаляются: удаление шины меняет маршруты
+        // посылов и требует пересборки со сдвигом индексов.
+        else { toast('Удаление шин/AUX/FX появится позже', true); return; }
+        editIndex = 0;
+        await refreshState();
+        toast('Канал удалён');
+      } catch (e) { toast(e.message, true); }
+    },
 
     // CLAP: параметры запрашиваем у движка асинхронно, после монтирования.
     clapParamLoader: async (item, slotIdx, kind) => {

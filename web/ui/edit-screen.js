@@ -232,7 +232,7 @@ function emptySlotCard(slotIndex, onPick, onSkip) {
 }
 
 /* ---------- CFG: конфигурация канала ---------- */
-function cfgPane(item, kind, { onUpdate, busItems } = {}) {
+function cfgPane(item, kind, { onUpdate, busItems, onDelete } = {}) {
   const wrap = el('div', 'cfg');
   const grid = el('div', 'cfg-grid');
 
@@ -353,6 +353,28 @@ function cfgPane(item, kind, { onUpdate, busItems } = {}) {
   trim.addEventListener('change', () => onUpdate?.({ trim: Number(trim.value) }));
   field('Trim, дБ', trim);
 
+  // Удаление канала — destructive, поэтому с подтверждением в дропдауне.
+  if (kind === 'strip' && onDelete) {
+    const del = el('button', 'cfg-danger', 'Удалить канал');
+    let armed = false;
+    del.addEventListener('click', () => {
+      if (!armed) {
+        armed = true;
+        del.textContent = 'Нажмите ещё раз — канал будет удалён';
+        setTimeout(() => {
+          if (!del.isConnected) return;
+          armed = false;
+          del.textContent = 'Удалить канал';
+        }, 4000);
+        return;
+      }
+      onDelete(item);
+    });
+    const f = el('div', 'cfg-field');
+    f.appendChild(del);
+    grid.appendChild(f);
+  }
+
   wrap.appendChild(grid);
   return wrap;
 }
@@ -361,7 +383,7 @@ function cfgPane(item, kind, { onUpdate, busItems } = {}) {
 export function renderEditScreen({
   screen, session, activeIndex, onSelectIndex, onSlotPick, onSlotSkip, onTabChange,
   onSlotReplace, onSlotClear, onSlotToggleBypass, onSlotParam, onCfgChange,
-  cfgKindOf, cfgBusItems, clapParamLoader
+  cfgKindOf, cfgBusItems, clapParamLoader, onEntityDelete
 }) {
   const root = el('div', 'edit-screen');
 
@@ -418,7 +440,8 @@ export function renderEditScreen({
   if (activeTab === 0) {
     pane.appendChild(cfgPane(item, itemKind, {
       busItems: cfgBusItems,
-      onUpdate: patch => onCfgChange?.(item, patch)
+      onUpdate: patch => onCfgChange?.(item, patch),
+      onDelete: onEntityDelete
     }));
   } else {
     const slotIdx = activeTab - 1;

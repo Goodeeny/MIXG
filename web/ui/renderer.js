@@ -361,7 +361,7 @@ export function renderStrip(screen, template, ctx) {
    Отрисовка зоны: полосы подряд
    ========================================================================== */
 
-export function renderZone(screen, zone, items, template, makeCtx) {
+export function renderZone(screen, zone, items, template, makeCtx, opts = {}) {
   const z = el('div', 'zone');
   z.dataset.kind = zone.kind;
   z.style.display = 'flex';
@@ -380,6 +380,15 @@ export function renderZone(screen, zone, items, template, makeCtx) {
     s.dataset.ref = `${zone.kind}:${item.id ?? i}`;
     z.appendChild(s);
   });
+
+  // Добавление сущности — узкая вертикальная кнопка в конце зоны.
+  // Мастер — единственный в своём роде, у него ничего не добавляется.
+  if (opts.onAdd && zone.kind !== 'master') {
+    const add = el('button', 'zone-add', '+');
+    add.title = opts.addTitle || 'Добавить';
+    add.addEventListener('click', opts.onAdd);
+    z.appendChild(add);
+  }
   return z;
 }
 

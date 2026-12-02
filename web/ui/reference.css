@@ -422,3 +422,19 @@ select.sel option{background:#22252d;color:var(--txt)}
 .clap-range{width:100%;accent-color:var(--a2,#4fc3f7)}
 .clap-val{font:600 11px ui-monospace,monospace;color:var(--dim);text-align:right}
 .clap-loading{font:11.5px 'Segoe UI';color:var(--faint);padding:10px 4px}
+
+/* Кнопка «+» в конце зоны: узкая, во всю высоту полос. */
+.zone-add{width:34px;min-height:180px;align-self:stretch;margin-left:8px;
+  border-radius:8px;cursor:pointer;font:300 22px 'Segoe UI';
+  background:linear-gradient(180deg,var(--raised),var(--panel2));
+  border:1px solid var(--edgeHi);color:var(--faint);
+  display:flex;align-items:center;justify-content:center;
+  transition:color .12s,border-color .12s}
+.zone-add:hover{color:var(--info);border-color:var(--info);
+  box-shadow:0 0 14px rgba(79,195,247,.25)}
+
+/* Опасное действие в CFG (удаление канала). */
+.cfg-danger{font:600 11.5px 'Segoe UI';padding:8px 14px;border-radius:6px;cursor:pointer;
+  background:linear-gradient(180deg,#3a1f22,#2a1517);border:1px solid #6e3438;
+  color:#ffb0b0}
+.cfg-danger:hover{background:linear-gradient(180deg,#5a2a2e,#3a1c20);border-color:#c62828}

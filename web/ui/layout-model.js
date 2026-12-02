@@ -281,26 +281,42 @@ export function channelTemplate() {
   return makeStripTemplate(blocks, { w: 6, h: y + 4 });
 }
 
-/** Шаблон САБГРУППЫ: стерео-метр (L/R), панорама, MUTE, имя. */
+/** Шаблон САБГРУППЫ: стерео-метр (L/R), панорама, SOLO, клип, MUTE, имя. */
 export function subgroupTemplate() {
   const { blocks, nextY } = stripHeadAndBody(true, /*stereoMeter=*/true);
-  blocks.push(makeBlock('button', { x: 0, y: nextY, w: 6, h: 2,
+  // SOLO — между панорамой и телом (как у канала).
+  const soloY = 4;
+  blocks.forEach(b => { if (b.y > soloY || (b.y === soloY && b.kind !== 'led')) b.y += 2; });
+  blocks.push(makeBlock('button', { x: 0, y: soloY, w: 6, h: 2,
+    props: { text: 'SOLO', style: 'solo' },
+    bind: { target: 'bus', param: 'solo' } }));
+  const y = nextY + 2;
+  blocks.push(makeBlock('button', { x: 0, y, w: 6, h: 2,
     props: { text: 'MUTE', style: 'mute' },
     bind: { target: 'bus', param: 'mute' } }));
-  blocks.push(makeBlock('name', { x: 0, y: nextY + 2, w: 6, h: 2 }));
-  return makeStripTemplate(blocks, { w: 6, h: nextY + 4 });
+  blocks.push(makeBlock('name', { x: 0, y: y + 2, w: 6, h: 2 }));
+  return makeStripTemplate(blocks, { w: 6, h: y + 4 });
 }
 
-/** Шаблон AUX-шины: панорама, фейдер + имя (уровень монитора). */
+/** Шаблон AUX-шины: стерео-метр (L/R), панорама, клип, фейдер, MUTE, имя. */
 export function auxTemplate() {
+  const y0 = 5;   // ниже панорамы и строки клип-индикатора
   const out = [
-    makeBlock('panner', { x: 0, y: 0, w: 6, h: 4, bind: { target: 'aux', param: 'pan' } }),
-    makeBlock('meter', { x: 0, y: 4, w: 1, h: 10, bind: { target: 'aux', param: 'meter' } }),
-    makeBlock('scale', { x: 1, y: 4, w: 2, h: 10 }),
-    makeBlock('fader', { x: 3, y: 4, w: 2, h: 10, bind: { target: 'aux', param: 'faderDb' } }),
-    makeBlock('name',  { x: 0, y: 14, w: 6, h: 2 })
+    makeBlock('panner', { x: 0, y: 0, w: 6, h: 5, bind: { target: 'aux', param: 'pan' } }),
+    makeBlock('led', { x: 0, y: 0, w: 1, h: 1,
+                       bind: { target: 'aux', param: 'clip' } }),
+    makeBlock('meter', { x: 0, y: y0, w: 1, h: 10, props: { chan: 'L' },
+                         bind: { target: 'aux', param: 'meter' } }),
+    makeBlock('meter', { x: 1, y: y0, w: 1, h: 10, props: { chan: 'R' },
+                         bind: { target: 'aux', param: 'meter' } }),
+    makeBlock('scale', { x: 2, y: y0, w: 1, h: 10 }),
+    makeBlock('fader', { x: 3, y: y0, w: 3, h: 10, bind: { target: 'aux', param: 'faderDb' } }),
+    makeBlock('button', { x: 0, y: y0 + 10, w: 6, h: 2,
+                          props: { text: 'MUTE', style: 'mute' },
+                          bind: { target: 'aux', param: 'mute' } }),
+    makeBlock('name',  { x: 0, y: y0 + 12, w: 6, h: 2 })
   ];
-  return makeStripTemplate(out, { w: 6, h: 16 });
+  return makeStripTemplate(out, { w: 6, h: y0 + 14 });
 }
 
 /** Шаблон FX-канала: панорама, фейдер, SOLO + MUTE, имя. */
@@ -428,6 +444,40 @@ function migrateTemplates(screen) {
     } else if (kind === 'aux' && hasSolo) {
       // AUX без solo: убираем блоки и задвигаем остальное вверх.
       t.blocks = t.blocks.filter(b => (b.bind || {}).param !== 'solo');
+    }
+
+    // 4) Клип-индикатор (всем шинам: общий клип по стерео).
+    const hasLed = t.blocks.some(b => b.kind === 'led');
+    if (!hasLed) {
+      t.blocks.push(makeBlock('led', {
+        x: 0, y: 0, w: 1, h: 1, bind: { target: kind, param: 'clip' }
+      }));
+    }
+
+    // 5) Сабгруппе нужен SOLO (после шага 3 первым шёл только FX).
+    if (kind === 'subgroup' && !t.blocks.some(b => (b.bind || {}).param === 'solo')) {
+      const mute = t.blocks.find(b => (b.bind || {}).param === 'mute');
+      const y = mute ? mute.y : (t.h || 18) - 2;
+      if (mute) mute.y += 2;
+      const nm = t.blocks.find(b => b.kind === 'name');
+      if (nm && nm.y >= y) nm.y += 2;
+      t.blocks.push(makeBlock('button', {
+        x: 0, y, w: 6, h: 2, props: { text: 'SOLO', style: 'solo' },
+        bind: { target: 'subgroup', param: 'solo' }
+      }));
+      t.h = (t.h || 0) + 2;
+    }
+
+    // 6) AUX-шине нужен MUTE (мониторная шина должна глушиться).
+    if (kind === 'aux' && !t.blocks.some(b => (b.bind || {}).param === 'mute')) {
+      const nm = t.blocks.find(b => b.kind === 'name');
+      const y = nm ? nm.y : (t.h || 16);
+      if (nm) nm.y += 2;
+      t.blocks.push(makeBlock('button', {
+        x: 0, y, w: 6, h: 2, props: { text: 'MUTE', style: 'mute' },
+        bind: { target: 'aux', param: 'mute' }
+      }));
+      t.h = (t.h || 0) + 2;
     }
   }
 }

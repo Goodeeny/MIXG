@@ -360,8 +360,9 @@ function applyMeters() {
     fx:       meters.fx
   };
   const clipToFrac = db => Math.max(0, Math.min(1, (db + 60) / 70));
+  const now = performance.now();
 
-  deck.querySelectorAll('[data-strip-id]').forEach(el => {
+  deck.querySelectorAll('[data-strip-id], #masterCol [data-strip-id]').forEach(el => {
     const kind = el.dataset.zone;
     const id = Number(el.dataset.stripId);
 
@@ -371,20 +372,62 @@ function applyMeters() {
       : (byZone[kind] || []).find(x => x.id === id);
     if (!m) return;
 
-    // Каждый метр полосы: стерео-шины имеют два (data-chan=L/R),
-    // каналы — один. Шкала −60…+10 дБ (как градиент бара).
     el.querySelectorAll('.ch-meter').forEach(mm => {
       const chan = mm.dataset.chan;
-      const db = chan === 'L' ? (m.dbL ?? m.db)
-               : chan === 'R' ? (m.dbR ?? m.db)
-               : m.db;
+      const rawDb = chan === 'L' ? (m.dbL ?? m.db)
+                  : chan === 'R' ? (m.dbR ?? m.db)
+                  : m.db;
+      const frac = ballistic(mm, clipToFrac(rawDb ?? -60), now);
       const b = mm.querySelector('.ch-meter-bar');
-      if (b) b.style.clipPath = meterClip(clipToFrac(db ?? -60));
+      if (b) b.style.clipPath = meterClip(frac.shown);
+      const pk = mm.querySelector('.ch-meter-peak');
+      if (pk) pk.style.bottom = `calc(${frac.peak * 100}% - 1px)`;
     });
 
     const led = el.querySelector('.clip-led');
     if (led) led.classList.toggle('on', !!m.clip);
   });
+}
+
+/* ==========================================================================
+   Ballistics метра + пик-холд.
+   • Атака — мгновенная, спад — плавный (release), без дёрганья.
+   • Пик: максимум за последние 200 мс показывается 5 с, затем плавно падает.
+   Состояние — на DOM-элементе метра (переживает перерисовку полос).
+   ========================================================================== */
+const _meterState = new WeakMap();
+const METER_RELEASE_DB_PER_S = 24;   // скорость спада индикатора
+const PEAK_WINDOW_MS = 200;          // окно поиска максимума
+const PEAK_HOLD_MS   = 5000;         // сколько держится пик
+
+function ballistic(el, target, now) {
+  let st = _meterState.get(el);
+  if (!st) {
+    st = { shown: target, peak: target, peakSince: 0, win: [] };
+    el.querySelector('.ch-meter-peak') ||
+      el.appendChild(Object.assign(document.createElement('div'), { className: 'ch-meter-peak' }));
+    _meterState.set(el, st);
+  }
+  // Атака мгновенно, release — линейно, пропорционально времени с прошлого кадра.
+  const dt = st.last != null ? Math.min(0.2, (now - st.last) / 1000) : 0;
+  st.last = now;
+  if (target >= st.shown) st.shown = target;
+  else {
+    const drop = (METER_RELEASE_DB_PER_S / 70) * dt;   // дБ/с → доля шкалы 70 дБ
+    st.shown = Math.max(target, st.shown - drop);
+  }
+  // Окно 200 мс для максимума.
+  st.win.push([now, target]);
+  while (st.win.length && now - st.win[0][0] > PEAK_WINDOW_MS) st.win.shift();
+  let winMax = 0;
+  for (const [, v] of st.win) if (v > winMax) winMax = v;
+  // Пик держится 5 с с момента последнего обновления максимума.
+  if (winMax > st.peak) { st.peak = winMax; st.peakSince = now; }
+  else if (now - st.peakSince > PEAK_HOLD_MS) {
+    const drop = (METER_RELEASE_DB_PER_S / 70) * dt;
+    st.peak = Math.max(st.shown, st.peak - drop);
+  }
+  return { shown: st.shown, peak: st.peak };
 }
 
 /* ==========================================================================
@@ -1100,6 +1143,14 @@ async function openSettings(tab = 'show') {
         await pollStatus();
       }
     },
+    meter: {
+      getHz: () => meterHz,
+      setHz: (v) => {
+        meterHz = Math.max(5, Math.min(20, Number(v) || 20));
+        localStorage.setItem(METER_HZ_KEY, String(meterHz));
+        toast(`Индикаторы: ${meterHz} Гц`);
+      }
+    },
     sessions: {
       current: currentSession,
       list: async () => {
@@ -1273,7 +1324,13 @@ async function pollStatus() {
   }
 }
 
-startMeterPolling(m => { meters = m; applyMeters(); }, 50);
+/* Частота опроса метра: ≤ 20 Гц. Настраивается (Настройки → Show),
+   хранится в localStorage. ms = 1000/fps, потолок — 50 мс (20 Гц). */
+const METER_HZ_KEY = 'mixg.meterHz';
+let meterHz = Math.max(5, Math.min(20, Number(localStorage.getItem(METER_HZ_KEY)) || 20));
+const meterInterval = () => Math.round(1000 / meterHz);
+
+startMeterPolling(m => { meters = m; applyMeters(); }, meterInterval);
 setInterval(pollStatus, 1000);
 
 /* ==========================================================================

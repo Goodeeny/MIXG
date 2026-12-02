@@ -93,8 +93,10 @@ export const api = {
   clearClips: () => post('/api/clip/clear')
 };
 
-/* ---------- Живой опрос метра ---------- */
-export function startMeterPolling(onMeters, intervalMs = 50) {
+/* ---------- Живой опрос метра ----------
+ *  Частота ≤ 20 Гц (50 мс) — потолок: чаще брауз��р не рисует и RT-нагрузка
+ *  растёт. Частота задаётся настройкой (getInterval, мс). */
+export function startMeterPolling(onMeters, getInterval = () => 50) {
   let alive = true;
   let timer = null;
 
@@ -104,7 +106,7 @@ export function startMeterPolling(onMeters, intervalMs = 50) {
       const m = await api.meters();
       if (alive) onMeters(m);
     } catch { /* движок выключен — просто пропускаем кадр */ }
-    if (alive) timer = setTimeout(tick, intervalMs);
+    if (alive) timer = setTimeout(tick, Math.max(50, Number(getInterval()) || 50));
   };
   tick();
 

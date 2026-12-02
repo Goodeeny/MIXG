@@ -37,7 +37,7 @@ const fmtDate = s => {
  * @param {object} opts.sessions { list, current,
  *                               onSave(name), onLoad(name), onRemove(name) }
  */
-export function showSettings({ tab = 'show', audio = {}, sessions = {} }) {
+export function showSettings({ tab = 'show', audio = {}, sessions = {}, meter = null }) {
   const backdrop = el('div', 'pk-backdrop');
   const dlg = el('div', 'pk-dialog st-dialog');
 
@@ -265,6 +265,19 @@ export function showSettings({ tab = 'show', audio = {}, sessions = {} }) {
     el('div', 'st-section', 'Сохранённые сессии'),
     listWrap
   );
+
+  // Частота обновления индикаторов (≤ 20 Гц). Сохраняется сразу в localStorage.
+  if (meter) {
+    const hz = el('select', 'cfg-select sd-select');
+    for (const v of [20, 15, 12, 10, 5]) {
+      const o = el('option', null, v + ' Гц'); o.value = String(v);
+      if (v === meter.getHz()) o.selected = true;
+      hz.appendChild(o);
+    }
+    hz.addEventListener('change', () => meter.setHz(Number(hz.value)));
+    showPane.append(el('div', 'st-section', 'Индикаторы'),
+                     field('Частота обновления', hz));
+  }
 
   panes.append(audioPane, showPane);
   dlg.append(head, tabs, panes, err, el('div', 'st-foot'));

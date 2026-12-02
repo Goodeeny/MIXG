@@ -82,6 +82,10 @@ body{background:radial-gradient(1400px 700px at 25% -15%, #1f2229 0%, var(--bg) 
              inset -2px 0 4px rgba(0,0,0,.9)}
 /* Перебиваем .block > *{flex:1 1 auto}: метру ширину задаёт --meter-w, не flex. */
 .block > .ch-meter{flex:0 0 var(--meter-w,50%)}
+/* Пик-холд: тонкая яркая линия на максимуме за 200 мс (держется 5 с). */
+.ch-meter-peak{position:absolute;left:0;right:0;height:2px;background:#fff;
+  box-shadow:0 0 4px #fff,0 0 8px color-mix(in srgb,var(--ok) 60%,transparent);
+  pointer-events:none;bottom:0;transition:none}
 .ch-meter-bar{position:absolute;left:2px;right:2px;bottom:2px;top:2px;border-radius:6px;
   /* Полный градиент по ВСЕЙ шкале −60…+10. Цвет на любой точке — по уровню:
      до −6 зелёный, −6…0 жёлтый, 0…+10 красный. Видимая часть отсекается

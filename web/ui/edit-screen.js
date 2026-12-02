@@ -391,7 +391,7 @@ export function renderEditScreen({
   onSlotReplace, onSlotClear, onSlotToggleBypass, onSlotParam, onCfgChange,
   cfgKindOf, cfgBusItems, clapParamLoader, onEntityDelete,
   onSlotMoveLeft, onSlotMoveRight, meterOf, onEditParam,
-  templateScreen
+  templateScreen, onAddChannel
 }) {
   const root = el('div', 'edit-screen');
 
@@ -509,6 +509,12 @@ export function renderEditScreen({
     mini.addEventListener('click', () => onSelectIndex && onSelectIndex(i));
     strip.appendChild(mini);
   });
+  // «+ Канал» — создание канала живёт в EDIT (из MIX «+» убраны).
+  if (onAddChannel) {
+    const add = el('button', 'edit-mini-add', '+ Канал');
+    add.addEventListener('click', onAddChannel);
+    strip.appendChild(add);
+  }
   root.appendChild(strip);
   return root;
 }

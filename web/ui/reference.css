@@ -351,6 +351,12 @@ select.sel option{background:#22252d;color:var(--txt)}
 .edit-mini-meter{height:6px;border-radius:3px;background:#0a0c0f;overflow:hidden;position:relative}
 .edit-mini-meter::after{content:'';position:absolute;left:0;top:0;bottom:0;width:45%;
   background:var(--fc);opacity:.7}
+/* «+ Канал» в ленте EDIT — создание каналов живёт здесь, а не в MIX. */
+.edit-mini-add{display:flex;align-items:center;justify-content:center;min-width:92px;
+  padding:8px 12px;border-radius:8px;cursor:pointer;font:700 12px 'Segoe UI';
+  letter-spacing:.6px;color:var(--info);background:rgba(79,195,247,.06);
+  border:1px dashed rgba(79,195,247,.45)}
+.edit-mini-add:hover{background:rgba(79,195,247,.14);border-color:var(--info)}
 
 /* ==========================================================================
    РЕЖИМЫ AUX / FX

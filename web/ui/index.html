@@ -502,8 +502,9 @@ function renderMix(screen) {
     lab.textContent = ZONE_LABELS[z.kind] || z.kind;
     const tpl = M.templateFor(screen, z.kind);
     const zoneEl = renderZone(screen, z, items, tpl, item => ctxFor(z.kind, item), {
-      addTitle: `Добавить ${ZONE_LABELS[z.kind] || z.kind}`,
-      onAdd: () => addEntity(z.kind),
+      // MIX — рабочая поверхность: полосы есть, но их НЕ добавляем отсюда.
+      // Новые каналы/шины/AUX/FX создаются в соответствующих окнах
+      // (SUBGROUP/AUX/FX, канал — в EDIT), чтобы «+» не занимал место у сцены.
       selectedRef: selected ? `${selected.kind}:${selected.id}` : null,
       onSelect: (ref, item, kind) => selectEntity(kind, item),
       onOpen: (ref, item, kind) => openEditFor(kind, item)
@@ -675,6 +676,15 @@ function renderEdit(screen) {
     clapParamLoader: async (item, slotIdx, kind) => {
       const r = await api.slotParams(kind || kindOf(item), item.id, slotIdx);
       return r?.params || [];
+    },
+
+    // Каналы добавляются из EDIT: в MIX кнопок «+» нет.
+    onAddChannel: async () => {
+      try {
+        await addEntity('channels');
+        await refreshState();
+        render();
+      } catch (e) { toast(e.message, true); }
     }
   });
   deck.appendChild(ed);

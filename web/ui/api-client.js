@@ -71,6 +71,10 @@ export const api = {
   fxAdd:   (name) => post('/api/fx/add', { name }),
   /** {out, master?, bus?, aux?} — назначение источников на физический выход */
   outputPatch: (body) => post('/api/output/patch', body),
+  /** Бинарный кросс-поинт матрицы: {out, source, enabled} */
+  outputSet: (out, source, enabled) => post('/api/output/set', { out, source, enabled }),
+  /** Снимок для вкладки ROUTING */
+  routing: () => j('/api/routing'),
 
   /* --- Сессии --- */
   sessionList: () => j('/api/session/list'),

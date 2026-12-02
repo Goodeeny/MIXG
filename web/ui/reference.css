@@ -501,3 +501,38 @@ body.gesturing .props-panel{pointer-events:none;opacity:.85}
 .gate-knobs{display:grid;grid-template-columns:repeat(2,auto);gap:10px 14px;align-content:start}
 .gate-ro{font:600 11px ui-monospace,monospace;color:#ffb0b0;margin-left:10px}
 .native-wrap{display:flex;flex-direction:column;gap:8px}
+
+/* ==========================================================================
+   ROUTING — патчинг-матрицы (IN / BUSES / OUT)
+   ========================================================================== */
+.routing-screen{display:flex;flex-direction:column;gap:10px;padding:6px 4px}
+.patch-tabs{display:flex;gap:6px}
+.patch-tab{font:700 12px 'Segoe UI';letter-spacing:1px;height:30px;padding:0 16px;border-radius:6px;
+  cursor:pointer;color:var(--faint);background:transparent;border:1px solid transparent;text-transform:uppercase}
+.patch-tab:hover{color:var(--dim)}
+.patch-tab.active{color:var(--ok,#3ddc84);border-color:var(--ok,#3ddc84);background:rgba(61,220,132,.08)}
+.patch-pane{display:none}
+.patch-bar{display:flex;align-items:center;gap:10px;margin-bottom:8px;flex-wrap:wrap}
+.patch-add{font:700 11.5px 'Segoe UI';padding:7px 12px;border-radius:6px;cursor:pointer;
+  color:#04220f;background:linear-gradient(180deg,#3ddc84,#1f9b57);border:1px solid #63e5a0}
+.patch-hint{font:600 11px ui-monospace,monospace;color:var(--faint)}
+.patch-empty{color:var(--faint);font:13px 'Segoe UI';padding:10px}
+.patch-tbl{border-collapse:separate;border-spacing:0;font-size:12px}
+.patch-tbl th,.patch-tbl td{padding:0;text-align:center}
+.patch-tbl thead th{position:sticky;top:0;z-index:2;background:#1b1d22;border-bottom:1px solid #2a2d33}
+.patch-tbl .rowlbl{color:var(--txt);font-weight:600;background:#14161a;position:sticky;left:0;z-index:1;
+  padding:4px 10px;text-align:right;white-space:nowrap;border-right:1px solid #2a2d33}
+.collbl-wrap{display:flex;flex-direction:column;align-items:center;padding:2px}
+.collbl{writing-mode:vertical-rl;transform:rotate(180deg);font:600 11px 'Segoe UI';color:var(--dim);
+  max-height:120px;overflow:hidden;padding:4px 0}
+.collbl-sub{font:600 9px ui-monospace,monospace;color:var(--faint)}
+.coldel{font:700 12px 'Segoe UI';color:#ff8a8a;background:transparent;border:0;cursor:pointer;padding:0 4px}
+.xpt{width:32px;height:30px;margin:1px;border-radius:7px;cursor:pointer;font-size:13px;
+  color:var(--faint);background:#1a1d23;border:1px solid #2a2d33}
+.xpt:hover{border-color:#4b8d6a}
+.xpt.on{background:#1f4d33;border-color:#00b34d;color:#3ddc84}
+.patch-sends{margin-top:18px}
+.patch-h{font:700 12px 'Segoe UI';letter-spacing:1px;color:var(--ok,#3ddc84);margin:0 0 8px}
+.send-cell{padding:2px}
+.send-lvl{width:58px;height:26px;background:#1a1a22;border:1px solid #333;color:var(--txt);
+  border-radius:5px;text-align:center;font:600 11px ui-monospace,monospace}

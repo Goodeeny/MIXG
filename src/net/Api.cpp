@@ -816,7 +816,69 @@ bool Api::start(const std::string& bindAddr, int port, std::string& err) {
         } catch (const std::exception&) { res.status = 400; }
     });
 
-    // GET /api/plugins — установленные CLAP-плагины (скан стандартных путей)
+    // POST /api/output/set {"out":0,"source":2,"enabled":true}
+    // Бинарный кросс-поинт матрицы (для вкладки ROUTING/OUT).
+    // source: 0=MasterL, 1=MasterR, 2..2+kMaxBuses-1 = шина, далее AUX.
+    svr->Post("/api/output/set", [this](const httplib::Request& req, httplib::Response& res) {
+        try {
+            auto j = json::parse(req.body);
+            EngineModel& m = session_.model();
+            const int o = j.value("out", -1);
+            const int src = j.value("source", -1);
+            if (o < 0 || o >= m.outCount.load() || src < 0 || src >= kMaxOutSrc) {
+                res.status = 400; return;
+            }
+            OutputModel& out = m.outs[static_cast<size_t>(o)];
+            out.enabled[src].store(j.value("enabled", false) ? 1 : 0);
+            out.active.store(1);
+            m.bumpRevision();
+            session_.requestRecompile();
+            res.set_content(R"({"ok":true})", "application/json");
+        } catch (const std::exception&) { res.status = 400; }
+    });
+
+    // GET /api/routing — снимок для вкладки ROUTING: входы/выходы, каналы
+    // (вход+группа), шины, AUX/FX, кросс-поинты выходов.
+    svr->Get("/api/routing", [this](const httplib::Request& req, httplib::Response& res) {
+        (void)req;
+        EngineModel& m = session_.model();
+        const auto st = session_.status();
+        json channels = json::array();
+        for (int i = 0; i < m.stripCount.load(); ++i) {
+            const auto& s = m.strips[static_cast<size_t>(i)];
+            if (!s.active.load()) continue;
+            channels.push_back({ { "id", i }, { "name", s.name },
+                                 { "input", s.physInput.load(std::memory_order_relaxed) },
+                                 { "group", s.groupAssign.load(std::memory_order_relaxed) } });
+        }
+        json buses = json::array();
+        for (int b = 0; b < m.busCount.load(); ++b) {
+            buses.push_back({ { "id", b }, { "name", m.buses[static_cast<size_t>(b)].name } });
+        }
+        json auxes = json::array();
+        for (int a = 0; a < m.auxCount.load(); ++a) {
+            auxes.push_back({ { "id", a }, { "name", m.auxes[static_cast<size_t>(a)].name } });
+        }
+        json fx = json::array();
+        for (int f = 0; f < m.fxCount.load(); ++f) {
+            fx.push_back({ { "id", f }, { "name", m.fx[static_cast<size_t>(f)].name } });
+        }
+        json outs = json::array();
+        for (int o = 0; o < m.outCount.load(); ++o) {
+            const auto& out = m.outs[static_cast<size_t>(o)];
+            json en = json::array();
+            for (int s = 0; s < kMaxOutSrc; ++s)
+                en.push_back(out.enabled[s].load(std::memory_order_relaxed) ? 1 : 0);
+            outs.push_back({ { "id", o }, { "phys", out.physOutput.load(std::memory_order_relaxed) },
+                             { "enabled", en } });
+        }
+        json j = { { "numInputs", st.inCh }, { "numOutputs", st.outCh },
+                   { "channels", channels }, { "buses", buses },
+                   { "auxes", auxes }, { "fx", fx }, { "outs", outs },
+                   { "numBusSrc", kMaxBuses }, { "numAuxSrc", kMaxAuxes } };
+        res.set_header("Cache-Control", "no-store");
+        res.set_content(j.dump(), "application/json");
+    });
     // плюс нативные ядра — источник для диалога выбора плагина в UI.
     svr->Get("/api/plugins", [](const httplib::Request&, httplib::Response& res) {
         json list = json::array();

@@ -60,6 +60,12 @@ if [ -f "$ROOT/tests/ui_dialog_check.html" ]; then
     printf '%s\n' "$dlg" | grep -o 'id="res"[^<]*' | head -1
     fail=1
   fi
+  # Окно сабгрупп — отдельная проверка: оно должно создаваться и строить строки.
+  if ! printf '%s' "$dlg" | grep -q 'sgDialog=1 sgRows=2 sgAdd=1'; then
+    echo "FAIL: окно сабгрупп не создаётся"
+    printf '%s\n' "$dlg" | grep -o 'id="res"[^<]*' | head -1
+    fail=1
+  fi
 fi
 
 if [ "$fail" -eq 0 ]; then echo "UI: диалоги создаются"; fi

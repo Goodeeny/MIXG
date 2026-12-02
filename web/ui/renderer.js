@@ -400,7 +400,23 @@ export function renderZone(screen, zone, items, template, makeCtx, opts = {}) {
     ctx.zone = zone.kind;             // шаблон ищется по зоне
     const s = renderStrip(screen, template, ctx);
     s.dataset.localIndex = i;
-    s.dataset.ref = `${zone.kind}:${item.id ?? i}`;
+    const ref = `${zone.kind}:${item.id ?? i}`;
+    s.dataset.ref = ref;
+    // Выделение активной сущности: клик выбирает, EDIT работает с ней.
+    if (opts.selectedRef === ref) s.classList.add('selected');
+    if (opts.onSelect) {
+      s.addEventListener('pointerdown', e => {
+        // Не мешаем тянуть фейдер/крутить ручки внутри полосы.
+        if (e.target.closest('.resize-handle, input, canvas')) return;
+        opts.onSelect(ref, item, zone.kind);
+      });
+    }
+    if (opts.onOpen) {
+      s.addEventListener('dblclick', e => {
+        if (e.target.closest('.resize-handle, input, canvas')) return;
+        opts.onOpen(ref, item, zone.kind);
+      });
+    }
     z.appendChild(s);
   });
 

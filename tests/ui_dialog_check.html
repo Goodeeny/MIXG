@@ -37,6 +37,18 @@ try {
   await new Promise(r => setTimeout(r, 200));
   out.push('settingsTabs=' + document.querySelectorAll('.st-tab').length);
   out.push('settingsPanes=' + document.querySelectorAll('.st-pane').length);
+
+  // Окно сабгрупп: создаётся, строки шин на месте, кнопка создания есть.
+  const { showSubgroups } = await import('./subgroups.js');
+  showSubgroups({
+    buses: [{ id: 0, name: 'BUS 1' }, { id: 1, name: 'BUS 2' }],
+    canAdd: true,
+    handlers: {}
+  });
+  await new Promise(r => setTimeout(r, 50));
+  out.push('sgDialog=' + document.querySelectorAll('.sg-dialog').length);
+  out.push('sgRows=' + document.querySelectorAll('.sg-row').length);
+  out.push('sgAdd=' + document.querySelectorAll('.sg-add .sg-btn.primary').length);
 } catch (e) {
   out.push('THROW: ' + e.message);
 }

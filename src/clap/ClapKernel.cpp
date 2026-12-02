@@ -20,6 +20,11 @@ namespace {
 
 // Значения параметров на экземпляр (control-поток) и их кэш для set().
 struct State {
+    // Магия: distinguishes CLAP-состояние от нативного (gate/eq8/comp/…).
+    // без неё instanceOf() кастовал бы нативное состояние к State* и читал
+    // мусор в inst → saveState() падал (SIGSEGV при /api/session/save).
+    static constexpr uint32_t kMagic = 0x4D58474B; // 'MXGK'
+    uint32_t   magic = kMagic;
     Instance*  inst  = nullptr;
     clap_id*   ids   = nullptr;   // id[] в порядке params()
     double*    cache = nullptr;   // последнее выставленное значение
@@ -87,8 +92,12 @@ const KernelDesc kDesc = {
 const KernelDesc& clapKernelDesc() { return kDesc; }
 
 Instance* instanceOf(void* state) noexcept {
+    if (!state) return nullptr;
+    // Нативные состояния (gate/eq8/comp/delay) — не State: нельзя читать
+    // их как CLAP-состояние (иначе мусорный inst → crash).
     auto* s = static_cast<State*>(state);
-    return s ? s->inst : nullptr;
+    if (s->magic != State::kMagic) return nullptr;
+    return s->inst;
 }
 
 void* makeClapKernelState(const std::string& path, const std::string& pluginId,

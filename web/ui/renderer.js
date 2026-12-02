@@ -154,6 +154,17 @@ function renderMeter(level) {
   // Смещение: шкала −60..+10 → доля высоты.
   m.appendChild(bar);
   m.style.height = '100%';
+
+  // Если уровень передаётся функцией — тянем его в кадре. Так большой стрип
+  // в EDIT живёт, не дожидаясь общего applyMeters (у него нет data-strip-id).
+  if (typeof level === 'function') {
+    const tick = () => {
+      if (!m.isConnected) return;
+      bar.style.height = (clamp(level(), 0, 1) * 100) + '%';
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
   return m;
 }
 
@@ -319,7 +330,10 @@ export function renderBlock(screen, b, ctx) {
   switch (b.kind) {
     case 'knob':    inner = renderKnob(screen, b, ctx.value?.(p), v => ctx.set?.(p, v)); break;
     case 'fader':   inner = renderFader(b, ctx.value?.(p), v => ctx.set?.(p, v)); break;
-    case 'meter':   inner = renderMeter(ctx.level?.() ?? 0); break;
+    case 'meter':
+      // Передаём саму функцию: renderMeter сам тянет значение в кадре.
+      inner = renderMeter(ctx.level || 0);
+      break;
     case 'scale':   inner = renderScale(); break;
     case 'button':  inner = renderButton(b, ctx.state?.(p), on => ctx.toggle?.(p, on)); break;
     case 'toggle':  inner = renderToggle(b, ctx.state?.(p), on => ctx.toggle?.(p, on)); break;

@@ -263,6 +263,18 @@ function zoneItems(kind) {
 
 const liveCtx = new Map();   // ключ zone:id → { value, set, ... }
 
+/* Уровень сущности в 0..1 по шкале −60..0 дБ. Единый для MIX и EDIT. */
+function meterOf(item) {
+  if (!item) return 0;
+  if (item === session.master) return 0;   // у мастера свой метер снаружи
+  const arr = session.strips.includes(item) ? meters?.strips
+            : session.buses.includes(item)  ? meters?.buses
+            : session.auxes.includes(item)  ? meters?.auxes
+            : session.fx.includes(item)     ? meters?.fx : null;
+  const m = arr?.find(x => x.id === item.id);
+  return m ? Math.max(0, Math.min(1, (m.db + 60) / 60)) : 0;
+}
+
 function ctxFor(kind, item) {
   const key = `${kind}:${item.id}`;
   let c = liveCtx.get(key);
@@ -304,7 +316,7 @@ function ctxFor(kind, item) {
       c.item[p] = on;
       sendParam(c.item, kind, p, on ? 1 : 0);
     },
-    level: () => 0
+    level: () => meterOf(c.item)
   };
   liveCtx.set(key, c);
   return c;
@@ -439,6 +451,8 @@ function renderEdit(screen) {
     cfgKindOf: kindOf,
     cfgBusItems: session.buses,
 
+    meterOf,
+
     // Порядок слотов = порядок обработки. Перестановка пересобирает план.
     onSlotMoveLeft: async i => {
       if (i <= 0) return;
@@ -556,10 +570,7 @@ function renderAuxFx(screen) {
         await api.route(body);
       } catch (e) { toast(e.message, true); }
     },
-    meterFor: src => {
-      const m = meters?.strips?.find(x => x.id === src.id);
-      return m ? Math.max(0, Math.min(1, (m.db + 60) / 60)) : 0;
-    }
+    meterFor: src => meterOf(src)
   });
   deck.appendChild(ed);
   deck.style.padding = '0';

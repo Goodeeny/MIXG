@@ -390,7 +390,7 @@ export function renderEditScreen({
   screen, session, activeIndex, onSelectIndex, onSlotPick, onSlotSkip, onTabChange,
   onSlotReplace, onSlotClear, onSlotToggleBypass, onSlotParam, onCfgChange,
   cfgKindOf, cfgBusItems, clapParamLoader, onEntityDelete,
-  onSlotMoveLeft, onSlotMoveRight
+  onSlotMoveLeft, onSlotMoveRight, meterOf
 }) {
   const root = el('div', 'edit-screen');
 
@@ -431,14 +431,15 @@ export function renderEditScreen({
 
   const bigWrap = el('div', 'edit-strip');
   const tpl = templateFor(screen, kind);
+  // Живой уровень: тот же метер, что в MIX. Без него "большой стрип" — картинка.
   const ctx = {
-    scope: 'template', zone: kind,
+    scope: 'template', zone: itemKind === 'strip' ? 'channels' : itemKind,
     color: item.color,
     title: () => item.name,
     titleColor: () => item.color,
     value: () => item.value, set: () => {},
     state: () => false, toggle: () => {},
-    level: () => 0.4
+    level: () => meterOf?.(item) ?? 0
   };
   bigWrap.appendChild(renderStrip(screen, tpl, ctx));
   body.appendChild(bigWrap);

@@ -1,0 +1,31 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"></head><body>
+<pre id="res">pending</pre>
+<script type="module">
+// Проверка, что модальные диалоги РЕАЛЬНО создаются и вставляются в DOM.
+// Только парсинг этого не ловит: забытый appendChild давал пустой тёмный экран.
+const out = [];
+try {
+  const { showStartDialog } = await import('./start-dialog.js');
+  showStartDialog({
+    devices: ['hw:0', 'plughw:0', 'default'],
+    current: { in: '', out: 'default', rate: 48000, period: 64 },
+    onStart: async () => {}
+  });
+  out.push('backdrop=' + document.querySelectorAll('.pk-backdrop').length);
+  out.push('dialog=' + document.querySelectorAll('.sd-dialog').length);
+  out.push('selects=' + document.querySelectorAll('.sd-select').length);
+  out.push('startBtn=' + document.querySelectorAll('.sd-actions .btn-start').length);
+
+  const { showPluginPicker } = await import('./plugin-picker.js');
+  showPluginPicker({
+    catalog: { natives: [{ type: 'eq8', name: 'EQ 8', params: 59 }],
+               plugins: [{ id: 'x', name: 'Test', path: '/x.clap', vendor: 'V' }] },
+    slotLabel: 'Слот 1',
+    onPick: () => {}
+  });
+  out.push('picker=' + document.querySelectorAll('.pk-item').length);
+} catch (e) {
+  out.push('THROW: ' + e.message);
+}
+document.getElementById('res').textContent = out.join(' ');
+</script></body></html>

@@ -46,4 +46,21 @@ for f in "$UI"/*.js; do
 done
 
 if [ "$fail" -eq 0 ]; then echo "UI: все модули парсятся"; fi
+
+# Модальные диалоги должны РЕАЛЬНО создаваться: забытый appendChild давал
+# пустой тёмный экран при парсящемся модуле (так и случилось с запуском).
+if [ -f "$ROOT/tests/ui_dialog_check.html" ]; then
+  cp "$ROOT/tests/ui_dialog_check.html" "$UI/__dlg.html"
+  dlg=$("$CHROME" --headless=new --disable-gpu --no-sandbox \
+        --virtual-time-budget=6000 --dump-dom \
+        "http://127.0.0.1:$PORT/__dlg.html" 2>/dev/null || true)
+  rm -f "$UI/__dlg.html"
+  if ! printf '%s' "$dlg" | grep -q 'dialog=1 selects=3 startBtn=1 picker=2'; then
+    echo "FAIL: диалоги не создаются — пустой экран вместо окна"
+    printf '%s\n' "$dlg" | grep -o 'id="res"[^<]*' | head -1
+    fail=1
+  fi
+fi
+
+if [ "$fail" -eq 0 ]; then echo "UI: диалоги создаются"; fi
 exit $fail

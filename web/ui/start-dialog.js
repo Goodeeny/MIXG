@@ -35,6 +35,7 @@ const PERIODS = [
  * @param {(cfg) => Promise<void>} opts.onStart
  */
 export function showStartDialog({ devices, current, onStart }) {
+  const list = Array.isArray(devices) ? devices : [];
   const backdrop = el('div', 'pk-backdrop');
   const dlg = el('div', 'pk-dialog sd-dialog');
 
@@ -66,8 +67,8 @@ export function showStartDialog({ devices, current, onStart }) {
     return { wrap, sel };
   };
 
-  const inSel  = mkDeviceSelect('Вход', devices, current?.in ?? '', { allowEmpty: true });
-  const outSel = mkDeviceSelect('Выход', devices, current?.out ?? 'default');
+  const inSel  = mkDeviceSelect('Вход', list, current?.in ?? '', { allowEmpty: true });
+  const outSel = mkDeviceSelect('Выход', list, current?.out ?? 'default');
 
   const row1 = el('div', 'sd-row');
   row1.append(inSel.wrap, outSel.wrap);
@@ -105,6 +106,9 @@ export function showStartDialog({ devices, current, onStart }) {
 
   body.append(row1, row2, hint);
   dlg.append(head, body, err, actions);
+  // Без этой строки создавался только затемняющий слой без самого диалога:
+  // экран темнел, а внутри была пустота.
+  backdrop.appendChild(dlg);
 
   const closeAll = () => { backdrop.remove(); document.removeEventListener('keydown', onKey); };
   let busy = false;

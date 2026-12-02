@@ -181,8 +181,12 @@ let editor = null, props = null;
 /* ---------- уведомления ---------- */
 function toast(text, isErr) {
   const box = document.getElementById('toast');
+  // Не плодим одинаковые подряд (спам о лимитах и т.п.).
+  const last = box.lastElementChild;
+  if (last && last.textContent === text && last.dataset.err === String(!!isErr)) return;
   const d = document.createElement('div');
   if (isErr) d.className = 'err';
+  d.dataset.err = String(!!isErr);
   d.textContent = text;
   box.appendChild(d);
   setTimeout(() => d.remove(), 3200);
@@ -386,6 +390,14 @@ function notice(title, text) {
   return d;
 }
 
+/* Обёртка API-действия: ошибку показываем тостом, не роняем UI. */
+function guard(fn) {
+  return async (...args) => {
+    try { return await fn(...args); }
+    catch (e) { toast(e && e.message ? e.message : 'Ошибка операции', true); }
+  };
+}
+
 /* ---------- ROUTING (патчинг) ---------- */
 let routingTab = 'in';
 let renderGen = 0;   // поколение асинхронного рендера (защита от поздних ответов)
@@ -421,37 +433,37 @@ async function renderRoutingScreen() {
   const host = renderRouting({
     data, tab: routingTab,
     handlers: {
-      onPatchInput: async (ch, input) => {
+      onPatchInput: guard(async (ch, input) => {
         await api.entityUpdate({ kind: 'strip', ch, input });
         await refreshState(); render();
-      },
-      onAssign: async (ch, group) => {
+      }),
+      onAssign: guard(async (ch, group) => {
         // group = id шины (0-based) или -1; движок ждёт group = id или -1.
         await api.entityUpdate({ kind: 'strip', ch, group });
         await refreshState(); render();
-      },
-      onRemoveChannel: async (id) => {
+      }),
+      onRemoveChannel: guard(async (id) => {
         await api.stripRemove(id); await refreshState(); render();
-      },
-      onAddChannel: async () => {
+      }),
+      onAddChannel: guard(async () => {
         await addEntity('channels'); await refreshState(); render();
-      },
-      onAddBus: async () => { await api.busAdd(`BUS ${session.buses.length + 1}`); await refreshState(); render(); },
-      onAddAux: async () => { await api.auxAdd(`AUX ${session.auxes.length + 1}`); await refreshState(); render(); },
-      onAddFx:  async () => { await api.fxAdd(`FX ${session.fx.length + 1}`); await refreshState(); render(); },
-      onRemoveBus: async (id) => { await api.entityRemove('bus'); await refreshState(); render(); },
-      onRemoveAux: async (id) => { await api.entityRemove('aux'); await refreshState(); render(); },
-      onRemoveFx:  async (id) => { await api.entityRemove('fx'); await refreshState(); render(); },
-      onSend: async (ch, kind, destId, level, pre) => {
+      }),
+      onAddBus: guard(async () => { await api.busAdd(`BUS ${session.buses.length + 1}`); await refreshState(); render(); }),
+      onAddAux: guard(async () => { await api.auxAdd(`AUX ${session.auxes.length + 1}`); await refreshState(); render(); }),
+      onAddFx:  guard(async () => { await api.fxAdd(`FX ${session.fx.length + 1}`); await refreshState(); render(); }),
+      onRemoveBus: guard(async (id) => { await api.entityRemove('bus'); await refreshState(); render(); }),
+      onRemoveAux: guard(async (id) => { await api.entityRemove('aux'); await refreshState(); render(); }),
+      onRemoveFx:  guard(async (id) => { await api.entityRemove('fx'); await refreshState(); render(); }),
+      onSend: guard(async (ch, kind, destId, level, pre) => {
         const body = kind === 'aux'
           ? { strip: ch, aux: destId, level_db: level, pre: !!pre }
           : { strip: ch, fx: destId, level_db: level };
         await api.route(body); await refreshState();
-      },
-      onOutputSet: async (out, source, enabled) => {
+      }),
+      onOutputSet: guard(async (out, source, enabled) => {
         await api.outputSet(out, source, enabled);
-      },
-      onRefresh: async () => { await refreshState(); render(); },
+      }),
+      onRefresh: guard(async () => { await refreshState(); render(); }),
     }
   });
   // Запомним выбранную подвкладку (внутренняя логика панелей — в модуле).
@@ -1035,24 +1047,24 @@ function showSubgroupsDialog() {
     buses: session.buses,
     canAdd: session.buses.length < 16,     // kMaxBuses
     handlers: {
-      onAdd: async (name) => {
+      onAdd: guard(async (name) => {
         await api.busAdd(name);
         await refreshState();
         render();
         toast(`Сабгруппа «${name}» создана`);
-      },
-      onRename: async (id, name) => {
+      }),
+      onRename: guard(async (id, name) => {
         await api.entityUpdate({ kind: 'bus', ch: id, name });
         await refreshState();
         render();
-      },
-      onRemove: async (id) => {
+      }),
+      onRemove: guard(async (id) => {
         // Удаляется только последняя шина — индексы остальных не сдвигаются.
         await api.entityRemove('bus');
         await refreshState();
         render();
         toast('Сабгруппа удалена');
-      },
+      }),
       onSelect: (id) => {
         const bus = session.buses.find(b => b.id === id);
         if (!bus) return;

@@ -665,7 +665,7 @@ bool Api::start(const std::string& bindAddr, int port, std::string& err) {
             const int idx = m.busCount.load();
             if (idx >= kMaxBuses) {
                 res.status = 400;
-                res.set_content(R"({"ok":false,"error":"max buses"})", "application/json");
+                res.set_content(R"({"ok":false,"error":"Лимит сабгрупп: 16"})", "application/json");
                 return;
             }
             auto& b = m.buses[static_cast<size_t>(idx)];
@@ -744,7 +744,7 @@ bool Api::start(const std::string& bindAddr, int port, std::string& err) {
             const int idx = m.auxCount.load();
             if (idx >= kMaxAuxes) {
                 res.status = 400;
-                res.set_content(R"({"ok":false,"error":"max auxes"})", "application/json");
+                res.set_content(R"({"ok":false,"error":"Лимит AUX: 8"})", "application/json");
                 return;
             }
             auto& a = m.auxes[static_cast<size_t>(idx)];
@@ -768,7 +768,7 @@ bool Api::start(const std::string& bindAddr, int port, std::string& err) {
             const int idx = m.fxCount.load();
             if (idx >= kMaxFx) {
                 res.status = 400;
-                res.set_content(R"({"ok":false,"error":"max fx"})", "application/json");
+                res.set_content(R"({"ok":false,"error":"Лимит FX: 8"})", "application/json");
                 return;
             }
             auto& f = m.fx[static_cast<size_t>(idx)];

@@ -735,9 +735,16 @@ async function pollStatus() {
       statEl.className = 'stat' + (s.xruns > 0 ? ' warn' : '');
       running = true; runBtn.textContent = 'СТОП'; runBtn.classList.add('stop');
     }
-  } catch {
-    statEl.textContent = 'нет связи с движком';
+  } catch (e) {
+    // Показываем ПРИЧИНУ, а не общее «нет связи»: иначе не отличить
+    // «сервер лежит» от «страница открыта не с того адреса» (file:// или
+    // другой порт — тогда fetch не видит API, хотя сервер жив).
+    const where = location.protocol === 'file:'
+      ? 'открыт файл — нужен http://localhost:8080'
+      : (e?.message || 'ошибка запроса');
+    statEl.textContent = 'нет связи: ' + where;
     statEl.className = 'stat bad';
+    statEl.title = `${location.origin}${location.pathname} — ${e?.message || e}`;
   }
 }
 

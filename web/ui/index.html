@@ -798,6 +798,21 @@ function screenFor(mode) {
   return layout.screens.find(s => s.mode === mode) || layout.screens[0];
 }
 
+/* Плавающая панель свойств закрывается по Esc и клику мимо окна —
+   стандартное поведение плавающего инспектора. */
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && props && props.isOpen && props.isOpen()) {
+    props.hide();
+    e.preventDefault();
+  }
+});
+document.addEventListener('pointerdown', e => {
+  if (!props || !props.isOpen || !props.isOpen()) return;
+  if (props.el.contains(e.target)) return;
+  if (e.target.closest('.block')) return;   // клик по блоку — переоткроет
+  props.hide();
+}, true);
+
 saveBtn.addEventListener('click', () => saveSession());
 loadBtn.addEventListener('click', async () => {
   try {

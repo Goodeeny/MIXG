@@ -1002,6 +1002,9 @@ svr->Delete("/api/session/remove", [](const httplib::Request& req, httplib::Resp
 
         auto ref = session_.slotRef(kind, ch);
         if (!ref.slots || slot < 0 || slot >= ref.count->load()) { res.status = 400; return; }
+        // Значения нативных параметров — из модели слота (живой источник).
+        const SlotModel& sm = (*ref.slots)[slot];
+        const int smValues = sm.valueCount.load();
 
         json list = json::array();
         // Живой экземпляр плагина берём из опубликованного плана — только
@@ -1019,19 +1022,65 @@ svr->Delete("/api/session/remove", [](const httplib::Request& req, httplib::Resp
                 node = p->fx[ch].chain;     count = p->fx[ch].chainCount;
             }
             if (node && slot < count) {
-                if (clap::Instance* inst = clap::instanceOf(node[slot].state)) {
-                    int i = 0;
-                    for (const auto& pi : inst->params()) {
-                        list.push_back({ { "index", i++ }, { "id", pi.id },
-                                         { "name", pi.name.empty() ? ("P" + std::to_string(pi.id)) : pi.name },
-                                         { "min", pi.min }, { "max", pi.max },
-                                         { "def", pi.def }, { "flags", pi.flags },
-                                         { "value", inst->getParam(pi.id) } });
+                // CLAP — только если ЭТО CLAP-слот (по типу из модели).
+                // instanceOf на state нативного ядра — другой тип: был segfault.
+                if (isClapSlotType(sm.type.c_str())) {
+                    if (clap::Instance* inst = clap::instanceOf(node[slot].state)) {
+                        int i = 0;
+                        for (const auto& pi : inst->params()) {
+                            list.push_back({ { "index", i++ }, { "id", pi.id },
+                                             { "name", pi.name.empty() ? ("P" + std::to_string(pi.id)) : pi.name },
+                                             { "min", pi.min }, { "max", pi.max },
+                                             { "def", pi.def }, { "flags", pi.flags },
+                                             { "value", inst->getParam(pi.id) } });
+                        }
+                    }
+                } else if (node[slot].desc) {
+                    // Нативное ядро — тот же формат, что у CLAP (универсально).
+                    // index = позиция (== id ядра), плюс kind/log/unit для UI.
+                    const KernelDesc* kd = node[slot].desc;
+                    for (int i = 0; i < kd->n_params; ++i) {
+                        const ParamDesc& pd = kd->params[i];
+                        list.push_back({ { "index", i }, { "id", i },
+                                         { "name", pd.name ? pd.name : ("P" + std::to_string(i)) },
+                                         { "min", pd.min }, { "max", pd.max },
+                                         { "def", pd.def },
+                                         { "flags", static_cast<uint32_t>(pd.kind == 1 ? (1u << 8) : 0) },
+                                         { "log", pd.log != 0 },
+                                         { "unit", pd.unit ? pd.unit : "" },
+                                         { "kind", static_cast<int>(pd.kind) },
+                                         { "value", i < smValues ? sm.values[i].value.load() : pd.def } });
                     }
                 }
             }
         }
         json r = { { "ok", true }, { "params", list } };
+        res.set_content(r.dump(), "application/json");
+    });
+
+    // GET /api/slot/meters?kind=strip&ch=0&slot=0 — метры ядра слота
+    // (GR EQ/Gate, огибающая и open гейта) для живых графиков.
+    svr->Get("/api/slot/meters", [this](const httplib::Request& req, httplib::Response& res) {
+        const std::string kind = req.has_param("kind") ? req.get_param_value("kind") : "strip";
+        const int ch   = req.has_param("ch")   ? std::stoi(req.get_param_value("ch"))   : -1;
+        const int slot = req.has_param("slot") ? std::stoi(req.get_param_value("slot")) : -1;
+
+        json meters = json::array();
+        if (const Plan* p = session_.plan()) {
+            const ChainNode* node = nullptr;
+            int count = 0;
+            if (kind == "strip" && ch < p->strips.size()) { node = p->strips[ch].chain; count = p->strips[ch].chainCount; }
+            else if (kind == "bus" && ch < p->buses.size()) { node = p->buses[ch].chain; count = p->buses[ch].chainCount; }
+            else if (kind == "aux" && ch < p->auxes.size()) { node = p->auxes[ch].chain; count = p->auxes[ch].chainCount; }
+            else if (kind == "fx"  && ch < p->fx.size())    { node = p->fx[ch].chain;    count = p->fx[ch].chainCount; }
+            if (node && slot >= 0 && slot < count) {
+                const int mn = node[slot].meterCount.load(std::memory_order_relaxed);
+                for (int m = 0; m < mn; ++m)
+                    meters.push_back(node[slot].meterOut[m].load(std::memory_order_relaxed));
+            }
+        }
+        json r = { { "ok", true }, { "meters", meters } };
+        res.set_header("Cache-Control", "no-store");
         res.set_content(r.dump(), "application/json");
     });
 

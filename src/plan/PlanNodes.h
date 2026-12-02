@@ -20,9 +20,16 @@ struct ChainNode {
     void*             state  = nullptr;
 
     std::atomic<bool> bypass{false};
-    std::atomic<uint8_t> pendingParamMask; // (зарезервировано под ramp-очередь)
+    std::atomic<uint8_t> pendingParamMask; // (зарезервировано под ramp-очереди)
 
     int latencySamples = 0;
+
+    // Метры ядра последнего блока (порядок — MeterDesc дескриптора).
+    // RT пишет после process(); control/API читает для живых графиков
+    // (GR динамической полосы EQ, огибающая/GR/open гейта).
+    static constexpr int kMaxMeters = 4;
+    std::atomic<float>   meterOut[kMaxMeters];
+    std::atomic<uint8_t> meterCount{0};
 
     bool valid() const noexcept { return desc && state; }
 };

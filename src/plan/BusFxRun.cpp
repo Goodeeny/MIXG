@@ -13,6 +13,15 @@ void runChain(ChainNode* chain, int count, float* L, float* R, PFrames n) noexce
         if (!node.valid() || node.bypass.load(std::memory_order_relaxed)) continue;
         ScParams sc{};
         node.desc->process(node.state, L, R, n, sc);
+        // Метры ядра → атомики узла (для живых графиков EQ/Gate).
+        if (node.desc->meter) {
+            const int mn = node.desc->n_meters;
+            const int upTo = mn < ChainNode::kMaxMeters ? mn : ChainNode::kMaxMeters;
+            for (int m = 0; m < upTo; ++m)
+                node.meterOut[m].store(node.desc->meter(node.state, m),
+                                       std::memory_order_relaxed);
+            node.meterCount.store(static_cast<uint8_t>(upTo), std::memory_order_relaxed);
+        }
     }
 }
 

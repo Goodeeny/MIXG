@@ -60,6 +60,9 @@ export const api = {
     post('/api/slot/move', { ch, kind, from, to }),
   slotParams:    (kind, ch, slot) =>
     j(`/api/slot/params?kind=${encodeURIComponent(kind)}&ch=${ch}&slot=${slot}`),
+  /** Метры ядра слота: [GR, env, open, …] в порядке MeterDesc. */
+  slotMeters:    (kind, ch, slot) =>
+    j(`/api/slot/meters?kind=${encodeURIComponent(kind)}&ch=${ch}&slot=${slot}`),
   slotAddPlugin: (ch, path, id, kind = 'strip') =>
     post('/api/slot/add_plugin', { ch, kind, plugin: { path, id } }),
 

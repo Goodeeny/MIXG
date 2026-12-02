@@ -51,9 +51,10 @@
     color:#2a0505}
 
   .deck{flex:1;min-height:0;overflow:auto;padding:0;display:block}
-  /* Мастер: колонка на всю высоту; полоса тянется до низа, как каналы. */
-  .mix-master .zone-wrap,.mix-master .zone{height:100%;}
-  .mix-master .strip{height:100%;width:100%;}
+  /* Мастер: колонка на всю высоту; высоту задаёт стрип (rows*u). */
+  .mix-master{overflow:hidden}
+  .mix-master .zone-wrap{display:flex;flex-direction:column;align-items:flex-start}
+  .mix-master .strip{width:100%;}
   /* Лента стрипов: клип по краю, свайп влево/вправо (мышь/палец). */
   .strip-lane{grid-column:1;min-width:0;min-height:0;overflow:hidden;
        position:relative;touch-action:pan-y;cursor:grab}
@@ -69,8 +70,8 @@
   /* Стадия MIX: зоны в строку; масштабируется JS'ом (fitStage). */
   .stage{display:flex;align-items:flex-start;gap:calc(var(--u)*0.4);width:max-content;height:100%;
          will-change:transform}
-  .stage .zone-wrap{display:flex;flex-direction:column;align-items:flex-start;height:100%}
-  .stage .zone{display:flex;height:100%}
+  .stage .zone-wrap{display:flex;flex-direction:column;align-items:flex-start}
+  .stage .zone{display:flex}
   .deck .zone{display:flex}
   .zone-label{font:600 calc(var(--u)*0.44) 'Segoe UI';letter-spacing:.06em;color:var(--faint);
               text-transform:uppercase;margin:0 0 calc(var(--u)*0.3) calc(var(--u)*0.16)}
@@ -647,7 +648,9 @@ function renderMix(screen) {
   const laneH = document.getElementById('lane')?.clientHeight || 0;
   const u = M.getU();
   if (laneH > 0 && u > 0) {
-    const rows = Math.max(20, Math.round(laneH / u));
+    // Резерв 1.5u: подпись зоны (≈1u) + запас на округление — стрип не должен
+    // вылезать за низ экрана (баг: rows*h чуть больше ленты).
+    const rows = Math.max(20, Math.floor((laneH - u * 1.5) / u));
     for (const k of ['channels', 'subgroup', 'aux', 'fx', 'master']) {
       const tpl = screen.templates?.[k];
       if (tpl) tpl.h = rows;

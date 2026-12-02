@@ -26,7 +26,7 @@ public:
         std::string pcmOut = "default";
         unsigned    rate   = 48000;
         unsigned    period = 64;     // кадров на блок
-        unsigned    periods = 3;     // число периодов в буфере
+        unsigned    periods = 4;     // число периодов в буфере (4 — запас для USB/XR18)
         int         inCh   = 2;
         int         outCh  = 2;
         bool        capture = true;

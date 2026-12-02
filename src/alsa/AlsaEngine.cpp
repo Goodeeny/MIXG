@@ -213,7 +213,7 @@ bool AlsaEngine::openStream(snd_pcm_t*& pcm, const std::string& name, unsigned r
     snd_pcm_sw_params_t* swp = nullptr;
     snd_pcm_sw_params_alloca(&swp);
     snd_pcm_sw_params_current(pcm, swp);
-    snd_pcm_sw_params_set_start_threshold(pcm, swp, playback ? period * 2 : 1);
+    snd_pcm_sw_params_set_start_threshold(pcm, swp, playback ? static_cast<snd_pcm_uframes_t>(period * nper) : 1);
     snd_pcm_sw_params_set_avail_min(pcm, swp, period);
     snd_pcm_sw_params(pcm, swp);
     snd_pcm_prepare(pcm);
@@ -282,26 +282,32 @@ void AlsaEngine::stop() {
 
 int AlsaEngine::recoverDevice(int err) {
     // -EPIPE: xrun, -ESTRPIPE: suspend, -EBADFD: неверное состояние.
-    // Всё это лечится snd_pcm_recover (prepare / resume).
+    // Всё это лечится prepare/resume. ВАЖНО: на plughw+XR18 snd_pcm_recover
+    // после underrun может вернуть EBUSY, не сделав prepare — поэтому при
+    // неудаче явно drop+prepare (это и есть штатная нормализация после xrun).
     const bool known = (err == -EPIPE || err == -ESTRPIPE || err == -EBADFD);
     if (!known) return 1;      // не наша ошибка — сигнал «не смогли»
 
-    int rc = 0;
-    if (play_ && (err == -EPIPE || err == -ESTRPIPE || err == -EBADFD)) {
-        if (snd_pcm_recover(play_, err, 1) < 0) rc = -1;
-    }
-    if (capt_ && (err == -EPIPE || err == -ESTRPIPE || err == -EBADFD)) {
-        if (snd_pcm_recover(capt_, err, 1) < 0) rc = -1;
-    }
-    return rc;
+    auto fix = [](snd_pcm_t* pcm) -> bool {
+        if (!pcm) return true;
+        if (snd_pcm_recover(pcm, -EPIPE, 1) < 0) {
+            snd_pcm_drop(pcm);
+            if (snd_pcm_prepare(pcm) < 0) return false;
+        }
+        return true;
+    };
+    bool ok = true;
+    if (play_) ok = fix(play_) && ok;
+    if (capt_) ok = fix(capt_) && ok;
+    return ok ? 0 : -1;
 }
 
 // Ошибки, означающие «устройства больше нет» — их нельзя вылечить recover'ом.
-// EBUSY — устройство занято другим процессом: тоже повод уйти в ожидание,
-// иначе цикл молотит бесконечно (именно так забивался лог).
+// ВАЖНО: EBUSY здесь не фатален — он бывает при recover после xrun
+// (проверено на XR18/plughw при 64 семплах). Фатальность EBUSY уместна только
+// при ОТКРЫТИИ устройства, а не при восстановлении потока.
 static bool isFatalDeviceError(int err) {
-    return err == -ENODEV || err == -EBADFD || err == -ENOENT || err == -EIO ||
-           err == -EBUSY;
+    return err == -ENODEV || err == -EBADFD || err == -ENOENT || err == -EIO;
 }
 
 void AlsaEngine::markLost() {

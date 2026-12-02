@@ -56,10 +56,28 @@
   .toast div{background:rgba(20,22,26,.96);border:1px solid var(--edgeHi);color:var(--txt);
     padding:9px 14px;border-radius:7px;font:13px 'Segoe UI';box-shadow:0 8px 24px rgba(0,0,0,.5)}
   .toast div.err{border-color:#6e3438;color:#ffb0b0}
-  /* Выделенная (активная для EDIT) полоса — тонкая яркая рамка.
-     outline не занимает размеров, поэтому не ломает сетку блоков. */
-  .deck .strip.selected{outline:2px solid var(--info);outline-offset:-1px;
-    border-radius:4px;box-shadow:0 0 0 1px rgba(79,195,247,.25),0 0 14px rgba(79,195,247,.22)}
+  /* ==== Выделенная (активная для EDIT) полоса ====
+     Не рамкой: живым свечением. Кружок в ручке фейдера мерцает цветом
+     полосы, а сама ручка отмечается пульсирующим ореолом. Мерцание — на
+     ::after ручки (встроенная цветная точка), поэтому не зависит от темы. */
+  .deck .strip.selected .fader-cap::after{
+    animation:mxsel-pulse 1.15s ease-in-out infinite}
+  .deck .strip.selected .fader-cap{
+    box-shadow:0 6px 14px rgba(0,0,0,.85), 0 0 0 1px rgba(0,0,0,.7),
+               inset 0 1px 1px rgba(255,255,255,.18), inset 0 -3px 7px rgba(0,0,0,.75),
+               0 0 14px 2px color-mix(in srgb, var(--fc) 55%, transparent)}
+  .deck .strip.selected .fader-fill{
+    filter:brightness(1.18) saturate(1.15)}
+  .deck .strip.selected{
+    outline:1px solid color-mix(in srgb, var(--info) 55%, transparent);
+    outline-offset:-1px;border-radius:4px}
+  @keyframes mxsel-pulse{
+    0%,100%{transform:scale(1);box-shadow:0 0 0 2px rgba(0,0,0,.5), 0 2px 5px rgba(0,0,0,.7),
+      0 0 12px color-mix(in srgb, var(--fc) 70%, transparent),
+      inset 0 2px 3px rgba(255,255,255,.45)}
+    50%{transform:scale(1.06);box-shadow:0 0 0 2px rgba(0,0,0,.5), 0 2px 5px rgba(0,0,0,.7),
+      0 0 26px 6px color-mix(in srgb, var(--fc) 90%, transparent),
+      inset 0 2px 3px rgba(255,255,255,.55)}}
 </style>
 </head>
 <body>
@@ -181,7 +199,7 @@ M.MODE_ORDER.forEach(m => {
   b.addEventListener('click', () => {
     lastMode = currentMode;
     currentMode = m;
-    editor.screen = screenFor(m);
+    editor.screen = editorScreenFor(m);
     render();
   });
   modesEl.appendChild(b);
@@ -192,7 +210,7 @@ M.MODE_ORDER.forEach(m => {
     const sg = document.createElement('button');
     sg.className = 'mode';
     sg.id = 'subgroupsBtn';
-    sg.textContent = 'САБГРУППЫ';
+    sg.textContent = 'SUBGROUP';
     sg.title = 'Сабгруппы (шины) — создание и настройка';
     sg.addEventListener('click', () => showSubgroupsDialog());
     modesEl.appendChild(sg);
@@ -450,7 +468,7 @@ function openEditFor(kind, item) {
   selectEntity(kind, item);
   lastMode = currentMode;
   currentMode = 'edit';
-  editor.screen = screenFor('edit');
+  editor.screen = editorScreenFor('edit');
   render();
 }
 
@@ -520,8 +538,11 @@ function kindOf(item) {
 function renderEdit(screen) {
   const items = EDIT_SOURCES();
   if (editIndex >= items.length) editIndex = 0;
+  // Шаблон полосы — из MIX-экрана: EDIT показывает ту же полосу, что MIX.
+  const mixScreen = screenFor('mix');
   const ed = renderEditScreen({
     screen,
+    templateScreen: mixScreen,
     session: { kind: 'channels', items },
     activeIndex: editIndex,
     onSelectIndex: i => {
@@ -639,6 +660,10 @@ function renderEdit(screen) {
   });
   deck.appendChild(ed);
   deck.style.padding = '0';
+  // Конструктор раскладки работает и в EDIT — только на большом стрипе.
+  // Лента остальных каналов не редактируется: она переключает выбор.
+  const big = ed.querySelector('.edit-strip');
+  if (big) bindEditorDom(big);
 }
 
 /* Выбор плагина в слот: единый диалог для встроенных и CLAP.
@@ -721,9 +746,9 @@ function renderAuxFx(screen) {
 /* ==========================================================================
    Редактор раскладки
    ========================================================================== */
-function bindEditorDom() {
+function bindEditorDom(root) {
   if (!editor || !editor.enabled) return;
-  deck.querySelectorAll('.block').forEach(box => {
+  (root || deck).querySelectorAll('.block').forEach(box => {
     const found = editor.findBlockFor(box);
     if (!found || !found.block) return;
 
@@ -893,7 +918,7 @@ function showSubgroupsDialog() {
         lastMode = currentMode;
         currentMode = 'edit';
         selected = { kind: 'subgroup', id };
-        editor.screen = screenFor('edit');
+        editor.screen = editorScreenFor('edit');
         render();
       }
     }
@@ -928,7 +953,7 @@ async function loadSession(name) {
       // Важно: редактор держит ссылку на объект экрана. Просто `layout = ...`
       // оставил бы его на старом объекте: правки уходили бы в никуда.
       layout = loadedLayout;
-      const screen = screenFor(currentMode);
+      const screen = editorScreenFor(currentMode);
       editor = new LayoutEditor({
         screen, root: deck,
         onChange: () => render(),
@@ -948,6 +973,13 @@ async function loadSession(name) {
 /** Экран активного режима — единственный источник для редактора. */
 function screenFor(mode) {
   return layout.screens.find(s => s.mode === mode) || layout.screens[0];
+}
+
+/** Экран, который правит конструктор.
+ *  EDIT рисует полосы шаблоном MIX-экрана — там же их и правим.
+ *  Иначе правка формы в EDIT уходила бы в отдельную копию шаблона. */
+function editorScreenFor(mode) {
+  return screenFor(mode === 'edit' ? 'mix' : mode);
 }
 
 /* Плавающая панель свойств закрывается по Esc и клику мимо окна —

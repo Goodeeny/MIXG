@@ -390,7 +390,8 @@ export function renderEditScreen({
   screen, session, activeIndex, onSelectIndex, onSlotPick, onSlotSkip, onTabChange,
   onSlotReplace, onSlotClear, onSlotToggleBypass, onSlotParam, onCfgChange,
   cfgKindOf, cfgBusItems, clapParamLoader, onEntityDelete,
-  onSlotMoveLeft, onSlotMoveRight, meterOf, onEditParam
+  onSlotMoveLeft, onSlotMoveRight, meterOf, onEditParam,
+  templateScreen
 }) {
   const root = el('div', 'edit-screen');
 
@@ -430,7 +431,10 @@ export function renderEditScreen({
   const body = el('div', 'edit-body');
 
   const bigWrap = el('div', 'edit-strip');
-  const tpl = templateFor(screen, kind);
+  // Шаблон полосы берём из MIX-экрана (если передан): EDIT показывает
+  // ТУ ЖЕ полосу, что и MIX, а не свою копию. Иначе правки формы в EDIT
+  // уходили в отдельный шаблон и MIX их не видел.
+  const tpl = templateFor(templateScreen || screen, kind);
   // Большой стрип полностью живой: фейдер, панорама, mute/solo меняют звук
   // так же, как в MIX. Раньше здесь были пустые set/toggle — элементы
   // двигались на вид, а в движок ничего не уходило.

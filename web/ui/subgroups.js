@@ -35,24 +35,18 @@ export function showSubgroups({ buses = [], canAdd = true, handlers = {} } = {})
 
   const err = el('div', 'pk-error');
 
-  // ---- добавление новой сабгруппы ----
+  // ---- добавление новой сабгруппы (как у AUX: одна кнопка +) ----
   const addRow = el('div', 'sg-add');
-  const addName = el('input', 'sg-input');
-  addName.placeholder = 'Имя новой сабгруппы';
-  addName.value = `BUS ${buses.length + 1}`;
-  addName.spellcheck = false;
-  const addBtn = el('button', 'sg-btn primary', '+ Создать');
+  const addBtn = el('button', 'sg-btn primary', '+ Создать сабгруппу');
   addBtn.disabled = !canAdd;
   const doAdd = async () => {
-    const name = addName.value.trim() || `BUS ${buses.length + 1}`;
     try {
-      await handlers.onAdd?.(name);
+      await handlers.onAdd?.(`BUS ${buses.length + 1}`);
       closeAll();
     } catch (e) { err.textContent = e?.message || String(e); }
   };
   addBtn.addEventListener('click', doAdd);
-  addName.addEventListener('keydown', e => { if (e.key === 'Enter') doAdd(); });
-  addRow.append(addName, addBtn);
+  addRow.append(addBtn);
 
   // ---- список существующих ----
   const list = el('div', 'sg-list');

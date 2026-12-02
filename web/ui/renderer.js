@@ -283,7 +283,10 @@ function renderPanner(b, value, onChange) {
     .getPropertyValue(name).trim() || '#888';
 
   queueMicrotask(draw);
-  window.addEventListener('resize', draw);
+  // Обработчик resize снимаем при отрыве элемента от документа: иначе
+  // каждая перерисовка оставляла вечный слушатель (утечка + тормоза).
+  const onResize = () => { if (cv.isConnected) draw(); else window.removeEventListener('resize', onResize); };
+  window.addEventListener('resize', onResize);
 
   let drag = null;
   cv.addEventListener('pointerdown', e => {
@@ -299,7 +302,13 @@ function renderPanner(b, value, onChange) {
   const stop = () => { drag = null; };
   cv.addEventListener('pointerup', stop);
   cv.addEventListener('pointercancel', stop);
-  cv.addEventListener('dblclick', () => { pan = 0; draw(); });
+  // Двойной клик — центр. Значение ОБЯЗАТЕЛЬНО уходит в движок, иначе
+  // кнопка сбрасывалась только на экране, а в сессии оставался старый pan.
+  cv.addEventListener('dblclick', () => {
+    pan = 0;
+    draw();
+    if (onChange) onChange(0);
+  });
   wrap.appendChild(cv);
   return wrap;
 }

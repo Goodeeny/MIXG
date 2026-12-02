@@ -150,6 +150,7 @@ bool SessionStore::save(const std::string& path, std::string& error,
             { "input", s.physInput.load(std::memory_order_relaxed) },
             { "fader_db", v(s.faderDb) }, { "pan", v(s.pan) },
             { "trim_db", v(s.trimDb) },
+            { "input_db", v(s.inputDb) },
             { "input_delay_ms", v(s.inputDelayMs) },
             { "mute", f(s.mute) }, { "solo", f(s.solo) }, { "phase", f(s.phase) },
             { "main", f(s.mainSend) },
@@ -300,6 +301,7 @@ bool SessionStore::load(const std::string& path, std::string& error) {
             s.faderDb.value.store(x.value("fader_db", 0.0f));
             s.pan.value.store(x.value("pan", 0.0f));
             s.trimDb.value.store(x.value("trim_db", 0.0f));
+            s.inputDb.value.store(x.value("input_db", 0.0f));
             s.inputDelayMs.value.store(x.value("input_delay_ms", 0.0f));
             s.mute.store(x.value("mute", false) ? 1 : 0);
             s.solo.store(x.value("solo", false) ? 1 : 0);

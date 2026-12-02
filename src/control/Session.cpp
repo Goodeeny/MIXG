@@ -355,7 +355,10 @@ bool Session::trySetStripParam(int ch, const std::string& name, float v) noexcep
     else if (name == "mainOn")  m.mainSend.store(v != 0.0f ? 1 : 0, std::memory_order_relaxed);
     else if (name.rfind("send", 0) == 0) {
         const int b = std::atoi(name.c_str() + 4);
-        if (b < 0 || b >= kMaxBuses) return false;
+        // Посылы адресуют ВСЁ пространство назначений: сабгруппы, AUX, FX.
+        // Раньше стоял предел kMaxBuses, и посылы в AUX/FX не попадали в
+        // модель — не сохранялись в сессии и терялись при пересборке.
+        if (b < 0 || b >= kMaxSends) return false;
         m.sends[b].value.store(v, std::memory_order_relaxed);
     }
     else return false;

@@ -165,6 +165,11 @@ bool Api::start(const std::string& bindAddr, int port, std::string& err) {
                 { "phase", !!s.phase.load() },
                 { "fader_db", s.faderDb.value.load() },
                 { "pan", s.pan.value.load() },
+                // trim и inputDb редактируются в CFG: без них UI показывал бы 0
+                // и затирал реальные значения при следующем изменении.
+                { "trim_db", s.trimDb.value.load() },
+                { "input_db", s.inputDb.value.load() },
+                { "input_delay_ms", s.inputDelayMs.value.load() },
                 { "input", s.physInput.load() },
                 { "group", s.groupAssign.load() },
                 { "main", !!s.mainSend.load() },

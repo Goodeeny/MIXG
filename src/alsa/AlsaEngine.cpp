@@ -29,6 +29,8 @@ AlsaEngine::~AlsaEngine() { close(); }
 bool AlsaEngine::open(const Config& cfg, std::string& err) {
     if (running_.load()) { err = "already running"; return false; }
     cfg_ = cfg;
+    // Пустое имя входа — значит без захвата: на сцене бывает выход-only.
+    cfg_.capture = !cfg_.pcmIn.empty();
 
     // Буферы известны заранее — даже если устройство не открылось,
     // поток должен уметь стартовать и ждать его появления.
@@ -47,8 +49,9 @@ bool AlsaEngine::open(const Config& cfg, std::string& err) {
         closePcm();
         deviceLost_.store(true, std::memory_order_relaxed);
         stats_.deviceLost = true;
-        err = "cannot open ALSA PCM (" + cfg_.pcmIn + " / " + cfg_.pcmOut +
-              "); will keep trying in background";
+        err = "cannot open ALSA PCM (in: " +
+              (cfg_.capture && !cfg_.pcmIn.empty() ? cfg_.pcmIn : std::string("none")) +
+              ", out: " + cfg_.pcmOut + "); will keep trying in background";
         return false;
     }
     return true;

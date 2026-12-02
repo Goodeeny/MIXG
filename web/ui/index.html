@@ -4,6 +4,7 @@
 <title>MIX.G — микшер</title>
 <link rel="stylesheet" href="reference.css">
 <link rel="stylesheet" href="plugin-picker.css">
+<link rel="stylesheet" href="start-dialog.css">
 <style>
   body{display:flex;flex-direction:column;overflow:hidden}
 
@@ -73,6 +74,7 @@ import { LayoutEditor, buildPropertyPanel } from './editor.js';
 import { renderEditScreen } from './edit-screen.js';
 import { renderAuxFxScreen } from './auxfx-screen.js';
 import { showPluginPicker } from './plugin-picker.js';
+import { showStartDialog } from './start-dialog.js';
 import { api, startMeterPolling } from './api-client.js';
 
 /* ==========================================================================
@@ -629,15 +631,33 @@ editBtn.addEventListener('click', () => {
    ========================================================================== */
 let running = false;
 
+// Последняя открытая конфигурация. «ПУСК» не должен отправлять 'null':
+// именно так раньше сбрасывался звук в пустышку.
+let lastCfg = { in: '', out: 'default', rate: 48000, period: 64 };
+
 runBtn.addEventListener('click', async () => {
+  if (!running) {
+    // ПУСК = открыть устройство. Раньше здесь была заглушка «запустите из
+    // терминала»: для живой работы это неприемлемо.
+    try {
+      const { devices } = await api.devices();
+      showStartDialog({
+        devices: devices || [],
+        current: {
+          in: lastCfg.in, out: lastCfg.out,
+          rate: lastCfg.rate, period: lastCfg.period
+        },
+        onStart: async (cfg) => {
+          await api.startEngine(cfg);
+          lastCfg = { ...lastCfg, ...cfg };
+          toast(`Открыто: ${cfg.out_device} @ ${cfg.rate} Гц, блок ${cfg.period}`);
+          await refreshState();
+        }
+      });
+    } catch (e) { toast(e.message, true); }
+    return;
+  }
   try {
-    // ВАЖНО: устройство задаётся при запуске процесса (--in/--out).
-    // UI не вправе менять его на 'null' — раньше кнопка сбрасывала звук
-    // в пустышку. Сейчас она останавливает/возобновляет уже открытое.
-    if (!running) {
-      toast('Движок не запущен. Запустите его из терминала с нужным устройством.');
-      return;
-    }
     await api.stopEngine();
     running = false;
     runBtn.textContent = 'ПУСК';
@@ -699,6 +719,13 @@ document.addEventListener('keydown', e => {
 async function pollStatus() {
   try {
     const s = await api.status();
+    // Синхронизируем поля диалога запуска с тем, что реально открыто.
+    lastCfg = {
+      in: s.device_in || lastCfg.in,
+      out: s.device_out || lastCfg.out,
+      rate: s.rate || lastCfg.rate,
+      period: s.period || lastCfg.period
+    };
     if (!s.running) {
       statEl.textContent = 'движок остановлен';
       statEl.className = 'stat warn';

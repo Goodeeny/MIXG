@@ -806,9 +806,11 @@ document.addEventListener('keydown', e => {
 async function pollStatus() {
   try {
     const s = await api.status();
-    // Синхронизируем поля диалога запуска с тем, что реально открыто.
+    // Пустой вход от движка означает «без захвата» — сохраняем именно пустое,
+    // а не подставляем старое устройство. Иначе следующий ПУСК попытается
+    // открыть дуплекс на карте, которая его не держит.
     lastCfg = {
-      in: s.device_in || lastCfg.in,
+      in: s.device_in ?? '',
       out: s.device_out || lastCfg.out,
       rate: s.rate || lastCfg.rate,
       period: s.period || lastCfg.period

@@ -254,8 +254,13 @@ void AlsaEngine::close() { stop(); closePcm(); }
 
 void AlsaEngine::start() {
     if (running_.load()) return;
-    // После потери устройства хэндлов нет — пробуем открыть сразу.
-    // Если не вышло — поток всё равно стартует и уйдёт в режим ожидания.
+    // После ручной остановки флаг потери мог остаться от прошлой ошибки.
+    // Без сброса поток сразу ушёл бы в режим ожидания и «не запускался»,
+    // хотя устройство свободно.
+    deviceLost_.store(false, std::memory_order_relaxed);
+    stats_.deviceLost = false;
+
+    // Хэндлов нет после close() — открываем заново.
     if (!play_) {
         if (!openPcm()) {
             deviceLost_.store(true, std::memory_order_relaxed);

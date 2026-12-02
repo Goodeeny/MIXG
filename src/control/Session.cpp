@@ -453,7 +453,10 @@ Session::Status Session::status() const {
 
     Status s;
     s.running       = engine_.isRunning();
-    s.deviceIn      = cfg.pcmIn;
+    // Пустой вход означает «без захвата»: не отдаём его как устройство,
+    // иначе UI подставит его обратно при следующем запуске и движок
+    // попытается открыть дуплекс, который карта может не поддерживать.
+    s.deviceIn      = (cfg.capture && !cfg.pcmIn.empty()) ? cfg.pcmIn : std::string();
     s.deviceOut     = cfg.pcmOut;
     s.period        = cfg.period;
     s.rate          = cfg.rate;

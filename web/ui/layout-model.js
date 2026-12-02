@@ -28,7 +28,7 @@
 /* Версия КОДОВЫХ шаблонов. Повышайте при изменении геометрии шаблонов
    (channel/subgroup/aux/fx/master): сохранённые сессии со старой версией
    получат новые шаблоны из кода, а пользовательские зоны/правки сохранятся. */
-export const TEMPLATES_REV = 3;
+export const TEMPLATES_REV = 4;
 export const BLOCK_KINDS = {
   knob:   { label: 'Кноб',      component: 'knob',   minW: 2, minH: 4 },
   fader:  { label: 'Фейдер',    component: 'fader',  minW: 2, minH: 8 },
@@ -265,7 +265,7 @@ function stripHeadAndBody(withPan = true, stereoMeter = false) {
   // Клип-LED — строка над телом (haд метром).
   out.push(makeBlock('led', { x: 0, y: y, w: 1, h: 1, bind: { target: 'channel', param: 'clip' } }));
   const bodyY = y + 1;
-  const bodyH = 9;   // было 10 — тело на 1 клетку ниже
+  const bodyH = 25;   // высота тела (метр/шкала/фейдер) — по заданию
   if (stereoMeter) {
     // Шины и мастер всегда стерео: две колонки метра (L и R).
     out.push(makeBlock('meter', { x: 0, y: bodyY, w: 1, h: bodyH, props: { chan: 'L' },
@@ -324,7 +324,7 @@ export function subgroupTemplate() {
 /** Шаблон AUX-шины: панорама, клип-LED (над телом), стерео-метр (L/R),
  *  фейдер, MUTE, имя. */
 export function auxTemplate() {
-  const bodyY = 5, bodyH = 9;   // строка LED — y=4
+  const bodyY = 5, bodyH = 25;   // тело: метр/шкала/фейдер — 25 клеток
   const out = [
     makeBlock('panner', { x: 0, y: 0, w: 6, h: 4, bind: { target: 'aux', param: 'pan' } }),
     makeBlock('led', { x: 0, y: 4, w: 1, h: 1,
@@ -343,20 +343,22 @@ export function auxTemplate() {
   return makeStripTemplate(out, { w: 6, h: bodyY + bodyH + 4 });
 }
 
-/** Шаблон FX-канала: панорама, фейдер, SOLO + MUTE, имя. */
+/** Шаблон FX-канала: панорама, LED, тело 25, SOLO + MUTE, имя. */
 export function fxTemplate() {
+  const bodyY = 5, bodyH = 25;
   const out = [
     makeBlock('panner', { x: 0, y: 0, w: 6, h: 4, bind: { target: 'fx', param: 'pan' } }),
-    makeBlock('meter', { x: 0, y: 4, w: 1, h: 10, bind: { target: 'fx', param: 'meter' } }),
-    makeBlock('scale', { x: 1, y: 4, w: 2, h: 10 }),
-    makeBlock('fader', { x: 3, y: 4, w: 2, h: 10, bind: { target: 'fx', param: 'faderDb' } }),
-    makeBlock('button', { x: 0, y: 14, w: 6, h: 2, props: { text: 'SOLO', style: 'solo' },
+    makeBlock('led', { x: 0, y: 4, w: 1, h: 1, bind: { target: 'fx', param: 'clip' } }),
+    makeBlock('meter', { x: 0, y: bodyY, w: 1, h: bodyH, bind: { target: 'fx', param: 'meter' } }),
+    makeBlock('scale', { x: 1, y: bodyY, w: 2, h: bodyH }),
+    makeBlock('fader', { x: 3, y: bodyY, w: 2, h: bodyH, bind: { target: 'fx', param: 'faderDb' } }),
+    makeBlock('button', { x: 0, y: bodyY + bodyH, w: 6, h: 2, props: { text: 'SOLO', style: 'solo' },
                           bind: { target: 'fx', param: 'solo' } }),
-    makeBlock('button', { x: 0, y: 16, w: 6, h: 2, props: { text: 'MUTE', style: 'mute' },
+    makeBlock('button', { x: 0, y: bodyY + bodyH + 2, w: 6, h: 2, props: { text: 'MUTE', style: 'mute' },
                           bind: { target: 'fx', param: 'mute' } }),
-    makeBlock('name',  { x: 0, y: 18, w: 6, h: 2 })
+    makeBlock('name',  { x: 0, y: bodyY + bodyH + 4, w: 6, h: 2 })
   ];
-  return makeStripTemplate(out, { w: 6, h: 20 });
+  return makeStripTemplate(out, { w: 6, h: bodyY + bodyH + 6 });
 }
 
 /** Шаблон МАСТЕРА: геометрия — как у КАНАЛА (тот же ритм и высота),

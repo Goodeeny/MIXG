@@ -278,18 +278,25 @@ void AlsaEngine::stop() {
 int AlsaEngine::recoverDevice(int err) {
     // -EPIPE: xrun, -ESTRPIPE: suspend, -EBADFD: неверное состояние.
     // Всё это лечится snd_pcm_recover (prepare / resume).
+    const bool known = (err == -EPIPE || err == -ESTRPIPE || err == -EBADFD);
+    if (!known) return 1;      // не наша ошибка — сигнал «не смогли»
+
+    int rc = 0;
     if (play_ && (err == -EPIPE || err == -ESTRPIPE || err == -EBADFD)) {
-        if (snd_pcm_recover(play_, err, 1) < 0) return -1;
+        if (snd_pcm_recover(play_, err, 1) < 0) rc = -1;
     }
     if (capt_ && (err == -EPIPE || err == -ESTRPIPE || err == -EBADFD)) {
-        if (snd_pcm_recover(capt_, err, 1) < 0) return -1;
+        if (snd_pcm_recover(capt_, err, 1) < 0) rc = -1;
     }
-    return 0;
+    return rc;
 }
 
 // Ошибки, означающие «устройства больше нет» — их нельзя вылечить recover'ом.
+// EBUSY — устройство занято другим процессом: тоже повод уйти в ожидание,
+// иначе цикл молотит бесконечно (именно так забивался лог).
 static bool isFatalDeviceError(int err) {
-    return err == -ENODEV || err == -EBADFD || err == -ENOENT || err == -EIO;
+    return err == -ENODEV || err == -EBADFD || err == -ENOENT || err == -EIO ||
+           err == -EBUSY;
 }
 
 void AlsaEngine::markLost() {

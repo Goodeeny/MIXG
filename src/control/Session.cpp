@@ -26,6 +26,10 @@ void applyModelParams(const EngineModel& m, Plan& p) noexcept {
                           std::memory_order_relaxed);
         dst.trimDb.store(src.trimDb.value.load(std::memory_order_relaxed),
                          std::memory_order_relaxed);
+        dst.inputDb.store(src.inputDb.value.load(std::memory_order_relaxed),
+                          std::memory_order_relaxed);
+        dst.phase.store(src.phase.load(std::memory_order_relaxed) ? 1 : 0,
+                        std::memory_order_relaxed);
         dst.pan.store(src.pan.value.load(std::memory_order_relaxed),
                       std::memory_order_relaxed);
         dst.mute.store(src.mute.load(std::memory_order_relaxed) ? 1 : 0,
@@ -299,6 +303,8 @@ bool Session::trySetStripParam(int ch, const std::string& name, float v) noexcep
     StripModel& m = model_.strips[static_cast<size_t>(ch)];
     if (name == "faderDb")      m.faderDb.value.store(v, std::memory_order_relaxed);
     else if (name == "trimDb")  m.trimDb.value.store(v, std::memory_order_relaxed);
+    else if (name == "inputDb") m.inputDb.value.store(v, std::memory_order_relaxed);
+    else if (name == "phase")   m.phase.store(v != 0.0f ? 1 : 0, std::memory_order_relaxed);
     else if (name == "pan")     m.pan.value.store(v, std::memory_order_relaxed);
     else if (name == "mute")    m.mute.store(v != 0.0f ? 1 : 0, std::memory_order_relaxed);
     else if (name == "solo")    m.solo.store(v != 0.0f ? 1 : 0, std::memory_order_relaxed);

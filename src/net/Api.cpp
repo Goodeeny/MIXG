@@ -457,8 +457,13 @@ bool Api::start(const std::string& bindAddr, int port, std::string& err) {
                 }
                 if (j.contains("main"))
                     s.mainSend.store(j.value("main", true) ? 1 : 0, std::memory_order_relaxed);
-                if (j.contains("phase"))
-                    s.phase.store(j.value("phase", false) ? 1 : 0, std::memory_order_relaxed);
+                if (j.contains("phase")) {
+                    const bool ph = j.value("phase", false);
+                    s.phase.store(ph ? 1 : 0, std::memory_order_relaxed);
+                    // Фаза — fast-path параметр: применяем без пересборки.
+                    if (Plan* p = session_.planForWrite(); p && ch < p->strips.size())
+                        p->strips[ch].phase.store(ph ? 1 : 0, std::memory_order_relaxed);
+                }
             } else if (kind == "bus" || kind == "aux" || kind == "fx") {
                 std::string* name = nullptr;
                 if (kind == "bus" && ch >= 0 && ch < m.busCount.load())

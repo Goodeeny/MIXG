@@ -58,10 +58,12 @@ struct StripNodeState {
 
     std::atomic<float>   faderDb{0.0f};
     std::atomic<float>   trimDb{0.0f};
+    std::atomic<float>   inputDb{0.0f};      // подтяжка входа (до цепочки)
     std::atomic<float>   pan{0.0f};
     std::atomic<uint8_t> mute{0};
     std::atomic<uint8_t> solo{0};
-    std::atomic<uint8_t> mainOn{1};       // main в destination
+    std::atomic<uint8_t> phase{0};          // инверсия полярности (fast-path)
+    std::atomic<uint8_t> mainOn{1};         // main в destination
     std::atomic<float>   sendDb[kMaxSends]{};
 
     // Метр: пик блока после фейдера и пана (как в референсе — столбик).

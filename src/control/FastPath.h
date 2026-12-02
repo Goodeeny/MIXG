@@ -32,6 +32,8 @@ inline bool storeStripParam(Plan* p, int ch, const std::string& name, float v) n
     StripNodeState& s = p->strips[ch];
     if (name == "faderDb")      s.faderDb.store(v, std::memory_order_relaxed);
     else if (name == "trimDb")  s.trimDb.store(v, std::memory_order_relaxed);
+    else if (name == "inputDb") s.inputDb.store(v, std::memory_order_relaxed);
+    else if (name == "phase")   s.phase.store(v != 0.0f ? 1 : 0, std::memory_order_relaxed);
     else if (name == "pan")     s.pan.store(v, std::memory_order_relaxed);
     else if (name == "mute")    s.mute.store(v != 0.0f ? 1 : 0, std::memory_order_relaxed);
     else if (name == "mainOn")  s.mainOn.store(v != 0.0f ? 1 : 0, std::memory_order_relaxed);

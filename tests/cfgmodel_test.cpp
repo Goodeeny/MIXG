@@ -116,13 +116,33 @@ int main() {
         CHECK(p == nullptr, "out-of-range group is rejected by compiler");
     }
 
-    // 5) Фаза в модели сохраняется (DSP-инверсия — отдельная задача).
+    // 5) Фаза: инверсия полярности меняет знак выходного сигнала.
     {
-        Session s;
-        EngineModel& m = s.model();
-        baseModel(m, 1, 0);
-        m.strips[0].phase.store(1);
-        CHECK(m.strips[0].phase.load() == 1, "phase flag stored in model");
+        auto render = [](bool phase, float inputDb) {
+            EngineModel m;
+            baseModel(m, 1, 0);
+            m.strips[0].phase.store(phase ? 1 : 0);
+            m.strips[0].inputDb.value.store(inputDb);
+            PlanCompiler c;
+            std::string err;
+            auto p = c.compile(m, nullptr, &err);
+            if (!p) return -999.0f;
+            std::vector<float> in(kBlock, 0.5f), out(kBlock, 0.0f);
+            const float* ip[1] = { in.data() };
+            float* op[1] = { out.data() };
+            for (int b = 0; b < 10; ++b) { std::fill(out.begin(), out.end(), 0.0f); p->run(ip, 1, op, 1, kBlock); }
+            return out[kBlock - 1];
+        };
+
+        const float normal = render(false, 0.0f);
+        const float phased = render(true, 0.0f);
+        CHECK(normal > 0.3f, "normal polarity is positive");
+        CHECK(phased < -0.3f, "phase invert flips the sign");
+        CHECK(std::fabs(normal + phased) < 1e-4f, "invert is exact negation");
+
+        // inputDb: +6 дБ — ровно вдвое.
+        const float boosted = render(false, 6.0206f);
+        CHECK(std::fabs(boosted - normal * 2.0f) < 1e-3f, "inputDb boosts before everything");
     }
 
     if (failures == 0) std::printf("CfgModel: all tests passed\n");

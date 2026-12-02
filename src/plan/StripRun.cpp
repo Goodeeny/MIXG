@@ -47,16 +47,24 @@ void runStrip(StripNodeState& s,
 
     // Вход → pre (с физ. задержкой входа). Стрип создаёт стерео из моно-входа
     // и применяет панораму сразу: иначе пре-посылы в AUX теряли панораму.
+    // Фаза (инверсия полярности) действует на весь сигнал канала — до всего.
     const float pan     = s.pan.load(std::memory_order_relaxed);
     const float ang     = (pan + 1.0f) * 0.25f * kPi;
-    const float panL    = std::cos(ang);
-    const float panR    = std::sin(ang);
+    const float pol     = s.phase.load(std::memory_order_relaxed) ? -1.0f : 1.0f;
+    const float panL    = std::cos(ang) * pol;
+    const float panR    = std::sin(ang) * pol;
+
+    // inputDb — подтяжка входа (нормализация слабого источника).
+    const float inputDb = s.inputDb.load(std::memory_order_relaxed);
+    const float inGain  = (inputDb != 0.0f) ? dbToLin(inputDb) : 1.0f;
+    const float gL = panL * inGain;
+    const float gR = panR * inGain;
 
     if (s.inputDelay.L.delay > 0) {
-        for (PFrames i = 0; i < n; ++i) { s.preL[i] = input[i] * panL; s.preR[i] = input[i] * panR; }
+        for (PFrames i = 0; i < n; ++i) { s.preL[i] = input[i] * gL; s.preR[i] = input[i] * gR; }
         s.inputDelay.process(s.preL, s.preR, n);
     } else {
-        for (PFrames i = 0; i < n; ++i) { s.preL[i] = input[i] * panL; s.preR[i] = input[i] * panR; }
+        for (PFrames i = 0; i < n; ++i) { s.preL[i] = input[i] * gL; s.preR[i] = input[i] * gR; }
     }
 
     // Снимок параметров: одно чтение на блок.

@@ -117,14 +117,14 @@ export function showSettings({ tab = 'show', audio = {}, sessions = {} }) {
     period.appendChild(o);
   });
 
-  // Каналы входа/выхода. 4×4 — виртуальный источник, многоканальный интерфейс.
+  // Каналы входа/выхода. XR18 — 18×18; покрываем многоканальные интерфейсы.
   const inCh = el('select', 'cfg-select sd-select');
   const outCh = el('select', 'cfg-select sd-select');
-  for (const [v, l] of [[2, '2'], [4, '4'], [6, '6'], [8, '8']]) {
-    const oi = el('option', null, l); oi.value = String(v);
+  for (const v of [2, 4, 6, 8, 12, 16, 18, 24, 32]) {
+    const oi = el('option', null, String(v)); oi.value = String(v);
     if (v === (cur.inCh ?? 2)) oi.selected = true;
     inCh.appendChild(oi);
-    const oo = el('option', null, l); oo.value = String(v);
+    const oo = el('option', null, String(v)); oo.value = String(v);
     if (v === (cur.outCh ?? 2)) oo.selected = true;
     outCh.appendChild(oo);
   }

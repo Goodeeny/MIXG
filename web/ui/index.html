@@ -44,6 +44,11 @@
 
   .deck{flex:1;min-height:0;overflow:auto;padding:16px 0 60px 12px;
         display:flex;align-items:flex-start;gap:14px}
+  /* Полосы прокрутки скрыты: прокрутка — колесом/жестами (UI на всё окно). */
+  .deck{scrollbar-width:none;overscroll-behavior:contain}
+  .deck::-webkit-scrollbar{width:0;height:0}
+  /* Стадия MIX: зоны в строку; масштабируется JS'ом (fitStage). */
+  .stage{display:flex;align-items:flex-start;gap:14px;transform-origin:top left}
   .deck .zone{display:flex}
   .zone-label{font:600 10.5px 'Segoe UI';letter-spacing:1.4px;color:var(--faint);
               text-transform:uppercase;margin:0 0 8px 4px}
@@ -145,7 +150,7 @@ import { api, startMeterPolling } from './api-client.js';
 /* ==========================================================================
    Состояние приложения
    ========================================================================== */
-let layout = M.makeLayout(M.defaultScreens());
+let layout = M.loadLocalLayout() || M.makeLayout(M.defaultScreens());
 let currentMode = 'mix';
 let lastMode = 'mix';
 let editIndex = 0;
@@ -602,6 +607,10 @@ function openEditFor(kind, item) {
 }
 
 function renderMix(screen) {
+  // Стадия: все зоны в одну строку. Масштабируется под ширину окна
+  // (fitStage), чтобы на экране не было горизонтальной прокрутки.
+  const stage = document.createElement('div');
+  stage.className = 'stage';
   for (const z of screen.zones) {
     const items = zoneItems(z.kind);
     if (!items.length) continue;
@@ -625,9 +634,36 @@ function renderMix(screen) {
       stripEl.dataset.zone = z.kind;
     });
     wrap.append(lab, zoneEl);
-    deck.appendChild(wrap);
+    stage.appendChild(wrap);
   }
+  deck.appendChild(stage);
+  fitStage();
   bindEditorDom();
+}
+
+/* Адаптив: уместить стадию в доступную ширину масштабом (UI на всё окно,
+   без горизонтальной ленты). В редакторе не масштабируем — иначе поедут
+   координаты мыши при перетаскивании. */
+let stageResizeBound = false;
+function fitStage() {
+  if (!stageResizeBound) {
+    stageResizeBound = true;
+    window.addEventListener('resize', () => fitStage());
+  }
+  const stage = deck.querySelector('.stage');
+  if (!stage) return;
+  const editing = document.body.classList.contains('editing-ui') ||
+                  !!document.querySelector('.editing');
+  // zoom меняет layout (scrollWidth), в отличие от transform.
+  stage.style.zoom = '';
+  stage.style.transform = '';
+  if (editing) { deck.style.overflowX = 'auto'; return; }
+  const availW = deck.clientWidth - 12;
+  const needW = stage.scrollWidth;
+  if (!needW) return;
+  const s = Math.min(1, availW / needW);
+  if (s < 0.999) stage.style.zoom = String(s);
+  deck.style.overflowX = 'auto';   // колесо/жесты прокручивают, полоса скрыта CSS
 }
 
 /* ---------- Добавление сущностей ---------- */
@@ -949,7 +985,9 @@ function bindEditorDom(root) {
 editor = new LayoutEditor({
   screen: layout.screens[0],
   root: deck,
-  onChange: () => render(),
+  // Правка конструктора сразу пишется в localStorage: вид не теряется
+  // при перезагрузке страницы, даже без явного «Сохранить сессию».
+  onChange: () => { M.saveLocalLayout(layout); render(); },
   // Во время перетаскивания/ресайза панель свойств убирается с пути:
   // она перекрывает полосы и мешает тянуть.
   onGestureStart: () => props && document.body.classList.add('gesturing'),
@@ -1088,6 +1126,7 @@ async function saveSession(name = currentSession, silent = true) {
   // Раскладка уезжает вместе с аудиосостоянием: «сессия» = звук + вид.
   const layoutDoc = JSON.parse(M.exportLayout(layout));
   await api.sessionSave(name, layoutDoc);
+  M.saveLocalLayout(layout);
   currentSession = name;
   if (!silent) toast(`Сессия «${name}» сохранена`);
 }
@@ -1116,6 +1155,7 @@ async function loadSession(name) {
         onSelect: (block, sc) => { props && props.show(block, sc); }
       });
       editor.setEnabled(editBtn.classList.contains('on'));
+      M.saveLocalLayout(layout);   // сессия с сервера становится локальным дефолтом
     }
 
     await refreshState();

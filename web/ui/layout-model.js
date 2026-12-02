@@ -391,6 +391,25 @@ export function exportLayout(layout) {
   }, null, 2);
 }
 
+/* ---------- Локальное автосохранение раскладки ----------
+ *  Конструктор правит вид «на месте»; чтобы правки не терялись при
+ *  перезагрузке страницы, раскладка копится в localStorage. Явное
+ *  сохранение сессии по-прежнему уносит её на сервер вместе со звуком. */
+const LOCAL_KEY = 'mixg.layout.v1';
+
+export function saveLocalLayout(layout) {
+  try { localStorage.setItem(LOCAL_KEY, exportLayout(layout)); }
+  catch { /* хранилище недоступно — не критично */ }
+}
+
+export function loadLocalLayout() {
+  try {
+    const s = localStorage.getItem(LOCAL_KEY);
+    if (!s) return null;
+    return importLayout(s);
+  } catch { return null; }
+}
+
 /** Миграция шаблонов при загрузке старой раскладки.
  *  Шины и мастер всегда стерео (решение пользователя):
  *   1) если нет панорамы — добавляем panner сверху (+4 клетки, сдвиг вниз);

@@ -199,10 +199,17 @@ bool Session::openDevice(const AlsaEngine::Config& cfg, std::string& err) {
             auto& out = model_.outs[static_cast<size_t>(o)];
             if (out.physOutput.load() < 0 && o < cfg.outCh) out.physOutput.store(o);
         }
-        // Identity по умолчанию только для «новых» выходов (не затираем разводку).
-        for (int o = had; o < model_.outCount.load(); ++o) {
-            const int src = o == 0 ? 0 : o == 1 ? 1 : -1;
-            if (src >= 0) model_.outs[static_cast<size_t>(o)].enabled[src].store(1);
+        // Master L/R — на ПОСЛЕДНИЕ два выхода (XR18: OUT17/OUT18).
+        // Для стерео-карты (2 выхода) это и есть OUT1/OUT2. Причина: 18 выходов
+        // XR18 заняты микрофонами/мониторами, а мастер традиционно на последних.
+        const int n = model_.outCount.load();
+        if (n >= 2) {
+            for (int o = 0; o < n; ++o) {
+                model_.outs[static_cast<size_t>(o)].enabled[0].store(0);
+                model_.outs[static_cast<size_t>(o)].enabled[1].store(0);
+            }
+            model_.outs[static_cast<size_t>(n - 2)].enabled[0].store(1);  // master L
+            model_.outs[static_cast<size_t>(n - 1)].enabled[1].store(1);  // master R
         }
     }
 

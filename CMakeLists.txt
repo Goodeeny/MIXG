@@ -56,6 +56,7 @@ add_executable(mixg
     src/main.cpp
     src/control/Session.cpp
     src/control/SessionStore.cpp
+    src/control/EntityOps.cpp
     src/net/Api.cpp
 )
 target_include_directories(mixg PRIVATE
@@ -104,6 +105,7 @@ add_executable(mixg_session_test
     tests/session_test.cpp
     src/control/Session.cpp
     src/control/SessionStore.cpp
+    src/control/EntityOps.cpp
     src/net/Api.cpp
 )
 target_link_libraries(mixg_session_test PRIVATE mixg_rt pthread)
@@ -120,6 +122,7 @@ add_executable(mixg_cfgmodel_test
     tests/cfgmodel_test.cpp
     src/control/Session.cpp
     src/control/SessionStore.cpp
+    src/control/EntityOps.cpp
     src/net/Api.cpp
 )
 target_link_libraries(mixg_cfgmodel_test PRIVATE mixg_rt pthread)
@@ -132,3 +135,20 @@ target_include_directories(mixg_cfgmodel_test PRIVATE
 target_compile_options(mixg_cfgmodel_test PRIVATE -O2 -Wall -Wextra -Wno-unused-parameter)
 add_test(NAME mixg_cfgmodel_test COMMAND mixg_cfgmodel_test)
 mixg_add_test(mixg_clap_test    tests/clap_test.cpp)
+
+add_executable(mixg_entityops_test
+    tests/entityops_test.cpp
+    src/control/Session.cpp
+    src/control/SessionStore.cpp
+    src/control/EntityOps.cpp
+    src/net/Api.cpp
+)
+target_link_libraries(mixg_entityops_test PRIVATE mixg_rt pthread)
+target_include_directories(mixg_entityops_test PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/src
+    ${CMAKE_CURRENT_SOURCE_DIR}/extern/cpp-httplib
+    ${CMAKE_CURRENT_SOURCE_DIR}/extern/json
+    ${CMAKE_CURRENT_SOURCE_DIR}/extern/clap/include
+)
+target_compile_options(mixg_entityops_test PRIVATE -O2 -Wall -Wextra -Wno-unused-parameter)
+add_test(NAME mixg_entityops_test COMMAND mixg_entityops_test)

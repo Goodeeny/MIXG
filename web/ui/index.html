@@ -440,14 +440,23 @@ function renderEdit(screen) {
     cfgBusItems: session.buses,
 
     onEntityDelete: async (item) => {
+      const k = kindOf(item);
       try {
-        if (kindOf(item) === 'strip') await api.stripRemove(item.id);
-        // Прочие сущности пока не удаляются: удаление шины меняет маршруты
-        // посылов и требует пересборки со сдвигом индексов.
-        else { toast('Удаление шин/AUX/FX появится позже', true); return; }
+        if (k === 'strip') {
+          await api.stripRemove(item.id);
+        } else {
+          // Шины/AUX/FX удаляются только последними: ссылки на индексы
+          // (посылы, группы) не должны сдвигаться. Движок проверяет сам.
+          const list = k === 'bus' ? session.buses : k === 'aux' ? session.auxes : session.fx;
+          if (list[list.length - 1]?.id !== item.id) {
+            toast('Удалять можно только последнюю в своём ряду', true);
+            return;
+          }
+          await api.entityRemove(k);
+        }
         editIndex = 0;
         await refreshState();
-        toast('Канал удалён');
+        toast('Удалено');
       } catch (e) { toast(e.message, true); }
     },
 

@@ -3,6 +3,7 @@
 #include "alsa/AlsaEngine.h"
 #include "clap/PluginBridge.h"
 #include "clap/Scanner.h"
+#include "control/EntityOps.h"
 #include "control/SessionStore.h"
 #include "plan/KernelRegistry.h"
 #include "plan/PlanMatrix.h"
@@ -542,6 +543,23 @@ bool Api::start(const std::string& bindAddr, int port, std::string& err) {
 
             m.bumpRevision();
             if (structural) session_.requestRecompile();
+            res.set_content(R"({"ok":true})", "application/json");
+        } catch (const std::exception&) { res.status = 400; }
+    });
+
+    // POST /api/entity/remove {"kind":"aux"} — удалить ПОСЛЕДНЮЮ сущность вида.
+    // Только последнюю: ссылки на индексы (посылы, группы) не сдвигаются.
+    svr->Post("/api/entity/remove", [this](const httplib::Request& req, httplib::Response& res) {
+        try {
+            auto j = json::parse(req.body);
+            const std::string kind = j.value("kind", "");
+            std::string err;
+            if (!removeLastEntity(session_, kind, err)) {
+                res.status = 400;
+                json e = { { "ok", false }, { "error", err } };
+                res.set_content(e.dump(), "application/json");
+                return;
+            }
             res.set_content(R"({"ok":true})", "application/json");
         } catch (const std::exception&) { res.status = 400; }
     });

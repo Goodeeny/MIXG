@@ -353,9 +353,15 @@ function cfgPane(item, kind, { onUpdate, busItems, onDelete } = {}) {
   trim.addEventListener('change', () => onUpdate?.({ trim: Number(trim.value) }));
   field('Trim, дБ', trim);
 
-  // Удаление канала — destructive, поэтому с подтверждением в дропдауне.
-  if (kind === 'strip' && onDelete) {
-    const del = el('button', 'cfg-danger', 'Удалить канал');
+  // Удаление — destructive, поэтому с подтверждением вторым нажатием.
+  // Шины/AUX/FX удаляются только последними (см. EntityOps в движке).
+  if (onDelete) {
+    const label = kind === 'strip' ? 'Удалить канал'
+                : kind === 'bus'   ? 'Удалить сабгруппу'
+                : kind === 'aux'   ? 'Удалить AUX-шину'
+                : kind === 'fx'    ? 'Удалить FX-канал'
+                : 'Удалить';
+    const del = el('button', 'cfg-danger', label);
     let armed = false;
     del.addEventListener('click', () => {
       if (!armed) {
@@ -364,7 +370,7 @@ function cfgPane(item, kind, { onUpdate, busItems, onDelete } = {}) {
         setTimeout(() => {
           if (!del.isConnected) return;
           armed = false;
-          del.textContent = 'Удалить канал';
+          del.textContent = label;
         }, 4000);
         return;
       }

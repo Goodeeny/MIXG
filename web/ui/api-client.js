@@ -75,6 +75,8 @@ export const api = {
 
   /** Метаданные сущности: {kind, ch, name?, input?, group?, main?, phase?, to_master?} */
   entityUpdate: (body) => post('/api/entity/update', body),
+  /** Удаление ПОСЛЕДНЕЙ сущности вида (индексы остальных не сдвигаются). */
+  entityRemove: (kind) => post('/api/entity/remove', { kind }),
 
   clearClips: () => post('/api/clip/clear')
 };

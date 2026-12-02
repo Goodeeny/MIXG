@@ -1088,6 +1088,12 @@ svr->Delete("/api/session/remove", [](const httplib::Request& req, httplib::Resp
     for (const char* dir : { "web", "../web" }) {
         if (svr->set_mount_point("/", dir)) break;
     }
+    // UI — код, который меняется вместе с движком. Без no-store браузер
+    // держит старые .js и «EDIT не работает» — это была именно кэш-копия.
+    svr->set_post_routing_handler([](const httplib::Request&, httplib::Response& res) {
+        res.set_header("Cache-Control", "no-store, no-cache, must-revalidate");
+        res.set_header("Pragma", "no-cache");
+    });
     // Корень → UI микшера.
     svr->Get("/", [](const httplib::Request&, httplib::Response& res) {
         res.set_redirect("/ui/index.html");

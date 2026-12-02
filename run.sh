@@ -10,6 +10,11 @@
 #   MIXG_SESSIONS=/tmp/s sh run.sh
 #   sh run.sh restart         # перезапустить, если уже запущен
 #
+# Behringer XR18 (USB 18x18, только S32/48k): через plughw и период >= 256.
+# На 128 USB-бусы не успевают: underrun -> recover EBUSY -> цикл reconnect.
+#   sh run.sh restart --in plughw:0,0 --out plughw:0,0 \
+#                     --in-ch 18 --out-ch 18 --period 256
+#
 # Лог: /tmp/mixg.log
 set -e
 cd "$(dirname "$0")"

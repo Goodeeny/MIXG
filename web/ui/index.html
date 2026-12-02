@@ -609,8 +609,8 @@ function openEditFor(kind, item) {
 }
 
 function renderMix(screen) {
-  // Стадия: все зоны в одну строку. Масштабируется под ширину окна
-  // (fitStage), чтобы на экране не было горизонтальной прокрутки.
+  // Стадия: зоны в одну строку. Больше стрипов — горизонтальная прокрутка
+  // (мышью/жестами); масштабирования под окно нет — размеры 1:1.
   const stage = document.createElement('div');
   stage.className = 'stage';
   for (const z of screen.zones) {
@@ -639,33 +639,7 @@ function renderMix(screen) {
     stage.appendChild(wrap);
   }
   deck.appendChild(stage);
-  fitStage();
   bindEditorDom();
-}
-
-/* Адаптив: уместить стадию в доступную ширину масштабом (UI на всё окно,
-   без горизонтальной ленты). В редакторе не масштабируем — иначе поедут
-   координаты мыши при перетаскивании. */
-let stageResizeBound = false;
-function fitStage() {
-  if (!stageResizeBound) {
-    stageResizeBound = true;
-    window.addEventListener('resize', () => fitStage());
-  }
-  const stage = deck.querySelector('.stage');
-  if (!stage) return;
-  const editing = document.body.classList.contains('editing-ui') ||
-                  !!document.querySelector('.editing');
-  // zoom меняет layout (scrollWidth), в отличие от transform.
-  stage.style.zoom = '';
-  stage.style.transform = '';
-  if (editing) { deck.style.overflowX = 'auto'; return; }
-  const availW = deck.clientWidth - 12;
-  const needW = stage.scrollWidth;
-  if (!needW) return;
-  const s = Math.min(1, availW / needW);
-  if (s < 0.999) stage.style.zoom = String(s);
-  deck.style.overflowX = 'auto';   // колесо/жесты прокручивают, полоса скрыта CSS
 }
 
 /* ---------- Добавление сущностей ---------- */

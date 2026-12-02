@@ -36,7 +36,6 @@ let blocks = [];         // {id, kind, x,y,w,h (доли 0..1), color, bind, pro
 let selectedId = null;
 let seq = 1;
 let viewportEl = null;   // DOM вьюпорта
-let zoom = 1;            // масштаб вьюпорта: 0.25..2
 let snap = true;         // магнит к сетке (отключаемый)
 
 const $ = (s) => document.querySelector(s);
@@ -54,7 +53,6 @@ function initBuilder() {
 const palette = $('#bPalette');
 const propsEl = $('#bProps');
 const statusEl = $('#bStatus');
-let zoomEl = null;
 
 /* --------------------------------------------------------------- Хранилище */
 
@@ -220,30 +218,17 @@ function render() {
   renderProps();
 }
 
-/* Вьюпорт 16:9, вписан в доступную область холста (как экран в микшере),
-   умноженный на масштаб (зум для удобства монтажа). */
+/* Вьюпорт 16:9, вписан в доступную область холста (как экран в микшере). */
 function fitViewport() {
   if (!viewportEl) return;
-  // Базовая область — весь холст; зум >1 делает вьюпорт больше, и холст прокручивается.
   const baseW = canvas.clientWidth - 28;
   const baseH = canvas.clientHeight - 28;
   if (baseW <= 0 || baseH <= 0) return;
   let w = baseW, h = w * 9 / 16;
   if (h > baseH) { h = baseH; w = h * 16 / 9; }
-  viewportEl.style.width = Math.round(w * zoom) + 'px';
-  viewportEl.style.height = Math.round(h * zoom) + 'px';
-  canvas.classList.toggle('zoomed', zoom > 1);
-}
-
-function setZoom(z) {
-  zoom = Math.max(0.25, Math.min(2, z));
-  if (zoomEl) zoomEl.textContent = Math.round(zoom * 100) + '%';
-  fitViewport();
-  // После изменения размера вьюпорта блоки надо переложить из долей в px.
-  if (viewportEl) viewportEl.querySelectorAll('.b-block').forEach(node => {
-    const b = blocks.find(x => x.id === node.dataset.blockId);
-    if (b) applyPx(node, b);
-  });
+  viewportEl.style.width = Math.round(w) + 'px';
+  viewportEl.style.height = Math.round(h) + 'px';
+  canvas.classList.remove('zoomed');
 }
 
 /* Снап доли к сетке (1% по X, 2% по Y) — магнит. */
@@ -491,14 +476,7 @@ window.addEventListener('resize', () => {
 
 buildPalette();
 load();
-zoomEl = $('#bZoomVal');
-setZoom(1);
 render();
-
-/* ---------- Зум вьюпорта ---------- */
-$('#bZoomIn').addEventListener('click', () => setZoom(zoom + 0.1));
-$('#bZoomOut').addEventListener('click', () => setZoom(zoom - 0.1));
-$('#bZoomFit').addEventListener('click', () => setZoom(1));
 
 /* ---------- Магнит к сетке ---------- */
 const snapChk = $('#bSnap');
@@ -506,14 +484,6 @@ snapChk.checked = snap;
 snapChk.addEventListener('change', () => {
   snap = snapChk.checked;
   flash(snap ? 'магнит включён' : 'магнит выключен');
-});
-
-/* Ctrl + / Ctrl − — зум. */
-window.addEventListener('keydown', (e) => {
-  if (!(e.ctrlKey || e.metaKey)) return;
-  if (e.key === '=' || e.key === '+') { setZoom(zoom + 0.1); e.preventDefault(); }
-  if (e.key === '-') { setZoom(zoom - 0.1); e.preventDefault(); }
-  if (e.key === '0') { setZoom(1); e.preventDefault(); }
 });
 
 $('#bSave').addEventListener('click', save);

@@ -510,7 +510,7 @@ function renderEdit(screen) {
     meterOf,
 
     // Большой стрип в EDIT пишет в движок тем же путём, что и полосы в MIX.
-    onEditParam: (item, p, v) => sendParam(item, kindOf(item) === 'strip' ? 'channels' : kindOf(item), p, v),
+    onEditParam: (item, p, v) => sendParam(item, kindOf(item), p, v),
 
     // Порядок слотов = порядок обработки. Перестановка пересобирает план.
     onSlotMoveLeft: async i => {

@@ -29,11 +29,13 @@ export class LayoutEditor {
    *   onChange      — () => void, перерисовать после изменения
    *   onSelect      — (block|null, scope) => void
    */
-  constructor({ screen, root, onChange, onSelect }) {
+  constructor({ screen, root, onChange, onSelect, onGestureStart, onGestureEnd }) {
     this.screen = screen;
     this.root = root;
     this.onChange = onChange || (() => {});
     this.onSelect = onSelect || (() => {});
+    this.onGestureStart = onGestureStart || (() => {});
+    this.onGestureEnd = onGestureEnd || (() => {});
     this.selected = null;
     this.scope = null;            // 'template' | 'fixed'
     this.activeZone = 'channels'; // какой шаблон зоны редактируется
@@ -102,31 +104,57 @@ export class LayoutEditor {
       mx: e.clientX, my: e.clientY,
       x: block.x, y: block.y, w: block.w, h: block.h
     };
-    const rect = el.parentElement.getBoundingClientRect();
+    this.dragging = { block, scope, mode };
+
+    // Панель свойств во время жеста скрыта: она перекрывает полосу и мешает
+    // тянуть, а координаты и так показывает подсказка у курсора.
+    this.onGestureStart?.();
+
+    // Жест слушаем на window и снимаем строго по pointerId. Старый код вешал
+    // обработчики на window, но перерисовывал экран прямо в pointerup —
+    // элемент исчезал, браузер выбрасывал ошибку в консоль и панель
+    // оставалась в промежуточном состоянии.
+    const pointerId = e.pointerId;
+    let moved = false;
 
     const move = (ev) => {
+      if (ev.pointerId !== pointerId) return;
       const dx = Math.round((ev.clientX - start.mx) / cw);
       const dy = Math.round((ev.clientY - start.my) / chh);
+      if (dx === 0 && dy === 0 && !moved) return;   // ничего не изменилось
+      moved = true;
       if (mode === 'move') {
-        block.x = start.x + dx;
-        block.y = start.y + dy;
+        block.x = Math.max(0, start.x + dx);
+        block.y = Math.max(0, start.y + dy);
       } else {
-        block.w = start.w + dx;
-        block.h = start.h + dy;
+        block.w = Math.max(1, start.w + dx);
+        block.h = Math.max(1, start.h + dy);
       }
       clampBlock(this.screen, block);
+      // Позицию обновляем точечно, без перерисовки экрана: перерисовка
+      // убила бы элемент под курсором, и жест оборвался бы.
       Object.assign(el.style, blockStyle(this.screen, block));
       this.showHint(`x ${block.x}  y ${block.y}   ${block.w}×${block.h}`);
     };
-    const up = () => {
+
+    const finish = (ev) => {
+      if (ev && ev.pointerId !== undefined && ev.pointerId !== pointerId) return;
       window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointerup', finish);
+      window.removeEventListener('pointercancel', finish);
       this.hideHint();
-      this.onChange();
+      this.dragging = null;
+      this.onGestureEnd?.();
+
+      // Перерисовка — ПОСЛЕ снятия обработчиков, и только если что-то менялось:
+      // иначе клик по блоку вызывал полную переработку DOM без причины.
+      if (moved) this.onChange();
       this.onSelect(block, scope);
     };
+
     window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', up);
+    window.addEventListener('pointerup', finish);
+    window.addEventListener('pointercancel', finish);
   }
 
   showHint(text) {

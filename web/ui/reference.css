@@ -438,3 +438,11 @@ select.sel option{background:#22252d;color:var(--txt)}
   background:linear-gradient(180deg,#3a1f22,#2a1517);border:1px solid #6e3438;
   color:#ffb0b0}
 .cfg-danger:hover{background:linear-gradient(180deg,#5a2a2e,#3a1c20);border-color:#c62828}
+
+/* Во время перетаскивания/ресайза панель свойств уходит с пути: иначе она
+   перекрывает полосы и жест обрывается. */
+body.gesturing .props-panel{transform:translateY(100%);transition:transform .12s ease}
+
+/* Панель показывается только когда что-то выбрано в редакторе. */
+.props-panel.has-selection{transform:translateY(calc(100% - 44px))}
+body.props-open .props-panel.has-selection{transform:translateY(0)}

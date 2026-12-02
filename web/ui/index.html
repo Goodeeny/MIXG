@@ -156,7 +156,7 @@ M.MODE_ORDER.forEach(m => {
   b.className = 'mode' + (m === currentMode ? ' active' : '');
   b.textContent = M.MODE_LABELS[m];
   b.dataset.mode = m;
-  b.addEventListener('click', () => { currentMode = m; render(); });
+  b.addEventListener('click', () => { currentMode = m; editor.screen = screenFor(m); render(); });
   modesEl.appendChild(b);
 });
 
@@ -266,7 +266,7 @@ function render() {
 
   deck.innerHTML = '';
   deck.style.padding = '';
-  const screen = layout.screens.find(s => s.mode === currentMode) || layout.screens[0];
+  const screen = screenFor(currentMode);
 
   if (!session.ready) {
     deck.appendChild(notice('Движок не подключён', 'Нажмите «ПУСК», чтобы открыть устройство.'));
@@ -620,15 +620,25 @@ function bindEditorDom() {
   deck.querySelectorAll('.block').forEach(box => {
     const found = editor.findBlockFor(box);
     if (!found || !found.block) return;
+
+    // Двойной клик/тап по блоку — войти в редактирование блока
+    // (выделение + панель свойств). Одиночный клик в режиме редактора
+    // тоже выделяет, но НЕ запускает перетаскивание с первого касания —
+    // иначе на тачскрине палец всегда сдвигал блок вместо выбора.
+    box.addEventListener('dblclick', e => {
+      if (!editor.enabled) return;
+      e.preventDefault();
+      e.stopPropagation();
+      editor.select(found.block, found.scope, box);
+    });
+
     box.addEventListener('pointerdown', e => {
       if (!editor.enabled) return;
-      if (e.target.classList.contains('resize-handle')) {
-        editor.select(found.block, found.scope, box);
-        editor.beginDrag(box, found.block, found.scope, e, 'resize');
-        return;
-      }
+      // Правый клик/средняя кнопка — не наши жесты.
+      if (e.button !== 0) return;
       editor.select(found.block, found.scope, box);
-      editor.beginDrag(box, found.block, found.scope, e, 'move');
+      const mode = e.target.classList.contains('resize-handle') ? 'resize' : 'move';
+      editor.beginDrag(box, found.block, found.scope, e, mode);
     });
   });
 }
@@ -637,7 +647,15 @@ editor = new LayoutEditor({
   screen: layout.screens[0],
   root: deck,
   onChange: () => render(),
-  onSelect: (block, scope) => props && props.show(block, scope)
+  // Во время перетаскивания/ресайза панель свойств убирается с пути:
+  // она перекрывает полосы и мешает тянуть.
+  onGestureStart: () => props && document.body.classList.add('gesturing'),
+  onGestureEnd:   () => props && document.body.classList.remove('gesturing'),
+  onSelect: (block, scope) => {
+    if (props) props.show(block, scope);
+    // Панель нужна только когда есть что редактировать.
+    document.body.classList.toggle('props-open', !!block && editor.enabled);
+  }
 });
 
 props = buildPropertyPanel({
@@ -654,9 +672,10 @@ editBtn.addEventListener('click', () => {
   editor.setEnabled(on);
   editBtn.classList.toggle('on', on);
   document.body.classList.toggle('editing-mode', on);
+  if (!on) document.body.classList.remove('props-open', 'gesturing');
   const hint = document.getElementById('hint');
   hint.style.display = on ? 'block' : 'none';
-  hint.textContent = 'РЕДАКТОР · тяните блоки по сетке · уголок = размер';
+  hint.textContent = 'РЕДАКТОР · клик — выделить · тяните — переместить · уголок — размер';
   render();
 });
 
@@ -719,14 +738,39 @@ async function loadSession(name) {
     await api.sessionLoad(name);
     currentSession = name;
     // Раскладка необязательна: сессия без неё — только звук.
+    let loadedLayout = null;
     try {
       const { layout: doc } = await api.sessionLayout(name);
-      if (doc) layout = M.importLayout(JSON.stringify(doc));
+      if (doc) loadedLayout = M.importLayout(JSON.stringify(doc));
     } catch { /* раскладки в файле нет — остаёмся на текущей */ }
+
+    if (loadedLayout) {
+      // Важно: редактор держит ссылку на объект экрана. Просто `layout = ...`
+      // оставил бы его на старом объекте: правки уходили бы в никуда.
+      layout = loadedLayout;
+      const screen = screenFor(currentMode);
+      editor = new LayoutEditor({
+        screen, root: deck,
+        onChange: () => render(),
+        onGestureStart: () => document.body.classList.add('gesturing'),
+        onGestureEnd:   () => document.body.classList.remove('gesturing'),
+        onSelect: (block, sc) => {
+          props && props.show(block, sc);
+          document.body.classList.toggle('props-open', !!block && editor.enabled);
+        }
+      });
+      editor.setEnabled(editBtn.classList.contains('on'));
+    }
+
     await refreshState();
     render();
     toast(`Сессия «${name}» загружена`);
   } catch (e) { toast('не загрузилось: ' + e.message, true); }
+}
+
+/** Экран активного режима — единственный источник для редактора. */
+function screenFor(mode) {
+  return layout.screens.find(s => s.mode === mode) || layout.screens[0];
 }
 
 saveBtn.addEventListener('click', () => saveSession());

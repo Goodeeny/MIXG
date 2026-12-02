@@ -21,6 +21,8 @@ int main(int argc, char** argv) {
     std::string outDev = "default";
     int    port   = 8080;
     int    period = 64;
+    int    inCh   = 2;
+    int    outCh  = 2;
     std::string bind = "0.0.0.0";
     bool   startNow = true;
 
@@ -32,12 +34,16 @@ int main(int argc, char** argv) {
         else if (a == "--port")   port   = std::stoi(next("8080"));
         else if (a == "--bind")   bind   = next("0.0.0.0");
         else if (a == "--period") period = std::stoi(next("64"));
+        else if (a == "--in-ch") inCh   = std::stoi(next("2"));
+        else if (a == "--out-ch") outCh = std::stoi(next("2"));
         else if (a == "--no-start") startNow = false;
         else if (a == "--help" || a == "-h") {
             std::printf("MIX.G — headless live mixer\n"
                         "  --in <pcm>     ALSA capture device (default: default)\n"
                         "  --out <pcm>    ALSA playback device (default: default)\n"
                         "  --period <n>   frames per block (default: 64)\n"
+                        "  --in-ch <n>    input channels (default: 2, e.g. 4 for 4x4)\n"
+                        "  --out-ch <n>   output channels (default: 2)\n"
                         "  --bind <addr>  HTTP bind address (default: 0.0.0.0)\n"
                         "  --port <n>     HTTP port (default: 8080)\n"
                         "  --no-start     open HTTP only, engine from API\n");
@@ -65,8 +71,8 @@ int main(int argc, char** argv) {
         cfg.pcmOut = outDev;
         cfg.period = static_cast<unsigned>(period);
         cfg.rate   = 48000;
-        cfg.inCh   = 2;
-        cfg.outCh  = 2;
+        cfg.inCh   = inCh;
+        cfg.outCh  = outCh;
 
         if (!session.openDevice(cfg, err)) {
             // Устройство недоступно — это норма для живого пульта (USB выдернули).

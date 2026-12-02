@@ -61,6 +61,8 @@ case "${1:-status}" in
     fi
     echo
     echo "виртуальный вход для MIX.G: hw:Loopback,1,0  (4 канала)"
+    echo "запуск движка: MIXG_SESSIONS=/tmp/mixg_s sh run.sh restart \\"
+    echo "    --in plughw:Loopback,1,0 --in-ch 4 --out default --period 256"
     ;;
   stop)
     if [ -f "$PIDF" ]; then

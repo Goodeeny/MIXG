@@ -66,12 +66,13 @@ CH2 синус 1 кГц −18 дБ, CH3 kick, CH4 snare.
 
 ```bash
 sh tools/virtual-device.sh start      # нужен sudo: modprobe snd-aloop
-MIXG_SESSIONS=/tmp/s sh run.sh restart --in hw:Loopback,1,0 --out default --period 128
+MIXG_SESSIONS=/tmp/s sh run.sh restart --in plughw:Loopback,1,0 --in-ch 4 --out default --period 256
 sh tools/virtual-device.sh stop
 ```
 
 `hw:Loopback,0,0` — сюда пишет генератор, `hw:Loopback,1,0` — отсюда
-читает MIX.G (одни и те же 4 канала).
+читает MIX.G (одни и те же 4 канала). Период держите равным буферу
+aloop (256): иначе `plughw` уходит в переподключение и на метрах тишина.
 
 ## API
 

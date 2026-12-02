@@ -410,10 +410,13 @@ function cfgPane(item, kind, { onUpdate, busItems, onDelete } = {}) {
     field(kind === 'aux' ? 'Монитор' : 'Возврат', toMaster);
   }
 
-  const trim = el('input', 'cfg-input');
-  trim.type = 'number'; trim.value = item.trim ?? 0; trim.step = 0.5;
-  trim.addEventListener('change', () => onUpdate?.({ trim: Number(trim.value) }));
-  field('Trim, дБ', trim);
+  // Trim — только у каналов/шин/AUX/FX (у мастера его нет).
+  if (kind !== 'master') {
+    const trim = el('input', 'cfg-input');
+    trim.type = 'number'; trim.value = item.trim ?? 0; trim.step = 0.5;
+    trim.addEventListener('change', () => onUpdate?.({ trim: Number(trim.value) }));
+    field('Trim, дБ', trim);
+  }
 
   // Мьют-группа (каналы и шины): mute любого участника глушит всю группу.
   if (kind === 'strip' || kind === 'bus') {
@@ -468,7 +471,7 @@ export function renderEditScreen({
   onSlotReplace, onSlotClear, onSlotToggleBypass, onSlotParam, onCfgChange,
   cfgKindOf, cfgBusItems, clapParamLoader, onEntityDelete,
   onSlotMoveLeft, onSlotMoveRight, meterOf, onEditParam,
-  templateScreen, onAddChannel
+  templateScreen, onAddChannel, slotsEnabled = true
 }) {
   const root = el('div', 'edit-screen');
 
@@ -481,7 +484,8 @@ export function renderEditScreen({
 
   // ---- вкладки ----
   const tabs = el('div', 'edit-tabs');
-  const nSlots = screen.editSlots ?? 8;
+  // У мастера нет слотов (в модели их нет) — только CFG.
+  const nSlots = slotsEnabled ? (screen.editSlots ?? 8) : 0;
   const tabNames = ['CFG', ...Array.from({ length: nSlots }, (_, i) => `СЛОТ ${i + 1}`)];
   const activeTab = screen.editActiveTab ?? 0;
   tabNames.forEach((name, i) => {

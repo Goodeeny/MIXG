@@ -477,10 +477,12 @@ function selectEntity(kind, item) {
  *  Зона 'channels' соответствует kindOf 'strip' — сводим имена. */
 function selectedEditIndex() {
   if (!selected) return -1;
+  const items = EDIT_SOURCES();
+  // Мастер — единственный в своём роде: у него нет id.
+  if (selected.kind === 'master') return items.findIndex(it => it === session.master);
   const want = selected.kind === 'channels' ? 'strip'
              : selected.kind === 'subgroup' ? 'bus'
              : selected.kind;
-  const items = EDIT_SOURCES();
   return items.findIndex(it => kindOf(it) === want && it.id === selected.id);
 }
 
@@ -546,11 +548,13 @@ async function addEntity(zoneKind) {
 // В EDIT редактируются каналы, сабгруппы, AUX и FX — у всех есть слоты.
 // Мастер пока не включён: у него другая модель параметров.
 const EDIT_SOURCES = () => [
-  ...session.strips, ...session.buses, ...session.auxes, ...session.fx
+  ...session.strips, ...session.buses, ...session.auxes, ...session.fx,
+  ...(session.master ? [session.master] : [])
 ];
 
 /* Тип сущности для /api/slot/* — определяется по принадлежности к списку. */
 function kindOf(item) {
+  if (item === session.master) return 'master';
   if (session.auxes.includes(item)) return 'aux';
   if (session.fx.includes(item))     return 'fx';
   if (session.buses.includes(item))  return 'bus';
@@ -576,6 +580,7 @@ function renderEdit(screen) {
     templateScreen: mixScreen,
     session: { kind: activeZone, items },
     activeIndex: editIndex,
+    slotsEnabled: activeZone !== 'master',
     onSelectIndex: i => {
       editIndex = i;
       const it = items[i];

@@ -641,6 +641,18 @@ function openEditFor(kind, item) {
 }
 
 function renderMix(screen) {
+  // Высота полос = фактической высоте ленты: стрип заполняет 10/12 экрана
+  // целиком, MUTE/имя прижаты к настоящему низу (а не к 30u, которое верно
+  // только когда u=H/36; при узком окне u меньше и 30u короче ленты).
+  const laneH = document.getElementById('lane')?.clientHeight || 0;
+  const u = M.getU();
+  if (laneH > 0 && u > 0) {
+    const rows = Math.max(20, Math.round(laneH / u));
+    for (const k of ['channels', 'subgroup', 'aux', 'fx', 'master']) {
+      const tpl = screen.templates?.[k];
+      if (tpl) tpl.h = rows;
+    }
+  }
   // Лента: всё, кроме мастера — в #deck (свайп по горизонтали).
   // Мастер — отдельная закреплённая колонка справа (#masterCol).
   const stage = document.createElement('div');

@@ -58,11 +58,16 @@ int Plan::run(const float* const* in, int numIn,
     const float soloMuteDb = master.soloMuteDb.load(std::memory_order_relaxed);
 
     // Стрипы.
+    //
+    // Если устройства держит потеря (numIn == 0 или вход не назначен), стрип
+    // всё равно прогоняется с нулевым входом. Иначе плагин не получает
+    // process() и его параметры «зависают»: UI двигает ручку, звук не меняется,
+    // а после возврата устройства он применился бы с опозданием.
+    static const float kSilence[kMaxBlock]{};
     for (const int id : stripOrder) {
         StripNodeState& s = strips[static_cast<size_t>(id)];
-        if (s.physInput < 0 || s.physInput >= numIn) continue;
-        const float* src = in[s.physInput];
-        if (!src) continue;
+        const float* src = (s.physInput >= 0 && s.physInput < numIn) ? in[s.physInput] : nullptr;
+        if (!src) src = kSilence;
         detail::runStrip(s, src,
                          detail::stripTargets(*this, id, soloCount, soloMuteDb), frames);
     }

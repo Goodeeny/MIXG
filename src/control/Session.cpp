@@ -1,6 +1,9 @@
 #include "control/Session.h"
 
 #include "control/FastPath.h"
+#include "control/Base64.h"
+
+#include "clap/PluginBridge.h"
 
 #include <algorithm>
 
@@ -294,6 +297,47 @@ Session::SlotRef Session::slotRef(const std::string& kind, int index) noexcept {
         r.count = &model_.fx[static_cast<size_t>(index)].slotCount;
     }
     return r;
+}
+
+ChainNode* Session::chainOf(const std::string& kind, int ch) noexcept {
+    Plan* p = planForWrite();
+    if (!p || ch < 0) return nullptr;
+    if (kind == "strip" && ch < p->strips.size()) return p->strips[ch].chain;
+    if (kind == "bus"   && ch < p->buses.size())  return p->buses[ch].chain;
+    if (kind == "aux"   && ch < p->auxes.size())  return p->auxes[ch].chain;
+    if (kind == "fx"    && ch < p->fx.size())     return p->fx[ch].chain;
+    return nullptr;
+}
+
+static int chainCountOf(Plan* p, const std::string& kind, int ch) noexcept {
+    if (!p || ch < 0) return 0;
+    if (kind == "strip" && ch < p->strips.size()) return p->strips[ch].chainCount;
+    if (kind == "bus"   && ch < p->buses.size())  return p->buses[ch].chainCount;
+    if (kind == "aux"   && ch < p->auxes.size())  return p->auxes[ch].chainCount;
+    if (kind == "fx"    && ch < p->fx.size())     return p->fx[ch].chainCount;
+    return 0;
+}
+
+std::string Session::pluginStateBase64(const std::string& kind, int ch, int slot) const {
+    Plan* p = live_.load(std::memory_order_acquire);
+    if (!p || ch < 0 || slot < 0) return {};
+    if (slot >= chainCountOf(p, kind, ch)) return {};
+    ChainNode* node = const_cast<Session*>(this)->chainOf(kind, ch);
+    if (!node) return {};
+    clap::Instance* inst = clap::instanceOf(node[slot].state);
+    if (!inst) return {};
+    return toBase64(inst->saveState());
+}
+
+bool Session::setPluginStateBase64(const std::string& kind, int ch, int slot,
+                                   const std::string& b64) {
+    Plan* p = planForWrite();
+    if (!p || ch < 0 || slot < 0 || slot >= chainCountOf(p, kind, ch)) return false;
+    ChainNode* node = chainOf(kind, ch);
+    if (!node) return false;
+    clap::Instance* inst = clap::instanceOf(node[slot].state);
+    if (!inst) return false;
+    return inst->loadState(fromBase64(b64));
 }
 
 bool Session::trySetStripParam(int ch, const std::string& name, float v) noexcept {

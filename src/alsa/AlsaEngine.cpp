@@ -272,7 +272,29 @@ void AlsaEngine::threadMain() {
                 lastReopen = now;
                 tryReopen();
             }
-            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+            // Пока карты нет, DSP всё равно выполняется на тишине: иначе
+            // параметры плагинов не доходят (события забирает process()),
+            // а при возврате устройства оно вступает в силу с опозданием.
+            // Темп держим по номинальному периоду — без реального драйвера
+            // блокирующего ожидания нет.
+            if (callback_ && !quit_.load()) {
+                for (auto* p : inPtr_) std::memset(p, 0, cfg_.period * sizeof(float));
+                for (auto* p : outPtr_) std::memset(p, 0, cfg_.period * sizeof(float));
+                const auto t0 = clk::now();
+                callback_(inPtr_.data(), static_cast<int>(inCh_), outPtr_.data(),
+                          static_cast<int>(outCh_), static_cast<int>(cfg_.period));
+                const auto t1 = clk::now();
+                const auto us =
+                    std::chrono::duration_cast<std::chrono::microseconds>(t1 - t0).count();
+                stats_.blocks++;
+                if (static_cast<uint64_t>(us) > stats_.maxProcUs)
+                    stats_.maxProcUs = static_cast<uint64_t>(us);
+                stats_.avgProcUs = stats_.avgProcUs * 0.995 + static_cast<double>(us) * 0.005;
+                const double budget = 1.0e6 * static_cast<double>(cfg_.period) /
+                                      static_cast<double>(cfg_.rate);
+                stats_.dspLoadPct = 100.0 * stats_.avgProcUs / std::max(1.0, budget);
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
             continue;
         }
 

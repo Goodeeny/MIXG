@@ -340,6 +340,12 @@ void Instance::process(float* L, float* R, uint32_t frames) noexcept {
     hostCtx_->audioOut.data32       = outPtrs;
     hostCtx_->audioOut.channel_count = static_cast<uint32_t>(outChannels_);
 
+    // params.flush: некоторые плагины применяют значения из событий только
+    // после явного flush — без этого get_value остаётся старым.
+    if (paramsExt_ && paramsExt_->flush) {
+        paramsExt_->flush(plugin_, &hostCtx_->inEvents, &hostCtx_->outEvents);
+    }
+
     clap_process_t& pc = hostCtx_->process;
     std::memset(&pc, 0, sizeof(pc));
     pc.frames_count        = n;

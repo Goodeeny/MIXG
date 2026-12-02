@@ -2,6 +2,9 @@
 
 #include "control/Session.h"
 
+#include <chrono>
+#include <thread>
+
 #include <nlohmann/json.hpp>
 
 #include <cstdlib>
@@ -33,6 +36,18 @@ json slotToJson(const SlotModel& s) {
         j["values"] = vals;
     }
     return j;
+}
+
+
+// CLAP-состояния: { "<slot>": "<base64>" } для одного узла. Пустой объект —
+// нет плагинов (нативные ядра хранят всё в values и состояния не имеют).
+json pluginStates(const Session& session_, const std::string& kind, int ch) {
+    json out = json::object();
+    for (int i = 0; i < kMaxSlots; ++i) {
+        const std::string b64 = session_.pluginStateBase64(kind, ch, i);
+        if (!b64.empty()) out[std::to_string(i)] = b64;
+    }
+    return out;
 }
 
 json slotsToJson(const ModelArray<SlotModel, kMaxSlots>& slots, int count) {
@@ -140,7 +155,8 @@ bool SessionStore::save(const std::string& path, std::string& error,
             { "main", f(s.mainSend) },
             { "group", s.groupAssign.load(std::memory_order_relaxed) },
             { "sends", sendsToJson(s) },
-            { "slots", slotsToJson(s.slots, s.slotCount.load()) }
+            { "slots", slotsToJson(s.slots, s.slotCount.load()) },
+            { "plugin_state", pluginStates(session_, "strip", i) }
         });
     }
     j["strips"] = std::move(strips);
@@ -155,7 +171,8 @@ bool SessionStore::save(const std::string& path, std::string& error,
             { "mute", f(x.mute) }, { "solo", f(x.solo) },
             { "out_target", x.outTarget.load(std::memory_order_relaxed) },
             { "add_to_master", f(x.addToMaster) },
-            { "slots", slotsToJson(x.slots, x.slotCount.load()) }
+            { "slots", slotsToJson(x.slots, x.slotCount.load()) },
+            { "plugin_state", pluginStates(session_, "bus", b) }
         });
     }
     j["buses"] = std::move(buses);
@@ -168,7 +185,8 @@ bool SessionStore::save(const std::string& path, std::string& error,
             { "id", a }, { "name", x.name },
             { "fader_db", v(x.faderDb) },
             { "mute", f(x.mute) }, { "to_master", f(x.toMaster) },
-            { "slots", slotsToJson(x.slots, x.slotCount.load()) }
+            { "slots", slotsToJson(x.slots, x.slotCount.load()) },
+            { "plugin_state", pluginStates(session_, "aux", a) }
         });
     }
     j["auxes"] = std::move(auxes);
@@ -181,7 +199,8 @@ bool SessionStore::save(const std::string& path, std::string& error,
             { "id", k }, { "name", x.name },
             { "fader_db", v(x.faderDb) }, { "dry_db", v(x.dryDb) },
             { "mute", f(x.mute) }, { "to_master", f(x.toMaster) },
-            { "slots", slotsToJson(x.slots, x.slotCount.load()) }
+            { "slots", slotsToJson(x.slots, x.slotCount.load()) },
+            { "plugin_state", pluginStates(session_, "fx", k) }
         });
     }
     j["fx"] = std::move(fx);
@@ -387,9 +406,58 @@ bool SessionStore::load(const std::string& path, std::string& error) {
         m.master.soloAttnDb.store(mm.value("solo_mute_db", -12.0f));
     }
 
+    // CLAP-состояния применяются ПОСЛЕ пересборки: до неё живого экземпляра
+    // плагина ещё нет. Несколько проходов — плагины грузятся не мгновенно.
+    pendingStates_.clear();
+    auto collect = [&](const json& arr, const char* kind) {
+        if (!arr.is_array()) return;
+        for (const auto& x : arr) {
+            const int id = x.value("id", -1);
+            if (id < 0 || !x.contains("plugin_state") || !x["plugin_state"].is_object()) continue;
+            for (auto it = x["plugin_state"].begin(); it != x["plugin_state"].end(); ++it) {
+                pendingStates_.push_back({ kind, id, std::atoi(it.key().c_str()), it.value().get<std::string>() });
+            }
+        }
+    };
+    collect(j.contains("strips") ? j["strips"] : json::array(), "strip");
+    collect(j.contains("buses")  ? j["buses"]  : json::array(), "bus");
+    collect(j.contains("auxes")  ? j["auxes"]  : json::array(), "aux");
+    collect(j.contains("fx")     ? j["fx"]     : json::array(), "fx");
     m.bumpRevision();
+    // Плагины живут в опубликованном плане. Ждём, пока control-поток
+    // опубликует план с новой раскладкой, и только тогда кладём состояния —
+    // иначе они попадут в старые экземпляры (или в никакие).
+    const uint64_t wantRev = m.revision.load(std::memory_order_relaxed);
     session_.requestRecompile();
+    for (int i = 0; i < 100; ++i) {
+        const Plan* p = session_.plan();
+        if (p && p->revision >= wantRev) break;
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    // Немного запаса: публикация и гонка с RT-потоком.
+    std::this_thread::sleep_for(std::chrono::milliseconds(30));
+    applyPendingPluginStates();
     return true;
+}
+
+void SessionStore::applyPendingPluginStates() {
+    if (pendingStates_.empty()) return;
+    // Экземпляры живут в опубликованном плане. План уже пересобран вызовом
+    // requestRecompile() в load(), поэтому просто ждём его появления и
+    // применяем без дополнительных пересборок: иначе каждый проход создавал
+    // бы новый экземпляр плагина и состояние не успевало к нему попасть.
+    for (int attempt = 0; attempt < 40 && !pendingStates_.empty(); ++attempt) {
+        auto it = pendingStates_.begin();
+        while (it != pendingStates_.end()) {
+            if (session_.setPluginStateBase64(it->kind, it->entity, it->slot, it->b64))
+                it = pendingStates_.erase(it);
+            else
+                ++it;
+        }
+        if (pendingStates_.empty()) break;
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    }
+    pendingStates_.clear();
 }
 
 bool SessionStore::readLayout(const std::string& path, nlohmann::json& out,

@@ -46,6 +46,15 @@ public:
     /// плана неизменна — менять можно только поля-атомики узлов.
     Plan*        planForWrite() noexcept { return live_.load(std::memory_order_acquire); }
 
+    /// Состояние CLAP-плагина в слоте как base64 (пусто — не CLAP/не загружен).
+    /// kind: "strip"|"bus"|"aux"|"fx".
+    std::string pluginStateBase64(const std::string& kind, int ch, int slot) const;
+    /// Применить состояние к загруженному плагину; false — не получилось.
+    bool setPluginStateBase64(const std::string& kind, int ch, int slot,
+                              const std::string& b64);
+    /// Цепочка узла по kind/ch для работы с плагинами (nullptr — нет такого).
+    ChainNode* chainOf(const std::string& kind, int ch) noexcept;
+
     // Открыть устройство и собрать первый план. Возвращает false и текст ошибки.
     bool openDevice(const AlsaEngine::Config& cfg, std::string& err);
 

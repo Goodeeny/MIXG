@@ -46,6 +46,16 @@ public:
 
 private:
     Session& session_;
+
+    // Ожидающие применения CLAP-состояния (появляются с планом).
+    struct PendingState {
+        std::string kind;
+        int entity = -1;
+        int slot   = -1;
+        std::string b64;
+    };
+    std::vector<PendingState> pendingStates_;
+    void applyPendingPluginStates();
 };
 
 } // namespace mixg

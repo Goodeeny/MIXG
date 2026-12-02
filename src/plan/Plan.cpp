@@ -86,7 +86,10 @@ int Plan::run(const float* const* in, int numIn,
     // AUX (мониторы) и FX (эффекты) — после сабгрупп: они не питают их.
     // Их выходы идут прямо в мастер, поэтому порядок среди них не важен.
     for (auto& a : auxes)        detail::runAux(a, masterL, masterR, frames);
-    for (auto& f : fx)           detail::runFx(f, masterL, masterR, frames);
+    for (auto& f : fx)
+        detail::runFx(f, masterL, masterR,
+                      soloAttenuation(f.solo.load(std::memory_order_relaxed) != 0,
+                                      soloCount, soloMuteDb), frames);
 
     // Мастер: gain, панорама и клип. Параметры читаются один раз на блок.
     const float gainTarget = dbToLin(master.gainDb.load(std::memory_order_relaxed));

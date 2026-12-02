@@ -436,6 +436,7 @@ bool Session::trySetFxParam(int fx, const std::string& name, float v) noexcept {
     else if (name == "pan")       m.pan.value.store(v, std::memory_order_relaxed);
     else if (name == "dryDb")     m.dryDb.value.store(v, std::memory_order_relaxed);
     else if (name == "mute")      m.mute.store(v != 0.0f ? 1 : 0, std::memory_order_relaxed);
+    else if (name == "solo")      m.solo.store(v != 0.0f ? 1 : 0, std::memory_order_relaxed);
     else if (name == "toMaster")  m.toMaster.store(v != 0.0f ? 1 : 0, std::memory_order_relaxed);
     else return false;
 

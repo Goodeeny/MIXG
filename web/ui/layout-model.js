@@ -303,18 +303,20 @@ export function auxTemplate() {
   return makeStripTemplate(out, { w: 6, h: 16 });
 }
 
-/** Шаблон FX-канала: панорама, фейдер + возврат + имя. */
+/** Шаблон FX-канала: панорама, фейдер, SOLO + MUTE, имя. */
 export function fxTemplate() {
   const out = [
     makeBlock('panner', { x: 0, y: 0, w: 6, h: 4, bind: { target: 'fx', param: 'pan' } }),
     makeBlock('meter', { x: 0, y: 4, w: 1, h: 10, bind: { target: 'fx', param: 'meter' } }),
     makeBlock('scale', { x: 1, y: 4, w: 2, h: 10 }),
     makeBlock('fader', { x: 3, y: 4, w: 2, h: 10, bind: { target: 'fx', param: 'faderDb' } }),
-    makeBlock('button', { x: 0, y: 14, w: 6, h: 2, props: { text: 'MUTE', style: 'mute' },
+    makeBlock('button', { x: 0, y: 14, w: 6, h: 2, props: { text: 'SOLO', style: 'solo' },
+                          bind: { target: 'fx', param: 'solo' } }),
+    makeBlock('button', { x: 0, y: 16, w: 6, h: 2, props: { text: 'MUTE', style: 'mute' },
                           bind: { target: 'fx', param: 'mute' } }),
-    makeBlock('name',  { x: 0, y: 16, w: 6, h: 2 })
+    makeBlock('name',  { x: 0, y: 18, w: 6, h: 2 })
   ];
-  return makeStripTemplate(out, { w: 6, h: 18 });
+  return makeStripTemplate(out, { w: 6, h: 20 });
 }
 
 /** Шаблон МАСТЕРА: стерео-метр (L/R), панорама, MUTE + LIMIT, имя.
@@ -407,6 +409,25 @@ function migrateTemplates(screen) {
         props: { chan: 'R' }, bind: { target: kind, param: 'meter' }
       });
       t.blocks.push(r);
+    }
+
+    // 3) SOLO: у FX он нужен, у AUX — нет.
+    const hasSolo = t.blocks.some(b => (b.bind || {}).param === 'solo');
+    if (kind === 'fx' && !hasSolo) {
+      // Найдём MUTE и вставим SOLO над ним.
+      const mute = t.blocks.find(b => (b.bind || {}).param === 'mute');
+      const y = mute ? mute.y : (t.h || 18) - 2;
+      if (mute) mute.y += 2;
+      const nm = t.blocks.find(b => b.kind === 'name');
+      if (nm && nm.y >= y) nm.y += 2;
+      t.blocks.push(makeBlock('button', {
+        x: 0, y, w: 6, h: 2, props: { text: 'SOLO', style: 'solo' },
+        bind: { target: 'fx', param: 'solo' }
+      }));
+      t.h = (t.h || 0) + 2;
+    } else if (kind === 'aux' && hasSolo) {
+      // AUX без solo: убираем блоки и задвигаем остальное вверх.
+      t.blocks = t.blocks.filter(b => (b.bind || {}).param !== 'solo');
     }
   }
 }

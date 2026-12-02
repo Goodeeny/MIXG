@@ -21,6 +21,8 @@ inline void recountSolo(Plan& p) noexcept {
         n += p.strips[i].solo.load(std::memory_order_relaxed) ? 1 : 0;
     for (int i = 0; i < p.buses.size(); ++i)
         n += p.buses[i].solo.load(std::memory_order_relaxed) ? 1 : 0;
+    for (int i = 0; i < p.fx.size(); ++i)
+        n += p.fx[i].solo.load(std::memory_order_relaxed) ? 1 : 0;
     p.master.soloCount.store(n, std::memory_order_relaxed);
 }
 
@@ -85,6 +87,10 @@ inline bool storeFxParam(Plan* p, int fx, const std::string& name, float v) noex
     else if (name == "pan")      f.pan.store(v, std::memory_order_relaxed);
     else if (name == "dryDb")    f.dryDb.store(v, std::memory_order_relaxed);
     else if (name == "mute")     f.mute.store(v != 0.0f ? 1 : 0, std::memory_order_relaxed);
+    else if (name == "solo") {
+        f.solo.store(v != 0.0f ? 1 : 0, std::memory_order_relaxed);
+        recountSolo(*p);
+    }
     else if (name == "toMaster") f.toMaster.store(v != 0.0f ? 1 : 0, std::memory_order_relaxed);
     else return false;
     return true;

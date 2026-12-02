@@ -186,6 +186,7 @@ struct FxNodeState {
     std::atomic<float>   faderDb{0.0f};
     std::atomic<float>   dryDb{-200.0f};
     std::atomic<uint8_t> mute{0};
+    std::atomic<uint8_t> solo{0};
     std::atomic<uint8_t> toMaster{1};
 
     std::atomic<float>   meterPeak{0.0f};

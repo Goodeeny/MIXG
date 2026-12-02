@@ -88,6 +88,7 @@ struct FxModel {
     Param pan{std::atomic<float>(0.0f)}; // -1..+1
     Param dryDb{std::atomic<float>(-200.0f)};   // прямой сигнал (по умолчанию выкл.)
     std::atomic<uint8_t> mute{0};
+    std::atomic<uint8_t> solo{0};
     std::atomic<uint8_t> active{0};
     std::atomic<uint8_t> toMaster{1};
     ModelArray<SlotModel, kMaxSlots> slots;

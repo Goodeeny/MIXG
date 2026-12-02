@@ -200,6 +200,7 @@ bool SessionStore::save(const std::string& path, std::string& error,
             { "id", k }, { "name", x.name },
             { "fader_db", v(x.faderDb) }, { "pan", v(x.pan) }, { "dry_db", v(x.dryDb) },
             { "mute", f(x.mute) }, { "to_master", f(x.toMaster) },
+            { "solo", f(x.solo) },
             { "slots", slotsToJson(x.slots, x.slotCount.load()) },
             { "plugin_state", pluginStates(session_, "fx", k) }
         });
@@ -378,6 +379,7 @@ bool SessionStore::load(const std::string& path, std::string& error) {
             k.pan.value.store(x.value("pan", 0.0f));
             k.dryDb.value.store(x.value("dry_db", kSendOffDb));
             k.mute.store(x.value("mute", false) ? 1 : 0);
+            k.solo.store(x.value("solo", false) ? 1 : 0);
             k.toMaster.store(x.value("to_master", true) ? 1 : 0);
             if (x.contains("slots")) slotsFromJson(x["slots"], k.slots, k.slotCount);
             k.active.store(1);

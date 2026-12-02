@@ -83,6 +83,9 @@ std::unique_ptr<Plan> PlanCompiler::compile(const EngineModel& model,
     for (int b = 0; b < nBuses; ++b) {
         soloCount += detail::paramFlag(model.buses[static_cast<size_t>(b)].solo) ? 1 : 0;
     }
+    for (int f = 0; f < static_cast<int>(model.fxCount.load(std::memory_order_relaxed)); ++f) {
+        soloCount += detail::paramFlag(model.fx[static_cast<size_t>(f)].solo) ? 1 : 0;
+    }
     plan->master.soloCount.store(soloCount, std::memory_order_relaxed);
     plan->master.soloMuteDb.store(model.master.soloAttnDb.load(std::memory_order_relaxed),
                                   std::memory_order_relaxed);

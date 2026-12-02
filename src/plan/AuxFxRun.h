@@ -14,7 +14,9 @@ namespace mixg::detail {
 void runAux(AuxNodeState& a, float* masterL, float* masterR, int frames) noexcept;
 
 // FX: результат (wet) и прямой сигнал с dryDb суммируются в master.
-void runFx(FxNodeState& f, float* masterL, float* masterR, int frames) noexcept;
+// soloAttn — приглушение от чужого соло (1.0 = без приглушения).
+void runFx(FxNodeState& f, float* masterL, float* masterR, float soloAttn,
+           int frames) noexcept;
 
 void freeAux(AuxNodeState& a) noexcept;
 void freeFx(FxNodeState& f) noexcept;

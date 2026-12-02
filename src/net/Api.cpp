@@ -228,6 +228,7 @@ bool Api::start(const std::string& bindAddr, int port, std::string& err) {
             fx.push_back({ { "id", f }, { "name", x.name },
                            { "active", !!x.active.load() },
                            { "mute", !!x.mute.load() },
+                           { "solo", !!x.solo.load() },
                            { "to_master", !!x.toMaster.load() },
                            { "fader_db", x.faderDb.value.load() },
                            { "pan", x.pan.value.load() },

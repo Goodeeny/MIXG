@@ -61,7 +61,8 @@ void runAux(AuxNodeState& a, float* masterL, float* masterR, int frames) noexcep
                /*soloAttn=*/1.0f, frames);
 }
 
-void runFx(FxNodeState& f, float* masterL, float* masterR, int frames) noexcept {
+void runFx(FxNodeState& f, float* masterL, float* masterR, float soloAttn,
+           int frames) noexcept {
     if (!f.fxL || !f.fxR) return;
     const PFrames n = static_cast<PFrames>(frames);
 
@@ -69,7 +70,7 @@ void runFx(FxNodeState& f, float* masterL, float* masterR, int frames) noexcept 
 
     const bool toMaster = f.toMaster.load(std::memory_order_relaxed) != 0;
     runBusCore(core(f), toMaster ? masterL : nullptr, toMaster ? masterR : nullptr,
-               /*soloAttn=*/1.0f, frames);
+               soloAttn, frames);
 
     // Прямой сигнал FX-канала (обычно -200 дБ = выключен). Пишем после фейдера,
     // чтобы «FX-канал как параллельная шина» не зависел от wet-уровня.

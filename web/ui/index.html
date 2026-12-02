@@ -560,10 +560,19 @@ function renderEdit(screen) {
   if (editIndex >= items.length) editIndex = 0;
   // Шаблон полосы — из MIX-экрана: EDIT показывает ту же полосу, что MIX.
   const mixScreen = screenFor('mix');
+  // Большой стрип должен отражать ЗОНУ выбранной сущности:
+  //  - канал → шаблон channels (с SOLO),
+  //  - шина → subgroup, AUX → aux (без SOLO), FX → fx (с SOLO).
+  // Раньше kind был всегда 'channels': у AUX/FX в EDIT появлялся
+  // SOLO от шаблона каналов — и AUX отвергал «solo».
+  const activeItem = items[editIndex];
+  const activeZone = activeItem ? (kindOf(activeItem) === 'strip' ? 'channels'
+                     : kindOf(activeItem) === 'bus' ? 'subgroup'
+                     : kindOf(activeItem)) : 'channels';
   const ed = renderEditScreen({
     screen,
     templateScreen: mixScreen,
-    session: { kind: 'channels', items },
+    session: { kind: activeZone, items },
     activeIndex: editIndex,
     onSelectIndex: i => {
       editIndex = i;

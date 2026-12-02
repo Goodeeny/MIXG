@@ -214,13 +214,17 @@ select.sel option{background:#22252d;color:var(--txt)}
 .editing .block > *:not(.resize-handle){pointer-events:none}
 .editing .block.sel .resize-handle{display:block;pointer-events:auto}
 
-.props-panel{position:fixed;left:0;right:0;bottom:0;z-index:80;
+/* Панель — ПЛАВАЮЩЕЕ окно, а не нижняя полоса: полоса перекрывала стрипы
+   и мешала тянуть блоки. Открывается правой кнопкой по блоку, двигается
+   за шапку, закрывается крестиком. */
+.props-panel{position:fixed;z-index:120;width:320px;max-height:min(70vh,560px);
+  display:none;flex-direction:column;overflow:auto;
   background:linear-gradient(180deg,#1d2027,#15171c);
-  border-top:1px solid var(--edge);
-  box-shadow:0 -10px 30px rgba(0,0,0,.5);
-  transform:translateY(calc(100% - 44px));transition:transform .18s ease;
+  border:1px solid var(--edgeHi);border-radius:10px;
+  box-shadow:0 18px 48px rgba(0,0,0,.65);
   font:13px 'Segoe UI'}
-.props-panel.has-selection{transform:translateY(0)}
+.props-panel.open{display:flex}
+.pp-grip{color:var(--faint);cursor:grab;font-size:13px;line-height:1}
 .pp-head{display:flex;align-items:center;gap:10px;height:44px;padding:0 16px;
   border-bottom:1px solid var(--edge)}
 .pp-title{font:600 12px 'Segoe UI';letter-spacing:1.6px;color:var(--dim);text-transform:uppercase}
@@ -441,8 +445,5 @@ select.sel option{background:#22252d;color:var(--txt)}
 
 /* Во время перетаскивания/ресайза панель свойств уходит с пути: иначе она
    перекрывает полосы и жест обрывается. */
-body.gesturing .props-panel{transform:translateY(100%);transition:transform .12s ease}
-
-/* Панель показывается только когда что-то выбрано в редакторе. */
-.props-panel.has-selection{transform:translateY(calc(100% - 44px))}
-body.props-open .props-panel.has-selection{transform:translateY(0)}
+/* Во время перетаскивания блока панель не мешает (она и так плавающая). */
+body.gesturing .props-panel{pointer-events:none;opacity:.85}

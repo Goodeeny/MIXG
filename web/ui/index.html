@@ -630,26 +630,45 @@ function bindEditorDom() {
     const found = editor.findBlockFor(box);
     if (!found || !found.block) return;
 
-    // Двойной клик/тап по блоку — войти в редактирование блока
-    // (выделение + панель свойств). Одиночный клик в режиме редактора
-    // тоже выделяет, но НЕ запускает перетаскивание с первого касания —
-    // иначе на тачскрине палец всегда сдвигал блок вместо выбора.
+    // Двойной клик/тап — войти в редактирование блока:
+    // выделить и открыть плавающую панель рядом с блоком.
     box.addEventListener('dblclick', e => {
       if (!editor.enabled) return;
       e.preventDefault();
       e.stopPropagation();
       editor.select(found.block, found.scope, box);
+      const r = box.getBoundingClientRect();
+      props && props.openAt(r.right, r.top);
+    });
+
+    // Правая кнопка — основной способ вызвать свойства:
+    // панель плавающая, открывается там, где кликнули.
+    box.addEventListener('contextmenu', e => {
+      if (!editor.enabled) return;
+      e.preventDefault();
+      e.stopPropagation();
+      editor.select(found.block, found.scope, box);
+      props && props.openAt(e.clientX, e.clientY);
     });
 
     box.addEventListener('pointerdown', e => {
       if (!editor.enabled) return;
-      // Правый клик/средняя кнопка — не наши жесты.
-      if (e.button !== 0) return;
+      if (e.button !== 0) return;   // правый и средний — не наши жесты
       editor.select(found.block, found.scope, box);
       const mode = e.target.classList.contains('resize-handle') ? 'resize' : 'move';
       editor.beginDrag(box, found.block, found.scope, e, mode);
     });
   });
+
+  // Правый клик по пустому месту — открыть панель без выбора блока
+  // (добавление новых элементов в шаблон).
+  deck.oncontextmenu = (e) => {
+    if (!editor || !editor.enabled) return;
+    if (e.target.closest('.block')) return;   // это уже обработано выше
+    e.preventDefault();
+    editor.clearSelection();
+    props && props.openAt(e.clientX, e.clientY);
+  };
 }
 
 editor = new LayoutEditor({
@@ -661,9 +680,9 @@ editor = new LayoutEditor({
   onGestureStart: () => props && document.body.classList.add('gesturing'),
   onGestureEnd:   () => props && document.body.classList.remove('gesturing'),
   onSelect: (block, scope) => {
+    // Панель НЕ открывается сама: она плавающая и вызывается правой кнопкой
+    // по блоку (или двойным кликом). Здесь только наполняем содержимое.
     if (props) props.show(block, scope);
-    // Панель нужна только когда есть что редактировать.
-    document.body.classList.toggle('props-open', !!block && editor.enabled);
   }
 });
 
@@ -681,7 +700,7 @@ editBtn.addEventListener('click', () => {
   editor.setEnabled(on);
   editBtn.classList.toggle('on', on);
   document.body.classList.toggle('editing-mode', on);
-  if (!on) document.body.classList.remove('props-open', 'gesturing');
+  if (!on) { document.body.classList.remove('gesturing'); props && props.hide(); }
   const hint = document.getElementById('hint');
   hint.style.display = on ? 'block' : 'none';
   hint.textContent = 'РЕДАКТОР · клик — выделить · тяните — переместить · уголок — размер';
@@ -763,10 +782,7 @@ async function loadSession(name) {
         onChange: () => render(),
         onGestureStart: () => document.body.classList.add('gesturing'),
         onGestureEnd:   () => document.body.classList.remove('gesturing'),
-        onSelect: (block, sc) => {
-          props && props.show(block, sc);
-          document.body.classList.toggle('props-open', !!block && editor.enabled);
-        }
+        onSelect: (block, sc) => { props && props.show(block, sc); }
       });
       editor.setEnabled(editBtn.classList.contains('on'));
     }

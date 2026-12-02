@@ -223,12 +223,14 @@ export function buildPropertyPanel({ onAdd, onDelete, onDuplicate, onChanged, on
   const panel = document.createElement('div');
   panel.className = 'props-panel';
   panel.innerHTML = `
-    <div class="pp-head">
+    <div class="pp-head" data-drag>
+      <span class="pp-grip">⠿</span>
       <span class="pp-title">Свойства</span>
       <span class="pp-sub" data-sub>блок не выбран</span>
       <span class="pp-grow"></span>
       <button class="pp-btn" data-act="dup" title="Дублировать">⧉</button>
       <button class="pp-btn danger" data-act="del" title="Удалить">✕</button>
+      <button class="pp-btn" data-act="close" title="Закрыть">×</button>
     </div>
     <div class="pp-body" data-body></div>
     <div class="pp-add">
@@ -241,6 +243,53 @@ export function buildPropertyPanel({ onAdd, onDelete, onDuplicate, onChanged, on
     </div>`;
   const body = panel.querySelector('[data-body]');
   const sub = panel.querySelector('[data-sub]');
+
+  /* ---------- Плавающее окно: перетаскивание и закрытие ----------
+     Панель не занимает полосу экрана и не мешает работе с полосами:
+     открывается правой кнопкой по блоку, перетаскивается за шапку,
+     закрывается крестиком, Esc или повторным правым кликом мимо. */
+  panel.querySelector('[data-act="close"]').addEventListener('click', () => hide());
+
+  const headEl = panel.querySelector('[data-drag]');
+  let dragOff = null;
+  headEl.addEventListener('pointerdown', e => {
+    if (e.target.closest('button')) return;   // кнопки в шапке — не тащим
+    e.preventDefault();
+    headEl.setPointerCapture(e.pointerId);
+    const r = panel.getBoundingClientRect();
+    dragOff = { x: e.clientX - r.left, y: e.clientY - r.top };
+  });
+  headEl.addEventListener('pointermove', e => {
+    if (!dragOff) return;
+    // Держим окно в пределах экрана, чтобы его нельзя было потерять.
+    const w = panel.offsetWidth, h = panel.offsetHeight;
+    const x = Math.min(Math.max(0, e.clientX - dragOff.x), window.innerWidth - w);
+    const y = Math.min(Math.max(0, e.clientY - dragOff.y), window.innerHeight - h);
+    panel.style.left = x + 'px';
+    panel.style.top = y + 'px';
+    panel.style.right = 'auto';
+    panel.style.bottom = 'auto';
+  });
+  const endDrag = () => { dragOff = null; };
+  headEl.addEventListener('pointerup', endDrag);
+  headEl.addEventListener('pointercancel', endDrag);
+
+  /* ---------- Открытие / закрытие ---------- */
+  function openAt(clientX, clientY) {
+    panel.classList.add('open');
+    // Позиция у курсора, но с поправкой на границы экрана.
+    const w = panel.offsetWidth || 320, h = panel.offsetHeight || 260;
+    const x = Math.min(Math.max(0, clientX + 12), window.innerWidth - w - 8);
+    const y = Math.min(Math.max(0, clientY + 12), window.innerHeight - h - 8);
+    panel.style.left = x + 'px';
+    panel.style.top = y + 'px';
+    panel.style.right = 'auto';
+    panel.style.bottom = 'auto';
+  }
+  function hide() {
+    panel.classList.remove('open');
+  }
+  const isOpen = () => panel.classList.contains('open');
 
   // Переключатель редактируемого шаблона (зоны)
   const zonesWrap = panel.querySelector('[data-zones-wrap]');
@@ -373,5 +422,5 @@ export function buildPropertyPanel({ onAdd, onDelete, onDuplicate, onChanged, on
     }
   }
 
-  return { el: panel, show };
+  return { el: panel, show, hide, openAt, isOpen };
 }

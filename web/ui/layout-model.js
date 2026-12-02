@@ -28,7 +28,7 @@
 /* Версия КОДОВЫХ шаблонов. Повышайте при изменении геометрии шаблонов
    (channel/subgroup/aux/fx/master): сохранённые сессии со старой версией
    получат новые шаблоны из кода, а пользовательские зоны/правки сохранятся. */
-export const TEMPLATES_REV = 2;
+export const TEMPLATES_REV = 3;
 export const BLOCK_KINDS = {
   knob:   { label: 'Кноб',      component: 'knob',   minW: 2, minH: 4 },
   fader:  { label: 'Фейдер',    component: 'fader',  minW: 2, minH: 8 },
@@ -245,8 +245,14 @@ export function blockProblems(b) {
    ========================================================================== */
 
 /**
- * Общая часть полосы: панорама, клип, тело [метр·шкала·фейдер].
- * Используется всеми шаблонами — чтобы отличались только хвосты.
+ * Общая часть полосы: панорама, [строка клип-индикатора], тело
+ * [метр·шкала·фейдер]. Используется всеми шаблонами — чтобы отличались
+ * только хвосты.
+ *
+ * Раскладка по вертикали (клетки):
+ *   y=0..3  панорама (h=4)
+ *   y=4     клип-LED — отдельная строка НАД телом (не под кнопками)
+ *   y=5..13 тело (h=9): метр/шкала/фейдер
  */
 function stripHeadAndBody(withPan = true, stereoMeter = false) {
   const out = [];
@@ -256,32 +262,37 @@ function stripHeadAndBody(withPan = true, stereoMeter = false) {
                                    bind: { target: 'channel', param: 'pan' } }));
     y += 4;
   }
-  out.push(makeBlock('led',   { x: 0, y, w: 1, h: 1, bind: { target: 'channel', param: 'clip' } }));
+  // Клип-LED — строка над телом (haд метром).
+  out.push(makeBlock('led', { x: 0, y: y, w: 1, h: 1, bind: { target: 'channel', param: 'clip' } }));
+  const bodyY = y + 1;
+  const bodyH = 9;   // было 10 — тело на 1 клетку ниже
   if (stereoMeter) {
     // Шины и мастер всегда стерео: две колонки метра (L и R).
-    out.push(makeBlock('meter', { x: 0, y: y + 1, w: 1, h: 10, props: { chan: 'L' },
+    out.push(makeBlock('meter', { x: 0, y: bodyY, w: 1, h: bodyH, props: { chan: 'L' },
                                   bind: { target: 'bus', param: 'meter' } }));
-    out.push(makeBlock('meter', { x: 1, y: y + 1, w: 1, h: 10, props: { chan: 'R' },
+    out.push(makeBlock('meter', { x: 1, y: bodyY, w: 1, h: bodyH, props: { chan: 'R' },
                                   bind: { target: 'bus', param: 'meter' } }));
-    out.push(makeBlock('scale', { x: 2, y: y + 1, w: 1, h: 10 }));
-    out.push(makeBlock('fader', { x: 3, y: y + 1, w: 3, h: 10,
+    out.push(makeBlock('scale', { x: 2, y: bodyY, w: 1, h: bodyH }));
+    out.push(makeBlock('fader', { x: 3, y: bodyY, w: 3, h: bodyH,
                                   bind: { target: 'channel', param: 'faderDb' } }));
   } else {
-    out.push(makeBlock('meter', { x: 0, y: y + 1, w: 1, h: 10,
+    out.push(makeBlock('meter', { x: 0, y: bodyY, w: 1, h: bodyH,
                                   bind: { target: 'channel', param: 'meter' } }));
-    out.push(makeBlock('scale', { x: 1, y: y + 1, w: 2, h: 10 }));
-    out.push(makeBlock('fader', { x: 3, y: y + 1, w: 2, h: 10,
+    out.push(makeBlock('scale', { x: 1, y: bodyY, w: 2, h: bodyH }));
+    out.push(makeBlock('fader', { x: 3, y: bodyY, w: 2, h: bodyH,
                                   bind: { target: 'channel', param: 'faderDb' } }));
   }
-  return { blocks: out, nextY: y + 11 };
+  return { blocks: out, nextY: bodyY + bodyH };
 }
 
-/** Шаблон КАНАЛА: панорама, SOLO, клип, [метр·шкала·фейдер], MUTE, имя. */
+/** Шаблон КАНАЛА: панорама, SOLO, клип-LED, [метр·шкала·фейдер], MUTE, имя. */
 export function channelTemplate() {
   const { blocks, nextY } = stripHeadAndBody(true);
-  // SOLO — между панорамой и телом. Вставляем отдельным блоком поверх.
+  // SOLO занимает строку y=4 — туда же, где изначально LED, чтобы кнопка
+  // стала НАД клип-индикатором. Всё, что было на y>=4 (LED и тело),
+  // сдвигается на 2 клетки вниз (с 4 на 6): LED остаётся прямо над метром.
   const soloY = 4;
-  blocks.forEach(b => { if (b.y > soloY || (b.y === soloY && b.kind !== 'led')) b.y += 2; });
+  blocks.forEach(b => { if (b.y >= soloY) b.y += 2; });
   blocks.push(makeBlock('button', { x: 0, y: soloY, w: 6, h: 2,
     props: { text: 'SOLO', style: 'solo' },
     bind: { target: 'channel', param: 'solo' } }));
@@ -293,12 +304,12 @@ export function channelTemplate() {
   return makeStripTemplate(blocks, { w: 6, h: y + 4 });
 }
 
-/** Шаблон САБГРУППЫ: стерео-метр (L/R), панорама, SOLO, клип, MUTE, имя. */
+/** Шаблон САБГРУППЫ: панорама, SOLO, клип-LED, стерео-метр (L/R), MUTE, имя. */
 export function subgroupTemplate() {
   const { blocks, nextY } = stripHeadAndBody(true, /*stereoMeter=*/true);
-  // SOLO — между панорамой и телом (как у канала).
+  // SOLO — как у канала: встаёт на место клип-строки, всё ниже — на 2 вниз.
   const soloY = 4;
-  blocks.forEach(b => { if (b.y > soloY || (b.y === soloY && b.kind !== 'led')) b.y += 2; });
+  blocks.forEach(b => { if (b.y >= soloY) b.y += 2; });
   blocks.push(makeBlock('button', { x: 0, y: soloY, w: 6, h: 2,
     props: { text: 'SOLO', style: 'solo' },
     bind: { target: 'bus', param: 'solo' } }));
@@ -310,25 +321,26 @@ export function subgroupTemplate() {
   return makeStripTemplate(blocks, { w: 6, h: y + 4 });
 }
 
-/** Шаблон AUX-шины: стерео-метр (L/R), панорама, клип, фейдер, MUTE, имя. */
+/** Шаблон AUX-шины: панорама, клип-LED (над телом), стерео-метр (L/R),
+ *  фейдер, MUTE, имя. */
 export function auxTemplate() {
-  const y0 = 5;   // ниже панорамы и строки клип-индикатора
+  const bodyY = 5, bodyH = 9;   // строка LED — y=4
   const out = [
-    makeBlock('panner', { x: 0, y: 0, w: 6, h: 5, bind: { target: 'aux', param: 'pan' } }),
-    makeBlock('led', { x: 0, y: 0, w: 1, h: 1,
+    makeBlock('panner', { x: 0, y: 0, w: 6, h: 4, bind: { target: 'aux', param: 'pan' } }),
+    makeBlock('led', { x: 0, y: 4, w: 1, h: 1,
                        bind: { target: 'aux', param: 'clip' } }),
-    makeBlock('meter', { x: 0, y: y0, w: 1, h: 10, props: { chan: 'L' },
+    makeBlock('meter', { x: 0, y: bodyY, w: 1, h: bodyH, props: { chan: 'L' },
                          bind: { target: 'aux', param: 'meter' } }),
-    makeBlock('meter', { x: 1, y: y0, w: 1, h: 10, props: { chan: 'R' },
+    makeBlock('meter', { x: 1, y: bodyY, w: 1, h: bodyH, props: { chan: 'R' },
                          bind: { target: 'aux', param: 'meter' } }),
-    makeBlock('scale', { x: 2, y: y0, w: 1, h: 10 }),
-    makeBlock('fader', { x: 3, y: y0, w: 3, h: 10, bind: { target: 'aux', param: 'faderDb' } }),
-    makeBlock('button', { x: 0, y: y0 + 10, w: 6, h: 2,
+    makeBlock('scale', { x: 2, y: bodyY, w: 1, h: bodyH }),
+    makeBlock('fader', { x: 3, y: bodyY, w: 3, h: bodyH, bind: { target: 'aux', param: 'faderDb' } }),
+    makeBlock('button', { x: 0, y: bodyY + bodyH, w: 6, h: 2,
                           props: { text: 'MUTE', style: 'mute' },
                           bind: { target: 'aux', param: 'mute' } }),
-    makeBlock('name',  { x: 0, y: y0 + 12, w: 6, h: 2 })
+    makeBlock('name',  { x: 0, y: bodyY + bodyH + 2, w: 6, h: 2 })
   ];
-  return makeStripTemplate(out, { w: 6, h: y0 + 14 });
+  return makeStripTemplate(out, { w: 6, h: bodyY + bodyH + 4 });
 }
 
 /** Шаблон FX-канала: панорама, фейдер, SOLO + MUTE, имя. */

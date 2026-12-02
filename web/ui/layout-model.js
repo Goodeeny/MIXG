@@ -280,28 +280,30 @@ export function subgroupTemplate() {
   return makeStripTemplate(blocks, { w: 6, h: nextY + 4 });
 }
 
-/** Шаблон AUX-шины: только фейдер + имя (уровень монитора). */
+/** Шаблон AUX-шины: панорама, фейдер + имя (уровень монитора). */
 export function auxTemplate() {
   const out = [
-    makeBlock('meter', { x: 0, y: 0, w: 1, h: 10, bind: { target: 'aux', param: 'meter' } }),
-    makeBlock('scale', { x: 1, y: 0, w: 2, h: 10 }),
-    makeBlock('fader', { x: 3, y: 0, w: 2, h: 10, bind: { target: 'aux', param: 'faderDb' } }),
-    makeBlock('name',  { x: 0, y: 10, w: 6, h: 2 })
+    makeBlock('panner', { x: 0, y: 0, w: 6, h: 4, bind: { target: 'aux', param: 'pan' } }),
+    makeBlock('meter', { x: 0, y: 4, w: 1, h: 10, bind: { target: 'aux', param: 'meter' } }),
+    makeBlock('scale', { x: 1, y: 4, w: 2, h: 10 }),
+    makeBlock('fader', { x: 3, y: 4, w: 2, h: 10, bind: { target: 'aux', param: 'faderDb' } }),
+    makeBlock('name',  { x: 0, y: 14, w: 6, h: 2 })
   ];
-  return makeStripTemplate(out, { w: 6, h: 12 });
+  return makeStripTemplate(out, { w: 6, h: 16 });
 }
 
-/** Шаблон FX-канала: фейдер + возврат + имя. */
+/** Шаблон FX-канала: панорама, фейдер + возврат + имя. */
 export function fxTemplate() {
   const out = [
-    makeBlock('meter', { x: 0, y: 0, w: 1, h: 10, bind: { target: 'fx', param: 'meter' } }),
-    makeBlock('scale', { x: 1, y: 0, w: 2, h: 10 }),
-    makeBlock('fader', { x: 3, y: 0, w: 2, h: 10, bind: { target: 'fx', param: 'faderDb' } }),
-    makeBlock('button', { x: 0, y: 10, w: 6, h: 2, props: { text: 'MUTE', style: 'mute' },
+    makeBlock('panner', { x: 0, y: 0, w: 6, h: 4, bind: { target: 'fx', param: 'pan' } }),
+    makeBlock('meter', { x: 0, y: 4, w: 1, h: 10, bind: { target: 'fx', param: 'meter' } }),
+    makeBlock('scale', { x: 1, y: 4, w: 2, h: 10 }),
+    makeBlock('fader', { x: 3, y: 4, w: 2, h: 10, bind: { target: 'fx', param: 'faderDb' } }),
+    makeBlock('button', { x: 0, y: 14, w: 6, h: 2, props: { text: 'MUTE', style: 'mute' },
                           bind: { target: 'fx', param: 'mute' } }),
-    makeBlock('name',  { x: 0, y: 12, w: 6, h: 2 })
+    makeBlock('name',  { x: 0, y: 16, w: 6, h: 2 })
   ];
-  return makeStripTemplate(out, { w: 6, h: 14 });
+  return makeStripTemplate(out, { w: 6, h: 18 });
 }
 
 /** Шаблон МАСТЕРА: без панорамы и без SOLO — чистая полоса. */

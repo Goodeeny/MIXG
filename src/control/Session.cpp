@@ -59,6 +59,8 @@ void applyModelParams(const EngineModel& m, Plan& p) noexcept {
         auto& dst = p.auxes[a];
         dst.faderDb.store(src.faderDb.value.load(std::memory_order_relaxed),
                           std::memory_order_relaxed);
+        dst.pan.store(src.pan.value.load(std::memory_order_relaxed),
+                      std::memory_order_relaxed);
         dst.mute.store(src.mute.load(std::memory_order_relaxed) ? 1 : 0,
                        std::memory_order_relaxed);
         dst.toMaster.store(src.toMaster.load(std::memory_order_relaxed) ? 1 : 0,
@@ -69,6 +71,8 @@ void applyModelParams(const EngineModel& m, Plan& p) noexcept {
         auto& dst = p.fx[f];
         dst.faderDb.store(src.faderDb.value.load(std::memory_order_relaxed),
                           std::memory_order_relaxed);
+        dst.pan.store(src.pan.value.load(std::memory_order_relaxed),
+                      std::memory_order_relaxed);
         dst.dryDb.store(src.dryDb.value.load(std::memory_order_relaxed),
                         std::memory_order_relaxed);
         dst.mute.store(src.mute.load(std::memory_order_relaxed) ? 1 : 0,
@@ -387,6 +391,7 @@ bool Session::trySetAuxParam(int aux, const std::string& name, float v) noexcept
 
     AuxModel& m = model_.auxes[static_cast<size_t>(aux)];
     if (name == "faderDb")        m.faderDb.value.store(v, std::memory_order_relaxed);
+    else if (name == "pan")       m.pan.value.store(v, std::memory_order_relaxed);
     else if (name == "mute")      m.mute.store(v != 0.0f ? 1 : 0, std::memory_order_relaxed);
     else if (name == "toMaster")  m.toMaster.store(v != 0.0f ? 1 : 0, std::memory_order_relaxed);
     else return false;
@@ -401,6 +406,7 @@ bool Session::trySetFxParam(int fx, const std::string& name, float v) noexcept {
 
     FxModel& m = model_.fx[static_cast<size_t>(fx)];
     if (name == "faderDb")        m.faderDb.value.store(v, std::memory_order_relaxed);
+    else if (name == "pan")       m.pan.value.store(v, std::memory_order_relaxed);
     else if (name == "dryDb")     m.dryDb.value.store(v, std::memory_order_relaxed);
     else if (name == "mute")      m.mute.store(v != 0.0f ? 1 : 0, std::memory_order_relaxed);
     else if (name == "toMaster")  m.toMaster.store(v != 0.0f ? 1 : 0, std::memory_order_relaxed);

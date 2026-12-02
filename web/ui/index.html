@@ -67,10 +67,7 @@
                inset 0 1px 1px rgba(255,255,255,.18), inset 0 -3px 7px rgba(0,0,0,.75),
                0 0 14px 2px color-mix(in srgb, var(--fc) 55%, transparent)}
   .deck .strip.selected .fader-fill{
-    filter:brightness(1.18) saturate(1.15)}
-  .deck .strip.selected{
-    outline:1px solid color-mix(in srgb, var(--info) 55%, transparent);
-    outline-offset:-1px;border-radius:4px}
+    filter:brightness(1.22) saturate(1.2)}
   @keyframes mxsel-pulse{
     0%,100%{transform:scale(1);box-shadow:0 0 0 2px rgba(0,0,0,.5), 0 2px 5px rgba(0,0,0,.7),
       0 0 12px color-mix(in srgb, var(--fc) 70%, transparent),
@@ -255,6 +252,7 @@ async function refreshState() {
       name: a.name || `AUX ${(a.id ?? i) + 1}`,
       color: colorFor((a.id ?? i) + 20),
       value: a.fader_db ?? 0,
+      pan: a.pan ?? 0,
       toMaster: !!a.to_master,
       mute: !!a.mute,
       slots: a.slots || [],
@@ -265,6 +263,7 @@ async function refreshState() {
       name: f.name || `FX ${(f.id ?? i) + 1}`,
       color: colorFor((f.id ?? i) + 28),
       value: f.fader_db ?? 0,
+      pan: f.pan ?? 0,
       dry: f.dry_db ?? -200,
       toMaster: !!f.to_master,
       mute: !!f.mute,

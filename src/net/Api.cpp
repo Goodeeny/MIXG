@@ -218,6 +218,7 @@ bool Api::start(const std::string& bindAddr, int port, std::string& err) {
                               { "mute", !!x.mute.load() },
                               { "to_master", !!x.toMaster.load() },
                               { "fader_db", x.faderDb.value.load() },
+                              { "pan", x.pan.value.load() },
                               { "slots", slotsOf(x.slots, x.slotCount.load()) } });
         }
         json fx = json::array();
@@ -228,6 +229,7 @@ bool Api::start(const std::string& bindAddr, int port, std::string& err) {
                            { "mute", !!x.mute.load() },
                            { "to_master", !!x.toMaster.load() },
                            { "fader_db", x.faderDb.value.load() },
+                           { "pan", x.pan.value.load() },
                            { "dry_db", x.dryDb.value.load() },
                            { "slots", slotsOf(x.slots, x.slotCount.load()) } });
         }

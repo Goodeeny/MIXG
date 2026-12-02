@@ -151,6 +151,7 @@ void buildAux(const AuxModel& src, AuxNodeState& dst, int auxId,
               int sampleRate, int frames) {
     dst.auxId = auxId;
     dst.faderDb.store(paramValue(src.faderDb), std::memory_order_relaxed);
+    dst.pan.store(paramValue(src.pan), std::memory_order_relaxed);
     dst.mute.store(paramFlag(src.mute) ? 1 : 0, std::memory_order_relaxed);
     dst.toMaster.store(paramFlag(src.toMaster) ? 1 : 0, std::memory_order_relaxed);
 
@@ -170,6 +171,7 @@ void buildFx(const FxModel& src, FxNodeState& dst, int fxId,
              int sampleRate, int frames) {
     dst.fxId = fxId;
     dst.faderDb.store(paramValue(src.faderDb), std::memory_order_relaxed);
+    dst.pan.store(paramValue(src.pan), std::memory_order_relaxed);
     dst.dryDb.store(paramValue(src.dryDb), std::memory_order_relaxed);
     dst.mute.store(paramFlag(src.mute) ? 1 : 0, std::memory_order_relaxed);
     dst.toMaster.store(paramFlag(src.toMaster) ? 1 : 0, std::memory_order_relaxed);

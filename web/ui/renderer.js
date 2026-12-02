@@ -120,7 +120,10 @@ function renderFader(b, value, onChange) {
     cap.style.width = cap.style.height = capH + 'px';
     cap.style.marginLeft = (-capH / 2) + 'px';
     cap.style.top = (y - capH / 2) + 'px';
+    // Заполнение — от нижнего края трека ДО ручки. Без bottom/height
+    // элемент нулевой высоты и «светящейся линейки» не видно совсем.
     fill.style.top = (y + capH / 2 - 2) + 'px';
+    fill.style.bottom = (pad - 2) + 'px';
     zero.style.top = (pad + (10 / 70) * usable - 1) + 'px';
   };
   queueMicrotask(layout);

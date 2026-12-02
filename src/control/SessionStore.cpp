@@ -184,7 +184,7 @@ bool SessionStore::save(const std::string& path, std::string& error,
         const AuxModel& x = m.auxes[static_cast<size_t>(a)];
         auxes.push_back({
             { "id", a }, { "name", x.name },
-            { "fader_db", v(x.faderDb) },
+            { "fader_db", v(x.faderDb) }, { "pan", v(x.pan) },
             { "mute", f(x.mute) }, { "to_master", f(x.toMaster) },
             { "slots", slotsToJson(x.slots, x.slotCount.load()) },
             { "plugin_state", pluginStates(session_, "aux", a) }
@@ -198,7 +198,7 @@ bool SessionStore::save(const std::string& path, std::string& error,
         const FxModel& x = m.fx[static_cast<size_t>(k)];
         fx.push_back({
             { "id", k }, { "name", x.name },
-            { "fader_db", v(x.faderDb) }, { "dry_db", v(x.dryDb) },
+            { "fader_db", v(x.faderDb) }, { "pan", v(x.pan) }, { "dry_db", v(x.dryDb) },
             { "mute", f(x.mute) }, { "to_master", f(x.toMaster) },
             { "slots", slotsToJson(x.slots, x.slotCount.load()) },
             { "plugin_state", pluginStates(session_, "fx", k) }
@@ -355,6 +355,7 @@ bool SessionStore::load(const std::string& path, std::string& error) {
             AuxModel& a = m.auxes[static_cast<size_t>(id)];
             a.name = x.value("name", "AUX " + std::to_string(id + 1));
             a.faderDb.value.store(x.value("fader_db", 0.0f));
+            a.pan.value.store(x.value("pan", 0.0f));
             a.mute.store(x.value("mute", false) ? 1 : 0);
             a.toMaster.store(x.value("to_master", false) ? 1 : 0);
             if (x.contains("slots")) slotsFromJson(x["slots"], a.slots, a.slotCount);
@@ -372,6 +373,7 @@ bool SessionStore::load(const std::string& path, std::string& error) {
             FxModel& k = m.fx[static_cast<size_t>(id)];
             k.name = x.value("name", "FX " + std::to_string(id + 1));
             k.faderDb.value.store(x.value("fader_db", 0.0f));
+            k.pan.value.store(x.value("pan", 0.0f));
             k.dryDb.value.store(x.value("dry_db", kSendOffDb));
             k.mute.store(x.value("mute", false) ? 1 : 0);
             k.toMaster.store(x.value("to_master", true) ? 1 : 0);

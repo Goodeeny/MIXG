@@ -71,6 +71,7 @@ struct BusModel {
 struct AuxModel {
     std::string name;
     Param faderDb;
+    Param pan;                          // -1..+1, как у каналов
     std::atomic<uint8_t> mute{0};
     std::atomic<uint8_t> active{0};
     std::atomic<uint8_t> toMaster{0};   // слышен в мастеру (по умолчанию нет)
@@ -83,6 +84,7 @@ struct AuxModel {
 struct FxModel {
     std::string name;
     Param faderDb{std::atomic<float>(0.0f)};
+    Param pan{std::atomic<float>(0.0f)}; // -1..+1
     Param dryDb{std::atomic<float>(-200.0f)};   // прямой сигнал (по умолчанию выкл.)
     std::atomic<uint8_t> mute{0};
     std::atomic<uint8_t> active{0};

@@ -70,6 +70,7 @@ inline bool storeAuxParam(Plan* p, int aux, const std::string& name, float v) no
     if (!p || aux < 0 || aux >= p->auxes.size()) return false;
     AuxNodeState& a = p->auxes[aux];
     if (name == "faderDb")       a.faderDb.store(v, std::memory_order_relaxed);
+    else if (name == "pan")      a.pan.store(v, std::memory_order_relaxed);
     else if (name == "mute")     a.mute.store(v != 0.0f ? 1 : 0, std::memory_order_relaxed);
     else if (name == "toMaster") a.toMaster.store(v != 0.0f ? 1 : 0, std::memory_order_relaxed);
     else return false;
@@ -80,6 +81,7 @@ inline bool storeFxParam(Plan* p, int fx, const std::string& name, float v) noex
     if (!p || fx < 0 || fx >= p->fx.size()) return false;
     FxNodeState& f = p->fx[fx];
     if (name == "faderDb")       f.faderDb.store(v, std::memory_order_relaxed);
+    else if (name == "pan")      f.pan.store(v, std::memory_order_relaxed);
     else if (name == "dryDb")    f.dryDb.store(v, std::memory_order_relaxed);
     else if (name == "mute")     f.mute.store(v != 0.0f ? 1 : 0, std::memory_order_relaxed);
     else if (name == "toMaster") f.toMaster.store(v != 0.0f ? 1 : 0, std::memory_order_relaxed);

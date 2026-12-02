@@ -1,0 +1,51 @@
+#!/bin/sh
+# MIX.G — запуск headless-движка в фоне.
+#
+# Почему скрипт, а не `./build/mixg &` руками: процесс, запущенный прямо из
+# терминала, умирает вместе с ним (SIGHUP/SIGTERM группе). Здесь движок
+# отвязан от сессии через setsid+nohup, и его переживает закрытие терминала.
+#
+#   sh run.sh                 # default/default, 8080
+#   sh run.sh --in hw:1 --out hw:0 --period 96
+#   MIXG_SESSIONS=/tmp/s sh run.sh
+#   sh run.sh restart         # перезапустить, если уже запущен
+#
+# Лог: /tmp/mixg.log
+set -e
+cd "$(dirname "$0")"
+
+BIN=./build/mixg
+LOG=${MIXG_LOG:-/tmp/mixg.log}
+PIDF=/tmp/mixg.pid
+
+if [ "$1" = "restart" ]; then
+  shift
+  if [ -f "$PIDF" ]; then kill "$(cat "$PIDF")" 2>/dev/null || true; fi
+  pkill -f "$BIN" 2>/dev/null || true
+  sleep 1
+fi
+
+if pgrep -f "$BIN" >/dev/null 2>&1; then
+  echo "MIX.G уже запущен: $(pgrep -f "$BIN" | tr '\n' ' ')"
+  echo "см. $LOG   (перезапуск: sh run.sh restart)"
+  exit 0
+fi
+
+if [ ! -x "$BIN" ]; then
+  echo "нет $BIN — сначала: cmake --build build -j2" >&2
+  exit 1
+fi
+
+setsid nohup "$BIN" "$@" > "$LOG" 2>&1 < /dev/null &
+PID=$!
+echo "$PID" > "$PIDF"
+sleep 2
+
+if kill -0 "$PID" 2>/dev/null; then
+  echo "MIX.G запущен (pid $PID) → http://localhost:8080/"
+  echo "лог: $LOG"
+else
+  echo "MIX.G не поднялся. Хвост лога:" >&2
+  tail -n 20 "$LOG" >&2
+  exit 1
+fi

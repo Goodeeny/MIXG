@@ -161,6 +161,12 @@ struct AuxNodeState {
     float curGain = 1.0f;
     float curMute = 1.0f;
 
+    // Панорама шины. Применяется после цепочки, до фейдера/мастера.
+    // Сглажено, как и громкость: панорама без сглаживания щёлкает.
+    std::atomic<float>   pan{0.0f};
+    float curPanL = 1.0f;
+    float curPanR = 1.0f;
+
     int       chainCount = 0;
     ChainNode chain[kMaxSlots];
 };
@@ -189,6 +195,10 @@ struct FxNodeState {
     float curGain = 1.0f;
     float curMute = 1.0f;
     float curDry  = 0.0f;
+
+    std::atomic<float>   pan{0.0f};
+    float curPanL = 1.0f;
+    float curPanR = 1.0f;
 
     int       chainCount = 0;
     ChainNode chain[kMaxSlots];

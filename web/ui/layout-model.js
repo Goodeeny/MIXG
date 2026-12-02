@@ -28,7 +28,7 @@
 /* Версия КОДОВЫХ шаблонов. Повышайте при изменении геометрии шаблонов
    (channel/subgroup/aux/fx/master): сохранённые сессии со старой версией
    получат новые шаблоны из кода, а пользовательские зоны/правки сохранятся. */
-export const TEMPLATES_REV = 4;
+export const TEMPLATES_REV = 5;
 export const BLOCK_KINDS = {
   knob:   { label: 'Кноб',      component: 'knob',   minW: 2, minH: 4 },
   fader:  { label: 'Фейдер',    component: 'fader',  minW: 2, minH: 8 },
@@ -174,20 +174,53 @@ export function makeLayout(screens) {
 }
 
 /* ==========================================================================
-   Геометрия отрисовки
+   Геометрия отрисовки — ЕДИНАЯ ЕДИНИЦА u
+   ==========================================================================
+   Мир состоит из квадратов-единиц u (CSS px). u = min(W/72, H/36):
+     • W/72 — ширина на 72 единицы (12 стрипов по 6u);
+     • H/36 — высота на 36 единиц.
+   Берём МЕНЬШЕЕ — поэтому макет целиком виден на любом экране
+   (1024×768…1920×1080, iPad), без обрезки, и не искажается.
+
+   Всё в модели — в единицах u (x/y/w/h — целые «клетки»=u);
+   в пиксели переводится только на отрисовке. Шрифты/отступы в CSS
+   тоже считаются от var(--u), которую выставляет applyU().
    ========================================================================== */
 
-/** Строка сетки шаблона в пикселях (радиус одного шага). */
-export const gridX = (screen) => 24;     // ширина клетки: 6 клеток = 144px (как полоса референса)
-export const gridY = (screen) => screen.rowHeight + screen.gap;
+const U_MIN = 8;      // нижний порог: мельче — нечитаемо
+const U_MAX = 48;     // верхний порог: на огромных экранах не раздуваем
 
-/** Прямоугольник блока в CSS (пиксели), относительно контейнера полосы. */
+export function computeU(w = window.innerWidth, h = window.innerHeight) {
+  const u = Math.min(w / 72, h / 36);
+  return Math.max(U_MIN, Math.min(U_MAX, u));
+}
+
+let _u = computeU();
+
+/** Текущая единица u в px. */
+export const getU = () => _u;
+
+/** Пересчитать u (на старте и при resize/повороте) и раздать в CSS. */
+export function applyU() {
+  _u = computeU();
+  const r = document.documentElement;
+  r.style.setProperty('--u', _u + 'px');
+  // Базовая типографика тоже ходит за u (1u ≈ 26px на 1920 — шрифт ~13-14px).
+  r.style.setProperty('--fs', (_u * 0.52) + 'px');
+  return _u;
+}
+
+/** Клетка сетки: и по X, и по Y = u (квадрат, ручки не искажаются). */
+export const gridX = () => _u;
+export const gridY = () => _u;
+
+/** Прямоугольник блока в CSS-пикселях, относительно контейнера полосы. */
 export function blockStyle(screen, b) {
   return {
-    left:   `${b.x * gridX(screen)}px`,
-    top:    `${b.y * gridY(screen)}px`,
-    width:  `${b.w * gridX(screen)}px`,
-    height: `${b.h * gridY(screen)}px`
+    left:   `${b.x * _u}px`,
+    top:    `${b.y * _u}px`,
+    width:  `${b.w * _u}px`,
+    height: `${b.h * _u}px`
   };
 }
 
@@ -265,7 +298,7 @@ function stripHeadAndBody(withPan = true, stereoMeter = false) {
   // Клип-LED — строка над телом (haд метром).
   out.push(makeBlock('led', { x: 0, y: y, w: 1, h: 1, bind: { target: 'channel', param: 'clip' } }));
   const bodyY = y + 1;
-  const bodyH = 25;   // высота тела (метр/шкала/фейдер) — по заданию
+  const bodyH = 19;   // тело: 30u шаблон = 10/12 H при u=H/36
   if (stereoMeter) {
     // Шины и мастер всегда стерео: две колонки метра (L и R).
     out.push(makeBlock('meter', { x: 0, y: bodyY, w: 1, h: bodyH, props: { chan: 'L' },
@@ -324,7 +357,7 @@ export function subgroupTemplate() {
 /** Шаблон AUX-шины: панорама, клип-LED (над телом), стерео-метр (L/R),
  *  фейдер, MUTE, имя. */
 export function auxTemplate() {
-  const bodyY = 5, bodyH = 25;   // тело: метр/шкала/фейдер — 25 клеток
+  const bodyY = 5, bodyH = 19;   // тело (10/12 H при u=H/36)
   const out = [
     makeBlock('panner', { x: 0, y: 0, w: 6, h: 4, bind: { target: 'aux', param: 'pan' } }),
     makeBlock('led', { x: 0, y: 4, w: 1, h: 1,
@@ -343,9 +376,9 @@ export function auxTemplate() {
   return makeStripTemplate(out, { w: 6, h: bodyY + bodyH + 4 });
 }
 
-/** Шаблон FX-канала: панорама, LED, тело 25, SOLO + MUTE, имя. */
+/** Шаблон FX-канала: панорама, LED, тело 19, SOLO + MUTE, имя. */
 export function fxTemplate() {
-  const bodyY = 5, bodyH = 25;
+  const bodyY = 5, bodyH = 19;
   const out = [
     makeBlock('panner', { x: 0, y: 0, w: 6, h: 4, bind: { target: 'fx', param: 'pan' } }),
     makeBlock('led', { x: 0, y: 4, w: 1, h: 1, bind: { target: 'fx', param: 'clip' } }),

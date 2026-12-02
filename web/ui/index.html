@@ -184,6 +184,7 @@ import { api, startMeterPolling } from './api-client.js';
    Состояние приложения
    ========================================================================== */
 let layout = M.loadLocalLayout() || M.makeLayout(M.defaultScreens());
+M.applyU();   // единица u = min(W/72, H/36) — до первой отрисовки
 let currentMode = 'mix';
 let lastMode = 'mix';
 let editIndex = 0;
@@ -680,7 +681,8 @@ function renderMix(screen) {
 /* Ширина стрипа = 1/12 ширины окна. Плюс подгонка ВЫСОТЫ: полоса
    должна заполнить 10/12 окна (тело фейдера тянется, кнопки — вниз). */
 function fitStripWidths() {
-  const w = Math.round(window.innerWidth / 12);
+  // Ширина стрипа = 6u (1/12 ширины при u=W/72). Без магических пикселей.
+  const w = Math.round(M.getU() * 6);
   document.documentElement.style.setProperty('--strip-w', w + 'px');
   document.querySelectorAll('.mix-body .zone').forEach(z => {
     z.querySelectorAll('.strip').forEach(s => { s.style.width = w + 'px'; });
@@ -1297,7 +1299,8 @@ setInterval(pollStatus, 1000);
 })();
 
 window.addEventListener('resize', () => {
-  if (currentMode === 'mix') fitStripWidths();
+  M.applyU();
+  render();          // геометрия блоков в px зависит от u — перерисовываем
 });
 
 /* ==========================================================================
@@ -1321,6 +1324,7 @@ async function restoreLastSession() {
 }
 
 await restoreLastSession();
+M.applyU();
 pollStatus();
 await refreshState();
 </script>

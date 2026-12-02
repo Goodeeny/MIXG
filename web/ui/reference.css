@@ -18,6 +18,9 @@
   --ok:#3ddc84; --warn:#ffd54f; --danger:#ff5252; --info:#4fc3f7;
   --a1:#3ddc84; --a2:#4fc3f7; --a3:#b07cf0; --a4:#ffb74d;
   --a5:#f06292; --a6:#4db6ac; --a7:#ffd54f; --a8:#90a4ae;
+  /* Единая единица масштаба: u = min(W/72, H/36). Значение ставит JS
+     (layout-model.js applyU()). Фолбэк — 20px до первой синхронизации. */
+  --u:20px; --fs:calc(var(--u) * 0.52);
 }
 *{box-sizing:border-box}
 html,body{margin:0;height:100%}
@@ -28,22 +31,22 @@ body{background:radial-gradient(1400px 700px at 25% -15%, #1f2229 0%, var(--bg) 
 /* ---- ПОЛОСА КАНАЛА ---- */
 .strips{display:flex;gap:0;align-items:stretch}
 .strip{display:flex;flex-direction:column;gap:0;align-items:flex-start;
-       padding:6px 6px 0;--fc:var(--a1)}
-.clip-row{display:flex;justify-content:flex-start;width:100%;height:12px;
-          align-items:flex-end;margin:0 0 5px 0;padding:0}
-.clip-led{width:12px;height:12px;border-radius:50%;flex:0 0 auto;
+       padding:calc(var(--u)*0.23) calc(var(--u)*0.23) 0;--fc:var(--a1)}
+.clip-row{display:flex;justify-content:flex-start;width:100%;height:calc(var(--u)*0.46);
+          align-items:flex-end;margin:0 0 calc(var(--u)*0.2) 0;padding:0}
+.clip-led{width:calc(var(--u)*0.5);height:calc(var(--u)*0.5);border-radius:50%;flex:0 0 auto;
   background:radial-gradient(circle at 35% 30%,#3a2020,#16181d);
   box-shadow:inset 0 1px 2px rgba(0,0,0,.8),0 0 0 1px #0a0b0e}
 .clip-led.on{background:radial-gradient(circle at 35% 30%,
     color-mix(in srgb,var(--danger) 70%,#fff), var(--danger) 55%, #240808);
   box-shadow:0 0 10px var(--danger), 0 0 18px color-mix(in srgb,var(--danger) 50%,transparent),
              inset 0 1px 2px rgba(255,255,255,.3)}
-.mute-btn,.solo-btn{width:100%;height:36px;border-radius:6px;cursor:pointer;
-  font:700 13px 'Segoe UI';letter-spacing:.8px;color:var(--txt);
+.mute-btn,.solo-btn{width:100%;height:100%;border-radius:calc(var(--u)*0.25);cursor:pointer;
+  font:700 var(--fs) 'Segoe UI';letter-spacing:.08em;color:var(--txt);
   transition:background .12s, box-shadow .12s}
-.ch-name{width:100%;height:52px;display:flex;align-items:center;
-  justify-content:center;border-radius:6px;padding:0 8px;
-  font:700 14px 'Segoe UI';letter-spacing:.8px;color:var(--txt);
+.ch-name{width:100%;height:100%;display:flex;align-items:center;
+  justify-content:center;border-radius:calc(var(--u)*0.25);padding:0 calc(var(--u)*0.3);
+  font:700 calc(var(--u)*0.55) 'Segoe UI';letter-spacing:.08em;color:var(--txt);
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
   background:linear-gradient(180deg,#0b0d11,#14171d);
   border:1px solid var(--edgeLo);
@@ -90,7 +93,7 @@ body{background:radial-gradient(1400px 700px at 25% -15%, #1f2229 0%, var(--bg) 
              0 0 18px color-mix(in srgb, var(--ok) 35%, transparent);
   clip-path:inset(100% 0 0 0);
   transition:clip-path .07s linear}
-.ch-scale{position:relative;width:100%;height:100%;font-size:11.5px;
+.ch-scale{position:relative;width:100%;height:100%;font-size:calc(var(--u)*0.44);
           color:var(--faint);font-variant-numeric:tabular-nums}
 .ch-scale i{position:absolute;left:0;right:0;transform:translateY(-50%);font-style:normal;
   display:flex;align-items:center;justify-content:center;gap:4px;white-space:nowrap}

@@ -20,6 +20,13 @@ constexpr snd_pcm_format_t kPcmFormat = SND_PCM_FORMAT_FLOAT_LE;
 // тогда работаем по его периоду и конвертируем кадры промежуточным float-слоем.
 constexpr unsigned kMaxDevicePeriod = 8192;
 
+// "hw:CARD=X,DEV=0" → "plughw:CARD=X,DEV=0". Другие имена не трогаем:
+// у "default"/"sysdefault" plug-слой уже встроен.
+std::string plugNameFor(const std::string& name) {
+    if (name.rfind("hw:", 0) != 0) return {};
+    return "plughw:" + name.substr(3);
+}
+
 } // namespace
 
 AlsaEngine::AlsaEngine() = default;
@@ -61,7 +68,29 @@ bool AlsaEngine::openPcm() {
     const unsigned rate = cfg_.rate;
     snd_pcm_uframes_t per = 0;
 
-    if (!openStream(play_, cfg_.pcmOut, rate, /*playback=*/true, outCh_, per, outConvert_)) {
+    // Для hw: без native-FLOAT пробуем plughw: — libasound сам сконвертирует
+    // формат. Это лучше, чем отказ: на живой сцене важнее звук, чем идеальная
+    // цепочка без конверсии (при plug-слое период может вырасти).
+    auto openWithFallback = [&](snd_pcm_t*& pcm, const std::string& name, bool playback,
+                                unsigned& chOut, snd_pcm_uframes_t& perOut,
+                                bool& convertOut) -> bool {
+        if (openStream(pcm, name, rate, playback, chOut, perOut, convertOut)) return true;
+        const std::string plug = plugNameFor(name);
+        if (plug.empty()) return false;
+        // Важно: plughw — это уже конвертирующий слой, режим direct для него
+        // неприменим (именно он требовал ровно FLOAT+NI и отклонял открытие).
+        const bool savedDirect = cfg_.direct;
+        cfg_.direct = false;
+        const bool ok = openStream(pcm, plug, rate, playback, chOut, perOut, convertOut);
+        cfg_.direct = savedDirect;
+        if (ok) {
+            // Статус должен показывать реально открытое устройство.
+            if (playback) cfg_.pcmOut = plug; else cfg_.pcmIn = plug;
+        }
+        return ok;
+    };
+
+    if (!openWithFallback(play_, cfg_.pcmOut, /*playback=*/true, outCh_, per, outConvert_)) {
         closePcm();
         return false;
     }
@@ -70,7 +99,7 @@ bool AlsaEngine::openPcm() {
     if (cfg_.capture && !cfg_.pcmIn.empty()) {
         snd_pcm_uframes_t cper = 0;
         // Вход опционален: без него микшер работает как воспроизводящий.
-        if (!openStream(capt_, cfg_.pcmIn, rate, /*playback=*/false, inCh_, cper, inConvert_)) {
+        if (!openWithFallback(capt_, cfg_.pcmIn, /*playback=*/false, inCh_, cper, inConvert_)) {
             capt_ = nullptr;
             inCh_ = 0;
         }
@@ -95,8 +124,16 @@ bool AlsaEngine::openStream(snd_pcm_t*& pcm, const std::string& name, unsigned r
         pcm = nullptr;
         return false;
     }
-    if (snd_pcm_hw_params_any(pcm, hwp) < 0) {
+
+    // Любой неуспех после open обязан закрыть хэндл: иначе карта остаётся
+    // занятой, и fallback на plughw: получает EBUSY и звука нет совсем.
+    auto fail = [&]() -> bool {
+        if (pcm) { snd_pcm_close(pcm); pcm = nullptr; }
         return false;
+    };
+
+    if (snd_pcm_hw_params_any(pcm, hwp) < 0) {
+        return fail();
     }
 
     // Ключевая проверка: умеет ли само устройство FLOAT non-interleaved.
@@ -130,7 +167,7 @@ bool AlsaEngine::openStream(snd_pcm_t*& pcm, const std::string& name, unsigned r
     snd_pcm_hw_params_set_periods_near(pcm, hwp, &nper, nullptr);
 
     if (snd_pcm_hw_params(pcm, hwp) < 0) {
-        return false;
+        return fail();
     }
 
     // Фактические параметры могут отличаться от запрошенных — от них зависит
@@ -140,13 +177,34 @@ bool AlsaEngine::openStream(snd_pcm_t*& pcm, const std::string& name, unsigned r
     snd_pcm_hw_params_get_rate(hwp, &actualRate, nullptr);
     snd_pcm_hw_params_get_period_size(hwp, &period, nullptr);
 
+    // ГЛАВНАЯ проверка: с каким форматом и доступом устройство реально открылось.
+    // Устройство без поддержки FLOAT (например, hw:CARD=HID) принимает запрос
+    // на несовместимые set_* «вхолостую», а затем требует S16/S32 в записи —
+    // это давало молчаливый отказ на каждом блоке (миллионы xrun) вместо
+    // понятной ошибки. Здесь это отсекается на открытии.
+    snd_pcm_format_t actualFormat = SND_PCM_FORMAT_UNKNOWN;
+    snd_pcm_hw_params_get_format(hwp, &actualFormat);
+    snd_pcm_access_t actualAccess = SND_PCM_ACCESS_RW_INTERLEAVED;
+    snd_pcm_hw_params_get_access(hwp, &actualAccess);
+    if (actualFormat != kPcmFormat || actualAccess != SND_PCM_ACCESS_RW_NONINTERLEAVED) {
+        if (cfg_.direct) {
+            // Прямой режим требует ровно float/NI — отказываемся честно,
+            // чтобы вызывающий выбрал plug-слой.
+            return fail();
+        }
+        // Через plug-слой libasound конвертирует сам — формат не наш, но
+        // данные мы всё равно отдаём как float+NI от своего имени.
+        if (actualAccess != SND_PCM_ACCESS_RW_NONINTERLEAVED) return fail();
+        native = true;   // plug гарантирует конверсию
+    }
+
     if (actualCh == 0 || actualCh > 256 || period == 0 || period > kMaxDevicePeriod) {
-        return false;
+        return fail();
     }
     if (actualRate && actualRate != rate) {
         // Отказываемся молча ресемплировать на RT-потоке: libasound не умеет
         // качественно и дёшево, а задержка станет неопределимой.
-        return false;
+        return fail();
     }
 
     ch = actualCh;

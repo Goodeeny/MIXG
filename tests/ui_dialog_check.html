@@ -24,6 +24,19 @@ try {
     onPick: () => {}
   });
   out.push('picker=' + document.querySelectorAll('.pk-item').length);
+
+  // Окно настроек: две вкладки и список сессий.
+  const { showSettings } = await import('./settings.js');
+  showSettings({
+    tab: 'show',
+    audio: { devices: ['hw:0'], current: {}, running: false,
+             status: null, onStart: async () => {}, onStop: async () => {} },
+    sessions: { current: 'x', list: async () => [{ name: 'x' }],
+                onSave: async () => {}, onLoad: async () => {}, onRemove: async () => {} }
+  });
+  await new Promise(r => setTimeout(r, 200));
+  out.push('settingsTabs=' + document.querySelectorAll('.st-tab').length);
+  out.push('settingsPanes=' + document.querySelectorAll('.st-pane').length);
 } catch (e) {
   out.push('THROW: ' + e.message);
 }

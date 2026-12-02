@@ -74,6 +74,8 @@ export const api = {
   sessionSave: (name, layout) => post('/api/session/save', { name, layout }),
   sessionLoad: (name) => post('/api/session/load', { name }),
   sessionLayout: (name) => j(`/api/session/layout?name=${encodeURIComponent(name)}`),
+  sessionRemove: (name) => j(`/api/session/remove?name=${encodeURIComponent(name)}`,
+                             { method: 'DELETE' }),
 
   /** Метаданные сущности: {kind, ch, name?, input?, group?, main?, phase?, to_master?} */
   entityUpdate: (body) => post('/api/entity/update', body),

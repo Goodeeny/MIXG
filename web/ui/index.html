@@ -5,6 +5,7 @@
 <link rel="stylesheet" href="reference.css">
 <link rel="stylesheet" href="plugin-picker.css">
 <link rel="stylesheet" href="start-dialog.css">
+<link rel="stylesheet" href="settings.css">
 <style>
   body{display:flex;flex-direction:column;overflow:hidden}
 
@@ -19,9 +20,15 @@
   .mode.active{color:var(--info);border-color:rgba(79,195,247,.45);
                background:rgba(79,195,247,.08)}
   .grow{flex:1}
-  .stat{font:12px ui-monospace,monospace;color:var(--faint)}
+  .stat{display:flex;align-items:center;gap:7px;
+        font:12px ui-monospace,monospace;color:var(--faint)}
   .stat.bad{color:var(--danger)}
   .stat.warn{color:var(--warn)}
+  /* Точка-индикатор: главное, что нужно видеть сбоку от сцены. */
+  .stat-dot{width:7px;height:7px;border-radius:50%;background:var(--faint);flex:0 0 auto}
+  .stat.live .stat-dot{background:#3ddc84;box-shadow:0 0 7px rgba(61,220,132,.75)}
+  .stat.warn .stat-dot{background:var(--warn);box-shadow:0 0 7px rgba(255,183,77,.6)}
+  .stat.bad  .stat-dot{background:var(--danger);box-shadow:0 0 7px rgba(255,107,107,.6)}
   .btn-editor{font:700 12.5px 'Segoe UI';letter-spacing:1px;height:32px;padding:0 16px;
     border-radius:6px;cursor:pointer;text-transform:uppercase;
     background:linear-gradient(180deg,var(--raised),var(--panel2));
@@ -56,11 +63,12 @@
   <span class="brand">MIX.G</span>
   <div class="modes" id="modes"></div>
   <span class="grow"></span>
-  <span class="stat" id="stat">нет связи</span>
-  <button class="btn-editor" id="saveBtn" title="Сохранить сессию (Ctrl+S)">Сохранить</button>
-  <button class="btn-editor" id="loadBtn" title="Загрузить сессию">Открыть</button>
+  <!-- Статус: точкой обозначен звук, текстом — частота/нагрузка. -->
+  <span class="stat" id="stat" title="Состояние аудиодвижка">
+    <i class="stat-dot"></i><span id="statText">нет связи</span>
+  </span>
   <button class="btn-editor" id="editBtn">Редактор</button>
-  <button class="btn-start" id="runBtn">ПУСК</button>
+  <button class="btn-editor" id="settingsBtn" title="Настройки (Ctrl+,)">Настройки</button>
 </div>
 
 <div class="deck" id="deck"></div>
@@ -109,6 +117,7 @@ import { renderEditScreen } from './edit-screen.js';
 import { renderAuxFxScreen } from './auxfx-screen.js';
 import { showPluginPicker } from './plugin-picker.js';
 import { showStartDialog } from './start-dialog.js';
+import { showSettings } from './settings.js';
 import { api, startMeterPolling } from './api-client.js';
 
 /* ==========================================================================
@@ -124,6 +133,8 @@ let session = { strips: [], buses: [], auxes: [], fx: [], outs: [], master: {}, 
 
 /** Последние метры (обновляются 20 раз/с). */
 let meters = { strips: [], buses: [], master: { db: -60 } };
+// Последний ответ /api/status — для окна настроек (AUDIO).
+let lastStatus = null;
 
 const ACCENT_CYCLE = M.ACCENTS;
 const colorFor = (i) => ACCENT_CYCLE[i % ACCENT_CYCLE.length];
@@ -131,10 +142,10 @@ const colorFor = (i) => ACCENT_CYCLE[i % ACCENT_CYCLE.length];
 const deck = document.getElementById('deck');
 const modesEl = document.getElementById('modes');
 const editBtn = document.getElementById('editBtn');
-const runBtn = document.getElementById('runBtn');
-const saveBtn = document.getElementById('saveBtn');
-const loadBtn = document.getElementById('loadBtn');
 const statEl = document.getElementById('stat');
+// Текст статуса — во вложенный span: сам .stat содержит ещё и цветную точку.
+const statText = document.getElementById('statText');
+const setStat = (text, cls) => { statText.textContent = text; statEl.className = 'stat' + (cls ? ' ' + cls : ''); };
 
 let editor = null, props = null;
 
@@ -227,8 +238,7 @@ async function refreshState() {
     render();
   } catch (e) {
     session.ready = false;
-    statEl.textContent = 'движок не отвечает';
-    statEl.className = 'stat bad';
+    setStat('движок не отвечает', 'bad');
   }
 }
 
@@ -722,35 +732,51 @@ let running = false;
 // именно так раньше сбрасывался звук в пустышку.
 let lastCfg = { in: '', out: 'default', rate: 48000, period: 64 };
 
-runBtn.addEventListener('click', async () => {
-  if (!running) {
-    // ПУСК = открыть устройство. Раньше здесь была заглушка «запустите из
-    // терминала»: для живой работы это неприемлемо.
-    try {
-      const { devices } = await api.devices();
-      showStartDialog({
-        devices: devices || [],
-        current: {
-          in: lastCfg.in, out: lastCfg.out,
-          rate: lastCfg.rate, period: lastCfg.period
-        },
-        onStart: async (cfg) => {
-          await api.startEngine(cfg);
-          lastCfg = { ...lastCfg, ...cfg };
-          toast(`Открыто: ${cfg.out_device} @ ${cfg.rate} Гц, блок ${cfg.period}`);
-          await refreshState();
-        }
-      });
-    } catch (e) { toast(e.message, true); }
-    return;
-  }
-  try {
-    await api.stopEngine();
-    running = false;
-    runBtn.textContent = 'ПУСК';
-    runBtn.classList.remove('stop');
-    toast('Движок остановлен');
-  } catch (e) { toast('ошибка: ' + e.message, true); }
+/* ==========================================================================
+   Настройки: Аудио (движок) и Шоу (сессии)
+   ========================================================================== */
+
+
+async function openSettings(tab = 'show') {
+  let devices = [];
+  try { ({ devices } = await api.devices()); } catch { /* движок без устройств */ }
+
+  showSettings({
+    tab,
+    audio: {
+      devices: devices || [],
+      current: { in: lastCfg.in, out: lastCfg.out, rate: lastCfg.rate, period: lastCfg.period },
+      running,
+      status: lastStatus,
+      onStart: async (cfg) => {
+        await api.startEngine(cfg);
+        lastCfg = { ...lastCfg, ...cfg };
+        toast(`Открыто: ${cfg.device ?? cfg.out_device} @ ${cfg.rate} Гц`);
+        await refreshState();
+        await pollStatus();
+      },
+      onStop: async () => {
+        await api.stopEngine();
+        toast('Движок остановлен');
+        await pollStatus();
+      }
+    },
+    sessions: {
+      current: currentSession,
+      list: async () => {
+        const r = await api.sessionList();
+        return r?.items || (r?.sessions || []).map(name => ({ name }));
+      },
+      onSave: (name) => saveSession(name, true),
+      onLoad: (name) => loadSession(name),
+      onRemove: (name) => api.sessionRemove(name)
+    }
+  });
+}
+
+document.getElementById('settingsBtn').addEventListener('click', () => openSettings('show'));
+document.addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && e.key === ',') { e.preventDefault(); openSettings('show'); }
 });
 
 /* ==========================================================================
@@ -758,13 +784,12 @@ runBtn.addEventListener('click', async () => {
    ========================================================================== */
 let currentSession = 'default';
 
-async function saveSession(silent = false) {
-  try {
-    // Раскладка уезжает вместе с аудиосостоянием: «сессия» = звук + вид.
-    const layoutDoc = JSON.parse(M.exportLayout(layout));
-    await api.sessionSave(currentSession, layoutDoc);
-    if (!silent) toast(`Сессия «${currentSession}» сохранена`);
-  } catch (e) { toast('не сохранилось: ' + e.message, true); }
+async function saveSession(name = currentSession, silent = true) {
+  // Раскладка уезжает вместе с аудиосостоянием: «сессия» = звук + вид.
+  const layoutDoc = JSON.parse(M.exportLayout(layout));
+  await api.sessionSave(name, layoutDoc);
+  currentSession = name;
+  if (!silent) toast(`Сессия «${name}» сохранена`);
 }
 
 async function loadSession(name) {
@@ -819,21 +844,11 @@ document.addEventListener('pointerdown', e => {
   props.hide();
 }, true);
 
-saveBtn.addEventListener('click', () => saveSession());
-loadBtn.addEventListener('click', async () => {
-  try {
-    const { sessions } = await api.sessionList();
-    if (!sessions.length) { toast('Сессий ещё нет — сохраните первую'); return; }
-    const name = window.prompt(`Загрузить сессию:\n${sessions.join(', ')}`, currentSession);
-    if (name && sessions.includes(name)) await loadSession(name);
-    else if (name) toast(`Нет сессии «${name}»`, true);
-  } catch (e) { toast(e.message, true); }
-});
-
+// Ctrl+S — сохранить текущую сессию без окна (быстрое действие на сцене).
 document.addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
     e.preventDefault();
-    saveSession();
+    saveSession(currentSession, false).catch(err => toast('не сохранилось: ' + err.message, true));
   }
 });
 
@@ -843,6 +858,7 @@ document.addEventListener('keydown', e => {
 async function pollStatus() {
   try {
     const s = await api.status();
+    lastStatus = s;
     // Пустой вход от движка означает «без захвата» — сохраняем именно пустое,
     // а не подставляем старое устройство. Иначе следующий ПУСК попытается
     // открыть дуплекс на карте, которая его не держит.
@@ -853,13 +869,11 @@ async function pollStatus() {
       period: s.period || lastCfg.period
     };
     if (!s.running) {
-      statEl.textContent = 'движок остановлен';
-      statEl.className = 'stat warn';
-      running = false; runBtn.textContent = 'ПУСК'; runBtn.classList.remove('stop');
+      setStat('остановлен', 'warn'); // точки: warn = жёлтая
+      running = false;
     } else {
-      statEl.textContent = `${s.rate} Гц · блок ${s.period} · ${s.xruns} xrun · ${s.dsp_load_pct.toFixed(1)}%`;
-      statEl.className = 'stat' + (s.xruns > 0 ? ' warn' : '');
-      running = true; runBtn.textContent = 'СТОП'; runBtn.classList.add('stop');
+      setStat(`${s.rate} Гц · блок ${s.period} · ${s.xruns} xrun · ${s.dsp_load_pct.toFixed(1)}%`, s.xruns > 0 ? 'warn' : 'live');
+      running = true;
     }
   } catch (e) {
     // Показываем ПРИЧИНУ, а не общее «нет связи»: иначе не отличить
@@ -868,8 +882,7 @@ async function pollStatus() {
     const where = location.protocol === 'file:'
       ? 'открыт файл — нужен http://localhost:8080'
       : (e?.message || 'ошибка запроса');
-    statEl.textContent = 'нет связи: ' + where;
-    statEl.className = 'stat bad';
+    setStat('нет связи: ' + where, 'bad');
     statEl.title = `${location.origin}${location.pathname} — ${e?.message || e}`;
   }
 }

@@ -78,6 +78,7 @@ struct State {
     float cAtk = -1.f, cRel = -1.f, cMakeup = -1.f, cHold = -1.f;
     float cThr = 0.f, cRatio = 0.f, cKneeDb = -1.f;
     bool  valid = false;
+    float linStart = 0.f;   // амплитуда входа на пороге — быстрый skip ниже
 
     // Огибающая.
     float env  = 0.f;
@@ -168,6 +169,7 @@ inline void refreshDerived(State& c) {
             kn.gainAt0  = 1.f;
             kn.slope    = rr;
             kn.intercept = 0.f;
+            c.linStart  = kStart;
         } else {
             // Жёсткий порог: ниже — прозрачно, выше — наклон rr, стартуя с lt.
             kn.active = false;
@@ -177,6 +179,7 @@ inline void refreshDerived(State& c) {
             kn.outStart = logThr;
             kn.outEnd   = logThr;
             kn.slope    = rr;
+            c.linStart  = th;
         }
     }
     c.valid = true;
@@ -306,7 +309,7 @@ void process(void* st, float* L, float* R, PFrames frames, const ScParams& sc) {
         float level = e;
         if (rms) level = std::sqrt(std::max(level, 0.f));
 
-        const float g = (level > 0.f) ? curveTransfer(c, level) : 1.f;
+        const float g = (level > c.linStart) ? curveTransfer(c, level) : 1.f;
         R[i] *= g * makeup;
 
         if (g < 1.f) {

@@ -15,6 +15,7 @@ extern "C" {
 struct _snd_pcm;
 typedef struct _snd_pcm snd_pcm_t;
 typedef unsigned long snd_pcm_uframes_t;
+typedef long snd_pcm_sframes_t;
 }
 
 namespace mixg {
@@ -36,6 +37,13 @@ public:
         /// только если оно само умеет FLOAT non-interleaved и нужный период.
         /// Иначе — plug-слой (default/plughw) с собственным конвертером.
         bool        direct = true;
+
+        /// RT-обвязка (Этап 1 концепта):
+        ///   • mlockall(MCL_CURRENT|MCL_FUTURE) — без page faults в горячем пути;
+        ///   • SCHED_FIFO на аудио-потоке — без вытеснения обычными задачами.
+        bool        mlock   = true;   // блокировка памяти процесса
+        bool        rtPrio  = true;   // SCHED_FIFO для audio-потока
+        int         rtNice  = 80;     // SCHED_FIFO приоритет (80–90 рекомендация)
     };
 
     using Callback = std::function<void(const float* const* in, int nIn,
@@ -89,6 +97,11 @@ private:
     void allocateBuffers();
     int  recoverDevice(int err);
 
+    // Zero-copy через mmap-area (non-interleaved): один area на канал.
+    // Возвращают число кадров или <0 (код ошибки ALSA).
+    snd_pcm_sframes_t mmapRead(snd_pcm_t* pcm, float* const* dst, unsigned ch, snd_pcm_uframes_t n);
+    snd_pcm_sframes_t mmapWrite(snd_pcm_t* pcm, float* const* src, unsigned ch, snd_pcm_uframes_t n);
+
     /// Закрыть мёртвые хэндлы и помечать устройство потерянным.
     void markLost();
     /// Попытаться открыть заново; true — удалось.
@@ -108,6 +121,11 @@ private:
     // пишется меньше/больше кадров, чем period_ (packed float-слой между ними).
     bool inConvert_ = false;
     bool outConvert_ = false;
+
+    // true — поток открыт с SND_PCM_ACCESS_MMAP_NONINTERLEAVED: RT-цикл
+    // использует mmap_begin/commit (zero-copy, без syscall чтения/записи).
+    bool inMmap_  = false;
+    bool outMmap_ = false;
 
     // Промежуточные non-interleaved буферы (float).
     std::vector<float*>  inPtr_;

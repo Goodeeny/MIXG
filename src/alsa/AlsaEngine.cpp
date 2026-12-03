@@ -6,12 +6,41 @@
 #include <algorithm>
 #include <cerrno>
 #include <chrono>
+#include <cstdio>
 #include <cstring>
 #include <thread>
+
+// RT-обвязка: mlockall, SCHED_FIFO, affinity (Linux).
+#include <pthread.h>
+#include <sched.h>
+#include <sys/mman.h>
+#include <unistd.h>
 
 namespace mixg {
 
 namespace {
+
+// Заблокировать память процесса: в RT-цикле не должно быть page faults
+// (mlockall — стандартный шаг живой консоли).
+void tryLockMemory() {
+    if (mlockall(MCL_CURRENT | MCL_FUTURE) != 0) {
+        // Не фатально (нужен CAP_IPC_LOCK или ulimit -l unlimited),
+        // но пишем в stderr, чтобы это было видно на стенде.
+        std::fprintf(stderr, "mixg: mlockall failed (%s) — RT memory not locked\n",
+                     std::strerror(errno));
+    }
+}
+
+// Перевести текущий поток в SCHED_FIFO (нужен CAP_SYS_NICE / rtprio).
+void tryRealtime(int prio) {
+    sched_param sp{};
+    sp.sched_priority = prio;
+    const int rc = pthread_setschedparam(pthread_self(), SCHED_FIFO, &sp);
+    if (rc != 0) {
+        std::fprintf(stderr, "mixg: SCHED_FIFO prio %d failed: %s — running normal prio\n",
+                     prio, std::strerror(rc));
+    }
+}
 
 // Единственный формат на горячем пути: float32, non-interleaved.
 constexpr snd_pcm_format_t kPcmFormat = SND_PCM_FORMAT_FLOAT_LE;
@@ -136,24 +165,15 @@ bool AlsaEngine::openStream(snd_pcm_t*& pcm, const std::string& name, unsigned r
         return fail();
     }
 
-    // Ключевая проверка: умеет ли само устройство FLOAT non-interleaved.
-    // hw:R4 умеет, а, скажем, hw внутренней карты — нет (только S16/S32).
-    // Если не умеет (или явно запрошен plug) — идём через libasound с
-    // собственным конвертером кадров: период может измениться.
-    bool native = !cfg_.direct;
-    if (native) {
-        native = snd_pcm_hw_params_set_access(pcm, hwp, SND_PCM_ACCESS_RW_NONINTERLEAVED) == 0 &&
-                 snd_pcm_hw_params_set_format(pcm, hwp, kPcmFormat) == 0;
-        if (!native) {
-            // Микс формата и доступа уже мог изменить hwp — начинаем заново.
-            snd_pcm_hw_params_any(pcm, hwp);
-            snd_pcm_hw_params_set_access(pcm, hwp, SND_PCM_ACCESS_RW_NONINTERLEAVED);
-            snd_pcm_hw_params_set_format(pcm, hwp, kPcmFormat);
-        }
-    } else {
+    // Приоритет — MMAP_NONINTERLEAVED (zero-copy прямо в DMA-буфер, без
+    // syscall'а чтения/записи). Если устройство не умеет — откат на RW.
+    bool useMmap = snd_pcm_hw_params_set_access(
+                       pcm, hwp, SND_PCM_ACCESS_MMAP_NONINTERLEAVED) == 0;
+    if (!useMmap) {
+        snd_pcm_hw_params_any(pcm, hwp);   // hwp могла измениться
         snd_pcm_hw_params_set_access(pcm, hwp, SND_PCM_ACCESS_RW_NONINTERLEAVED);
-        snd_pcm_hw_params_set_format(pcm, hwp, kPcmFormat);
     }
+    snd_pcm_hw_params_set_format(pcm, hwp, kPcmFormat);
 
     unsigned nch = static_cast<unsigned>(playback ? cfg_.outCh : cfg_.inCh);
     snd_pcm_hw_params_set_channels_near(pcm, hwp, &nch);
@@ -186,7 +206,9 @@ bool AlsaEngine::openStream(snd_pcm_t*& pcm, const std::string& name, unsigned r
     snd_pcm_hw_params_get_format(hwp, &actualFormat);
     snd_pcm_access_t actualAccess = SND_PCM_ACCESS_RW_INTERLEAVED;
     snd_pcm_hw_params_get_access(hwp, &actualAccess);
-    if (actualFormat != kPcmFormat || actualAccess != SND_PCM_ACCESS_RW_NONINTERLEAVED) {
+    const bool accMMAP = actualAccess == SND_PCM_ACCESS_MMAP_NONINTERLEAVED;
+    const bool accRW   = actualAccess == SND_PCM_ACCESS_RW_NONINTERLEAVED;
+    if (actualFormat != kPcmFormat || (!accMMAP && !accRW)) {
         if (cfg_.direct) {
             // Прямой режим требует ровно float/NI — отказываемся честно,
             // чтобы вызывающий выбрал plug-слой.
@@ -194,9 +216,9 @@ bool AlsaEngine::openStream(snd_pcm_t*& pcm, const std::string& name, unsigned r
         }
         // Через plug-слой libasound конвертирует сам — формат не наш, но
         // данные мы всё равно отдаём как float+NI от своего имени.
-        if (actualAccess != SND_PCM_ACCESS_RW_NONINTERLEAVED) return fail();
-        native = true;   // plug гарантирует конверсию
+        if (!accMMAP && !accRW) return fail();
     }
+    useMmap = accMMAP;
 
     if (actualCh == 0 || actualCh > 256 || period == 0 || period > kMaxDevicePeriod) {
         return fail();
@@ -208,16 +230,42 @@ bool AlsaEngine::openStream(snd_pcm_t*& pcm, const std::string& name, unsigned r
     }
 
     ch = actualCh;
-    convertFrames = native;
+    convertFrames = !useMmap;   // staging нужен только для RW-доступа
 
     snd_pcm_sw_params_t* swp = nullptr;
     snd_pcm_sw_params_alloca(&swp);
     snd_pcm_sw_params_current(pcm, swp);
-    snd_pcm_sw_params_set_start_threshold(pcm, swp, playback ? static_cast<snd_pcm_uframes_t>(period * nper) : 1);
+    // Для mmap буфер уже готов; start_threshold = период — минимум задержки.
+    snd_pcm_sw_params_set_start_threshold(pcm, swp,
+        playback ? (useMmap ? period : static_cast<snd_pcm_uframes_t>(period * nper)) : 1);
     snd_pcm_sw_params_set_avail_min(pcm, swp, period);
     snd_pcm_sw_params(pcm, swp);
     snd_pcm_prepare(pcm);
+    if (playback) outMmap_ = useMmap; else inMmap_ = useMmap;
+    std::fprintf(stderr, "mixg: %s %s %s/%uch period %lu\n",
+                 playback ? "out" : "in", name.c_str(),
+                 useMmap ? "mmap" : "rw", actualCh,
+                 static_cast<unsigned long>(period));
     return true;
+}
+
+// Zero-copy через mmap (non-interleaved): snd_pcm_mmap_readn/writen сами
+// делают begin/commit над DMA-буфером. Перед вызовом — snd_pcm_wait
+// (блокирующее ожидание готовности периода, без syscall read/write).
+snd_pcm_sframes_t AlsaEngine::mmapRead(snd_pcm_t* pcm, float* const* dst, unsigned ch,
+                                       snd_pcm_uframes_t n) {
+    (void)ch;
+    const int rc = snd_pcm_wait(pcm, 1000);
+    if (rc < 0) return static_cast<snd_pcm_sframes_t>(rc);
+    return snd_pcm_mmap_readn(pcm, reinterpret_cast<void**>(const_cast<float**>(dst)), n);
+}
+
+snd_pcm_sframes_t AlsaEngine::mmapWrite(snd_pcm_t* pcm, float* const* src, unsigned ch,
+                                        snd_pcm_uframes_t n) {
+    (void)ch;
+    const int rc = snd_pcm_wait(pcm, 1000);
+    if (rc < 0) return static_cast<snd_pcm_sframes_t>(rc);
+    return snd_pcm_mmap_writen(pcm, reinterpret_cast<void**>(const_cast<float**>(src)), n);
 }
 
 void AlsaEngine::allocateBuffers() {
@@ -269,7 +317,14 @@ void AlsaEngine::start() {
     }
     quit_.store(false);
     running_.store(true);
-    std::thread([this] { threadMain(); }).detach();
+
+    // RT-обвязка один раз на запуск движка (Этап 1): память + тишина page faults.
+    if (cfg_.mlock) tryLockMemory();
+
+    std::thread([this] {
+        if (cfg_.rtPrio) tryRealtime(cfg_.rtNice);
+        threadMain();
+    }).detach();
 }
 
 void AlsaEngine::stop() {
@@ -380,12 +435,24 @@ void AlsaEngine::threadMain() {
         // --- WORK: обычный цикл ---
         bool lostNow = false;
 
-        // Шаг 1. Чтение: блокирующее — здесь мы ЖДЁМ карту.
-        // Девайс может требовать больший период, чем RT-блок (plug-слой: 1024
-        // против 96). Тогда читаем его блок в staging и выдаём RT-кусками.
+        // Шаг 1. Чтение.
+        //  mmap: zero-copy areas → наш буфер, commit (без syscall readi).
+        //  RW:   блокирующий readn (staging при несовпадении периода).
         bool haveStagingIn = (period_ > cfg_.period && !inStagePtr_.empty());
 
-        if (capt_) {
+        if (capt_ && inMmap_) {
+            const snd_pcm_uframes_t want = static_cast<snd_pcm_uframes_t>(cfg_.period);
+            const snd_pcm_sframes_t got = mmapRead(capt_, inPtr_.data(), inCh_, want);
+            if (got < 0) {
+                const int e = static_cast<int>(got);
+                if (isFatalDeviceError(e) || recoverDevice(e) < 0) lostNow = true;
+                else { stats_.xruns++; for (auto* p : inPtr_) std::memset(p, 0, cfg_.period * sizeof(float)); }
+            } else if (got < static_cast<snd_pcm_sframes_t>(want)) {
+                for (unsigned c = 0; c < inCh_; ++c)
+                    std::memset(inPtr_[c] + got, 0, static_cast<size_t>(want - got) * sizeof(float));
+            }
+            haveStagingIn = false;
+        } else if (capt_) {
             auto* dst = (haveStagingIn ? inStagePtr_ : inPtr_).data();
             const snd_pcm_uframes_t want = haveStagingIn ? period_
                                                          : static_cast<snd_pcm_uframes_t>(cfg_.period);
@@ -443,8 +510,18 @@ void AlsaEngine::threadMain() {
             const auto t1 = clk::now();
             const auto us = std::chrono::duration_cast<std::chrono::microseconds>(t1 - t0).count();
 
-            // Шаг 3. Запись: тоже блокирующая (ждёт места в буфере карты).
-            if (play_) {
+            // Шаг 3. Запись.
+            //  mmap: наш буфер → areas, commit (zero-copy).
+            //  RW:   блокирующий writen.
+            if (play_ && outMmap_) {
+                const snd_pcm_uframes_t want = static_cast<snd_pcm_uframes_t>(rt);
+                const snd_pcm_sframes_t put = mmapWrite(play_, outPtr_.data(), outCh_, want);
+                if (put < 0) {
+                    const int e = static_cast<int>(put);
+                    if (isFatalDeviceError(e) || recoverDevice(e) < 0) lostNow = true;
+                    else stats_.xruns++;
+                }
+            } else if (play_) {
                 auto* src = (haveStagingIn ? outStagePtr_ : outPtr_).data();
                 const snd_pcm_uframes_t want = haveStagingIn ? period_
                                                              : static_cast<snd_pcm_uframes_t>(rt);

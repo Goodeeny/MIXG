@@ -16,11 +16,13 @@ set(MIXG_LSP_DSP_ROOT "/tmp/lsp-dspu" CACHE PATH "lsp-dsp-units build tree")
 option(MIXG_TSAN     "Build tests with thread sanitizer" OFF)
 
 find_package(PkgConfig REQUIRED)
-pkg_check_modules(ALSA REQUIRED alsa)
+# На ветке feature/pipewire-transport ALSA-движок не собирается: только PipeWire.
+pkg_check_modules(PIPEWIRE REQUIRED libpipewire-0.3)
+# sndfile/expat нужны только для LSP-моста (см. ниже).
 
 # ---------- RT-safe ядро: без исключений и RTTI ----------
 add_library(mixg_rt STATIC
-    src/alsa/AlsaEngine.cpp
+    src/transport/PwTransport.cpp
     src/dsp/EQ8.cpp
     src/dsp/LspDsp.cpp
     src/dsp/Gate.cpp
@@ -44,10 +46,10 @@ add_library(mixg_rt STATIC
 )
 target_include_directories(mixg_rt
     PUBLIC  ${CMAKE_CURRENT_SOURCE_DIR}/src
-    PRIVATE ${ALSA_INCLUDE_DIRS}
+    PRIVATE ${PIPEWIRE_INCLUDE_DIRS}
             ${CMAKE_CURRENT_SOURCE_DIR}/extern/clap/include
 )
-target_link_libraries(mixg_rt PUBLIC ${ALSA_LIBRARIES} ${CMAKE_DL_LIBS})
+target_link_libraries(mixg_rt PUBLIC ${PIPEWIRE_LIBRARIES} ${CMAKE_DL_LIBS})
 
 # ---------- Опционально: LSP DSP (ускорение EQ8) ----------
 if(MIXG_LSP_DSP)
@@ -90,17 +92,13 @@ target_include_directories(mixg PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/extern/cpp-httplib
     ${CMAKE_CURRENT_SOURCE_DIR}/extern/json
     ${CMAKE_CURRENT_SOURCE_DIR}/extern/clap/include
-    ${ALSA_INCLUDE_DIRS}
+    ${PIPEWIRE_INCLUDE_DIRS}
 )
 target_link_libraries(mixg PRIVATE mixg_rt pthread)
 target_compile_options(mixg PRIVATE -Wall -Wextra -Wno-unused-parameter)
 
 # ---------- Утилиты ----------
-# siggen — генератор многоканального тест-сигнала в ALSA (стенд без железа).
-add_executable(siggen tools/siggen.cpp)
-target_include_directories(siggen PRIVATE ${ALSA_INCLUDE_DIRS})
-target_link_libraries(siggen PRIVATE ${ALSA_LIBRARIES})
-target_compile_options(siggen PRIVATE -O2 -Wall -Wextra)
+# siggen/alsa_probe зависели от ALSA-движка: на PipeWire-ветке не собираются.
 
 # ---------- Тесты ----------
 enable_testing()

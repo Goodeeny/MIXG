@@ -7,7 +7,8 @@
 //   * параметры (фейдер/панорама/mute) пишутся прямо в атомики плана.
 #pragma once
 
-#include "alsa/AlsaEngine.h"
+#include "transport/AudioTransport.h"
+#include "transport/TransportConfig.h"
 #include "plan/KernelRegistry.h"
 #include "core/DeferredFree.h"
 #include "core/Spectrum.h"
@@ -41,7 +42,8 @@ public:
         std::atomic<uint8_t>*             count = nullptr;
     };
     SlotRef slotRef(const std::string& kind, int index) noexcept;
-    AlsaEngine&  engine() noexcept { return engine_; }
+    TransportConfig& transportConfig() noexcept { return tcfg_; }
+    AudioTransport& engine() noexcept { return *transport_; }
     const Plan*  plan() const noexcept { return live_.load(std::memory_order_acquire); }
     /// План для записи fast-path параметров (атомики узлов). Структура
     /// плана неизменна — менять можно только поля-атомики узлов.
@@ -57,7 +59,7 @@ public:
     ChainNode* chainOf(const std::string& kind, int ch) noexcept;
 
     // Открыть устройство и собрать первый план. Возвращает false и текст ошибки.
-    bool openDevice(const AlsaEngine::Config& cfg, std::string& err);
+    bool openDevice(const TransportConfig& cfg, std::string& err);
 
     void startEngine();
     void stopEngine();
@@ -141,7 +143,8 @@ public:
 
 private:
     EngineModel  model_;
-    AlsaEngine   engine_;
+    AudioTransport* transport_ = nullptr;
+    TransportConfig tcfg_;
     PlanCompiler compiler_;
     DeferredFree deferred_;
 

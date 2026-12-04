@@ -4,6 +4,7 @@
 #include "control/Base64.h"
 
 #include "clap/PluginBridge.h"
+#include "transport/PwTransport.h"
 
 #include <algorithm>
 
@@ -192,9 +193,9 @@ Session::~Session() {
     delete live_.exchange(nullptr, std::memory_order_acq_rel);
 }
 
-bool Session::openDevice(const AlsaEngine::Config& cfg, std::string& err) {
-    engine_.stop();
-    engine_.close();
+bool Session::openDevice(const TransportConfig& cfg, std::string& err) {
+    if (transport_) { transport_->stop(); transport_->close(); delete transport_; transport_ = nullptr; }
+    tcfg_ = cfg;
 
     model_.sampleRate = static_cast<int>(cfg.rate);
     model_.period     = static_cast<int>(cfg.period);
@@ -206,8 +207,18 @@ bool Session::openDevice(const AlsaEngine::Config& cfg, std::string& err) {
     // Новый план — новый тап: сбросим старое состояние и снимок.
     spectrum_.tap().clear();
 
+    // Транспорт выбирается конфигом: "pipewire" (по умолчанию) или "alsa" (стенд).
+    if (cfg.transport == "alsa") {
+        // На ветке feature/pipewire-transport ALSA-путь не собирается.
+        err = "transport 'alsa' is not built in this configuration";
+        return false;
+    }
+    auto* tr = new PwTransport(PwTransport::Config{
+        cfg.inCh, cfg.outCh, cfg.rate, cfg.nodeName, cfg.period, cfg.periods});
+    transport_ = tr;
+
     // Обработчик ставим ДО open: он не зависит от устройства.
-    engine_.setCallback([this](const float* const* in, int nIn,
+    transport_->setCallback([this](const float* const* in, int nIn,
                                float* const* out, int nOut, int frames) {
         rtCallback(in, nIn, out, nOut, frames);
     });
@@ -272,11 +283,11 @@ bool Session::openDevice(const AlsaEngine::Config& cfg, std::string& err) {
         }
     }
 
-    const bool deviceOk = engine_.open(cfg, err);
+    const bool deviceOk = transport_->open(err);
 
     // План собираем в любом случае: устройство может появиться позже.
     if (!recompileLocked(err)) {
-        engine_.close();
+        transport_->close();
         return false;
     }
     return deviceOk;
@@ -286,13 +297,12 @@ void Session::startEngine() {
     std::string err;
     recompileLocked(err);
     emit_.store(true, std::memory_order_release);
-    engine_.start();
+    if (transport_) transport_->start();
 }
 
 void Session::stopEngine() {
     emit_.store(false, std::memory_order_release);
-    engine_.stop();
-    engine_.close();
+    if (transport_) { transport_->stop(); transport_->close(); }
 }
 
 bool Session::recompileLocked(std::string& err) {
@@ -316,8 +326,8 @@ bool Session::recompileLocked(std::string& err) {
     // Во время компиляции RT мог пересмотреть старый план — это нормально.
     // Публикуем новый и запоминаем старый к отложенному освобождению.
     if (prev) {
-        const int period = static_cast<int>(engine_.config().period);
-        const int rate   = static_cast<int>(engine_.config().rate);
+        const int period = static_cast<int>(tcfg_.period);
+        const int rate   = static_cast<int>(tcfg_.rate);
         deferred_.schedule(prev, kGraceBlocks, period, rate);
     }
     live_.store(next.release(), std::memory_order_release);
@@ -647,8 +657,6 @@ bool Session::trySetMasterParam(const std::string& name, float v) noexcept {
 }
 
 float Session::masterMeterDb() const noexcept {
-    const auto& st = engine_.stats();
-    (void)st;
     Plan* p = live_.load(std::memory_order_acquire);
     if (!p) return -60.0f;
     // Мастер-метр: пик masterL/masterR последнего блока.
@@ -694,12 +702,12 @@ std::vector<float> Session::inputPeaks() const {
     return out;
 }
 Session::Status Session::status() const {
-    const auto& cfg = engine_.config();
-    const auto  st  = engine_.stats();
+    const TransportConfig& cfg = tcfg_;
+    const AudioTransport::Stats st = transport_ ? transport_->stats() : AudioTransport::Stats{};
     const Plan* p   = live_.load(std::memory_order_acquire);
 
     Status s;
-    s.running       = engine_.isRunning();
+    s.running       = transport_ && transport_->isRunning();
     // Пустой вход означает «без захвата»: не отдаём его как устройство,
     // иначе UI подставит его обратно при следующем запуске и движок
     // попытается открыть дуплекс, который карта может не поддерживать.
@@ -716,9 +724,9 @@ Session::Status Session::status() const {
     s.maxProcUs     = st.maxProcUs;
     s.avgWakeUs     = st.avgWakeUs;
     s.maxWakeUs     = st.maxWakeUs;
-    s.late2x        = st.late2x;
-    s.late20x       = st.late20x;
-    s.maxGapUs      = st.maxGapUs;
+    s.late2x        = 0;
+    s.late20x       = 0;
+    s.maxGapUs      = 0;
     s.dspLoadPct    = st.dspLoadPct;
     s.planRevision  = p ? p->revision : 0;
     s.deferredPlans = deferred_.pending();

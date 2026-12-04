@@ -1,6 +1,6 @@
 #include "net/Api.h"
 
-#include "alsa/AlsaEngine.h"
+#include "transport/TransportConfig.h"
 #include "clap/PluginBridge.h"
 #include "clap/Scanner.h"
 #include "control/EntityOps.h"
@@ -96,24 +96,29 @@ bool Api::start(const std::string& bindAddr, int port, std::string& err) {
         res.set_content(j.dump(), "application/json");
     });
 
-    // GET /api/devices — список ALSA PCM.
+    // GET /api/devices — список устройств.
+    //
+    // На транспортном уровне PipeWire устройствами владеет граф, а не мы:
+    // список отдаёт `pw-cli`/`pactl`, а API оставлен для совместимости UI.
     svr->Get("/api/devices", [](const httplib::Request&, httplib::Response& res) {
-        auto devs = AlsaEngine::enumerateDevices();
-        json j = { { "devices", devs } };
+        json j = { { "devices", json::array() },
+                   { "note", "devices are managed by PipeWire; use pw-cli / helvum" } };
         res.set_content(j.dump(), "application/json");
     });
 
     // POST /api/engine/start — открыть и запустить по параметрам.
     svr->Post("/api/engine/start", [this](const httplib::Request& req, httplib::Response& res) {
-        AlsaEngine::Config cfg;
+        TransportConfig cfg;
         try {
             auto j = json::parse(req.body);
-            if (j.contains("in_device"))  cfg.pcmIn  = j["in_device"];
-            if (j.contains("out_device")) cfg.pcmOut = j["out_device"];
-            if (j.contains("rate"))       cfg.rate   = j["rate"];
-            if (j.contains("period"))     cfg.period = j["period"];
-            if (j.contains("in_ch"))      cfg.inCh   = j["in_ch"];
-            if (j.contains("out_ch"))     cfg.outCh  = j["out_ch"];
+            if (j.contains("transport"))  cfg.transport  = j["transport"];
+            if (j.contains("in_device"))  cfg.pcmIn      = j["in_device"];
+            if (j.contains("out_device")) cfg.pcmOut     = j["out_device"];
+            if (j.contains("node_name"))  cfg.nodeName   = j["node_name"];
+            if (j.contains("rate"))       cfg.rate       = j["rate"];
+            if (j.contains("period"))     cfg.period     = j["period"];
+            if (j.contains("in_ch"))      cfg.inCh       = j["in_ch"];
+            if (j.contains("out_ch"))     cfg.outCh      = j["out_ch"];
         } catch (const std::exception&) {
             res.status = 400;
             res.set_content(R"({"ok":false,"error":"invalid json"})", "application/json");

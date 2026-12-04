@@ -1,5 +1,5 @@
 // MIX.G — точка входа. Headless: движок + HTTP API. UI отдаётся из ./web.
-#include "alsa/AlsaEngine.h"
+#include "transport/TransportConfig.h"
 #include "control/Session.h"
 #include "net/Api.h"
 
@@ -23,9 +23,10 @@ int main(int argc, char** argv) {
     int    period = 64;
     int    inCh   = 2;
     int    outCh  = 2;
-    int    periods = 0;           // 0 = дефолт AlsaEngine (3)
+    int    periods = 0;           // 0 = дефолт транспорта (3)
     int    rtPrio  = -1;          // -1 = дефолт (80); 0 = без SCHED_FIFO
     std::string rtCpus, irqCpus;  // списки ядер "2,3" (пусто — не трогать)
+    std::string transport = "pipewire";   // pipewire | alsa
     std::string bind = "0.0.0.0";
     bool   startNow = true;
 
@@ -41,6 +42,7 @@ int main(int argc, char** argv) {
         else if (a == "--out-ch") outCh = std::stoi(next("2"));
         else if (a == "--periods") periods = std::stoi(next("3"));
         else if (a == "--rt-prio") rtPrio = std::stoi(next("80"));
+        else if (a == "--transport") transport = next("pipewire");
         else if (a == "--rt-cpus") rtCpus = next("");
         else if (a == "--irq-cpus") irqCpus = next("");
         else if (a == "--no-start") startNow = false;
@@ -53,7 +55,8 @@ int main(int argc, char** argv) {
                         "  --out-ch <n>   output channels (default: 2)\n"
                         "  --periods <n>  buffer periods (default: 3)\n"
                         "  --rt-prio <n>  SCHED_FIFO priority, 0 = off (default: 80)\n"
-                        "  --rt-cpus <l>  pin RT thread to CPUs, e.g. 2,3\n"
+                        "  --transport <t> audio transport: pipewire|alsa (default: pipewire)\n"
+                        "  --rt-cpus <l>  pin RT thread to CPUs (ALSA only), e.g. 2,3\n"
                         "  --irq-cpus <l> pin ALSA streams to CPUs, e.g. 2,3\n"
                         "  --bind <addr>  HTTP bind address (default: 0.0.0.0)\n"
                         "  --port <n>     HTTP port (default: 8080)\n"
@@ -77,7 +80,8 @@ int main(int argc, char** argv) {
     std::printf("MIX.G: http://%s:%d/\n", bind.c_str(), port);
 
     if (startNow) {
-        mixg::AlsaEngine::Config cfg;
+        mixg::TransportConfig cfg;
+        cfg.transport = transport;
         cfg.pcmIn  = inDev;
         cfg.pcmOut = outDev;
         cfg.period = static_cast<unsigned>(period);
@@ -87,7 +91,7 @@ int main(int argc, char** argv) {
         if (periods > 0) cfg.periods = static_cast<unsigned>(periods);
         if (rtPrio >= 0) { cfg.rtPrio = rtPrio > 0; cfg.rtNice = rtPrio; }
         cfg.rtCpus  = rtCpus;
-        cfg.irqCpus = irqCpus;
+        (void)irqCpus;
 
         if (!session.openDevice(cfg, err)) {
             // Устройство недоступно — это норма для живого пульта (USB выдернули).

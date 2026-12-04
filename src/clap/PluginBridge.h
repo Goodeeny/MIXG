@@ -15,10 +15,27 @@
 #include <clap/clap.h>
 
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
 
 namespace mixg::clap {
+
+// Разделяемая загрузка .clap: clap_entry->init() должен вызываться
+// РОВНО ОДИН РАЗ на библиотеку (LSP делит один .so на 184 плагина;
+// повторный init ломает фабрику ¾ «no plugin factory»).
+// Реестр по пути: первый load делает dlopen+init, последний destroy —
+// deinit+dlclose. Экземпляры держат shared_ptr<SharedLibrary>.
+struct SharedLibrary {
+    void*  handle   = nullptr;
+    const clap_plugin_entry_t* entry = nullptr;
+    int    refs     = 0;
+    ~SharedLibrary();
+};
+
+// Получить (или загрузить) библиотеку по пути. nullptr при ошибке.
+std::shared_ptr<SharedLibrary> acquireLibrary(const std::string& path,
+                                             std::string* error);
 
 struct ParamInfo {
     clap_id id   = 0;
@@ -76,7 +93,7 @@ private:
     void rebuildParamCache();
 
     HostContext* hostCtx_ = nullptr;
-    void*  library_ = nullptr;
+    std::shared_ptr<SharedLibrary> lib_;   // общая библиотека (refcounted)
 
     const clap_plugin_entry_t*       entry_      = nullptr;
     const clap_plugin_t*             plugin_     = nullptr;

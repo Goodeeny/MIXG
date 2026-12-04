@@ -1,4 +1,5 @@
 #include "clap/Scanner.h"
+#include "clap/PluginBridge.h"
 
 #include <clap/clap.h>
 
@@ -7,7 +8,6 @@
 #include <filesystem>
 #include <set>
 
-#include <dlfcn.h>
 #include <unistd.h>
 #include <pwd.h>
 
@@ -17,26 +17,14 @@ namespace mixg::clap {
 namespace {
 
 // Загрузить библиотеку и прочитать дескрипторы плагинов.
-// Библиотека выгружается до возврата — сканирование не держит DSO.
+// Использует разделяемый реестр: если библиотека уже загружена
+// (в т.ч. с играющими экземплярами), НЕ вызывает повторный init —
+// это ломало фабрику LSP (один .so на 184 плагина).
 void scanLibrary(const std::string& path, std::vector<PluginInfo>& out) {
-    void* handle = dlopen(path.c_str(), RTLD_NOW | RTLD_LOCAL);
-    if (!handle) return;
+    std::shared_ptr<SharedLibrary> lib = acquireLibrary(path, nullptr);
+    if (!lib || !lib->entry) return;
 
-    struct Guard {
-        void* h;
-        ~Guard() { if (h) dlclose(h); }
-    } guard{ handle };
-
-    auto entry = reinterpret_cast<const clap_plugin_entry_t*>(dlsym(handle, "clap_entry"));
-    if (!entry || !clap_version_is_compatible(entry->clap_version)) return;
-    if (!entry->init(path.c_str())) return;
-
-    struct Deinit {
-        const clap_plugin_entry_t* e;
-        ~Deinit() { if (e) e->deinit(); }
-    } deinit{ entry };
-
-    const void* raw = entry->get_factory(CLAP_PLUGIN_FACTORY_ID);
+    const void* raw = lib->entry->get_factory(CLAP_PLUGIN_FACTORY_ID);
     auto factory = static_cast<const clap_plugin_factory_t*>(raw);
     if (!factory) return;
 

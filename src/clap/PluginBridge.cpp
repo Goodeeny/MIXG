@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cstring>
+#include <mutex>
+#include <unordered_map>
 #include <utility>
 
 #include <dlfcn.h>
@@ -12,7 +14,52 @@ namespace {
 
 constexpr uint32_t kMaxEventFrames = 256;
 
+// Реестр разделяемых библиотек по пути. Сканер/хостинг — control-поток,
+// но доступ к реестру сериализуем мьютексом на случай параллельной загрузки.
+std::mutex g_libMutex;
+std::unordered_map<std::string, std::weak_ptr<SharedLibrary>> g_libs;
+
 } // namespace
+
+SharedLibrary::~SharedLibrary() {
+    if (entry) entry->deinit();
+    if (handle) dlclose(handle);
+}
+
+std::shared_ptr<SharedLibrary> acquireLibrary(const std::string& path,
+                                             std::string* error) {
+    std::lock_guard<std::mutex> lk(g_libMutex);
+    auto it = g_libs.find(path);
+    if (it != g_libs.end()) {
+        if (auto sp = it->second.lock()) {
+            sp->refs++;
+            return sp;
+        }
+    }
+    void* h = dlopen(path.c_str(), RTLD_NOW | RTLD_LOCAL);
+    if (!h) {
+        if (error) *error = "cannot load " + path;
+        return nullptr;
+    }
+    auto rawEntry = static_cast<const clap_plugin_entry_t*>(dlsym(h, "clap_entry"));
+    if (!rawEntry || !clap_version_is_compatible(rawEntry->clap_version)) {
+        dlclose(h);
+        if (error) *error = "not a CLAP library";
+        return nullptr;
+    }
+    // init — ровно один раз на библиотеку.
+    if (!rawEntry->init(path.c_str())) {
+        dlclose(h);
+        if (error) *error = "clap init failed";
+        return nullptr;
+    }
+    auto lib = std::make_shared<SharedLibrary>();
+    lib->handle = h;
+    lib->entry = rawEntry;
+    lib->refs = 1;
+    g_libs[path] = lib;
+    return lib;
+}
 
 // --- Хост-объект: один на экземпляр плагина. ---
 struct HostContext {
@@ -114,23 +161,11 @@ Instance::~Instance() { destroy(); }
 
 bool Instance::load(const std::string& path, const std::string& pluginId,
                     std::string* error) {
-    library_ = dlopen(path.c_str(), RTLD_NOW | RTLD_LOCAL);
-    if (!library_) {
-        if (error) *error = "cannot load " + path;
+    lib_ = acquireLibrary(path, error);
+    if (!lib_) {
         return false;
     }
-
-    entry_ = static_cast<const clap_plugin_entry_t*>(dlsym(library_, "clap_entry"));
-    if (!entry_ || !clap_version_is_compatible(entry_->clap_version)) {
-        if (error) *error = "not a CLAP library";
-        destroy();
-        return false;
-    }
-    if (!entry_->init(path.c_str())) {
-        if (error) *error = "clap init failed";
-        destroy();
-        return false;
-    }
+    entry_ = lib_->entry;
 
     auto factory = static_cast<const clap_plugin_factory_t*>(
         entry_->get_factory(CLAP_PLUGIN_FACTORY_ID));
@@ -274,14 +309,8 @@ void Instance::destroy() noexcept {
     delete hostCtx_;
     hostCtx_ = nullptr;
 
-    if (entry_) {
-        entry_->deinit();
-        entry_ = nullptr;
-    }
-    if (library_) {
-        dlclose(library_);
-        library_ = nullptr;
-    }
+    entry_ = nullptr;
+    lib_.reset();   // deinit+dlclose — когда последний экземпляр уйдёт
 }
 
 void Instance::onParamsRescan() { rebuildParamCache(); }

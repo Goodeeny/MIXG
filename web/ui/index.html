@@ -499,7 +499,8 @@ function routingChannel(c) {
     }
     return null;
   }).filter(Boolean);
-  return { id: c.id, name: c.name, input: c.input, group: c.group ?? -1, sends };
+  return { id: c.id, name: c.name, input: c.input, stereo: !!c.stereo,
+           group: c.group ?? -1, sends };
 }
 
 async function renderRoutingScreen() {

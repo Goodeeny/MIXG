@@ -1085,6 +1085,7 @@ bool Api::start(const std::string& bindAddr, int port, std::string& err) {
             if (!s.active.load()) continue;
             channels.push_back({ { "id", i }, { "name", s.name },
                                  { "input", s.physInput.load(std::memory_order_relaxed) },
+                                 { "stereo", !!s.stereo.load(std::memory_order_relaxed) },
                                  { "group", s.groupAssign.load(std::memory_order_relaxed) } });
         }
         json buses = json::array();

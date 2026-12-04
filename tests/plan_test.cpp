@@ -126,6 +126,34 @@ int main() {
         for (int i = 0; i < n; ++i) freeKernelState(nodes[i].desc, nodes[i].state);
     }
 
+    // 4) Стерео-канал: источник — пара входов (physInput, physInput+1).
+    //    L уходит в L, R — в R, без ослабления (панорама в центре = unity).
+    {
+        EngineModel m;
+        m.sampleRate = 48000; m.period = 64; m.stripCount.store(1);
+        m.busCount.store(0); m.auxCount.store(0); m.fxCount.store(0); m.outCount.store(2);
+        auto& s = m.strips[0];
+        s.active.store(1); s.physInput.store(0); s.stereo.store(1);
+        s.pan.value.store(0.f); s.faderDb.value.store(0.f); s.slotCount.store(0);
+        for (int o = 0; o < 2; ++o) { m.outs[o].physOutput.store(o); m.outs[o].active.store(1); }
+        m.outs[0].enabled[0].store(1);
+        m.outs[1].enabled[1].store(1);
+        m.bumpRevision();
+        PlanCompiler compiler; std::string err;
+        auto p = compiler.compile(m, nullptr, &err);
+        CHECK(p != nullptr, "stereo plan compiles");
+        if (p) {
+            // Вход 0 = 0.5 (только левый), вход 1 = 0.0
+            std::vector<float> a(period, 0.5f), b(period, 0.0f), o0(period), o1(period);
+            const float* ip[2] = { a.data(), b.data() };
+            float* op[2] = { o0.data(), o1.data() };
+            for (int blk = 0; blk < 8; ++blk) { std::fill(o0.begin(), o0.end(), 0.f); std::fill(o1.begin(), o1.end(), 0.f); p->run(ip, 2, op, 2, period); }
+            CHECK(std::fabs(o0[63] - 0.5f) < 1e-3f, "stereo: L in -> masterL unity");
+            CHECK(std::fabs(o1[63]) < 1e-3f, "stereo: R silent -> masterR silent");
+            std::printf("stereo: masterL=%.3f masterR=%.3f (expect 0.5 / 0.0)\n", o0[63], o1[63]);
+        }
+    }
+
     if (failures == 0) std::printf("Plan: all tests passed\n");
     else std::printf("Plan: %d failures\n", failures);
     return failures ? 1 : 0;

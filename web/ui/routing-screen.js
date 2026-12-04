@@ -105,7 +105,9 @@ export function renderRouting({ data, handlers = {}, tab = 'in' }) {
       const hr = el('tr');
       hr.appendChild(el('th', 'rowlbl', 'IN \\ CH'));
       chans.forEach(c => {
-        const sub = c.input >= 0 ? ('In ' + (c.input + 1)) : '—';
+        const sub = c.input < 0 ? '—'
+                  : c.stereo ? ('In ' + (c.input + 1) + '+' + (c.input + 2))
+                  : ('In ' + (c.input + 1));
         hr.appendChild(colHead(c.name || ('CH ' + (c.id + 1)), sub,
           () => handlers.onRemoveChannel?.(c.id)));
       });
@@ -115,9 +117,15 @@ export function renderRouting({ data, handlers = {}, tab = 'in' }) {
         tr.appendChild(el('td', 'rowlbl', 'In ' + (i + 1)));
         chans.forEach(c => {
           const td = el('td');
-          const on = c.input === i;
+          // стерео-канал занимает два входа: input и input+1
+          const onMain = c.input === i;
+          const onPair = !!c.stereo && c.input >= 0 && c.input + 1 === i;
+          const on = onMain || onPair;
           td.appendChild(xpt(on, `In ${i + 1} → ${c.name || ('CH ' + (c.id + 1))}`,
-            () => handlers.onPatchInput?.(c.id, on ? -1 : i)));
+            () => {
+              // зоната клетка → снять вход; свободная → сделать её основным входом
+              handlers.onPatchInput?.(c.id, on ? -1 : i);
+            }));
           tr.appendChild(td);
         });
         rows.push(tr);

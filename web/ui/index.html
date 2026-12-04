@@ -1049,6 +1049,10 @@ function bindEditorDom(root) {
     box.addEventListener('pointerdown', e => {
       if (!editor.enabled) return;
       if (e.button !== 0) return;   // правый и средний — не наши жесты
+      // Органы управления (чекбоксы, поля, селекты, кнопки): клик должен
+      // дойти до них как click. beginDrag перерисовывает DOM на pointerup
+      // → элемент подменяется и click теряется. Не начинаем жест.
+      if (e.target.closest('button, input, select, textarea, .chk, .knob, .fader, .cfg-sw')) return;
       editor.select(found.block, found.scope, box);
       const mode = e.target.classList.contains('resize-handle') ? 'resize' : 'move';
       editor.beginDrag(box, found.block, found.scope, e, mode);
@@ -1346,7 +1350,7 @@ setInterval(pollStatus, 1000);
   let drag = null;
   lane.addEventListener('pointerdown', (e) => {
     // Клики по кнопкам/фейдерам не должны превращаться в панораму.
-    if (e.target.closest('button, input, .fader, .knob, .panner, canvas')) return;
+    if (e.target.closest('button, input, select, textarea, .fader, .knob, .panner, canvas, .chk')) return;
     drag = { x: e.clientX, left: scroller.scrollLeft, id: e.pointerId };
     lane.classList.add('dragging');
     lane.setPointerCapture?.(e.pointerId);

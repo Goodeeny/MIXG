@@ -19,8 +19,13 @@
 #include "transport/AudioTransport.h"
 
 #include <atomic>
+#include <cstdint>
 #include <string>
 #include <vector>
+
+extern "C" {
+struct spa_io_position;
+}
 
 namespace mixg {
 
@@ -58,9 +63,10 @@ public:
 
     // Коллбеки PipeWire зовут эти методы; публичны, потому что C-callbacks
     // не имеют доступа к private-членам.
-    void rtProcess(struct pw_filter* filter, struct spa_io_position* position) noexcept;
+    void rtProcess(::spa_io_position* position) noexcept;
     void onState(int old, int state, const char* error);
     void onDestroyed();
+    void driverLoop();
 
 private:
     struct Impl;

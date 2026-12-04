@@ -13,6 +13,7 @@
 //   * out[c] заполняются целиком на frames кадров.
 #pragma once
 
+#include <cstdint>
 #include <functional>
 #include <string>
 #include <vector>

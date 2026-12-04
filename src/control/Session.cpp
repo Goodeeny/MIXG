@@ -709,11 +709,15 @@ Session::Status Session::status() const {
 
     Status s;
     s.running       = transport_ && transport_->isRunning();
-    // Пустой вход означает «без захвата»: не отдаём его как устройство,
-    // иначе UI подставит его обратно при следующем запуске и движок
-    // попытается открыть дуплекс, который карта может не поддерживать.
-    s.deviceIn      = (cfg.capture && !cfg.pcmIn.empty()) ? cfg.pcmIn : std::string();
-    s.deviceOut     = cfg.pcmOut;
+    // Для PipeWire устройствами владеет граф: у нас нет «имени PCM».
+    // Отдаём имя узла, чтобы UI показал, к чему подключён движок.
+    if (cfg.transport == "pipewire") {
+        s.deviceIn  = cfg.nodeName + " (in)";
+        s.deviceOut = cfg.nodeName + " (out)";
+    } else {
+        s.deviceIn  = (!cfg.pcmIn.empty()) ? cfg.pcmIn : std::string();
+        s.deviceOut = cfg.pcmOut;
+    }
     s.period        = cfg.period;
     s.rate          = cfg.rate;
     s.inCh          = cfg.inCh;

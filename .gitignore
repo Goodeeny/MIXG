@@ -28,5 +28,6 @@ third_party/
 compile_commands.json
 
 # --- прочее ---
-core
+# Только core-dump файлы (иначе 'core' ловит и каталог src/core/)
+core.[0-9]*
 *.log

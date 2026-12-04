@@ -337,6 +337,20 @@ bool Session::recompileLocked(std::string& err) {
     }
     live_.store(next.release(), std::memory_order_release);
 
+    // Пересборка создаёт новые узлы с tapSlot = -1. Восстанавливаем тап
+    // спектра из control-состояния: иначе после любой пересборки (добавили
+    // слот, поменяли параметры структурно) RTA эквалайзера перестаёт
+    // копировать сигнал, хотя tapCh_/tapSlot_ говорят, что тап включён.
+    {
+        const int tch = tapCh_.load(std::memory_order_relaxed);
+        const int tsl = tapSlot_.load(std::memory_order_relaxed);
+        Plan* np = live_.load(std::memory_order_relaxed);
+        if (np && tch >= 0 && tsl >= 0 && tch < static_cast<int>(np->strips.size())) {
+            StripNodeState& ns = np->strips[static_cast<size_t>(tch)];
+            if (tsl < ns.chainCount) { ns.tapSlot = tsl; spectrum_.tap().clear(); }
+        }
+    }
+
     recompileRequested_ = false;
     dirty_.store(false, std::memory_order_release);
     return true;

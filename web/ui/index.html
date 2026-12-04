@@ -293,6 +293,7 @@ async function refreshState() {
       group: s.group,
       muteGroup: s.mute_group ?? -1,
       main: !!s.main,
+      stereo: !!s.stereo,
       sends: s.sends || [],
       slots: s.slots || []
     }));
@@ -316,6 +317,7 @@ async function refreshState() {
       pan: a.pan ?? 0,
       toMaster: !!a.to_master,
       mute: !!a.mute,
+      stereo: !!a.stereo,
       slots: a.slots || [],
       sendBase: 16 + (a.id ?? i)          // kAuxBase + id (см. Types.h)
     }));
@@ -1361,8 +1363,12 @@ setInterval(pollStatus, 1000);
   };
   lane.addEventListener('pointerup', end);
   lane.addEventListener('pointercancel', end);
-  // Колесо мыши по горизонтали — тоже листает ленту.
+  // Колесо мыши по горизонтали — листает ленту, кроме элементов управления.
+  // Если курсор над органом управления (фейдер, крутилка, поле, кнопка, canvas),
+  // не перехватываем — там колесо может иметь свой смысл.
+  const CONTROL_SEL = 'button, input, select, textarea, .fader, .knob, .panner, canvas, [data-control]';
   lane.addEventListener('wheel', (e) => {
+    if (e.target.closest?.(CONTROL_SEL)) return;
     if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
       scroller.scrollLeft += e.deltaX;
       e.preventDefault();

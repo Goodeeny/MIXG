@@ -406,6 +406,7 @@ function cfgPane(item, kind, { onUpdate, busItems, onDelete } = {}) {
     cb.addEventListener('click', () => {
       const on = !cb.classList.contains('on');
       cb.classList.toggle('on', on);
+      item.stereo = on;
       onUpdate?.({ stereo: on });
     });
     mode.appendChild(cb);

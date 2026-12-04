@@ -55,6 +55,13 @@ struct KernelDesc {
     void (*set)    (void* state, const float* values, bool bypass);
     // process: in place, L/R, frames кадров; sc — необязательный sidechain.
     void (*process)(void* state, float* L, float* R, PFrames frames, const ScParams& sc);
+    // processMono: моно-вариант; nullptr → вызывать process(buf, buf, ...).
+    //
+    // Зачем отдельный указатель:
+    //   * eq8 держит ДВА Equalizer'а (eqL/eqR) — в моно достаточно одного;
+    //   * детекторы gate/comp в моно не должны дважды считать одно и то же;
+    //   * меньше поводов для багов L/R (был: comp обрабатывал только L).
+    void (*processMono)(void* state, float* buf, PFrames frames, const ScParams& sc);
     int  (*latency)(const void* state);   // задержка ядра в сэмплах
     // meter: readout (дБ и т.п.) по индексу; может быть nullptr.
     float (*meter) (const void* state, int idx);

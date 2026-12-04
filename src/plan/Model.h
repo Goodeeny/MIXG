@@ -27,7 +27,7 @@ struct StripModel {
     std::string name;
 
     Param faderDb;       // -60..+10
-    Param pan;           // -1..+1
+    Param pan;           // -1..+1 — панорама КАНАЛА (для мастера)
     Param inputDb;       // подтяжка входа
     Param inputDelayMs;  // задержка выравнивания (физ.)
     Param trimDb;        // до chain
@@ -36,6 +36,9 @@ struct StripModel {
     std::atomic<uint8_t> solo{0};
     std::atomic<uint8_t> phase{0};
     std::atomic<uint8_t> active{0};
+
+    // Стерео-канал: источника два (physInput, physInput+1).
+    std::atomic<uint8_t> stereo{0};
 
     std::atomic<int>     physInput{-1};   // индекс в карте входов устройства
     std::atomic<int>     groupAssign{-1}; // шина-родитель main (-1 = прямой мастер)
@@ -47,6 +50,10 @@ struct StripModel {
     //   kAuxBase..kFxBase-1 — AUX (мониторы)
     //   kFxBase..kFxLimit-1 — FX
     ModelArray<Param, kMaxSends>    sends;      // уровень посыла в шину b
+    // Панорама ПОСЫЛА. Действует ТОЛЬКО в стерео-назначение (стерео-AUX);
+    // в моно - игнорируется. Не зависит от pan канала: один и тот же бас
+    // может быть по центру в мастере и слева в мониторе барабанщика.
+    ModelArray<Param, kMaxSends>    sendPan;
     std::atomic<uint8_t> sendPre[kMaxSends]{};
 
     ModelArray<SlotModel, kMaxSlots> slots;
@@ -75,6 +82,9 @@ struct AuxModel {
     std::string name;
     Param faderDb;
     Param pan;                          // -1..+1, как у каналов
+    // Моно/стерео монитор. Моно (default) — один буфер, pan посылов не
+    // применяется. Стерео — два буфера, панорама ПОСЫЛА раскладывает L/R.
+    std::atomic<uint8_t> stereo{0};
     std::atomic<uint8_t> mute{0};
     std::atomic<uint8_t> active{0};
     std::atomic<uint8_t> toMaster{0};   // слышен в мастеру (по умолчанию нет)

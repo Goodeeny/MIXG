@@ -224,6 +224,13 @@ MixTargets stripTargets(const Plan& plan, int stripId, int soloCount,
         if (b < kMaxDestBuses) {
             t.destL[b] = plan.destL[b];
             t.destR[b] = plan.destR[b];
+            t.destPan[b] = s.sendPan[k].load(std::memory_order_relaxed);
+            // Моно-назначение: AUX без правого буфера.
+            if (b >= kAuxBase && b < kFxBase) {
+                const int a = b - kAuxBase;
+                if (a >= 0 && a < plan.auxes.size() && !plan.auxes[a].auxR)
+                    t.destMono[b] = 1;
+            }
         }
     }
 

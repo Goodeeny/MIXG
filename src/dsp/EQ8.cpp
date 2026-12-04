@@ -222,6 +222,30 @@ inline void run8R(BandSet& s, float* x, int n) noexcept {
     for (int b = 0; b < kBands; ++b) { s.z1R[b] = z1[b]; s.z2R[b] = z2[b]; }
 }
 
+// Моно-прод: один буфер через 8 полос (L-состояние).
+inline void run8Mono(BandSet& s, float* x, int n) noexcept {
+    float b0[kBands], b1[kBands], b2[kBands], a1[kBands], a2[kBands];
+    float z1[kBands], z2[kBands];
+    for (int b = 0; b < kBands; ++b) {
+        b0[b] = s.b0[b]; b1[b] = s.b1[b]; b2[b] = s.b2[b];
+        a1[b] = s.a1[b]; a2[b] = s.a2[b];
+        z1[b] = s.z1L[b]; z2[b] = s.z2L[b];
+    }
+    for (int i = 0; i < n; ++i) {
+        float y = x[i];
+        for (int b = 0; b < kBands; ++b) {
+            if (!s.enabled[b]) continue;
+            if (s.flat[b]) { z2[b] = z1[b]; z1[b] = y; continue; }
+            const float o = b0[b] * y + z1[b];
+            z1[b] = b1[b] * y - a1[b] * o + z2[b];
+            z2[b] = b2[b] * y - a2[b] * o;
+            y = o;
+        }
+        x[i] = y;
+    }
+    for (int b = 0; b < kBands; ++b) { s.z1L[b] = z1[b]; s.z2L[b] = z2[b]; }
+}
+
 struct State {
     int sampleRate = 48000;
 
@@ -712,6 +736,106 @@ void process(void* st, float* L, float* R, PFrames frames, const ScParams& sc) {
     }
 }
 
+
+// ---------------------------------------------------------------------------
+// Моно-вариант EQ8: один буфер, один каскад, одна динамическая полоса.
+// Вдвое дешевле process(L, R) и физически не может дать расхождения L/R.
+// ---------------------------------------------------------------------------
+void processMono(void* st, float* buf, PFrames frames, const ScParams& sc) {
+    auto& e = *static_cast<State*>(st);
+    refreshCoeffs(e);
+    const int n = static_cast<int>(frames);
+
+    if (e.peq) {
+        for (int b = 0; b < kBands; ++b) { if (e.resetFlag[b]) e.resetFlag[b] = 0; }
+        e.peq->processMono(buf, n);
+    } else {
+        for (int b = 0; b < kBands; ++b) { if (e.resetFlag[b]) e.resetFlag[b] = 0; }
+        run8Mono(e.bp, buf, n);
+
+        for (int b = 0; b < kBands; ++b) {
+            if (e.warmUp[b] == 0) continue;
+            const float k = 0.25f * static_cast<float>(5 - e.warmUp[b]);
+            for (int i = 0; i < n; ++i) buf[i] *= k;
+            --e.warmUp[b];
+        }
+
+        for (int b = 0; b < kBands; ++b) {
+            if (!e.enabled[b]) continue;
+            const uint8_t t = e.type[b];
+            if (!(e.order[b] > 0 && (t == kTHighPass || t == kTLowPass))) continue;
+            Biquad& bx = e.cutExtra[b];
+            for (int i = 0; i < n; ++i) buf[i] = bx.runL(buf[i]);
+        }
+    }
+
+    const float dGainDb  = e.dGain;
+    const float range    = e.dRange;
+    const float ratio    = e.dRatio;
+    const float slope    = (ratio > 1.f) ? (1.f - 1.f / ratio) : 0.f;
+    const bool  dynActive = (e.dEnabled != 0) && range > 1e-3f;
+    const float gStatic  = std::pow(10.f, dGainDb / 20.f) - 1.f;
+
+    if (!dynActive) {
+        if (std::fabs(gStatic) < 1e-6f) { e.dynGrDb = 0.f; return; }
+        for (int i = 0; i < n; ++i) {
+            const float x = buf[i];
+            const float b = e.dynBand.runL(x);
+            buf[i] = x + b * gStatic;
+        }
+        e.dynGrDb = 0.f;
+        return;
+    }
+
+    const float thresh  = e.dThr;
+    const bool  useSc   = sc.active && sc.buffer != nullptr;
+    const float atkC    = e.dynAtkCoef;
+    const float relC    = e.dynRelCoef;
+    const float holdMs  = e.dHold;
+    const float holdInc = 1000.f * static_cast<float>(frames) / static_cast<float>(e.sampleRate);
+    if (useSc) updateKeyFilter(e, sc);
+
+    for (int i = 0; i < n; ++i) {
+        const float x = buf[i];
+        const float b = e.dynBand.runL(x);
+
+        float lvl;
+        if (useSc) {
+            float k = sc.buffer[i];
+            if (sc.keyMode != 0) {
+                const float y = e.kfB0 * k + e.kfZ1;
+                e.kfZ1 = e.kfB1 * k - e.kfA1 * y + e.kfZ2;
+                e.kfZ2 = e.kfB2 * k - e.kfA2 * y;
+                k = y;
+            }
+            lvl = std::fabs(k);
+        } else {
+            lvl = std::fabs(x + b * gStatic);
+        }
+
+        if (lvl > e.dynEnv) {
+            e.dynEnv = atkC * e.dynEnv + (1.f - atkC) * lvl;
+            e.dynHoldMs = holdMs;
+        } else if (e.dynHoldMs > 0.f) {
+            e.dynHoldMs -= holdInc;
+        } else {
+            e.dynEnv = relC * e.dynEnv + (1.f - relC) * lvl;
+        }
+
+        const float envDb   = e.dynEnv > 1e-9f ? 20.f * std::log10(e.dynEnv) : -120.f;
+        const float overDb  = envDb - thresh;
+        const float targetDb = (overDb > 0.f) ? std::max(-range, -(overDb * slope)) : 0.f;
+
+        float gr = e.dynGrDb;
+        const float c = (targetDb < gr) ? atkC : relC;
+        gr = c * gr + (1.f - c) * targetDb;
+        e.dynGrDb = gr;
+
+        const float gDyn = std::pow(10.f, (dGainDb + gr) / 20.f) - 1.f;
+        buf[i] = x + b * gDyn;
+    }
+}
+
 int latency(const void*) { return 0; }
 
 float meter(const void* st, int idx) {
@@ -787,6 +911,7 @@ const KernelDesc kDesc = {
     &reset,
     &set,
     &process,
+    &processMono,
     &latency,
     &meter,
     &destroy,

@@ -407,6 +407,11 @@ const MeterDesc kMeters[2] = {
     { "envelope",       "dB" },
 };
 
+// Моно-вариант: детектор по одному каналу, гейн — тот же.
+void processMono(void* st, float* buf, PFrames frames, const ScParams& sc) {
+    process(st, buf, buf, frames, sc);
+}
+
 const KernelDesc kDesc = {
     "comp",
     kNumParams,
@@ -418,6 +423,7 @@ const KernelDesc kDesc = {
     &reset,
     &set,
     &process,
+    &processMono,
     &latency,
     &meter,
     &destroy,

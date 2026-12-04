@@ -44,6 +44,8 @@ public:
 
     // Обработка стерео блока in-place. Только RT-поток.
     void process(float* L, float* R, int frames);
+    // Моно: один канал, один экземпляр Equalizer (вдвое дешевле стерео).
+    void processMono(float* buf, int frames);
 
     // Сброс состояния фильтров (без реинициализации).
     void reset();

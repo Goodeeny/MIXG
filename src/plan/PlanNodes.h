@@ -87,6 +87,8 @@ struct StripNodeState {
     std::atomic<uint8_t> phase{0};          // инверсия полярности (fast-path)
     std::atomic<uint8_t> mainOn{1};         // main в destination
     std::atomic<float>   sendDb[kMaxSends]{};
+    // Панорама ПОСЫЛА (действует только в стерео-назначение).
+    std::atomic<float>   sendPan[kMaxSends]{};
 
     // Метр: пик блока после фейдера и пана (как в референсе — столбик).
     // fast-path чтения из UI; обновляется RT один раз на блок.
@@ -97,9 +99,24 @@ struct StripNodeState {
     StereoDelay inputDelay;
     StereoDelay pdc;
 
-    float* preL  = nullptr;   // вход стрипа после chain (до fader/pan) — для пре-посылов
+    // --- Тип канала (fast-path, без пересборки) ---
+    //
+    // МОНО (default): источник — один физ. канал; цепочка одним буфером
+    // (processMono), после фейдера — postMono БЕЗ панорамы. Панорама
+    // применяется при отправке (мастер — pan канала, стерео-AUX — pan посыла,
+    // моно-AUX — не применяется вовсе).
+    //
+    // СТЕРЕО: источник — пара физ. каналов, цепочка в L/R, postL/postR.
+    std::atomic<uint8_t> stereo{0};
+    int physInputR = -1;
+
+    // Моно-путь
+    float* mono     = nullptr;  // рабочий буфер цепочки
+    float* postMono = nullptr;  // после фейдера, БЕЗ панорамы
+
+    float* preL  = nullptr;   // стерео: вход стрипа после chain (до fader)
     float* preR  = nullptr;
-    float* postL = nullptr;   // после fader/pan — в main и для пост-посылов
+    float* postL = nullptr;   // стерео: после fader, в main и пост-посылы
     float* postR = nullptr;
 
     float curGainL = 1.0f;    // сглаживание фейдера между блоками
@@ -203,6 +220,9 @@ struct AuxNodeState {
 
     StereoDelay pdc;
 
+    // Моно (default): используется только auxL, auxR = nullptr.
+    // Стерео: оба буфера, панорама посылов раскладывает L/R.
+    std::atomic<uint8_t> stereo{0};
     float* auxL = nullptr;
     float* auxR = nullptr;
 

@@ -94,8 +94,8 @@ int main() {
         if (p) {
             const Out y = runConst(*p, 0.5f);
             CHECK(std::fabs(y.mL) < 1e-4f, "aux not in master by default");
-            // центр панорамы = по 0.707 на канал, моно-выход = (L+R)/2 = 0.5*0.707
-            CHECK(std::fabs(y.o0 - 0.5f * kPanCenter) < 5e-3f, "aux reaches physical output");
+            // МОНО-AUX: панорама не применяется, на физ-выход идёт как есть.
+            CHECK(std::fabs(y.o0 - 0.5f) < 5e-3f, "aux reaches physical output");
         }
     }
 
@@ -116,7 +116,7 @@ int main() {
         CHECK(p != nullptr, "compile aux fader");
         if (p) {
             const Out y = runConst(*p, 0.5f);
-            CHECK(std::fabs(y.o0 - 0.5f * kPanCenter * 0.501187f) < 5e-3f, "aux fader -6 dB applies");
+            CHECK(std::fabs(y.o0 - 0.5f * 0.501187f) < 5e-3f, "aux fader -6 dB applies");
         }
     }
 
@@ -202,32 +202,36 @@ int main() {
         CHECK(p != nullptr, "compile aux to master");
         if (p) {
             const Out y = runConst(*p, 0.5f);
-            CHECK(std::fabs(y.mL - 0.5f * kPanCenter) < 5e-3f, "aux routed to master when asked");
+            // Моно-AUX в мастер: сигнал без панорамы в оба канала.
+            CHECK(std::fabs(y.mL - 0.5f) < 5e-3f, "aux routed to master when asked");
         }
     }
 
-    // 7) Стереопанорама: L-канал уходит в AUX L, R — в AUX R без перекрёстного
-    //    просачивания. Это ключевое для мониторов: панорама должна сохраняться.
+    // 7) СТЕРЕО-AUX: панорама ПОСЫЛА раскладывает L/R (панорама канала
+    //    не участвует). Стрео-AUX включается флагом auxes[0].stereo.
     {
         EngineModel m;
         baseModel(m, 1);
         m.auxCount.store(1);
         m.auxes[0].active.store(1);
+        m.auxes[0].stereo.store(1);
         m.strips[0].mainSend.store(0);
-        m.strips[0].pan.value.store(-1.0f);                  // крайний левый
+        m.strips[0].pan.value.store(0.0f);              // канал в центр
         m.strips[0].sends[kAuxBase].value.store(0.0f);
+        m.strips[0].sendPan[kAuxBase].value.store(-1.0f); // посыл — крайний левый
         m.strips[0].sendPre[kAuxBase].store(1);
         m.outs[0].enabled[outSrcMasterL(0)].store(0);
-        m.outs[0].enabled[outSrcAux(0)].store(1);
 
         auto p = compiler.compile(m, nullptr, &err);
-        CHECK(p != nullptr, "compile pan test");
-        if (p) {
+        CHECK(p != nullptr, "compile send-pan test");
+        if (p && p->auxes[0].auxR) {
             runConst(*p, 0.5f);
             const float auxL = p->auxes[0].auxL[kBlock - 1];
             const float auxR = p->auxes[0].auxR[kBlock - 1];
-            CHECK(auxL > 0.45f, "pan hard left reaches aux L");
+            CHECK(auxL > 0.45f, "send pan hard left reaches aux L");
             CHECK(std::fabs(auxR) < 1e-3f, "no cross-talk into aux R");
+        } else {
+            CHECK(false, "stereo aux must have auxR buffer");
         }
     }
 

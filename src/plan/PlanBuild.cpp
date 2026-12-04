@@ -109,6 +109,7 @@ void buildStrip(const StripModel& src, StripNodeState& dst, int stripId,
         dst.sendBus[k] = static_cast<uint8_t>(b);
         dst.sendPre[k] = pre ? 1 : 0;
         dst.sendDb[k].store(level, std::memory_order_relaxed);
+        dst.sendPan[k].store(paramValue(src.sendPan[b]), std::memory_order_relaxed);
         dst.curSend[k] = 0.0f;   // без щелчка при старте
     }
 
@@ -129,6 +130,14 @@ void buildStrip(const StripModel& src, StripNodeState& dst, int stripId,
     dst.preR  = allocFrames(frames);
     dst.postL = allocFrames(frames);
     dst.postR = allocFrames(frames);
+    // Моно-путь (default): рабочий буфер и источник отправок без панорамы.
+    dst.mono     = allocFrames(frames);
+    dst.postMono = allocFrames(frames);
+    dst.stereo.store(src.stereo.load(std::memory_order_relaxed) ? 1 : 0,
+                     std::memory_order_relaxed);
+    // Второй физический вход для стерео-пары — соседний канал.
+    dst.physInputR = src.stereo.load(std::memory_order_relaxed)
+                     ? (src.physInput.load(std::memory_order_relaxed) + 1) : -1;
     // Буфер ключа: каждый канал создаёт его всегда — на него могут ссылаться
     // чужие сайдчейны. Плата — 0.25 КБ на канал при блоке 64.
     dst.scKey = allocFrames(frames);
@@ -189,13 +198,17 @@ void buildAux(const AuxModel& src, AuxNodeState& dst, int auxId,
     dst.pan.store(paramValue(src.pan), std::memory_order_relaxed);
     dst.mute.store(paramFlag(src.mute) ? 1 : 0, std::memory_order_relaxed);
     dst.toMaster.store(paramFlag(src.toMaster) ? 1 : 0, std::memory_order_relaxed);
+    const bool auxStereo = src.stereo.load(std::memory_order_relaxed) != 0;
+    dst.stereo.store(auxStereo ? 1 : 0, std::memory_order_relaxed);
 
     const int pdcSize = std::max(1, delaySamplesFor(kMaxPdcMs, sampleRate));
     dst.pdc.L = makeDelay(pdcSize);
     dst.pdc.R = makeDelay(pdcSize);
 
     dst.auxL = allocFrames(frames);
-    dst.auxR = allocFrames(frames);
+    // Моно-AUX: правого буфера нет. Это сигнал для всей остальной системы:
+    // если auxR == nullptr — это моно (Plan::run и отправки так и смотрят).
+    dst.auxR = auxStereo ? allocFrames(frames) : nullptr;
 
     buildChain(dst.chain, kMaxSlots, src.slots,
                src.slotCount.load(std::memory_order_relaxed), sampleRate, frames,

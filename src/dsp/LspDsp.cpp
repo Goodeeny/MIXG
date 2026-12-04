@@ -192,6 +192,14 @@ void Peq8::process(float* L, float* R, int frames) {
     im->eqR->process(R, R, count);
 }
 
+// Моно: один экземпляр (eqL). Буфер один — и второй проход не нужен.
+// Это ровно вдвое дешевле стерео и не может дать расхождения L/R.
+void Peq8::processMono(float* buf, int frames) {
+    if (!ready_ || frames <= 0) return;
+    auto* im = static_cast<PeqImpl*>(impl_);
+    im->eqL->process(buf, buf, static_cast<size_t>(frames));
+}
+
 void Peq8::reset() {
     if (!ready_) return;
     auto* im = static_cast<PeqImpl*>(impl_);

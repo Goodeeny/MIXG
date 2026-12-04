@@ -71,6 +71,12 @@ int latency(const void* st) {
     return s->inst ? static_cast<int>(s->inst->latencySamples()) : 0;
 }
 
+// Моно: CLAP-плагин получает один вход. Пока передаём тот же буфер как L,R —
+// плагин сам решит, что делать (у большинства mono-in/stereo-out это верно).
+void processMono(void* st, float* buf, PFrames frames, const ScParams& sc) {
+    process(st, buf, buf, frames, sc);
+}
+
 const KernelDesc kDesc = {
     "clap",
     0,           // параметров в дескрипторе нет: список приходит от плагина
@@ -82,6 +88,7 @@ const KernelDesc kDesc = {
     &reset,
     &set,
     &process,
+    &processMono,
     &latency,
     nullptr,
     &destroy,

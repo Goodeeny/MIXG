@@ -51,9 +51,56 @@ BusFxCore core(FxNodeState& f) {
 } // namespace
 
 void runAux(AuxNodeState& a, float* masterL, float* masterR, int frames) noexcept {
-    if (!a.auxL || !a.auxR) return;
+    if (!a.auxL) return;
     const PFrames n = static_cast<PFrames>(frames);
 
+    // ------------------------------------------------------------------
+    // МОНО-AUX (auxR == nullptr): без панорамы, один буфер.
+    // Если toMaster — отдаём в оба канала мастера одинаково (моно-возврат).
+    // ------------------------------------------------------------------
+    if (!a.auxR) {
+        runChainMono(a.chain, a.chainCount, a.auxL, n);
+
+        // Фейдер/mute/соло — тот же BusFxCore, но R не существует.
+        // runBusCore требует c.R; отдаём тот же буфер и явно забираем только L
+        // гейн, чтобы не применить его дважды.
+        const float target = dbToLin(a.faderDb.load(std::memory_order_relaxed));
+        const float mute   = a.mute.load(std::memory_order_relaxed) ? 0.0f : 1.0f;
+        const float invN   = 1.0f / static_cast<float>(n);
+        const float dG     = (target - a.curGain) * invN;
+        const float dM     = (mute   - a.curMute) * invN;
+        float g = a.curGain, gm = a.curMute;
+        for (PFrames i = 0; i < n; ++i) {
+            g += dG; gm += dM;
+            a.auxL[i] *= g * gm;
+        }
+        a.curGain = target;
+        a.curMute = mute;
+
+        // Метр
+        {
+            const float peak = peakOf(a.auxL, n);
+            a.meterPeak.store(peak, std::memory_order_relaxed);
+            a.meterPeakDb.store(peak > 1e-6f ? 20.0f * std::log10(peak) : -60.0f,
+                                std::memory_order_relaxed);
+            a.meterPeakL.store(a.meterPeakDb.load(std::memory_order_relaxed),
+                               std::memory_order_relaxed);
+            a.meterPeakR.store(a.meterPeakDb.load(std::memory_order_relaxed),
+                               std::memory_order_relaxed);
+            if (peak > 1.0f) a.clip.store(1, std::memory_order_relaxed);
+        }
+
+        if (a.toMaster.load(std::memory_order_relaxed) && masterL && masterR) {
+            mixNoGain(masterL, a.auxL, n);
+            mixNoGain(masterR, a.auxL, n);
+        }
+        return;
+    }
+
+    // ------------------------------------------------------------------
+    // СТЕРЕО-AUX: обычный путь, pan — панорама СОБСТВЕННОГО монитора
+    // (точки съёма уже разложены по sendPan ранее, в runStrip).
+    // ------------------------------------------------------------------
     runChain(a.chain, a.chainCount, a.auxL, a.auxR, n);
 
     const bool toMaster = a.toMaster.load(std::memory_order_relaxed) != 0;

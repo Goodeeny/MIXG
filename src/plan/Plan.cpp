@@ -69,8 +69,14 @@ int Plan::run(const float* const* in, int numIn,
     for (const int id : stripOrder) {
         StripNodeState& s = strips[static_cast<size_t>(id)];
         const float* src = (s.physInput >= 0 && s.physInput < numIn) ? in[s.physInput] : nullptr;
+        // Второй вход — только в стерео-режиме и если назначен.
+        const float* srcR = nullptr;
+        if (s.stereo.load(std::memory_order_relaxed) &&
+            s.physInputR >= 0 && s.physInputR < numIn) {
+            srcR = in[s.physInputR];
+        }
         if (!src) src = kSilence;
-        detail::runStrip(s, src,
+        detail::runStrip(s, src, srcR,
                          detail::stripTargets(*this, id, soloCount, soloMuteDb), frames);
     }
 
@@ -172,8 +178,14 @@ int Plan::run(const float* const* in, int numIn,
             if (!o.enable[outSrcAux(a)].load(std::memory_order_relaxed)) continue;
             const AuxNodeState& an = auxes[static_cast<size_t>(a)];
             // Моно-выход: (L+R)/2 — без веса 0.5 моно-выход удваивает уровень.
-            if (an.auxL) mixWithGain(dst, an.auxL, n, 0.5f);
-            if (an.auxR) mixWithGain(dst, an.auxR, n, 0.5f);
+            if (an.auxL && an.auxR) {
+                // Стерео-AUX в моно-выход: (L+R)/2 — без веса 0.5 моно удваивает.
+                mixWithGain(dst, an.auxL, n, 0.5f);
+                mixWithGain(dst, an.auxR, n, 0.5f);
+            } else if (an.auxL) {
+                // МОНО-AUX: один буфер, суммировать не с чем — 0.5 дал бы −6 дБ.
+                mixNoGain(dst, an.auxL, n);
+            }
         }
 
         const int d = o.pdc.delay;

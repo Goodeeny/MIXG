@@ -40,6 +40,40 @@ void runChain(ChainNode* chain, int count, float* L, float* R, PFrames n) noexce
     }
 }
 
+void runChainMono(ChainNode* chain, int count, float* buf, PFrames n) noexcept {
+    for (int k = 0; k < count; ++k) {
+        ChainNode& node = chain[k];
+        if (!node.valid() || node.bypass.load(std::memory_order_relaxed)) continue;
+
+        const float* key = node.scBuf;
+        if (!key || !node.scEnabled.load(std::memory_order_relaxed)) key = nullptr;
+
+        ScParams sc{};
+        if (key) {
+            sc.buffer  = key;
+            sc.frames  = n;
+            sc.active  = true;
+            sc.keyMode = node.scKeyMode.load(std::memory_order_relaxed);
+            sc.keyFreq = node.scKeyFreq.load(std::memory_order_relaxed);
+            sc.keyQ    = node.scKeyQ.load(std::memory_order_relaxed);
+        }
+
+        if (node.desc->processMono) {
+            node.desc->processMono(node.state, buf, n, sc);
+        } else {
+            node.desc->process(node.state, buf, buf, n, sc);
+        }
+        if (node.desc->meter) {
+            const int mn = node.desc->n_meters;
+            const int upTo = mn < ChainNode::kMaxMeters ? mn : ChainNode::kMaxMeters;
+            for (int m = 0; m < upTo; ++m)
+                node.meterOut[m].store(node.desc->meter(node.state, m),
+                                       std::memory_order_relaxed);
+            node.meterCount.store(static_cast<uint8_t>(upTo), std::memory_order_relaxed);
+        }
+    }
+}
+
 void runBusCore(const BusFxCore& c, float* destL, float* destR,
                 float soloAttn, int frames) noexcept {
     if (!c.L || !c.R) return;

@@ -16,8 +16,15 @@ namespace mixg {
 struct MixTargets {
     float* mainL = nullptr;
     float* mainR = nullptr;
+    // Входы шин назначения по плоскому индексу (nullptr = посыл выключен).
+    // destPan[b] — панорама ЭТОГО ПОСЫЛА (−1..+1). Действует только там,
+    // где destMonо[b] == 0 (стерео-назначение). В моно — игнорируется.
     float* destL[kMaxSends]{};
     float* destR[kMaxSends]{};
+    float  destPan[kMaxSends]{};
+    // 1 — назначение моно (AUX моно): панорама посыла не применяется,
+    // сумма идёт в destL (в destR его нет).
+    uint8_t destMono[kMaxSends]{};
     float  soloAttn = 1.0f;
     // true — канал в заглушённой мьют-группе (глушит всю группу).
     bool   groupMuted = false;
@@ -33,6 +40,7 @@ void freeStrip(StripNodeState& s) noexcept;
 //   targets — куда суммировать main и посылы
 void runStrip(StripNodeState& s,
               const float* input,
+              const float* inputR,
               const MixTargets& targets,
               int frames) noexcept;
 

@@ -279,6 +279,13 @@ const MeterDesc kMeters[3] = {
     { "open",           ""   },
 };
 
+// Моно-вариант: гейт работает по моно-сумме (|L|+|R|)/2 и применяет один
+// гейн к обоим каналам. В моно-канале каналы одинаковы — второй проход
+// не нужен, но и вреда от него нет: просто отдаём тот же буфер.
+void processMono(void* st, float* buf, PFrames frames, const ScParams& sc) {
+    process(st, buf, buf, frames, sc);
+}
+
 const KernelDesc kDesc = {
     "gate",
     kNumParams,
@@ -290,6 +297,7 @@ const KernelDesc kDesc = {
     &reset,
     &set,
     &process,
+    &processMono,
     &latency,
     &meter,
     &destroy,

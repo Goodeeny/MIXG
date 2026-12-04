@@ -150,6 +150,11 @@ const ParamDesc kParams[kNumParams] = {
     { "time", 0.0f, kMaxDelayMs, 0.0f, 0, 1, "ms" },
 };
 
+// Моно-вариант: тот же буфер как L и R (стерео-линия не нужна).
+void processMono(void* st, float* buf, PFrames frames, const ScParams& sc) {
+    process(st, buf, buf, frames, sc);
+}
+
 const KernelDesc kDesc = {
     "delay",
     kNumParams,
@@ -161,6 +166,7 @@ const KernelDesc kDesc = {
     &reset,
     &set,
     &process,
+    &processMono,
     &latency,
     nullptr,
     &destroy,

@@ -301,10 +301,11 @@ void PwTransport::rtProcess(::spa_io_position* position) {
     // duration — сколько кадров просчитал драйвер на этот цикл. У узла без
     // подключённых портов оно может быть меньше capacity; берём факт.
     // rate — знаменатель дробного представления; если 0 — свой.
-    const uint32_t posDuration = position->clock.duration;
-    const uint32_t posRate     = position->clock.rate.denom;
-    std::fprintf(stderr, "mixg(pw): process dur=%u rate=%u\n", posDuration, posRate);
-    std::fflush(stderr);
+    //
+    // ВАЖНО: quantum обязан быть стабильным (64). Если он прыгает
+    // 64→32, DSP получает блоки не того размера (буферы выделены под
+    // MAX_QUANTUM) — слышно как хрип при xruns = 0. Фиксируется
+    // default.clock.quantum-locked в 99-mixg.conf.
     const uint32_t nFrames = position->clock.duration;
     const uint32_t rate    = position->clock.rate.denom ? position->clock.rate.denom
                                                        : cfg_.rate;
@@ -379,6 +380,8 @@ void PwTransport::rtProcess(::spa_io_position* position) {
 
 void PwTransport::onState(int old, int state, const char* error) {
     (void)old;
+    // Состояние фильтра меняется 3-4 раза за всё время жизни (connecting →
+    // paused → streaming), не в RT-цикле — может писать в stderr.
     std::fprintf(stderr, "mixg(pw): filter state → %d%s%s\n",
                  state, error ? ": " : "", error ? error : "");
     std::fflush(stderr);

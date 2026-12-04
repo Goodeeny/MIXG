@@ -1,0 +1,14 @@
+start t=   0.3s | proc avg 503us max 6368us | xruns 0 | load 37.7% | wake 505us
+run t= 150.3s | proc avg 574us max 6368us | xruns 0 | load 43.1% | wake 576us
+run t= 300.4s | proc avg 586us max 6368us | xruns 0 | load 43.9% | wake 587us
+run t= 450.4s | proc avg 578us max 6368us | xruns 0 | load 43.4% | wake 580us
+run t= 600.4s | proc avg 688us max 6368us | xruns 0 | load 51.6% | wake 690us
+run t= 750.4s | proc avg 609us max 6368us | xruns 0 | load 45.7% | wake 611us
+run t= 900.4s | proc avg 605us max 6368us | xruns 0 | load 45.4% | wake 607us
+run t=1050.4s | proc avg 577us max 6368us | xruns 0 | load 43.3% | wake 579us
+run t=1200.4s | proc avg 601us max 6368us | xruns 0 | load 45.1% | wake 603us
+run t=1350.4s | proc avg 600us max 6368us | xruns 0 | load 45.0% | wake 602us
+run t=1500.4s | proc avg 576us max 6368us | xruns 0 | load 43.2% | wake 577us
+run t=1650.4s | proc avg 568us max 6368us | xruns 0 | load 42.6% | wake 570us
+run t=1800.4s | proc avg 573us max 6368us | xruns 0 | load 43.0% | wake 575us
+ИТОГО: ch=18 bus=8 aux=6 fx=4 | слотов 108+48+12+8+6=182

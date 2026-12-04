@@ -1,81 +1,102 @@
-# MIX.G — транспорт PipeWire: состояние ветки B
+# MIX.G × PipeWire — рабочие настройки и найденные грабли
 
-Ревизия 2026-12-04. Ветка `feature/pipewire-transport`.
+Ревизия 2026-12-04, ветка `feature/pipewire-transport`, XR18 18×18 @ 48k.
 
-## Что сделано
+## Итоговое состояние
 
-| Компонент | Файл | Состояние |
+```
+proc   22 µs  |  max 97 µs  |  xruns 0  |  линков 36  |  dur=64 стабилен
+```
+
+## Файлы и что они делают
+
+| Файл | Куда | Зачем |
 |---|---|---|
-| Интерфейс транспорта | `src/transport/AudioTransport.h` | ✅ |
-| Конфиг транспорта | `src/transport/TransportConfig.h` | ✅ |
-| Транспорт PipeWire | `src/transport/PwTransport.{h,cpp}` | ✅ собирается, узел в графе |
-| Session без ALSA | `src/control/Session.*` | ✅ |
-| CMake ветки | `CMakeLists.txt` | ✅ только PipeWire |
-| RT-конфиги | `tools/pipewire/` | ✅ поставлены |
+| `tools/pipewire/99-mixg.conf` | `~/.config/pipewire/pipewire.conf.d/` | **quantum зафиксирован 64** (min=max=force), quantum-locked |
+| `tools/pipewire/wireplumber/51-mixg-xr18.conf` | `~/.config/wireplumber/wireplumber.conf.d/` | XR18 `priority.driver=1000000` выше Dummy-Driver |
+| `tools/pipewire/pipewire.systemd.conf` | `~/.config/systemd/user/pipewire.service.d/` | `CPUAffinity=0 1` — RT-потоки на изолированные ядра |
+| `tools/pipewire/install.sh` | — | ставит первые два + systemd drop-in |
+| `tools/pipewire/link_xr18.sh` | — | 36 линков XR18 ↔ MIX.G |
 
-## Что работает (проверено)
+## Грабли (по порядку, с симптомами)
 
-- Узел `MIX.G` появляется в графе: `pw-cli ls Node`.
-- Порты: 18 in + 18 out, формат `32 bit float mono audio`.
-- `pw-link "MIX.G:out_1" "MIX.G:in_1"` — link создаётся.
-- После link `process()` вызывается: `dur=64 rate=48000` — DSP идёт.
-- Тесты: 23/23.
+### 1. Конфиг в `pipewire.conf.d/` перезаписывает, а не дополняет
 
-Вывод (кратко): узел и DSP работают, когда граф «живой».
+Симптом: `pipewire: could not load mandatory module "libpipewire-module-protocol-native"`,
+`status=239/CACHE_DIRECTORY`, демон не стартует.
 
-## Что мешает проверить DSP на «полной» конфигурации
+Причина: если написать `context.modules = [...]` в drop-in, он **заменяет**
+весь список модулей базового конфига.
 
-1. **XR18 не виден в PipeWire.** `libpipewire-0.3-modules` не установлен —
-   нет ACP/udev-обработчика, который превращает ALSA-устройства в
-   PipeWire-узлы. Без этого графу не к чему подключать выходы, и узел
-   остаётся `suspended` (process не зовётся).
-2. **Dummy-Driver/Freewheel-Driver в состоянии `suspended`** — в системе
-   нет ни одного «железного» драйвера, который тикает граф. Когда есть
-   хотя бы один link между «живым» плеером и нашим узлом (вручную),
-   граф включается и `process()` зовётся (проверено self-loop'ом).
+Правило: в drop-in — только `context.properties`. `context.modules`
+не трогать.
 
-## Почему rtCpus в PwTransport отсутствует
+### 2. `PW_KEY_FORMAT_DSP` — не произвольная строка
 
-В PipeWire uzel живёт в RT-потоке **демона**, а не в нашем `pw_thread_loop`.
-`pthread_setaffinity_np` на нашем потоке не повлияет. Привязка делается
-`CPUAffinity=0 1` в systemd-юните (см. `tools/pipewire/pipewire.systemd.conf`).
-`loop.rt-prio` в свойствах узла применяется к нашему `pw_thread_loop` —
-но не к RT-процессу фильтра. Это известное ограничение 1.4.2.
+Симптом: узел есть, порты есть, но `process()` никогда не зовётся,
+узел `suspended`.
 
-## Что нужно, чтобы запустить по-настоящему
+Причина: `pw_properties_new(PW_KEY_FORMAT_DSP, "32 bit float planar")` —
+неверное имя DSP-формата. Правильно: **`"32 bit float mono audio"`**
+(один planar-плейн на порт).
+
+### 3. `pw_filter_connect` + `pw_filter_set_active`
+
+Симптом: после connect узел в состоянии SUSPENDED, `process()` не идёт.
+
+Причина: connect создаёт узел, но не активирует. Нужен явный
+`pw_filter_set_active(filter, true)` под `pw_thread_loop_lock`.
+
+### 4. Узел без линков не получает тик
+
+Симптом: узел `running`, но `pw-top` показывает `QUANT 0`, `proc = 0`.
+
+Причина: в графе без единого «живого» драйвера (Dummy/Freewheel
+`suspended`) ничего не тикает. Лечится линками к реальной карте.
+
+### 5. XR18 был не драйвером графа
+
+Симптом: `spa.alsa: hw:0c: follower delay:299 target:96 resync` каждые
+2–20 секунд → **щелчки при xruns = 0**.
+
+Причина: `Dummy-Driver` (программный таймер) имел
+`priority.driver = 200000`, XR18 — 1000. Граф тикал от Dummy, а карта
+шла на своём кварце; два генератора расходятся → resync.
+
+Решение: `priority.driver = 1000000` у XR18 через WirePlumber.
+
+### 6. `api.alsa.period-size` ломает quantum
+
+Симптом: **хрип при xruns = 0**, `dur=64` в начале, `dur=32` через время.
+
+Причина: `api.alsa.period-size = 64` заставил PipeWire тикать половиной
+кванта. DSP выделил буферы под 64 и получал блоки по 32.
+
+Решение: **не задавать** period-size у карты; зафиксировать quantum
+(min=max=force=64, quantum-locked).
+
+### 7. Порты создаются раньше, чем применяется конфиг
+
+Симптом: `--in-ch 18`, а у узла 2 порта; `pw-link` соединяет только 4 из 36.
+
+Причина: если PipeWire ещё не готов (или карта не появилась), ранний
+`open()` уходит в fallback с дефолтными 2 каналами.
+
+Решение: запускать движок после того, как `pw-cli ls Node` показывает
+XR18; либо проверять `in_ch/out_ch` в `/api/status` после старта.
+
+## Проверка после изменений
 
 ```sh
-# 1. Модули PipeWire для ALSA/USB-устройств (XR18 станет PipeWire-узлом)
-sudo apt-get install -y libpipewire-0.3-modules wireplumber
+# квант не прыгает
+grep -o "dur=[0-9]*" /tmp/mixg.log | sort -u     # должно быть только dur=64
 
-# 2. (по желанию) консольные клиенты
-sudo apt-get install -y pipewire-jack     # если нужен JACK API
+# resync нет
+journalctl --user -u pipewire --since "-2min" | grep -c resync   # 0
 
-# 3. Перезапустить сессию PipeWire
-systemctl --user restart wireplumber pipewire
+# линки на месте
+pw-link -l | grep -c MIX.G                                      # 72 (36 линков × 2 строки)
 
-# 4. Проверить устройство
-pw-cli ls Node | grep -i x18      # должен появиться XR18
-pw-link -o | grep -i x18          # его выходы
+# DSP
+curl -s localhost:8080/api/status | python3 -m json.tool | grep -E "xruns|proc"
 ```
-
-Затем:
-
-```sh
-./build-pw/mixg --transport pipewire --in-ch 18 --out-ch 18 --period 64
-
-# в другом терминале — соединить XR18 ↔ MIX.G
-for c in $(seq 1 18); do
-  pw-link "alsa_output:*" "MIX.G:in_$c" 2>/dev/null
-  pw-link "MIX.G:out_$c" "alsa_input:*" 2>/dev/null
-done
-```
-
-## Текущий статус
-
-**Функционально ветка B готова к XR18**: узел создаётся с правильным
-форматом, DSP крутится при непустом графе, `Session`/`API`/`UI` не знают,
-какой транспорт под низом. Тесты зелёные.
-
-**Не проверено вживую**  только одно — подключение к XR18, потому что
-PipeWire у нас пока не видит ALSA-устройства (нет модулей).

@@ -173,8 +173,9 @@ public:
 
 private:
     SpectrumAnalyzer spectrum_;
-    // Канал, чей тап сейчас копируется в анализатор (−1 = выключен).
+    // Канал и слот, чей тап сейчас копируется в анализатор (−1 = выключен).
     std::atomic<int> tapCh_{-1};
+    std::atomic<int> tapSlot_{-1};
 };
 
 } // namespace mixg

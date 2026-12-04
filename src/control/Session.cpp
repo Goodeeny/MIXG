@@ -455,12 +455,20 @@ bool Session::setSpectrumTap(const std::string& kind, int ch, int slot) {
     const int count = st ? st->chainCount : bz->chainCount;
     if (slot >= count) return false;
 
+    // Повторный запрос того же источника — ничего не делаем: clear()
+    // обнулял snap на кажды GET UI'я (спектр мигал в −180 и не успевал
+    // накопиться). Сбрасываем только при реальной смене ч/слота.
+    const int prevCh   = tapCh_.load(std::memory_order_relaxed);
+    const int prevSlot = tapSlot_.load(std::memory_order_relaxed);
+    if (prevCh == ch && prevSlot == slot) return true;
+
     if (st) { st->tapSlot = slot; }
     else    { bz->tapSlot = slot; }
 
     // Смена источника — старые накопления больше не про тот сигнал.
     spectrum_.tap().clear();
     tapCh_.store(ch, std::memory_order_release);
+    tapSlot_.store(slot, std::memory_order_release);
     return true;
 }
 
@@ -472,6 +480,7 @@ void Session::clearSpectrumTap() {
         if (old < static_cast<int>(p->buses.size()))  p->buses[old].tapSlot  = -1;
     }
     tapCh_.store(-1, std::memory_order_release);
+    tapSlot_.store(-1, std::memory_order_release);
     spectrum_.tap().clear();
 }
 

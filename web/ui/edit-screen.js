@@ -293,6 +293,89 @@ function emptySlotCard(slotIndex, onPick, onSkip) {
   return card;
 }
 
+/* ---------- Сайдчейн нативного детектора (gate/comp/eq8-динамика) ---------- */
+// Источники — в том же домене, что и приёмник: каналы для strip, шины для bus.
+// API: POST /api/slot/sidechain {kind, ch, slot, enabled, source, key_*}.
+function sidechainPane({ slot, kind, itemId, slotIdx, sources, onSc }) {
+  const sc = slot?.sc || {};
+  const onlyStripBus = kind === 'strip' || kind === 'bus';
+  if (!onlyStripBus) return null;              // AUX/FX/мастер сайдчейна не имеют
+
+  const card = el('div', 'slot-card sidechain');
+  const head = el('div', 'slot-head');
+  head.append(el('span', 'slot-name', 'Сайдчейн'),
+              el('span', 'slot-tag', kind === 'strip' ? 'канал' : 'шина'));
+  card.appendChild(head);
+
+  const body = el('div', 'clap-params');
+
+  // — Вкл/выкл + источник
+  const enableChk = el('input'); enableChk.type = 'checkbox';
+  enableChk.checked = !!sc.enabled;
+  const srcSel = el('select', 'cfg-select');
+  const selfId = itemId;
+  sources.forEach(s => {
+    // Самоссылка запрещена (для strip). Для шин движок тоже её не любит.
+    if (s.id === selfId) return;
+    const o = el('option', null, s.name || (kind === 'strip' ? `CH ${s.id + 1}` : `BUS ${s.id + 1}`));
+    o.value = String(s.id);
+    if (s.id === sc.source) o.selected = true;
+    srcSel.appendChild(o);
+  });
+  srcSel.disabled = !sc.enabled;
+
+  const fire = () => {
+    onSc?.({
+      kind, ch: itemId, slot: slotIdx,
+      enabled: enableChk.checked,
+      source: enableChk.checked ? Number(srcSel.value) : -1,
+      key_mode: Number(keyModeSel.value), key_freq: Number(keyFreq.value), key_q: Number(keyQ.value)
+    });
+  };
+  enableChk.addEventListener('change', () => {
+    srcSel.disabled = !enableChk.checked;
+    if (enableChk.checked && !srcSel.value && srcSel.options.length) srcSel.selectedIndex = 0;
+    fire();
+  });
+  srcSel.addEventListener('change', fire);
+
+  const row1 = el('label', 'cfg-field');
+  row1.append(el('span', 'cfg-label', 'Включён'), enableChk);
+  const row2 = el('label', 'cfg-field');
+  row2.append(el('span', 'cfg-label', 'Источник'), srcSel);
+  body.append(row1, row2);
+
+  // — Детектор ключа (если ядро его использует)
+  const keyModeSel = el('select', 'cfg-select');
+  [['Широкополосный', 0], ['High-pass', 1], ['Low-pass', 2], ['Band-pass', 3]]
+    .forEach(([n, v]) => { const o = el('option', null, n); o.value = String(v); if (v === (sc.key_mode ?? 0)) o.selected = true; keyModeSel.appendChild(o); });
+  const keyFreq = el('input', 'cfg-input'); keyFreq.type = 'number';
+  keyFreq.min = '20'; keyFreq.max = '20000'; keyFreq.step = '10';
+  keyFreq.value = sc.key_freq ?? 1000; keyFreq.disabled = !sc.enabled || (sc.key_mode ?? 0) === 0;
+  const keyQ = el('input', 'cfg-input'); keyQ.type = 'number';
+  keyQ.min = '0.1'; keyQ.max = '10'; keyQ.step = '0.1'; keyQ.value = sc.key_q ?? 0.7;
+  keyQ.disabled = !sc.enabled || (sc.key_mode ?? 0) === 0;
+  keyModeSel.disabled = !sc.enabled;
+  keyModeSel.addEventListener('change', () => {
+    const on = (Number(keyModeSel.value) !== 0) && sc.enabled;
+    keyFreq.disabled = !on; keyQ.disabled = !on;
+    fire();
+  });
+  keyFreq.addEventListener('change', fire);
+  keyQ.addEventListener('change', fire);
+
+  const row3 = el('label', 'cfg-field');
+  row3.append(el('span', 'cfg-label', 'Детектор'), keyModeSel);
+  const row4 = el('label', 'cfg-field');
+  row4.append(el('span', 'cfg-label', 'Частота, Гц'), keyFreq);
+  const row5 = el('label', 'cfg-field');
+  row5.append(el('span', 'cfg-label', 'Q'), keyQ);
+  body.append(row3, row4, row5);
+
+  card.appendChild(body);
+  return card;
+}
+
 /* ---------- CFG: конфигурация канала ---------- */
 function cfgPane(item, kind, { onUpdate, busItems, onDelete } = {}) {
   const wrap = el('div', 'cfg');
@@ -488,7 +571,8 @@ export function renderEditScreen({
   onSlotReplace, onSlotClear, onSlotToggleBypass, onSlotParam, onCfgChange,
   cfgKindOf, cfgBusItems, clapParamLoader, onEntityDelete,
   onSlotMoveLeft, onSlotMoveRight, meterOf, onEditParam,
-  templateScreen, onAddChannel, slotsEnabled = true
+  templateScreen, onAddChannel, slotsEnabled = true,
+  scSources, onSidechain
 }) {
   const root = el('div', 'edit-screen');
 
@@ -609,6 +693,11 @@ export function renderEditScreen({
                   ? on => onSlotToggleBypass(slotIdx, on) : null,
                   bypass: !!slot.bypass, kind: kindCode, ch: item.id, slotIdx, host: holder });
             holder.appendChild(card);
+            // Сайдчейн — для детекторных ядер (gate/comp/динамика EQ).
+            if (scSources && onSidechain && (slot.type === 'gate' || slot.type === 'comp' || slot.type === 'eq8')) {
+              const scp = sidechainPane({ slot, kind: kindCode, itemId: item.id, slotIdx, sources: scSources, onSc: onSidechain });
+              if (scp) holder.appendChild(scp);
+            }
           })
           .catch(() => { holder.innerHTML = ''; holder.appendChild(simpleNative()); });
       } else {

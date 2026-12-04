@@ -876,6 +876,22 @@ function renderEdit(screen) {
     cfgKindOf: kindOf,
     cfgBusItems: session.buses,
 
+    // Сайдчейн: источники — в том же домене (каналы для strip, шины для bus).
+    scSources: (() => {
+      const zk = activeItem ? kindOf(activeItem) : 'strip';
+      if (zk === 'strip') return session.strips.map(s => ({ id: s.id, name: s.name }));
+      if (zk === 'bus')   return session.buses.map(b => ({ id: b.id, name: b.name }));
+      return [];
+    })(),
+    onSidechain: async (body) => {
+      try {
+        await api.slotSidechain(body);
+        await refreshState();
+        toast(body.enabled ? 'Сайдчейн включён' : 'Сайдчейн выключен');
+        render();
+      } catch (e) { toast(e.message, true); }
+    },
+
     meterOf,
 
     // Большой стрип в EDIT пишет в движок тем же путём, что и полосы в MIX.

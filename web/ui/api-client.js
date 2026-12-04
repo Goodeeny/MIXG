@@ -71,6 +71,8 @@ export const api = {
     j(`/api/slot/meters?kind=${encodeURIComponent(kind)}&ch=${ch}&slot=${slot}`),
   slotAddPlugin: (ch, path, id, kind = 'strip') =>
     post('/api/slot/add_plugin', { ch, kind, plugin: { path, id } }),
+  /** Сайдчейн слота: {ch,kind,slot,enabled,source,key_mode,key_freq,key_q,gain_db}. */
+  slotSidechain: (body) => post('/api/slot/sidechain', body),
 
   /* --- AUX / FX --- */
   auxAdd:  (name) => post('/api/aux/add', { name }),

@@ -537,10 +537,10 @@ async function renderRoutingScreen() {
       onRemoveBus: guard(async (id) => { await api.entityRemove('bus'); await refreshState(); render(); }),
       onRemoveAux: guard(async (id) => { await api.entityRemove('aux'); await refreshState(); render(); }),
       onRemoveFx:  guard(async (id) => { await api.entityRemove('fx'); await refreshState(); render(); }),
-      onSend: guard(async (ch, kind, destId, level, pre) => {
+      onSend: guard(async (ch, kind, destId, level, pre, pan) => {
         const body = kind === 'aux'
-          ? { strip: ch, aux: destId, level_db: level, pre: !!pre }
-          : { strip: ch, fx: destId, level_db: level };
+          ? { strip: ch, aux: destId, level_db: level, pre: !!pre, send_pan: pan ?? 0 }
+          : { strip: ch, fx: destId, level_db: level, send_pan: pan ?? 0 };
         await api.route(body); await refreshState();
       }),
       onOutputSet: guard(async (out, source, enabled) => {

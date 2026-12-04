@@ -396,6 +396,22 @@ function cfgPane(item, kind, { onUpdate, busItems, onDelete } = {}) {
     field('Фаза', phase);
   }
 
+  // Моно/стерео — у канала и AUX (шины и мастер всегда стерео).
+  // Канал: стерео = вход + соседний физический (input, input+1).
+  // AUX: стерео = панорама ПОСЫЛА раскладывает L/R.
+  if (kind === 'strip' || kind === 'aux') {
+    const mode = el('label', 'cfg-chk');
+    const cb = el('span', 'chk' + (item.stereo ? ' on' : ''));
+    cb.append(el('span', 'chk-box'), document.createTextNode('Стерео'));
+    cb.addEventListener('click', () => {
+      const on = !cb.classList.contains('on');
+      cb.classList.toggle('on', on);
+      onUpdate?.({ stereo: on });
+    });
+    mode.appendChild(cb);
+    field(kind === 'strip' ? 'Вход' : 'Режим', mode);
+  }
+
   // AUX/FX: слышимость в мастер — реальный флаг движка.
   if (kind === 'aux' || kind === 'fx') {
     const toMaster = el('label', 'cfg-chk');

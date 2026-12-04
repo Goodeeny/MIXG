@@ -242,7 +242,8 @@ bool Api::start(const std::string& bindAddr, int port, std::string& err) {
                 const float lvl = s.sends[b].value.load();
                 if (lvl <= kSilenceDb) continue;
                 sends.push_back({ { "dest", b }, { "level_db", lvl },
-                                  { "pre", !!s.sendPre[b].load() } });
+                                  { "pre", !!s.sendPre[b].load() },
+                                  { "pan", s.sendPan[b].value.load() } });
             }
             strips.push_back({
                 { "id", i },
@@ -259,6 +260,7 @@ bool Api::start(const std::string& bindAddr, int port, std::string& err) {
                 { "input_db", s.inputDb.value.load() },
                 { "input_delay_ms", s.inputDelayMs.value.load() },
                 { "input", s.physInput.load() },
+                { "stereo", !!s.stereo.load() },
                 { "group", s.groupAssign.load() },
                 { "mute_group", s.muteGroup.load() },
                 { "main", !!s.mainSend.load() },
@@ -297,6 +299,7 @@ bool Api::start(const std::string& bindAddr, int port, std::string& err) {
                               { "to_master", !!x.toMaster.load() },
                               { "fader_db", x.faderDb.value.load() },
                               { "pan", x.pan.value.load() },
+                              { "stereo", !!x.stereo.load() },
                               { "slots", slotsOf(x.slots, x.slotCount.load()) } });
         }
         json fx = json::array();
@@ -697,6 +700,12 @@ bool Api::start(const std::string& bindAddr, int port, std::string& err) {
                     if (Plan* p = session_.planForWrite(); p && ch < p->strips.size())
                         p->strips[ch].phase.store(ph ? 1 : 0, std::memory_order_relaxed);
                 }
+                if (j.contains("stereo")) {
+                    // Смена моно/стерео меняет источник (2 входа) и физический
+                    // layout буферов → структурная пересборка плана.
+                    s.stereo.store(j.value("stereo", false) ? 1 : 0, std::memory_order_relaxed);
+                    structural = true;
+                }
             } else if (kind == "bus" || kind == "aux" || kind == "fx") {
                 std::string* name = nullptr;
                 if (kind == "bus" && ch >= 0 && ch < m.busCount.load())
@@ -711,6 +720,13 @@ bool Api::start(const std::string& bindAddr, int port, std::string& err) {
                 if (kind == "aux" && j.contains("to_master"))
                     m.auxes[static_cast<size_t>(ch)].toMaster.store(
                         j.value("to_master", false) ? 1 : 0, std::memory_order_relaxed);
+                if (kind == "aux" && j.contains("stereo")) {
+                    // mono ↔ stereo: у моно-AUX нет правого буфера →
+                    // нужно пересобрать план.
+                    m.auxes[static_cast<size_t>(ch)].stereo.store(
+                        j.value("stereo", false) ? 1 : 0, std::memory_order_relaxed);
+                    structural = true;
+                }
                 if (kind == "fx" && j.contains("to_master"))
                     m.fx[static_cast<size_t>(ch)].toMaster.store(
                         j.value("to_master", true) ? 1 : 0, std::memory_order_relaxed);
@@ -799,6 +815,9 @@ bool Api::start(const std::string& bindAddr, int port, std::string& err) {
                 if (b < 0 || b >= m.busCount.load()) { res.status = 400; return; }
                 s.sends[b].value.store(j.value("level_db", 0.0f));
                 s.sendPre[b].store(j.value("pre", false) ? 1 : 0);
+                // Панорама посыла: влияет на стерео-AUX. В моно-AUX игнорируется.
+                if (j.contains("send_pan"))
+                    s.sendPan[b].value.store(std::clamp(j.value("send_pan", 0.0f), -1.0f, 1.0f));
                 m.bumpRevision();
                 session_.requestRecompile();   // посыл добавляет ветку → пересборка
             }
@@ -811,6 +830,8 @@ bool Api::start(const std::string& bindAddr, int port, std::string& err) {
                 const int b = isAux ? (kAuxBase + idx) : (kFxBase + idx);
                 s.sends[b].value.store(j.value("level_db", 0.0f));
                 s.sendPre[b].store(j.value("pre", isAux) ? 1 : 0);
+                if (j.contains("send_pan"))
+                    s.sendPan[b].value.store(std::clamp(j.value("send_pan", 0.0f), -1.0f, 1.0f));
                 m.bumpRevision();
                 session_.requestRecompile();
             }

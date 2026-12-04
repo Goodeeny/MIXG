@@ -42,9 +42,13 @@ void applyModelParams(const EngineModel& m, Plan& p) noexcept {
                          std::memory_order_relaxed);
         // Уровни посылов: только если маршрут уже есть в плане.
         for (int k = 0; k < dst.sendCount; ++k) {
-            dst.sendDb[k].store(m.strips[static_cast<size_t>(i)]
-                                    .sends[dst.sendBus[k]].value.load(std::memory_order_relaxed),
+            const auto& src2 = m.strips[static_cast<size_t>(i)];
+            const int sb = dst.sendBus[k];
+            dst.sendDb[k].store(src2.sends[sb].value.load(std::memory_order_relaxed),
                                 std::memory_order_relaxed);
+            // Панорама посыла — fast-path (меняется ручкой без пересборки).
+            dst.sendPan[k].store(src2.sendPan[sb].value.load(std::memory_order_relaxed),
+                                 std::memory_order_relaxed);
         }
     }
     for (int b = 0; b < p.buses.size(); ++b) {

@@ -190,11 +190,26 @@ export function renderRouting({ data, handlers = {}, tab = 'in' }) {
           inp.type = 'number'; inp.min = '-60'; inp.max = '6'; inp.step = '0.5';
           inp.value = off ? '-60' : String(level);
           inp.title = 'Уровень посыла, дБ (низ = выкл)';
-          inp.addEventListener('change', () => {
+          const fire = () => {
             const v = Math.max(-60, Math.min(6, Number(inp.value)));
-            handlers.onSend?.(c.id, t.kind, t.id, v, t.pre);
-          });
+            handlers.onSend?.(c.id, t.kind, t.id, v, t.pre, panInp ? Number(panInp.value) : 0);
+          };
+          inp.addEventListener('change', fire);
           td.appendChild(inp);
+
+          // Панорама посыла — только для AUX, только если AUX стерео.
+          // (в моно-AUX игнорируется движком, поэтому не показываем)
+          const tgt = t.kind === 'aux' ? auxes.find(a => a.id === t.id) : null;
+          let panInp = null;
+          if (tgt && tgt.stereo) {
+            panInp = el('input', 'send-lvl');
+            panInp.type = 'number'; panInp.min = '-1'; panInp.max = '1';
+            panInp.step = '0.1';
+            panInp.value = cur && cur.pan != null ? String(cur.pan) : '0';
+            panInp.title = 'Панорама посыла (L−1 … R+1)';
+            panInp.addEventListener('change', fire);
+            td.appendChild(panInp);
+          }
           tr.appendChild(td);
         });
         return tr;

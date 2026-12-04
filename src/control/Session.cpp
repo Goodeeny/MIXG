@@ -214,7 +214,8 @@ bool Session::openDevice(const TransportConfig& cfg, std::string& err) {
         return false;
     }
     auto* tr = new PwTransport(PwTransport::Config{
-        cfg.inCh, cfg.outCh, cfg.rate, cfg.nodeName, cfg.period, cfg.periods});
+        cfg.inCh, cfg.outCh, cfg.rate, cfg.nodeName, cfg.period, cfg.periods,
+        cfg.rtPrio ? cfg.rtNice : 95, cfg.rtCpus});
     transport_ = tr;
 
     // Обработчик ставим ДО open: он не зависит от устройства.

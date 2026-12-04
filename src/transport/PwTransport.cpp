@@ -151,7 +151,15 @@ bool PwTransport::open(std::string& err) {
         PW_KEY_MEDIA_CATEGORY,   "Mixer",
         PW_KEY_MEDIA_ROLE,       "Production",
         PW_KEY_NODE_DESCRIPTION, "MIX.G live mixer",
+        // Lock quantum: PipeWire не будет менять nFrames на ходу (иначе
+        // DSP-счётчики и задержки глядят на разные кванты).
+        PW_KEY_NODE_LOCK_QUANTUM, "true",
         nullptr);
+    if (cfg_.rtPrio > 0) {
+        char buf[8];
+        std::snprintf(buf, sizeof(buf), "%d", cfg_.rtPrio);
+        pw_properties_set(props, PW_KEY_NODE_RT_PRIO, buf);
+    }
     impl_->filter = pw_filter_new_simple(pw_thread_loop_get_loop(impl_->loop),
                                          cfg_.nodeName.c_str(), props,
                                          &kFilterEvents, this);

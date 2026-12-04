@@ -9,6 +9,20 @@
 #include <string>
 #include <thread>
 
+// mlockall — до инициализации PipeWire/аллокаторов, чтобы уже поднятые
+// страницы не выгружались планировщиком во время RT-цикла.
+#include <sys/mman.h>
+
+namespace {
+void tryLockMemory() {
+    if (mlockall(MCL_CURRENT | MCL_FUTURE) != 0) {
+        std::fprintf(stderr,
+                     "MIX.G: mlockall failed — RT memory not locked "
+                     "(нужен CAP_IPC_LOCK или ulimit -l unlimited)\n");
+    }
+}
+} // namespace
+
 static mixg::Session* g_session = nullptr;
 
 static void onSignal(int) {
@@ -67,6 +81,10 @@ int main(int argc, char** argv) {
 
     std::signal(SIGINT, onSignal);
     std::signal(SIGTERM, onSignal);
+
+    // RT-память: до первого pw_init/Session — успеть разлочить всё, что
+    // успело аллоцироваться, и запретить будущие page faults.
+    tryLockMemory();
 
     mixg::Session session;
     g_session = &session;

@@ -35,6 +35,13 @@ public:
         unsigned quantum   = 64;
         /// Периоды буфера (для задержки/recovery). 0 — по умолчанию.
         unsigned periods   = 3;
+
+        /// RT-приоритет самого узла (не демона). Демон по умолчанию 88;
+        /// узлу имеет смысл дать выше — он единственный, кому важен дедлайн.
+        int      rtPrio    = 95;
+        /// Прибить RT-поток PipeWire к ядрам ("0,1"). Пусто — не трогать.
+        /// Реализуется через CPUAffinity systemd-демона (см. tools/pipewire).
+        std::string rtCpus;
     };
 
     explicit PwTransport(const Config& cfg);

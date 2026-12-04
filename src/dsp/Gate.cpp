@@ -99,10 +99,18 @@ inline void refreshDerived(State& g) {
         const float h = std::clamp(g.hyst, 0.f, 0.999f);
         const float thrOpen  = g.thrLin;
         const float thrClose = thrOpen * (1.f - h);
-        g.zoneEnd = thrOpen;
-        g.zoneStart = (z > 1e-4f) ? thrOpen * (1.f - z) : thrOpen;
-        g.hystEnd = thrClose;
-        g.hystStart = (z > 1e-4f) ? thrClose * (1.f - z) : thrClose;
+        // z / h — доли от порога. Оба нуля → ступенька ровно на пороге:
+        // выше — открыт, ниже — закрыт. zoneGain() различает вырожденный
+        // интервал (x0 == x1) и в нём возвращает RANGE, а не 1.
+        //
+        // Раньше зона и гистерезис были жёстко завязаны друг на друга
+        // (hystStart считался от thrClose*(1-z)), из-за чего при zone=0 или
+        // hyst=0 кривая открытия совпадала с прямой gain=1 на всём диапазоне
+        // выше порога, и гейт никогда не закрывался.
+        g.zoneEnd   = thrOpen;
+        g.zoneStart = thrOpen * (1.f - z);
+        g.hystEnd   = thrClose;
+        g.hystStart = thrClose * (1.f - z);
     }
     g.valid = true;
 }
@@ -144,22 +152,34 @@ void process(void* st, float* L, float* R, PFrames frames, const ScParams& sc) {
     const int n = static_cast<int>(frames);
 
     const float rangeLin    = g.rangeLin;
-    const float atkCoef     = g.atkCoef;
-    const float relCoef     = g.relCoef;
+    // Коэффициенты экспоненты считаются НА СЭМПЛ (init/set), адетектор/гейн
+    // обновляются раз в блок → переводим их на длину блока: a^N = exp(N*ln a).
+    // Без этого release "120 ms" при блоке 512 растягивался в ~6 раз (на 40
+    // тихих блоках env падал на 3% → гейт не закрывался никогда).
+    const float atkCoef     = std::exp(static_cast<float>(n) * std::log(g.atkCoef));
+    const float relCoef     = std::exp(static_cast<float>(n) * std::log(g.relCoef));
     const float holdSamples = g.holdSamples;
     const float zoneStart   = g.zoneStart, zoneEnd = g.zoneEnd;
     const float hystStart   = g.hystStart, hystEnd = g.hystEnd;
 
     // Лог-домен постоянных зоны/гистерезиса — один раз на блок.
+    // Инвариант: зона — это [thr*(1-zone), thr], гистерезис — [thr*(1-hyst), thr].
+    // При zone=0 или hyst=0 интервал вырождается в точку на пороге;
+    // такие кривые — ступенька (ниже — RANGE, на/выше — 1).
     const float openLogSt = zoneStart > 1e-9f ? std::log(zoneStart) : -20.7233f;
     const float openLogEn = zoneEnd   > 1e-9f ? std::log(zoneEnd)   : -20.7233f;
-    const float openInvD  = std::fabs(openLogEn - openLogSt) > 1e-9f ? 1.f / (openLogEn - openLogSt) : 0.f;
+    const bool  openIsStep = !(zoneEnd > zoneStart * 1.0001f);
+    const float openInvD  = openIsStep ? 0.f : 1.f / (openLogEn - openLogSt);
     const float hystLogSt = hystStart > 1e-9f ? std::log(hystStart) : -20.7233f;
     const float hystLogEn = hystEnd   > 1e-9f ? std::log(hystEnd)   : -20.7233f;
-    const float hystInvD  = std::fabs(hystLogEn - hystLogSt) > 1e-9f ? 1.f / (hystLogEn - hystLogSt) : 0.f;
+    const bool  hystIsStep = !(hystEnd > hystStart * 1.0001f);
+    const float hystInvD  = hystIsStep ? 0.f : 1.f / (hystLogEn - hystLogSt);
 
-    // Кривая зоны: ниже x0 — range, выше x1 — 1, между — лог-интерполяция.
-    auto zoneGain = [rangeLin](float x, float x0, float x1, float logX0, float invD) -> float {
+    // Кривая зоны: ниже x0 — range, от x1 и выше — 1, между — лог-интерполяция.
+    // isStep — вырожденный интервал: строгая ступенька на пороге.
+    auto zoneGain = [rangeLin](float x, float x0, float x1, bool isStep,
+                               float logX0, float invD) -> float {
+        if (isStep) return x >= x1 ? 1.f : rangeLin;
         if (x >= x1) return 1.f;
         if (x <= x0) return rangeLin;
         const float k = (std::log(x) - logX0) * invD;
@@ -170,16 +190,18 @@ void process(void* st, float* L, float* R, PFrames frames, const ScParams& sc) {
     if (useSc) updateKeyFilter(g, sc);
 
     // Огибающая детектора по основному пути — пик моно-суммы за блок.
-    // Считаем атаку от пика блока, release — к нему же; иначе старый пик
-    // заражает весь блок и release не работает (рябь на плато).
+    // Атака — мгновенно к пику блока, release — экспонента к пику блока.
+    // Ветки явные (if/else), а не тернарник: тернарник с одинаковым именем
+    // поля (g.env) по обе стороны читался дважды в непредсказуемом порядке.
     if (!useSc) {
         float blockPeak = 0.f;
         for (int i = 0; i < n; ++i) {
             const float a = std::fabs((L[i] + R[i]) * 0.5f);
             if (a > blockPeak) blockPeak = a;
         }
-        g.env = (blockPeak > g.env) ? blockPeak
-                                    : relCoef * g.env + (1.f - relCoef) * blockPeak;
+        const float prevEnv = g.env;
+        if (blockPeak > prevEnv) g.env = blockPeak;
+        else                     g.env = relCoef * prevEnv + (1.f - relCoef) * blockPeak;
     }
 
     float minGain = 1.f;
@@ -207,8 +229,8 @@ void process(void* st, float* L, float* R, PFrames frames, const ScParams& sc) {
 
         // Целевой gain по кривой текущего курса (плавно, без ступеньки).
         const float target = g.open
-            ? zoneGain(g.env, zoneStart, zoneEnd, openLogSt, openInvD)
-            : zoneGain(g.env, hystStart, hystEnd, hystLogSt, hystInvD);
+            ? zoneGain(g.env, zoneStart, zoneEnd, openIsStep, openLogSt, openInvD)
+            : zoneGain(g.env, hystStart, hystEnd, hystIsStep, hystLogSt, hystInvD);
 
         // hold удерживает только закрытие.
         if (target < g.gain) {

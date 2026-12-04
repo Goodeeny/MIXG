@@ -82,6 +82,14 @@ bool Api::start(const std::string& bindAddr, int port, std::string& err) {
             { "input_peaks", session_.inputPeaks() },
             { "avg_proc_us", st.avgProcUs },
             { "max_proc_us", st.maxProcUs },
+            // wake→write: сколько целиком занял блок от пробуждения
+            // до записи. Если оно > period/rate — будет xrun, даже если DSP
+            // сам по себе быстрый.
+            { "avg_wake_us", st.avgWakeUs },
+            { "max_wake_us", st.maxWakeUs },
+            { "late_2x", st.late2x },
+            { "late_20x", st.late20x },
+            { "max_gap_us", st.maxGapUs },
             { "dsp_load_pct", st.dspLoadPct },
             { "plan_revision", st.planRevision }
         };
@@ -122,6 +130,65 @@ bool Api::start(const std::string& bindAddr, int port, std::string& err) {
         res.set_content(R"({"ok":true})", "application/json");
     });
 
+    // GET /api/spectrum?scope=master|eq&kind=strip&ch=0&slot=0
+    // scope=master — мастер-выход; scope=eq — сигнал ПОСЛЕ слота эквалайзера.
+    // Для scope=eq вызывающий передаёт kind/ch/slot тем же запросом —
+    // анализатор переключается на этот источник.
+    svr->Get("/api/spectrum", [this](const httplib::Request& req, httplib::Response& res) {
+        const SpectrumAnalyzer& sa = session_.spectrum();
+        if (!sa.ready()) {
+            res.set_content(R"({"ok":false,"error":"analyzer not available"})",
+                            "application/json");
+            return;
+        }
+
+        // Обеспечиваем нужный тап. Это дешёвая операция (без пересборки).
+        const std::string scope = req.has_param("scope") ? req.get_param_value("scope") : "master";
+        bool useTap = false;
+        if (scope == "eq") {
+            const std::string kind = req.has_param("kind") ? req.get_param_value("kind") : "strip";
+            const int ch   = req.has_param("ch")   ? std::stoi(req.get_param_value("ch"))   : -1;
+            const int slot = req.has_param("slot") ? std::stoi(req.get_param_value("slot")) : -1;
+            useTap = session_.setSpectrumTap(kind, ch, slot);
+        }
+
+        float bins[kSpectrumBins];
+        const SpectrumTap& src = useTap ? sa.tap() : sa.master();
+        const int n = src.read(bins, kSpectrumBins);
+        json amps = json::array();
+        for (int i = 0; i < n; ++i) amps.push_back(bins[i]);
+        json r = {
+            { "ok", true },
+            { "scope", useTap ? "eq" : "master" },
+            { "low_hz",  sa.freqLow() },
+            { "high_hz", sa.freqHigh() },
+            { "bins",    n },
+            { "db",      std::move(amps) }
+        };
+        res.set_header("Cache-Control", "no-store");
+        res.set_content(r.dump(), "application/json");
+    });
+
+    // POST /api/spectrum/tap {"kind":"strip","ch":2,"slot":0}
+    // Явное управление тапом (UI открыл/закрыл эквалайзер).
+    // ch = -1 — выключить.
+    svr->Post("/api/spectrum/tap", [this](const httplib::Request& req, httplib::Response& res) {
+        try {
+            auto j = json::parse(req.body.empty() ? "{}" : req.body);
+            const std::string kind = j.value("kind", "strip");
+            const int ch   = j.value("ch", -1);
+            const int slot = j.value("slot", -1);
+            if (ch < 0 || slot < 0) { session_.clearSpectrumTap(); }
+            else if (!session_.setSpectrumTap(kind, ch, slot)) {
+                res.status = 400;
+                res.set_content(R"({"ok":false,"error":"tap target not found"})",
+                                "application/json");
+                return;
+            }
+            res.set_content(R"({"ok":true})", "application/json");
+        } catch (const std::exception&) { res.status = 400; }
+    });
+
     // POST /api/engine/stop
     svr->Post("/api/engine/stop", [this](const httplib::Request&, httplib::Response& res) {
         session_.stopEngine();
@@ -131,25 +198,40 @@ bool Api::start(const std::string& bindAddr, int port, std::string& err) {
     // GET /api/state — модель сессии (для UI).
     svr->Get("/api/state", [this](const httplib::Request&, httplib::Response& res) {
         EngineModel& m = session_.model();
+
+        // JSON одного слота: тип/байпас/параметры/сайдчейн. Общий для всех
+        // сущностей, иначе поля расходятся между каналами и шинами.
+        auto slotJson = [](const SlotModel& sm) {
+            json sl = { { "type", sm.type }, { "bypass", !!sm.bypass.load() } };
+            const int nv = sm.valueCount.load();
+            if (nv > 0) {
+                json vals = json::array();
+                for (int q = 0; q < nv; ++q) vals.push_back(sm.values[q].value.load());
+                sl["values"] = std::move(vals);
+            }
+            sl["valueCount"] = nv;
+            sl["sc"] = {
+                { "enabled",  !!sm.scEnabled.load() },
+                { "source",   sm.scSource.load() },
+                { "domain",   sm.scDomain.load() },
+                { "key_mode", sm.scKeyMode.load() },
+                { "key_freq", sm.scKeyFreq.value.load() },
+                { "key_q",    sm.scKeyQ.value.load() },
+                { "gain_db",  sm.scGainDb.value.load() }
+            };
+            return sl;
+        };
+        auto slotsOf = [&slotJson](const ModelArray<SlotModel, kMaxSlots>& slots, int count) {
+            json arr = json::array();
+            for (int i = 0; i < count; ++i) arr.push_back(slotJson(slots[i]));
+            return arr;
+        };
+
         json strips = json::array();
         const int n = m.stripCount.load();
         for (int i = 0; i < n; ++i) {
             auto& s = m.strips[i];
-            json slots = json::array();
-            const int sc = s.slotCount.load();
-            for (int k = 0; k < sc; ++k) {
-                json sl = { { "type", s.slots[k].type },
-                            { "bypass", !!s.slots[k].bypass.load() } };
-                // Значения параметров — в порядке desc->params ядра: по ним UI
-                // выставляет ручки на реальные позиции, а не на дефолты.
-                const int nv = s.slots[k].valueCount.load();
-                if (nv > 0) {
-                    json vals = json::array();
-                    for (int q = 0; q < nv; ++q) vals.push_back(s.slots[k].values[q].value.load());
-                    sl["values"] = std::move(vals);
-                }
-                slots.push_back(std::move(sl));
-            }
+            json slots = slotsOf(s.slots, s.slotCount.load());
             json sends = json::array();
             for (int b = 0; b < kMaxSends; ++b) {
                 const float lvl = s.sends[b].value.load();
@@ -191,27 +273,15 @@ bool Api::start(const std::string& bindAddr, int port, std::string& err) {
                 { "fader_db", x.faderDb.value.load() },
                 { "pan", x.pan.value.load() },
                 { "mute_group", x.muteGroup.load() },
-                { "out_target", x.outTarget.load() }   // 0 = мастер, b+1 = шина
+                { "out_target", x.outTarget.load() },   // 0 = мастер, b+1 = шина
+                // Вставки шины — как у каналов: без них UI/нагрузочный стенд
+                // не видели цепочку и пытались добавлять слоты заново.
+                { "slots", slotsOf(x.slots, x.slotCount.load()) }
             });
         }
 
         // AUX и FX — отдельные сущности; UI держит их в списках auxes/fx.
         // Слоты отдаём так же, как у каналов: по ним строится EDIT.
-        auto slotsOf = [](const ModelArray<SlotModel, kMaxSlots>& slots, int count) {
-            json arr = json::array();
-            for (int i = 0; i < count; ++i) {
-                json sl = { { "type", slots[i].type },
-                            { "bypass", !!slots[i].bypass.load() } };
-                const int nv = slots[i].valueCount.load();
-                if (nv > 0) {
-                    json vals = json::array();
-                    for (int q = 0; q < nv; ++q) vals.push_back(slots[i].values[q].value.load());
-                    sl["values"] = std::move(vals);
-                }
-                arr.push_back(std::move(sl));
-            }
-            return arr;
-        };
 
         json auxes = json::array();
         for (int a = 0; a < m.auxCount.load(); ++a) {
@@ -305,6 +375,7 @@ bool Api::start(const std::string& bindAddr, int port, std::string& err) {
                 s.slots[k].pluginId.clear();
                 s.slots[k].valueCount.store(0);
                 s.slots[k].bypass.store(0);
+                s.slots[k].resetSidechain();
             }
             s.slotCount.store(0);
             for (int b = 0; b < kMaxSends; ++b) {
@@ -374,6 +445,7 @@ bool Api::start(const std::string& bindAddr, int port, std::string& err) {
             slot.type = type;
             slot.pluginId.clear();
             slot.bypass.store(0);
+            slot.resetSidechain();
             // Дефолтные значения ядра → в модель, чтобы UI сразу показывал
             // реальные позиции ручек и мог их менять без «прыжка».
             const KernelDesc* kd = findNativeKernel(type.c_str());
@@ -486,10 +558,15 @@ bool Api::start(const std::string& bindAddr, int port, std::string& err) {
             // Модель — источник истины для пересборок и сохранения сессии.
             slot.values[par].value.store(clamped, std::memory_order_relaxed);
             slot.values[par].stamp.fetch_add(1, std::memory_order_relaxed);
-            m.bumpRevision();
-            // Параметр может менять задержку ядра (oversampling и т.п.) —
-            // пусть пересборка решит, изменилась ли PDC; это дёшево.
-            session_.requestRecompile();
+
+            // НЕ пересобираем план: параметры ядра применяются на месте через
+            // fast-path (applyModelParams → desc->set). Полная пересборка на
+            // каждый шаг ручки создавала новый фильтр с нулевым состоянием —
+            // это и давало скрип при движении GAIN.
+            // Исключение — ядра, у которых параметр меняет latency (PDC).
+            // Сейчас таким является только CLAP (свои задержки плагина);
+            // для нативных латентность постоянна при любых параметрах.
+            session_.applyFastPath();
 
             json r = { { "ok", true }, { "value", clamped } };
             res.set_content(r.dump(), "application/json");
@@ -550,6 +627,14 @@ bool Api::start(const std::string& bindAddr, int port, std::string& err) {
                 slots[i].type      = slots[i + 1].type;
                 slots[i].pluginId  = slots[i + 1].pluginId;
                 slots[i].bypass.store(slots[i + 1].bypass.load());
+                // Сайдчейн едет вместе со слотом.
+                slots[i].scEnabled.store(slots[i + 1].scEnabled.load());
+                slots[i].scSource.store(slots[i + 1].scSource.load());
+                slots[i].scDomain.store(slots[i + 1].scDomain.load());
+                slots[i].scKeyMode.store(slots[i + 1].scKeyMode.load());
+                slots[i].scKeyFreq.value.store(slots[i + 1].scKeyFreq.value.load());
+                slots[i].scKeyQ.value.store(slots[i + 1].scKeyQ.value.load());
+                slots[i].scGainDb.value.store(slots[i + 1].scGainDb.value.load());
                 const int nv = slots[i + 1].valueCount.load();
                 for (int q = 0; q < nv; ++q)
                     slots[i].values[q].value.store(
@@ -559,6 +644,7 @@ bool Api::start(const std::string& bindAddr, int port, std::string& err) {
             SlotModel& last = slots[n - 1];
             last.type.clear();
             last.pluginId.clear();
+            last.resetSidechain();
             last.valueCount.store(0);
             ref.count->store(n - 1);
             m.bumpRevision();
@@ -733,6 +819,124 @@ bool Api::start(const std::string& bindAddr, int port, std::string& err) {
                 session_.requestRecompile();
             }
             else { res.status = 400; return; }
+
+            res.set_content(R"({"ok":true})", "application/json");
+        } catch (const std::exception&) { res.status = 400; }
+    });
+
+    // POST /api/slot/sidechain
+    // {"ch":0,"kind":"strip","slot":0,
+    //  "enabled":true,"source":1,"key_mode":1,"key_freq":200,"key_q":0.7,"gain_db":0}
+    //
+    // source — индекс источника В ДОМЕНЕ приёмника (канал для strip,
+    // сабгруппа для bus). Домен вычисляется из kind: AUX/FX/мастер
+    // сайдчейна не имеют.
+    //
+    // Изменение источника/домена — структурное (влияет на порядок
+    // исполнения) → пересборка плана. key_mode/freq/q/gain — атомики,
+    // применяются без пересборки.
+    svr->Post("/api/slot/sidechain", [this](const httplib::Request& req, httplib::Response& res) {
+        try {
+            auto j = json::parse(req.body);
+            EngineModel& m = session_.model();
+            const int ch   = j.value("ch", -1);
+            const int idx  = j.value("slot", -1);
+            const std::string kind = j.value("kind", "strip");
+            if (ch < 0 || idx < 0) { res.status = 400; return; }
+
+            // Домен: каналы слушают каналы, сабгруппы — сабгруппы.
+            int domain = kScDomainNone, limit = 0;
+            if (kind == "strip") {
+                if (ch >= m.stripCount.load()) { res.status = 400; return; }
+                domain = kScDomainStrip;
+                limit  = m.stripCount.load();
+            } else if (kind == "bus") {
+                if (ch >= m.busCount.load()) { res.status = 400; return; }
+                domain = kScDomainBus;
+                limit  = m.busCount.load();
+            } else {
+                res.status = 400;
+                res.set_content(R"({"ok":false,"error":"sidechain is only for strip/bus"})",
+                                "application/json");
+                return;
+            }
+
+            auto ref = session_.slotRef(kind, ch);
+            if (!ref.slots || idx >= ref.count->load()) { res.status = 400; return; }
+            SlotModel& slot = (*ref.slots)[idx];
+
+            // Сайдчейн осмыслен только для детекторных native-ядер.
+            const char* t = slot.type.c_str();
+            const bool scCapable = std::strcmp(t, "gate") == 0 ||
+                                   std::strcmp(t, "comp") == 0 ||
+                                   std::strcmp(t, "eq8")  == 0;
+            if (!scCapable) {
+                res.status = 400;
+                res.set_content(R"({"ok":false,"error":"slot kernel has no sidechain"})",
+                                "application/json");
+                return;
+            }
+
+            const bool enabled = j.value("enabled", false);
+            const int  source  = j.value("source", -1);
+
+            // Самоссылка и выход за домен — отклоняем явно (иначе цикл
+            // всплыл бы только при компиляции).
+            if (enabled) {
+                if (source < 0 || source >= limit) {
+                    res.status = 400;
+                    res.set_content(R"({"ok":false,"error":"source out of domain"})",
+                                    "application/json");
+                    return;
+                }
+                if (domain == kScDomainStrip && source == ch) {
+                    res.status = 400;
+                    res.set_content(R"({"ok":false,"error":"self sidechain"})",
+                                    "application/json");
+                    return;
+                }
+            }
+
+            const int    oldSource = slot.scSource.load();
+            const uint8_t oldDomain = slot.scDomain.load();
+            slot.scEnabled.store(enabled ? 1 : 0, std::memory_order_relaxed);
+            slot.scSource.store(enabled ? source : -1, std::memory_order_relaxed);
+            slot.scDomain.store(static_cast<uint8_t>(enabled ? domain : kScDomainNone),
+                                std::memory_order_relaxed);
+            if (j.contains("key_mode"))
+                slot.scKeyMode.store(static_cast<uint8_t>(std::clamp(j.value("key_mode", 0), 0, 3)),
+                                     std::memory_order_relaxed);
+            if (j.contains("key_freq"))
+                slot.scKeyFreq.value.store(j.value("key_freq", 1000.0f), std::memory_order_relaxed);
+            if (j.contains("key_q"))
+                slot.scKeyQ.value.store(j.value("key_q", 0.7f), std::memory_order_relaxed);
+            if (j.contains("gain_db"))
+                slot.scGainDb.value.store(j.value("gain_db", 0.0f), std::memory_order_relaxed);
+
+            // Структурное изменение — только при смене источника/включения.
+            // Настройки фильтра ключа RT подхватывает из атомиков плана.
+            const bool structural = (slot.scSource.load() != oldSource) ||
+                                    (slot.scDomain.load() != oldDomain);
+            if (structural) {
+                m.bumpRevision();
+                session_.requestRecompile();
+            } else if (const Plan* p = session_.plan()) {
+                // Быстрый путь: обновить атомики узла.
+                const ChainNode* node = nullptr;
+                int count = 0;
+                if (kind == "strip" && ch < p->strips.size()) {
+                    node = p->strips[ch].chain; count = p->strips[ch].chainCount;
+                } else if (kind == "bus" && ch < p->buses.size()) {
+                    node = p->buses[ch].chain; count = p->buses[ch].chainCount;
+                }
+                if (node && idx < count) {
+                    ChainNode& nd = const_cast<ChainNode&>(node[idx]);
+                    nd.scKeyMode.store(slot.scKeyMode.load(), std::memory_order_relaxed);
+                    nd.scKeyFreq.store(slot.scKeyFreq.value.load(), std::memory_order_relaxed);
+                    nd.scKeyQ.store(slot.scKeyQ.value.load(), std::memory_order_relaxed);
+                    nd.scGain.store(slot.scGainDb.value.load(), std::memory_order_relaxed);
+                }
+            }
 
             res.set_content(R"({"ok":true})", "application/json");
         } catch (const std::exception&) { res.status = 400; }

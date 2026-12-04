@@ -27,7 +27,8 @@ public:
         std::string pcmOut = "default";
         unsigned    rate   = 48000;
         unsigned    period = 64;     // кадров на блок
-        unsigned    periods = 4;     // число периодов в буфере (4 — запас для USB/XR18)
+        unsigned    periods = 3;     // периодов в буфере: 3 × 64 = 2.7 ms запаса
+                                     // (2 — тонко, 4 — лишняя латентность)
         int         inCh   = 2;
         int         outCh  = 2;
         bool        capture = true;
@@ -44,6 +45,13 @@ public:
         bool        mlock   = true;   // блокировка памяти процесса
         bool        rtPrio  = true;   // SCHED_FIFO для audio-потока
         int         rtNice  = 80;     // SCHED_FIFO приоритет (80–90 рекомендация)
+
+        /// Привязка RT-потока к ядрам (список CPU через запятую, пусто — не
+        /// привязывать). Пример: "2,3".
+        std::string rtCpus;
+
+        /// Список CPU, на которых разрешены ALSA-стримы ("2,3").
+        std::string irqCpus;
     };
 
     using Callback = std::function<void(const float* const* in, int nIn,
@@ -65,6 +73,17 @@ public:
         uint64_t xruns = 0;
         uint64_t blocks = 0;
         uint64_t maxProcUs = 0;
+        // Худшее время ОТ ПРОБУЖДЕНИЯ до конца записи (read+DSP+write).
+        // Растёт от jitter'а прерываний, а не от DSP — именно оно даёт xrun,
+        // когда превышает budget = period/rate.
+        uint64_t maxWakeUs = 0;
+        // Диагностика потока входных блоков: сколько раз интервал между
+        // блоками был больше 2 и 20 периодов (реальный «пропуск» источника),
+        // и максимальный интервал.
+        uint64_t late2x = 0;
+        uint64_t late20x = 0;
+        uint64_t maxGapUs = 0;
+        double   avgWakeUs = 0.0;
         double   avgProcUs = 0.0;
         double   dspLoadPct = 0.0;
         uint64_t reconnects = 0;     // автопереоткрытий после потери устройства
@@ -115,7 +134,8 @@ private:
 
     unsigned inCh_ = 0;
     unsigned outCh_ = 0;
-    snd_pcm_uframes_t period_ = 0;
+    snd_pcm_uframes_t period_ = 0;     // фактический период ВЫХОДА (тахт RT)
+    snd_pcm_uframes_t inPeriod_ = 0;   // фактический период ВХОДА
 
     // true — девайс не умеет FLOAT/period напрямую: за один цикл читается и
     // пишется меньше/больше кадров, чем period_ (packed float-слой между ними).

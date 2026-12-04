@@ -42,6 +42,43 @@ void tryRealtime(int prio) {
     }
 }
 
+// Привязать текущий поток к ядрам из списка "2,3" (как isolcpus=2,3).
+//
+// Зачем: без привязки RT-поток мигрирует между ядрами (на 4-ядерном стенде
+// без isolcpus — между всеми). USB-прерывание xhci при этом приходит на
+// ЛЮБОЕ ядро, и wake-up RT-потока часто случается не на том ядре, где
+// поток спал — это десятки µs джиттера. Пин на выделенные isolcpus-ядра
+// убирает и миграции, и работу рядом с IRQ/ksoftirqd.
+bool tryPinToCpus(const std::string& list) {
+    if (list.empty()) return true;
+    cpu_set_t set;
+    CPU_ZERO(&set);
+    int n = 0;
+    size_t i = 0;
+    while (i < list.size()) {
+        while (i < list.size() && (list[i] == ',' || list[i] == ' ')) ++i;
+        if (i >= list.size()) break;
+        int cpu = 0;
+        bool any = false;
+        while (i < list.size() && list[i] >= '0' && list[i] <= '9') {
+            cpu = cpu * 10 + (list[i] - '0');
+            any = true;
+            ++i;
+        }
+        if (!any) break;
+        if (cpu >= 0 && cpu < CPU_SETSIZE) { CPU_SET(cpu, &set); ++n; }
+    }
+    if (n == 0) return true;
+    const int rc = pthread_setaffinity_np(pthread_self(), sizeof(set), &set);
+    if (rc != 0) {
+        std::fprintf(stderr, "mixg: pin RT thread to '%s' failed: %s\n",
+                     list.c_str(), std::strerror(rc));
+        return false;
+    }
+    std::fprintf(stderr, "mixg: RT thread pinned to CPU %s\n", list.c_str());
+    return true;
+}
+
 // Единственный формат на горячем пути: float32, non-interleaved.
 constexpr snd_pcm_format_t kPcmFormat = SND_PCM_FORMAT_FLOAT_LE;
 
@@ -124,6 +161,11 @@ bool AlsaEngine::openPcm() {
         return false;
     }
     period_ = per;
+    // Период теперь запрошен точно (dir = 0), но карта вправе изменить его,
+    // если запрошенное недостижимо. RT-цикл обязан работать ФАКТИЧЕСКИМ
+    // периодом устройства — иначе каждый блок теряет/дублирует кадры и
+    // накапливается дрейф.
+    cfg_.period = static_cast<unsigned>(per);
 
     if (cfg_.capture && !cfg_.pcmIn.empty()) {
         snd_pcm_uframes_t cper = 0;
@@ -131,6 +173,16 @@ bool AlsaEngine::openPcm() {
         if (!openWithFallback(capt_, cfg_.pcmIn, /*playback=*/false, inCh_, cper, inConvert_)) {
             capt_ = nullptr;
             inCh_ = 0;
+        }
+        inPeriod_ = cper ? cper : period_;
+        // Вход и выход должны иметь ОДИН период: иначе RT-такт не совпадает
+        // с одним из стримов. Если карта не дала одинаковый — честно говорим
+        // об этом, а не маскируем staging-слоем.
+        if (inPeriod_ != period_) {
+            std::fprintf(stderr,
+                "mixg: ВНИМАНИЕ: период входа %lu != выхода %lu — возможен дрейф\n",
+                static_cast<unsigned long>(inPeriod_),
+                static_cast<unsigned long>(period_));
         }
     }
 
@@ -181,7 +233,12 @@ bool AlsaEngine::openStream(snd_pcm_t*& pcm, const std::string& name, unsigned r
     snd_pcm_hw_params_set_rate_near(pcm, hwp, &r, nullptr);
 
     snd_pcm_uframes_t per = cfg_.period;
-    int dir = 1;
+    // dir = 0 — «как есть», НЕ округлять.
+    // Было dir = 1 («вверх»), и XR18 отдавала 64 → 65, 96 → 97.
+    // Движок же обязан обрабатывать ровно N кадров на блок, поэтому
+    // «лишний кадр» неоткуда взять — он превращался в дрейф и глитч.
+    // Карта умеет точный период (проверено: 64 → 64, 96 → 96).
+    int dir = 0;
     snd_pcm_hw_params_set_period_size_near(pcm, hwp, &per, &dir);
     unsigned nper = cfg_.periods;
     snd_pcm_hw_params_set_periods_near(pcm, hwp, &nper, nullptr);
@@ -250,21 +307,42 @@ bool AlsaEngine::openStream(snd_pcm_t*& pcm, const std::string& name, unsigned r
 }
 
 // Zero-copy через mmap (non-interleaved): snd_pcm_mmap_readn/writen сами
-// делают begin/commit над DMA-буфером. Перед вызовом — snd_pcm_wait
-// (блокирующее ожидание готовности периода, без syscall read/write).
+// делают begin/commit над DMA-буфером. Перед вызовом — snd_pcm_wait.
+//
+// ВАЖНО: таймаут −1 (бесконечно). Раньше был 1000 ms, и когда USB-пакет
+// запаздывал (или ядро ловило временный сон xHCI), snd_pcm_wait возвращался
+// по ТАЙМАУТУ (0), затем mmap_readn отдавал −EPIPE — и строка xrun
+// показывала «реальную потерю», которой на самом деле не было: данные
+// догоняли через тот же период. В итоге статистика врала мс+.
+//
+// Теперь ждём события без таймаута, а если стрим действительно сломан
+// (XRUN / SUSPENDED / SETUP), recoverDevice вызывается сразу — без
+// дополнительного «сна» на секунду.
+static snd_pcm_sframes_t waitAndCheck(snd_pcm_t* pcm) {
+    for (;;) {
+        const int rc = snd_pcm_wait(pcm, -1);
+        if (rc < 0) return static_cast<snd_pcm_sframes_t>(rc);
+        const snd_pcm_state_t s = snd_pcm_state(pcm);
+        if (s == SND_PCM_STATE_XRUN || s == SND_PCM_STATE_SUSPENDED ||
+            s == SND_PCM_STATE_SETUP || s == SND_PCM_STATE_DISCONNECTED)
+            return s == SND_PCM_STATE_DISCONNECTED ? -ENODEV : -EPIPE;
+        return rc;   // готово (или 0 — сигнал прерывания)
+    }
+}
+
 snd_pcm_sframes_t AlsaEngine::mmapRead(snd_pcm_t* pcm, float* const* dst, unsigned ch,
                                        snd_pcm_uframes_t n) {
     (void)ch;
-    const int rc = snd_pcm_wait(pcm, 1000);
-    if (rc < 0) return static_cast<snd_pcm_sframes_t>(rc);
+    const snd_pcm_sframes_t rc = waitAndCheck(pcm);
+    if (rc < 0) return rc;
     return snd_pcm_mmap_readn(pcm, reinterpret_cast<void**>(const_cast<float**>(dst)), n);
 }
 
 snd_pcm_sframes_t AlsaEngine::mmapWrite(snd_pcm_t* pcm, float* const* src, unsigned ch,
                                         snd_pcm_uframes_t n) {
     (void)ch;
-    const int rc = snd_pcm_wait(pcm, 1000);
-    if (rc < 0) return static_cast<snd_pcm_sframes_t>(rc);
+    const snd_pcm_sframes_t rc = waitAndCheck(pcm);
+    if (rc < 0) return rc;
     return snd_pcm_mmap_writen(pcm, reinterpret_cast<void**>(const_cast<float**>(src)), n);
 }
 
@@ -280,22 +358,27 @@ void AlsaEngine::allocateBuffers() {
     for (unsigned c = 0; c < inCh_; ++c) inPtr_[c] = inData_.data() + static_cast<size_t>(c) * n;
     for (unsigned c = 0; c < outCh_; ++c) outPtr_[c] = outData_.data() + static_cast<size_t>(c) * n;
 
-    // Промежуточный слой для устройств с периодом > RT-периода.
-    if (period_ > cfg_.period) {
-        inStaging_.assign(static_cast<size_t>(inCh_) * period_, 0.0f);
-        outStaging_.assign(static_cast<size_t>(outCh_) * period_, 0.0f);
+    // Промежуточный слой для устройств с периодом входа > RT-такта.
+    // Вход и выход могут иметь РАЗНЫЕ фактические периоды (XR18: 66 vs 65),
+    // поэтому размер staging берём по входу, а не по выходу.
+    const size_t stageN = inPeriod_ > period_ ? static_cast<size_t>(inPeriod_)
+                                              : static_cast<size_t>(period_);
+    if (stageN > n) {
+        inStaging_.assign(static_cast<size_t>(inCh_) * stageN, 0.0f);
+        outStaging_.assign(static_cast<size_t>(outCh_) * stageN, 0.0f);
         inStagePtr_.resize(inCh_);
         outStagePtr_.resize(outCh_);
         for (unsigned c = 0; c < inCh_; ++c)
-            inStagePtr_[c] = inStaging_.data() + static_cast<size_t>(c) * period_;
+            inStagePtr_[c] = inStaging_.data() + static_cast<size_t>(c) * stageN;
         for (unsigned c = 0; c < outCh_; ++c)
-            outStagePtr_[c] = outStaging_.data() + static_cast<size_t>(c) * period_;
+            outStagePtr_[c] = outStaging_.data() + static_cast<size_t>(c) * stageN;
     }
 }
 
 void AlsaEngine::closePcm() {
     if (capt_) { snd_pcm_close(capt_); capt_ = nullptr; }
     if (play_) { snd_pcm_close(play_); play_ = nullptr; }
+    inPeriod_ = 0;
 }
 
 void AlsaEngine::close() { stop(); closePcm(); }
@@ -322,6 +405,10 @@ void AlsaEngine::start() {
     if (cfg_.mlock) tryLockMemory();
 
     std::thread([this] {
+        // Порядок важен: сначала affinity, затем SCHED_FIFO. Иначе уже
+        // SCHED_FIFO-поток мог разбудиться на чужом ядре и выполнять
+        // часть первого блока там.
+        if (!cfg_.rtCpus.empty()) tryPinToCpus(cfg_.rtCpus);
         if (cfg_.rtPrio) tryRealtime(cfg_.rtNice);
         threadMain();
     }).detach();
@@ -434,29 +521,34 @@ void AlsaEngine::threadMain() {
 
         // --- WORK: обычный цикл ---
         bool lostNow = false;
+        // Точка пробуждения — до snd_pcm_wait в чтении. Нужна для честного
+        // замера полного блокирующего времени (wake→write), а не только DSP.
+        const auto tRead0 = clk::now();
 
-        // Шаг 1. Чтение.
-        //  mmap: zero-copy areas → наш буфер, commit (без syscall readi).
-        //  RW:   блокирующий readn (staging при несовпадении периода).
-        bool haveStagingIn = (period_ > cfg_.period && !inStagePtr_.empty());
+        // Шаг 1. Чтение — ровно периодом устройства.
+        // Периоды входа и выхода должны совпадать (XR18 при dir=0 даёт
+        // одинаковые 64/96). Если не совпали — openPcm() уже предупредил;
+        // здесь просто используем период ВХОДА, чтобы читать ровно столько,
+        // сколько нужно стриму.
+        const unsigned inPer = inPeriod_ ? static_cast<unsigned>(inPeriod_)
+                                         : cfg_.period;
+        bool haveStagingIn = false;   // staging не нужен при равных периодах
 
         if (capt_ && inMmap_) {
-            const snd_pcm_uframes_t want = static_cast<snd_pcm_uframes_t>(cfg_.period);
-            const snd_pcm_sframes_t got = mmapRead(capt_, inPtr_.data(), inCh_, want);
+            const snd_pcm_uframes_t want = static_cast<snd_pcm_uframes_t>(inPer);
+            float* const* dst = inPtr_.data();
+            const snd_pcm_sframes_t got = mmapRead(capt_, dst, inCh_, want);
             if (got < 0) {
                 const int e = static_cast<int>(got);
                 if (isFatalDeviceError(e) || recoverDevice(e) < 0) lostNow = true;
                 else { stats_.xruns++; for (auto* p : inPtr_) std::memset(p, 0, cfg_.period * sizeof(float)); }
             } else if (got < static_cast<snd_pcm_sframes_t>(want)) {
                 for (unsigned c = 0; c < inCh_; ++c)
-                    std::memset(inPtr_[c] + got, 0, static_cast<size_t>(want - got) * sizeof(float));
+                    std::memset(dst[c] + got, 0, static_cast<size_t>(want - got) * sizeof(float));
             }
-            haveStagingIn = false;
         } else if (capt_) {
-            auto* dst = (haveStagingIn ? inStagePtr_ : inPtr_).data();
-            const snd_pcm_uframes_t want = haveStagingIn ? period_
-                                                         : static_cast<snd_pcm_uframes_t>(cfg_.period);
-            const snd_pcm_sframes_t err = snd_pcm_readn(capt_, reinterpret_cast<void**>(dst), want);
+            auto* dst = inPtr_.data();
+            const snd_pcm_sframes_t err = snd_pcm_readn(capt_, reinterpret_cast<void**>(dst), inPer);
             if (err < 0) {
                 const int e = static_cast<int>(err);
                 if (isFatalDeviceError(e) || recoverDevice(e) < 0) {
@@ -465,47 +557,40 @@ void AlsaEngine::threadMain() {
                     stats_.xruns++;
                     for (auto* p : inPtr_) std::memset(p, 0, cfg_.period * sizeof(float));
                 }
-                haveStagingIn = false;
-            } else if (err < static_cast<snd_pcm_sframes_t>(want)) {
-                for (unsigned c = 0; c < inCh_; ++c) {
-                    float* base = haveStagingIn ? inStagePtr_[c] : inPtr_[c];
-                    std::memset(base + err, 0, static_cast<size_t>(want - err) * sizeof(float));
-                }
+            } else if (err < static_cast<snd_pcm_sframes_t>(inPer)) {
+                for (unsigned c = 0; c < inCh_; ++c)
+                    std::memset(inPtr_[c] + err, 0, static_cast<size_t>(inPer - err) * sizeof(float));
             }
         } else {
             for (auto* p : inPtr_) std::memset(p, 0, cfg_.period * sizeof(float));
-            haveStagingIn = false;
+        }
+
+        // Гистограмма интервала между стартами блоков: сколько блоков пришло
+        // с задержкой > 2 периодов (реальный «пропуск» входа) и с большним
+        // (> 20 мс — уже слышно как пауза в источнике). Без этого «xruns»
+        // нельзя отличить от артефакта snd_pcm_wait().
+        {
+            static auto prevRead = tRead0;
+            if (stats_.blocks > 0) {
+                const auto dtUs = std::chrono::duration_cast<std::chrono::microseconds>(
+                                      tRead0 - prevRead).count();
+                const int64_t periodUs = static_cast<int64_t>(1e6 * cfg_.period / cfg_.rate);
+                if (dtUs > 2 * periodUs)              stats_.late2x++;
+                if (dtUs > 20 * periodUs)             stats_.late20x++;
+                if (dtUs > static_cast<int64_t>(stats_.maxGapUs)) stats_.maxGapUs = dtUs;
+            }
+            prevRead = tRead0;
         }
 
         if (!lostNow) {
             const auto t0 = clk::now();
 
-            // Шаг 2. Обработка RT-кусками по cfg_.period. При совпадении
-            // периодов (прямой hw-доступ) это ровно один вызов без копий.
+            // Шаг 2. Обработка ровно одним RT-тактом = периодом устройства.
+            // Никаких staging-слоёв: вход и выход уже совпадают по периоду.
             const unsigned rt = cfg_.period;
-            const unsigned nChunks = haveStagingIn
-                ? static_cast<unsigned>((period_ + rt - 1) / rt) : 1u;
-
-            for (unsigned c = 0; c < nChunks; ++c) {
-                if (haveStagingIn) {
-                    const size_t off = static_cast<size_t>(c) * rt;
-                    const size_t n = std::min<size_t>(rt, period_ - off);
-                    for (unsigned ch = 0; ch < inCh_; ++ch)
-                        std::memcpy(inPtr_[ch], inStagePtr_[ch] + off, n * sizeof(float));
-                    for (unsigned ch = 0; ch < inCh_; ++ch)
-                        if (n < rt) std::memset(inPtr_[ch] + n, 0, (rt - n) * sizeof(float));
-                    for (auto* p : outPtr_) std::memset(p, 0, rt * sizeof(float));
-                }
-                if (callback_) {
-                    callback_(inPtr_.data(), static_cast<int>(inCh_), outPtr_.data(),
-                              static_cast<int>(outCh_), static_cast<int>(rt));
-                }
-                if (haveStagingIn) {
-                    const size_t off = static_cast<size_t>(c) * rt;
-                    const size_t n = std::min<size_t>(rt, period_ - off);
-                    for (unsigned ch = 0; ch < outCh_; ++ch)
-                        std::memcpy(outStagePtr_[ch] + off, outPtr_[ch], n * sizeof(float));
-                }
+            if (callback_) {
+                callback_(inPtr_.data(), static_cast<int>(inCh_), outPtr_.data(),
+                          static_cast<int>(outCh_), static_cast<int>(rt));
             }
             const auto t1 = clk::now();
             const auto us = std::chrono::duration_cast<std::chrono::microseconds>(t1 - t0).count();
@@ -518,7 +603,8 @@ void AlsaEngine::threadMain() {
                 const snd_pcm_sframes_t put = mmapWrite(play_, outPtr_.data(), outCh_, want);
                 if (put < 0) {
                     const int e = static_cast<int>(put);
-                    if (isFatalDeviceError(e) || recoverDevice(e) < 0) lostNow = true;
+                    const bool ours = isFatalDeviceError(e) || recoverDevice(e) < 0;
+                    if (ours) lostNow = true;
                     else stats_.xruns++;
                 }
             } else if (play_) {
@@ -539,11 +625,19 @@ void AlsaEngine::threadMain() {
                 }
             }
 
+            // Полное время от пробуждения до конца записи.
+            const auto tWrite = clk::now();
+            const auto usWake = std::chrono::duration_cast<std::chrono::microseconds>(
+                                    tWrite - tRead0).count();
+
             // Статистика — только время DSP (t0..t1).
             stats_.blocks++;
             if (static_cast<uint64_t>(us) > stats_.maxProcUs)
                 stats_.maxProcUs = static_cast<uint64_t>(us);
+            if (static_cast<uint64_t>(usWake) > stats_.maxWakeUs)
+                stats_.maxWakeUs = static_cast<uint64_t>(usWake);
             stats_.avgProcUs = stats_.avgProcUs * 0.995 + static_cast<double>(us) * 0.005;
+            stats_.avgWakeUs = stats_.avgWakeUs * 0.995 + static_cast<double>(usWake) * 0.005;
             const double budget = 1.0e6 * static_cast<double>(cfg_.period) /
                                   static_cast<double>(cfg_.rate);
             stats_.dspLoadPct = 100.0 * stats_.avgProcUs / std::max(1.0, budget);

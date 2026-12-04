@@ -116,6 +116,32 @@ export function startSlotMeters(kind, ch, slot, host, cb, intervalMs = 66) {
   return () => { alive = false; clearTimeout(timer); };
 }
 
+/* ---------- Спектр (RTA) ----------
+   Опрос /api/spectrum. scope='master' — мастер-выход; scope='eq' с
+   kind/ch/slot — сигнал ПОСЛЕ этого слота (спектр эквалайзера).
+
+   Возвращает функцию остановки. cb({db, low, high}). */
+export function startSpectrum(host, cb, intervalMs = 66, target = null) {
+  let alive = true, timer = null;
+  // target: {kind, ch, slot} — тап после слота; null — мастер.
+  const qs = target
+    ? `scope=eq&kind=${encodeURIComponent(target.kind)}&ch=${target.ch}&slot=${target.slot}`
+    : 'scope=master';
+  const tick = async () => {
+    if (!alive) return;
+    if (host && !host.isConnected) { alive = false; return; }
+    try {
+      const r = await api.spectrumAt(qs);
+      if (alive && r?.ok && Array.isArray(r.db)) {
+        cb({ db: r.db, low: r.low_hz, high: r.high_hz, scope: r.scope });
+      }
+    } catch { /* анализатор не готов / движок выключен */ }
+    if (alive) timer = setTimeout(tick, Math.max(66, intervalMs));
+  };
+  tick();
+  return () => { alive = false; clearTimeout(timer); };
+}
+
 /* ---------- Canvas / шкала ---------- */
 export function canvasDpr(cv) {
   const dpr = Math.max(1, window.devicePixelRatio || 1);

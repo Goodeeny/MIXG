@@ -1,7 +1,67 @@
 #include "plan/PlanRouting.h"
 #include "plan/Solo.h"
 
+#include <algorithm>
+
 namespace mixg::detail {
+namespace {
+
+// Топологическая сортировка узлов ДОМЕНА по рёбрам сайдчейна.
+//
+// Ребро source → node означает: чтобы ключ узла был готов, источник
+// обязан отработать РАНЬШЕ. Цикл (в т.ч. самоссылка) — ошибка.
+//
+// Существующий порядок используется как стартовая точка, чтобы без
+// сайдчейнов ничего не поменялось (важно для PDC и стабильности UI).
+//
+// edges — для узла id: какие узлы домена являются его ключом.
+bool topoBySidechain(const std::vector<int>& base, int count,
+                     const std::vector<std::pair<int, int>>& edges,
+                     std::vector<int>* out) noexcept {
+    if (edges.empty()) {
+        *out = base;
+        return true;
+    }
+
+    int inDegree[kMaxStrips]{};   // общий предел для обоих доменов
+    int adjacency[kMaxStrips][kMaxStrips]{};   // редко используется (≤64)
+    if (count > kMaxStrips) return false;
+
+    std::vector<uint8_t> present(static_cast<size_t>(count), 0);
+    for (int id : base) if (id >= 0 && id < count) present[static_cast<size_t>(id)] = 1;
+
+    for (const auto& e : edges) {
+        const int src = e.first, dst = e.second;
+        if (src < 0 || src >= count || dst < 0 || dst >= count) return false;
+        if (!present[static_cast<size_t>(src)] || !present[static_cast<size_t>(dst)]) return false;
+        adjacency[src][dst] = 1;      // src → dst
+        ++inDegree[dst];
+    }
+
+    int queue[kMaxStrips];
+    int head = 0, tail = 0;
+    // Порядок сохранения стабильности: берём из base, а не по индексам.
+    for (int id : base) {
+        if (id >= 0 && id < count && inDegree[id] == 0) queue[tail++] = id;
+    }
+
+    out->clear();
+    out->reserve(base.size());
+    while (head < tail) {
+        const int id = queue[head++];
+        out->push_back(id);
+        // Приоритет — тоже по base (стабильность).
+        for (int j = 0; j < count; ++j) {
+            if (adjacency[id][j] && --inDegree[j] == 0) queue[tail++] = j;
+        }
+    }
+
+    // Не все вышли — цикл в графе сайдчейнов.
+    if (out->size() != base.size()) return false;
+    return true;
+}
+
+} // namespace
 
 bool layoutRouting(Plan& plan) noexcept {
     const int n = plan.buses.size();
@@ -71,6 +131,74 @@ bool layoutRouting(Plan& plan) noexcept {
         }
         // main уходит только в сабгруппу или мастер, в AUX/FX — нет.
         if (s.mainIn >= n) return false;
+    }
+
+    // --- Сайдчейн: топосортировка внутри доменов ---
+    //
+    // Домены изолированы по построению: стрипы исполняются ДО всех шин,
+    // и кросс-доменные рёбра отклоняются API. Поэтому достаточно
+    // упорядочить каждый домен отдельно по рёбрам сайдчейна.
+    //
+    // Рёбра строятся из scSource слота: источник и приёмник — в ОДНОМ
+    // домене приёмника (индексы уже нормализованы в compile).
+
+    // 1) Каналы: клиент — тот, чей слот слушает чужой канал.
+    {
+        std::vector<std::pair<int, int>> edges;   // source → strip
+        for (int i = 0; i < plan.strips.size(); ++i) {
+            const StripNodeState& s = plan.strips[i];
+            for (int k = 0; k < s.chainCount; ++k) {
+                const int src = s.chain[k].scSource;
+                if (src < 0) continue;
+                edges.emplace_back(src, i);
+            }
+        }
+        std::vector<int> ordered;
+        if (!topoBySidechain(plan.stripOrder, static_cast<int>(plan.strips.size()),
+                             edges, &ordered))
+            return false;
+        plan.stripOrder.swap(ordered);
+    }
+
+    // 2) Шины: base уже топосортирован по outTarget. Рёбра сайдчейна
+    //    добавляются сверх и не должны противоречить иерархии... но могут
+    //    (A питает B по outTarget, B слушает A по сайдчейну — норма).
+    //    Пэтому строим единый граф: outTarget + сайдчейн.
+    {
+        std::vector<std::pair<int, int>> edges;   // source → bus
+        for (int b = 0; b < n; ++b) {
+            const BusNodeState& bus = plan.buses[b];
+            for (int k = 0; k < bus.chainCount; ++k) {
+                const int src = bus.chain[k].scSource;
+                if (src < 0) continue;
+                edges.emplace_back(src, b);
+            }
+        }
+        std::vector<int> ordered;
+        if (!topoBySidechain(plan.busOrder, n, edges, &ordered)) return false;
+        plan.busOrder.swap(ordered);
+    }
+
+    // 3) Связываем источники ключа указателями на их буферы (control-поток).
+    for (int i = 0; i < plan.strips.size(); ++i) {
+        StripNodeState& s = plan.strips[i];
+        for (int k = 0; k < s.chainCount; ++k) {
+            ChainNode& nd = s.chain[k];
+            if (nd.scSource < 0 || nd.scSource >= plan.strips.size()) { nd.scBuf = nullptr; continue; }
+            const StripNodeState& src = plan.strips[nd.scSource];
+            nd.scBuf = src.scKey;
+            // Без буфера у источника ключ не случится — отключим явно.
+            if (!nd.scBuf) nd.scEnabled.store(0, std::memory_order_relaxed);
+        }
+    }
+    for (int b = 0; b < n; ++b) {
+        BusNodeState& bus = plan.buses[b];
+        for (int k = 0; k < bus.chainCount; ++k) {
+            ChainNode& nd = bus.chain[k];
+            if (nd.scSource < 0 || nd.scSource >= n) { nd.scBuf = nullptr; continue; }
+            nd.scBuf = plan.buses[nd.scSource].scKey;
+            if (!nd.scBuf) nd.scEnabled.store(0, std::memory_order_relaxed);
+        }
     }
 
     return true;

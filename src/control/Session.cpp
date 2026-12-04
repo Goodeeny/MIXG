@@ -90,6 +90,58 @@ void applyModelParams(const EngineModel& m, Plan& p) noexcept {
                                  std::memory_order_relaxed);
     p.master.emergencyMute.store(m.master.emergencyMute.load(std::memory_order_relaxed) ? 1 : 0,
                                  std::memory_order_relaxed);
+
+    // Параметры нативных ядер вставок — через fast-path.
+    //
+    // Иначе ЛЮБОЕ движение ручки (gain полосы EQ, порог гейта) шло бы
+    // через полную пересборку плана: новый Equalizer с нулевым состоянием
+    // на каждом шаге — в звуке это щелчки/скрип. Здесь же мы просто
+    // перечитываем значения модели и отдаём их ядру в его же state.
+    auto applyChainParams = [&m](const ModelArray<SlotModel, kMaxSlots>& slots,
+                                 uint8_t count, ChainNode* chain, int chainCount) {
+        const int n = std::min<int>(count, chainCount);
+        for (int k = 0; k < n; ++k) {
+            ChainNode& node = chain[k];
+            if (!node.valid()) continue;
+            const SlotModel& sm = slots[k];
+            // CLAP-ядро параметры получает своим путём (instance->setParam).
+            if (!node.desc || node.desc != findNativeKernel(sm.type.c_str())) continue;
+
+            const int np = std::min<int>(sm.valueCount.load(std::memory_order_relaxed),
+                                         static_cast<int>(node.desc->n_params));
+            float v[kMaxKernelParams];
+            for (int i = 0; i < np; ++i) v[i] = sm.values[i].value.load(std::memory_order_relaxed);
+            if (np > 0) node.desc->set(node.state, v, node.bypass.load(std::memory_order_relaxed));
+        }
+    };
+
+    for (int i = 0; i < p.strips.size(); ++i) {
+        StripNodeState& dst = p.strips[i];
+        applyChainParams(m.strips[static_cast<size_t>(i)].slots,
+                         m.strips[static_cast<size_t>(i)].slotCount.load(std::memory_order_relaxed),
+                         dst.chain, dst.chainCount);
+    }
+    for (int b = 0; b < p.buses.size(); ++b) {
+        BusNodeState& dst = p.buses[b];
+        applyChainParams(m.buses[static_cast<size_t>(b)].slots,
+                         m.buses[static_cast<size_t>(b)].slotCount.load(std::memory_order_relaxed),
+                         dst.chain, dst.chainCount);
+    }
+    for (int a = 0; a < p.auxes.size(); ++a) {
+        AuxNodeState& dst = p.auxes[a];
+        applyChainParams(m.auxes[static_cast<size_t>(a)].slots,
+                         m.auxes[static_cast<size_t>(a)].slotCount.load(std::memory_order_relaxed),
+                         dst.chain, dst.chainCount);
+    }
+    for (int f = 0; f < p.fx.size(); ++f) {
+        FxNodeState& dst = p.fx[f];
+        applyChainParams(m.fx[static_cast<size_t>(f)].slots,
+                         m.fx[static_cast<size_t>(f)].slotCount.load(std::memory_order_relaxed),
+                         dst.chain, dst.chainCount);
+    }
+    applyChainParams(m.master.slots,
+                     m.master.slotCount.load(std::memory_order_relaxed),
+                     p.master.chain, p.master.chainCount);
 }
 
 void initDefaultModel(EngineModel& m) {
@@ -146,6 +198,13 @@ bool Session::openDevice(const AlsaEngine::Config& cfg, std::string& err) {
 
     model_.sampleRate = static_cast<int>(cfg.rate);
     model_.period     = static_cast<int>(cfg.period);
+
+    // Анализатор спектра — под частоту устройства. Неудача не фатальна:
+    // без него движок работает, UI просто не получит спектр.
+    spectrum_.destroy();
+    spectrum_.init(model_.sampleRate);
+    // Новый план — новый тап: сбросим старое состояние и снимок.
+    spectrum_.tap().clear();
 
     // Обработчик ставим ДО open: он не зависит от устройства.
     engine_.setCallback([this](const float* const* in, int nIn,
@@ -298,6 +357,7 @@ void Session::rtCallback(const float* const* in, int nIn,
 
     if (frames <= p->maxFrames) {
         p->run(in, nIn, out, nOut, frames);
+        pushSpectrum(*p, frames);
         return;
     }
 
@@ -311,6 +371,7 @@ void Session::rtCallback(const float* const* in, int nIn,
         for (int c = 0; c < nOut && c < kMaxDevOut; ++c)
             outPart[c] = out[c] ? out[c] + off : nullptr;
         p->run(inPart, nIn, outPart, nOut, n);
+        pushSpectrum(*p, n);
     }
 }
 
@@ -326,6 +387,88 @@ void Session::stopControlLoop() {
     ctrlThread_.join();
 }
 
+void Session::pushSpectrum(Plan& p, int frames) noexcept {
+    if (!spectrum_.ready() || !p.masterL || !p.masterR || frames <= 0) return;
+    // Моно-сумма мастер-выхода: RTA по центру панорамы.
+    const int n = frames > kMaxBlock ? kMaxBlock : frames;
+    float mono[kMaxBlock];
+    for (int i = 0; i < n; ++i) mono[i] = 0.5f * (p.masterL[i] + p.masterR[i]);
+    spectrum_.master().pushBlock(mono, n);
+
+    // Спектр эквалайзера: сигнал ПОСЛЕ его слота. Узел-источник тапа
+    // (tapBuf/tapSlot) выставляет API при открытии эквалайзера; здесь
+    // только забираем готовый блок.
+    const int tapCh = tapCh_.load(std::memory_order_relaxed);
+    if (tapCh >= 0 && tapCh < static_cast<int>(p.strips.size())) {
+        const StripNodeState& s = p.strips[static_cast<size_t>(tapCh)];
+        if (s.tapBuf && s.tapSlot >= 0) spectrum_.tap().pushBlock(s.tapBuf, n);
+    } else if (tapCh == -2) {   // мастер-цепочка
+        if (p.master.chainCount > 0) {
+            // Для мастера спектр после всей его цепочки — это уже мастер-выход,
+            // но до гейна/лимитера. Берём masterL/R до обработки негде,
+            // поэтому тап мастера не поддерживаем — только каналы/шины.
+        }
+    }
+}
+
+bool Session::setSpectrumTap(const std::string& kind, int ch, int slot) {
+    // Тап живёт только у стрипа и шины: у AUX/FX/мастера своего tapBuf нет.
+    // Выключение — любой kind с ch < 0.
+    if (ch < 0 || slot < 0) { clearSpectrumTap(); return true; }
+    if (kind != "strip" && kind != "bus") { clearSpectrumTap(); return false; }
+
+    Plan* p = planForWrite();
+    if (!p) return false;
+
+    // Сначала снимаем старый тап (чтобы два не копировали одновременно).
+    const int old = tapCh_.load(std::memory_order_relaxed);
+    if (old >= 0) {
+        if (old < static_cast<int>(p->strips.size())) p->strips[old].tapSlot = -1;
+        if (old < static_cast<int>(p->buses.size()))  p->buses[old].tapSlot  = -1;
+    }
+
+    StripNodeState*  st = nullptr;
+    BusNodeState*    bz = nullptr;
+    if (kind == "strip" && ch < static_cast<int>(p->strips.size()))
+        st = &p->strips[static_cast<size_t>(ch)];
+    else if (kind == "bus" && ch < static_cast<int>(p->buses.size()))
+        bz = &p->buses[static_cast<size_t>(ch)];
+    else
+        return false;
+
+    // Проверяем, что у узла есть слот и он в пределах цепочки.
+    const int count = st ? st->chainCount : bz->chainCount;
+    if (slot >= count) return false;
+
+    if (st) { st->tapSlot = slot; }
+    else    { bz->tapSlot = slot; }
+
+    // Смена источника — старые накопления больше не про тот сигнал.
+    spectrum_.tap().clear();
+    tapCh_.store(ch, std::memory_order_release);
+    return true;
+}
+
+void Session::clearSpectrumTap() {
+    Plan* p = planForWrite();
+    const int old = tapCh_.load(std::memory_order_relaxed);
+    if (p && old >= 0) {
+        if (old < static_cast<int>(p->strips.size())) p->strips[old].tapSlot = -1;
+        if (old < static_cast<int>(p->buses.size()))  p->buses[old].tapSlot  = -1;
+    }
+    tapCh_.store(-1, std::memory_order_release);
+    spectrum_.tap().clear();
+}
+
+void Session::applyFastPath() {
+    // Чтение указателя без блокировки: план живёт всё время, пока RT его
+    // использует (освобождение отложено через DeferredFree).
+    if (Plan* p = live_.load(std::memory_order_acquire)) {
+        std::lock_guard<std::mutex> lk(paramMtx_);
+        applyModelParams(model_, *p);
+    }
+}
+
 void Session::controlLoop() {
     using namespace std::chrono_literals;
     while (!ctrlQuit_.load(std::memory_order_acquire)) {
@@ -334,6 +477,9 @@ void Session::controlLoop() {
             recompileLocked(err);
         }
         deferred_.collect();
+        // FFT — вне RT: блок был положен в кольцо RT-потоком.
+        spectrum_.master().update();
+        spectrum_.tap().update();
         std::this_thread::sleep_for(2ms);
     }
 }
@@ -568,6 +714,11 @@ Session::Status Session::status() const {
     s.deviceLost    = st.deviceLost;
     s.avgProcUs     = st.avgProcUs;
     s.maxProcUs     = st.maxProcUs;
+    s.avgWakeUs     = st.avgWakeUs;
+    s.maxWakeUs     = st.maxWakeUs;
+    s.late2x        = st.late2x;
+    s.late20x       = st.late20x;
+    s.maxGapUs      = st.maxGapUs;
     s.dspLoadPct    = st.dspLoadPct;
     s.planRevision  = p ? p->revision : 0;
     s.deferredPlans = deferred_.pending();

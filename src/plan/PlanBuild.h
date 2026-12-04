@@ -38,9 +38,12 @@ void buildFx(const FxModel& src, FxNodeState& dst, int fxId,
              int sampleRate, int frames);
 
 // Построить цепочку вставок из слотов модели.
+// domain — домен приёмника (kScDomainStrip для каналов, kScDomainBus для
+// шин, kScDomainNone для AUX/FX/мастера — там сайдчейна нет).
 void buildChain(ChainNode* nodes, int capacity,
                 const ModelArray<SlotModel, kMaxSlots>& slots, uint8_t count,
-                int sampleRate, int period, int* chainCount, int* latency);
+                int sampleRate, int period, int* chainCount, int* latency,
+                int domain);
 
 // Задержка ядра с учётом bypass (байпас не тянет PDC).
 int chainLatency(const ChainNode* chain, int count) noexcept;

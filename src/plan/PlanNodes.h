@@ -31,6 +31,20 @@ struct ChainNode {
     std::atomic<float>   meterOut[kMaxMeters];
     std::atomic<uint8_t> meterCount{0};
 
+    // --- Сайдчейн ---
+    // scSource — индекс источника ключа В ДОМЕНЕ приёмника (канал или
+    // сабгруппа), −1 = нет. Нормализуется компилятором плана.
+    //
+    // Данные источника читаются через указатель scBuf, который планировщик
+    // ставит в layoutRouting: buf живёт в узле-источнике (scKey).
+    int scSource = -1;
+    float* scBuf = nullptr;      // буфер ключа источника; nullptr = по своему сигналу
+    std::atomic<uint8_t> scEnabled{0};
+    std::atomic<uint8_t> scKeyMode{kKeyFilterOff};
+    std::atomic<float>   scKeyFreq{1000.0f};
+    std::atomic<float>   scKeyQ{0.7f};
+    std::atomic<float>   scGain{1.0f};
+
     bool valid() const noexcept { return desc && state; }
 };
 
@@ -93,6 +107,17 @@ struct StripNodeState {
     float curMute  = 1.0f;
     float curSend[kMaxSends]{};   // сглаживание уровней посылов
 
+    // Буфер ключа для чужих сайдчейнов (моно, блок кадров). Заполняется
+    // после PDC — сигнал уже выровнен по фазе со всеми ветками.
+    float* scKey = nullptr;
+
+    // --- Тап для спектра слота (RTA эквалайзера) ---
+    // tapBuf — моно-сигнал ПОСЛЕ слота tapSlot (все предыдущие учтены).
+    // Включение/выключение — атомарно, без пересборки плана: UI открыл
+    // эквалайзер → выставил tapSlot и получил буфер из контрольной плана.
+    float* tapBuf  = nullptr;   // nullptr = тап выключен, RT не копирует
+    int    tapSlot = -1;        // индекс слота, после которого снимается спектр
+
     int       chainCount = 0;
     ChainNode chain[kMaxSlots];
 };
@@ -127,6 +152,13 @@ struct BusNodeState {
 
     float* busL = nullptr;        // вход шины (сумма посылов)
     float* busR = nullptr;
+
+    // Буфер ключа для чужих сайдчейнов (моно, блок кадров).
+    float* scKey = nullptr;
+
+    // Тап для спектра слота (как у StripNodeState).
+    float* tapBuf  = nullptr;
+    int    tapSlot = -1;
 
     float curGain = 1.0f;
     float curMute = 1.0f;

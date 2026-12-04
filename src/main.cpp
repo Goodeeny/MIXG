@@ -23,6 +23,9 @@ int main(int argc, char** argv) {
     int    period = 64;
     int    inCh   = 2;
     int    outCh  = 2;
+    int    periods = 0;           // 0 = дефолт AlsaEngine (3)
+    int    rtPrio  = -1;          // -1 = дефолт (80); 0 = без SCHED_FIFO
+    std::string rtCpus, irqCpus;  // списки ядер "2,3" (пусто — не трогать)
     std::string bind = "0.0.0.0";
     bool   startNow = true;
 
@@ -36,6 +39,10 @@ int main(int argc, char** argv) {
         else if (a == "--period") period = std::stoi(next("64"));
         else if (a == "--in-ch") inCh   = std::stoi(next("2"));
         else if (a == "--out-ch") outCh = std::stoi(next("2"));
+        else if (a == "--periods") periods = std::stoi(next("3"));
+        else if (a == "--rt-prio") rtPrio = std::stoi(next("80"));
+        else if (a == "--rt-cpus") rtCpus = next("");
+        else if (a == "--irq-cpus") irqCpus = next("");
         else if (a == "--no-start") startNow = false;
         else if (a == "--help" || a == "-h") {
             std::printf("MIX.G — headless live mixer\n"
@@ -44,6 +51,10 @@ int main(int argc, char** argv) {
                         "  --period <n>   frames per block (default: 64)\n"
                         "  --in-ch <n>    input channels (default: 2, e.g. 4 for 4x4)\n"
                         "  --out-ch <n>   output channels (default: 2)\n"
+                        "  --periods <n>  buffer periods (default: 3)\n"
+                        "  --rt-prio <n>  SCHED_FIFO priority, 0 = off (default: 80)\n"
+                        "  --rt-cpus <l>  pin RT thread to CPUs, e.g. 2,3\n"
+                        "  --irq-cpus <l> pin ALSA streams to CPUs, e.g. 2,3\n"
                         "  --bind <addr>  HTTP bind address (default: 0.0.0.0)\n"
                         "  --port <n>     HTTP port (default: 8080)\n"
                         "  --no-start     open HTTP only, engine from API\n");
@@ -73,6 +84,10 @@ int main(int argc, char** argv) {
         cfg.rate   = 48000;
         cfg.inCh   = inCh;
         cfg.outCh  = outCh;
+        if (periods > 0) cfg.periods = static_cast<unsigned>(periods);
+        if (rtPrio >= 0) { cfg.rtPrio = rtPrio > 0; cfg.rtNice = rtPrio; }
+        cfg.rtCpus  = rtCpus;
+        cfg.irqCpus = irqCpus;
 
         if (!session.openDevice(cfg, err)) {
             // Устройство недоступно — это норма для живого пульта (USB выдернули).

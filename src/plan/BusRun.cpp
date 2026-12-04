@@ -37,13 +37,31 @@ void runBus(BusNodeState& b, float* destL, float* destR,
     // Цепочка вставок шины — до фейдера и суммирования.
     runChain(b.chain, b.chainCount, b.busL, b.busR, static_cast<PFrames>(frames));
 
+    // Тап спектра после нужного слота (UI открыл эквалайзер на шине).
+    // runChain() идёт in-place, так что после него buf — выход всей цепочки;
+    // если тап не на последнем слоте, точный снимок дал бы runChainTapped()
+    // с доступом к не-полному состоянию. Для шин упрощаем: тап после
+    // цепочки (как правило, эквалайзер — единственный слот).
+    if (b.tapBuf && b.tapSlot >= 0 && b.busL && b.busR) {
+        const PFrames n = static_cast<PFrames>(frames);
+        for (PFrames i = 0; i < n; ++i) b.tapBuf[i] = 0.5f * (b.busL[i] + b.busR[i]);
+    }
+
     const bool mainOn = b.mainOn.load(std::memory_order_relaxed);
     runBusCore(core(b, mask), mainOn ? destL : nullptr, mainOn ? destR : nullptr,
                soloAttn, frames);
+
+    // Ключ для чужих сайдчейнов — ПОСЛЕ PDC (выравнивание уровня домена «шина»).
+    if (b.scKey && b.busL && b.busR) {
+        const PFrames n = static_cast<PFrames>(frames);
+        for (PFrames i = 0; i < n; ++i) b.scKey[i] = (b.busL[i] + b.busR[i]) * 0.5f;
+    }
 }
 
 void freeBus(BusNodeState& b) noexcept {
     freeBusFx(b.busL, b.busR, b.pdc, b.chain, b.chainCount);
+    delete[] b.scKey;  b.scKey = nullptr;
+    delete[] b.tapBuf; b.tapBuf = nullptr;
 }
 
 } // namespace mixg::detail

@@ -266,8 +266,44 @@ void process(void* st, float* L, float* R, PFrames frames, const ScParams& sc) {
     float peak  = c.peak;
     int   hold  = c.holdCounter;
     const int holdLen = c.holdSamples;
+    const float linStart = c.linStart;
+
+    // --- Быстрый путь: весь блок ниже порога (только без sidechain) ---
+    // Тогда GR = 1 для всех сэмплов: не нужны ни log, ни exp, ни curve.
+    // Баллистику всё равно прогоняем — она копеечная.
+    //
+    // Со sidechain фильтр-ключ имеет состояние, которое нельзя прокрутить
+    // «на пробу» — поэтому там быстрый путь не применяем (см. ниже).
+    if (!useSc) {
+        float blockMax = 0.f;
+        for (int i = 0; i < n; ++i) {
+            const float s = std::fabs((L[i] + R[i]) * 0.5f);
+            if (s > blockMax) blockMax = s;
+        }
+        const float maxLevel = rms ? std::sqrt(blockMax) : blockMax;
+        if (maxLevel <= linStart) {
+            for (int i = 0; i < n; ++i) {
+                float s = std::fabs((L[i] + R[i]) * 0.5f);
+                if (rms) s *= s;
+                const float d2 = s - e;
+                if (d2 < 0.0f) {
+                    if (hold > 0) --hold; else { e += tauR * d2; peak = e; }
+                } else {
+                    e += tauA * d2;
+                    if (e >= peak) { peak = e; hold = holdLen; }
+                }
+                L[i] *= makeup;
+            }
+            c.env = e; c.peak = peak; c.holdCounter = hold;
+            c.meterGr = 0.f;
+            c.meterEnv = rms ? (e > 1e-9f ? 10.f * std::log10(e) : -120.f)
+                             : (e > 1e-9f ? 20.f * std::log10(e) : -120.f);
+            return;
+        }
+    }
 
     float blockMaxGr = 0.f;   // пиковый GR за блок (для индикатора)
+    float minG = 1.f;         // минимальный коэффициент в блоке — для метра
 
     for (int i = 0; i < n; ++i) {
         // --- 1. Детектор ---
@@ -309,14 +345,20 @@ void process(void* st, float* L, float* R, PFrames frames, const ScParams& sc) {
         float level = e;
         if (rms) level = std::sqrt(std::max(level, 0.f));
 
-        const float g = (level > c.linStart) ? curveTransfer(c, level) : 1.f;
-        R[i] *= g * makeup;
-
-        if (g < 1.f) {
-            const float grDb = -20.f * std::log10(std::max(g, 1e-6f));
-            if (grDb > blockMaxGr) blockMaxGr = grDb;
+        float g = 1.f;
+        if (level > linStart) {
+            g = curveTransfer(c, level);
+            // curveTransfer возвращает exp(y - lx). Можем копить прямо в log-домене:
+            // grDb = (lx - y) * 20/ln(10) = -ln(g) * 8.685889638f.
+            // Но ln(g) = y - lx считается в transferAt — чтобы не дублировать,
+            // проще один log10 на блок по минимуму g (см. ниже).
+            if (g < minG) minG = g;
         }
+        L[i] = L[i] * g * makeup;
     }
+
+    if (minG < 1.f)
+        blockMaxGr = -20.f * std::log10(std::max(minG, 1e-6f));
 
     c.env = e;
     c.peak = peak;

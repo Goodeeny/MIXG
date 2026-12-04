@@ -1,6 +1,7 @@
 #include "plan/StripRun.h"
 
 #include "core/Dsp.h"
+#include "plan/BusFxRun.h"
 #include "plan/KernelRegistry.h"
 
 #include <cmath>
@@ -11,23 +12,6 @@ namespace mixg::detail {
 namespace {
 
 constexpr float kPi = 3.14159265f;
-
-inline void runChain(ChainNode* chain, int count, float* L, float* R, PFrames n) noexcept {
-    for (int k = 0; k < count; ++k) {
-        ChainNode& node = chain[k];
-        if (!node.valid() || node.bypass.load(std::memory_order_relaxed)) continue;
-        ScParams sc{};
-        node.desc->process(node.state, L, R, n, sc);
-        if (node.desc->meter) {
-            const int mn = node.desc->n_meters;
-            const int upTo = mn < ChainNode::kMaxMeters ? mn : ChainNode::kMaxMeters;
-            for (int m = 0; m < upTo; ++m)
-                node.meterOut[m].store(node.desc->meter(node.state, m),
-                                       std::memory_order_relaxed);
-            node.meterCount.store(static_cast<uint8_t>(upTo), std::memory_order_relaxed);
-        }
-    }
-}
 
 // Суммирование с рампом уровня посыла за блок (без щелчка).
 inline void addRamped(float* dst, const float* src, PFrames n, float from, float to) noexcept {
@@ -45,6 +29,65 @@ inline void addRamped(float* dst, const float* src, PFrames n, float from, float
 }
 
 } // namespace
+
+// Тап "после слота N" для спектра EQ.
+//
+// Цепочка уже отработала in-place в preL/preR, поэтому снимок берём здесь —
+// это ровно выход слота N (все предыдущие слоты учтены, все последующие — нет).
+// Копируем только при включённом тапе: без открытого в UI эквалайзера
+// лишнего memcpy нет.
+//
+// Моно-сумма (L+R)/2 — как у RTA мастер-выхода, чтобы график был сопоставим.
+inline void tapAfterSlot(StripNodeState& s, int slot, PFrames n) noexcept {
+    if (!s.tapBuf || slot < 0 || s.tapSlot < 0) return;
+    if (slot != s.tapSlot) return;
+    const float* L = s.preL;
+    const float* R = s.preR;
+    for (PFrames i = 0; i < n; ++i) s.tapBuf[i] = 0.5f * (L[i] + R[i]);
+}
+
+// Цепочка с тапом: как detail::runChain(), но после слота s.tapSlot
+// копирует выход в s.tapBuf. Копирование — только одного блока и только
+// пока UI держит эквалайзер открытым (tapBuf != nullptr).
+void runChainTapped(StripNodeState& s, PFrames n) noexcept {
+    for (int k = 0; k < s.chainCount; ++k) {
+        ChainNode& node = s.chain[k];
+        if (!node.valid() || node.bypass.load(std::memory_order_relaxed)) {
+            // Слот в bypass всё равно "последний пройденный" — тап после него
+            // должен видеть неизменённый сигнал.
+            tapAfterSlot(s, k, n);
+            continue;
+        }
+
+        const float* key = node.scBuf;
+        if (!key || !node.scEnabled.load(std::memory_order_relaxed)) key = nullptr;
+
+        ScParams sc{};
+        if (key) {
+            sc.buffer  = key;
+            sc.frames  = n;
+            sc.active  = true;
+            sc.keyMode = node.scKeyMode.load(std::memory_order_relaxed);
+            sc.keyFreq = node.scKeyFreq.load(std::memory_order_relaxed);
+            sc.keyQ    = node.scKeyQ.load(std::memory_order_relaxed);
+        }
+
+        node.desc->process(node.state, s.preL, s.preR, n, sc);
+        if (node.desc->meter) {
+            const int mn = node.desc->n_meters;
+            const int upTo = mn < ChainNode::kMaxMeters ? mn : ChainNode::kMaxMeters;
+            for (int m = 0; m < upTo; ++m)
+                node.meterOut[m].store(node.desc->meter(node.state, m),
+                                       std::memory_order_relaxed);
+            node.meterCount.store(static_cast<uint8_t>(upTo), std::memory_order_relaxed);
+        }
+
+        tapAfterSlot(s, k, n);
+    }
+    // Цепочка пуста, но тап назначен на неё (slot 0 при 0 слотах) —
+    // отдаём вход как есть: UI ждёт живой спектр, а не тишину.
+    if (s.chainCount == 0 && s.tapBuf && s.tapSlot >= 0) tapAfterSlot(s, 0, n);
+}
 
 void runStrip(StripNodeState& s,
               const float* input,
@@ -86,11 +129,17 @@ void runStrip(StripNodeState& s,
         for (PFrames i = 0; i < n; ++i) { s.preL[i] *= g; s.preR[i] *= g; }
     }
 
-    runChain(s.chain, s.chainCount, s.preL, s.preR, n);
+    runChainTapped(s, n);
 
     // PDC стрипа до ветвления: выравнивает эту ветку с остальными до того,
     // как она уйдёт в мастер и в посылы.
     if (s.pdc.L.delay > 0) s.pdc.process(s.preL, s.preR, n);
+
+    // Ключ для чужих сайдчейнов — ПОСЛЕ PDC, чтобы источник и приёмник
+    // жили в одной временной плоскости. Моно-сумма — как у детекторов.
+    if (s.scKey) {
+        for (PFrames i = 0; i < n; ++i) s.scKey[i] = (s.preL[i] + s.preR[i]) * 0.5f;
+    }
 
     // Пре-фейдерные посылы — берут сигнал после chain, минуя фейдер и mute.
     for (int k = 0; k < s.sendCount; ++k) {
@@ -163,6 +212,8 @@ void freeStrip(StripNodeState& s) noexcept {
     delete[] s.preR;   s.preR = nullptr;
     delete[] s.postL;  s.postL = nullptr;
     delete[] s.postR;  s.postR = nullptr;
+    delete[] s.scKey;  s.scKey = nullptr;
+    delete[] s.tapBuf; s.tapBuf = nullptr;
 
     delete[] s.inputDelay.L.buf; s.inputDelay.L.buf = nullptr;
     delete[] s.inputDelay.R.buf; s.inputDelay.R.buf = nullptr;

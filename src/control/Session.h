@@ -10,6 +10,7 @@
 #include "alsa/AlsaEngine.h"
 #include "plan/KernelRegistry.h"
 #include "core/DeferredFree.h"
+#include "core/Spectrum.h"
 #include "plan/Model.h"
 #include "plan/Plan.h"
 #include "plan/PlanCompiler.h"
@@ -103,6 +104,14 @@ public:
         uint64_t xruns         = 0;
         double   avgProcUs     = 0.0;
         uint64_t maxProcUs     = 0;
+        // Полное время блока wake→write (с snd_pcm_wait), а не только DSP.
+        double   avgWakeUs     = 0.0;
+        uint64_t maxWakeUs     = 0;
+        // Реальные «пропуски» источника: интервал между блоками >2 и >20
+        // периодов, максимальный интервал.
+        uint64_t late2x        = 0;
+        uint64_t late20x       = 0;
+        uint64_t maxGapUs      = 0;
         double   dspLoadPct    = 0.0;
         uint64_t planRevision  = 0;
         size_t   deferredPlans = 0;
@@ -115,8 +124,22 @@ private:
     bool        recompileLocked(std::string& err);
     void        rtCallback(const float* const* in, int nIn,
                            float* const* out, int nOut, int frames);
+    void        pushSpectrum(Plan& p, int frames) noexcept;
     void        controlLoop();
 
+public:
+    // Включить/выключить спектр ПОСЛЕ слота. ch < 0 — выключить.
+    // Управляет тапом узла плана (fast-path: без пересборки), и
+    // переключает анализатор на tap-вход.
+    bool setSpectrumTap(const std::string& kind, int ch, int slot);
+    // Сброс тапа (UI закрыл эквалайзер).
+    void clearSpectrumTap();
+
+    // Применить параметры модели к опубликованному плану без пересборки.
+    // Дёшево: только атомарные записи + desc->set() для нативных ядер.
+    void applyFastPath();
+
+private:
     EngineModel  model_;
     AlsaEngine   engine_;
     PlanCompiler compiler_;
@@ -138,6 +161,17 @@ private:
     // Диагностика: пик каждого входа до обработки (RT пишет, API читает).
     std::atomic<float> inPeak_[kMaxDevIn]{};
     std::atomic<int>   inPeakCount_{0};
+
+public:
+    // Анализатор спектра мастер-выхода (для UI). RT только копирует
+    // блок в кольцо; FFT считает control-loop / запрос UI.
+    SpectrumAnalyzer& spectrum() noexcept { return spectrum_; }
+    const SpectrumAnalyzer& spectrum() const noexcept { return spectrum_; }
+
+private:
+    SpectrumAnalyzer spectrum_;
+    // Канал, чей тап сейчас копируется в анализатор (−1 = выключен).
+    std::atomic<int> tapCh_{-1};
 };
 
 } // namespace mixg

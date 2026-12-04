@@ -11,7 +11,22 @@ void runChain(ChainNode* chain, int count, float* L, float* R, PFrames n) noexce
     for (int k = 0; k < count; ++k) {
         ChainNode& node = chain[k];
         if (!node.valid() || node.bypass.load(std::memory_order_relaxed)) continue;
+
+        // Сайдчейн: один снимок атомиков на блок. Ключ уже выровнен по PDC
+        // и лежит в node.scBuf (планировщик заполняет его до вызова).
+        const float* key = node.scBuf;
+        if (!key || !node.scEnabled.load(std::memory_order_relaxed)) key = nullptr;
+
         ScParams sc{};
+        if (key) {
+            sc.buffer  = key;
+            sc.frames  = n;
+            sc.active  = true;
+            sc.keyMode = node.scKeyMode.load(std::memory_order_relaxed);
+            sc.keyFreq = node.scKeyFreq.load(std::memory_order_relaxed);
+            sc.keyQ    = node.scKeyQ.load(std::memory_order_relaxed);
+        }
+
         node.desc->process(node.state, L, R, n, sc);
         // Метры ядра → атомики узла (для живых графиков EQ/Gate).
         if (node.desc->meter) {

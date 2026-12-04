@@ -78,7 +78,8 @@ std::unique_ptr<Plan> PlanCompiler::compile(const EngineModel& model,
         int lat = 0;
         detail::buildChain(plan->master.chain, kMaxSlots, model.master.slots,
                            model.master.slotCount.load(std::memory_order_relaxed),
-                           sampleRate, frames, &plan->master.chainCount, &lat);
+                           sampleRate, frames, &plan->master.chainCount, &lat,
+                           kScDomainNone);
     }
 
     // Соло-логика: считаем активные соло по стрипам и шинам.

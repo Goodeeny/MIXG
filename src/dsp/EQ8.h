@@ -29,11 +29,13 @@ namespace eq8param {
 constexpr int kBands       = 8;
 constexpr int kStride      = 6;
 constexpr int kDynBase     = kBands * kStride;   // 48
-constexpr int kNumParams   = kDynBase + 11;      // 59 (0..58)
+constexpr int kNumParams   = kDynBase + 12;      // 60 (0..59); 59 = dType (после
+                                                 // исходных 11 — id сохранены)
 
 enum BandField { kFreq = 0, kGain, kQ, kType, kEnabled, kOrder };
 enum DynField  { kDFreq = 0, kDGain, kDQ, kDEnabled, kDThr, kDRatio,
-                 kDAtk, kDRel, kDRange, kDMode, kDHold };
+                 kDAtk, kDRel, kDRange, kDMode, kDHold, kDType };
+enum DynType   { kDBell = 0, kDShelfLow, kDShelfHigh, kDHighPass, kDLowPass, kDNotch };
 enum BandType  { kTPeak = 0, kTLowShelf, kTHighShelf, kTHighPass, kTLowPass, kTNotch, kTAllPass };
 
 // Индекс метра (для meter()).

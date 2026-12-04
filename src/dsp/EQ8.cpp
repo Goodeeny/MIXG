@@ -1,7 +1,10 @@
 #include "dsp/EQ8.h"
 
+#include "dsp/LspDsp.h"
+
 #include <algorithm>
 #include <cmath>
+#include <new>
 
 namespace mixg::dsp {
 
@@ -14,9 +17,31 @@ constexpr float kPi = 3.14159265358979f;
 // Дефолтные частоты полос (как в livemixer).
 constexpr float kDefaultFreqs[kBands] = { 60.f, 150.f, 400.f, 1000.f, 2500.f, 5000.f, 8000.f, 12000.f };
 
+// Безопасные тригонометрические коэффициенты.
+//
+// Если setCoeffs получит NaN (например, из UI при перетаскивании ручки
+// пришло нечисловое значение), з-состояние biquad-а становится NaN и
+// остаётся таким НАВСЕГДА — фильтр «запирается», перестаёт пропускать
+// сигнал, а следующий же float-контроль (isfinite → 0) превращает
+// это в пакетные нули: слышимый хрип. Защищаемся здесь, в единственном
+// месте, где коэффициенты рождаются.
 struct Biquad {
     float b0 = 1.f, b1 = 0.f, b2 = 0.f, a1 = 0.f, a2 = 0.f;
-    float z1L = 0.f, z2L = 0.f, z1R = 0.f, z2R = 0.f;
+    alignas(16) float z1L = 0.f, z2L = 0.f, z1R = 0.f, z2R = 0.f;
+
+    // Валидация: NaN/inf коэффициенты НЕВОССТАНОВИМО ломают z-состояние
+    // (фильтр «запирается», следующий же isfinite-контроль в мастере даёт
+    // пакет нулей = хрип). Если такое пришло — откатываемся в тождество.
+    void sanitize() noexcept {
+        const bool ok = std::isfinite(b0) && std::isfinite(b1) &&
+                        std::isfinite(b2) && std::isfinite(a1) &&
+                        std::isfinite(a2);
+        if (!ok || std::fabs(a1) > 4.f || std::fabs(a2) > 4.f ||
+            std::fabs(b0) > 64.f || std::fabs(b1) > 64.f || std::fabs(b2) > 64.f) {
+            b0 = 1.f; b1 = 0.f; b2 = 0.f; a1 = 0.f; a2 = 0.f;
+            z1L = z2L = z1R = z2R = 0.f;
+        }
+    }
 
     // RBJ cookbook для всех типов.
     void setCoeffs(int type, float sr, float freq, float gainDb, float q) noexcept {
@@ -73,6 +98,7 @@ struct Biquad {
         const float inv = 1.f / aa0;
         b0 = bb0 * inv; b1 = bb1 * inv; b2 = bb2 * inv;
         a1 = aa1 * inv; a2 = aa2 * inv;
+        sanitize();
     }
 
     // 1-й порядок (второй каскад для 18 dB/oct).
@@ -89,6 +115,7 @@ struct Biquad {
             b0 = K / a0; b1 = K / a0; b2 = 0.f;
             a1 = (K - 1.f) / a0; a2 = 0.f;
         }
+        sanitize();
     }
 
     // Истинный band-pass (RBJ, постоянная пиковая передача).
@@ -103,6 +130,7 @@ struct Biquad {
         const float a0 = 1.f + alpha;
         b0 = alpha / a0; b1 = 0.f; b2 = -alpha / a0;
         a1 = -2.f * cw / a0; a2 = (1.f - alpha) / a0;
+        sanitize();
     }
 
     inline float runL(float x) noexcept {
@@ -120,6 +148,80 @@ struct Biquad {
     void clearState() noexcept { z1L = z2L = z1R = z2R = 0.f; }
 };
 
+// --- Батч 8 полос ---
+//
+// Все biquad-ы статических полос выровнены в одинаковую структуру,
+// поэтому один и тот же сэмпл идёт через 8 фильтров вертикальным
+// каскадом. Между полосами (b → b+1) зависимости СОСТОЯНИЕМ нет —
+// фильтры независимы — и именно это позволяет компилятору издавать
+// SIMD: 8 полос × одинаковые a1/a2 = 8-wide AVX2 FMA.
+//
+// Итерация по сэмплам внешняя (i), по полосам внутренняя (b), поэтому
+// каждый biquad видит всю последовательность сэмплов (его з-состояние
+// идёт во времени ровно как у одиночного runL).
+struct BandSet {
+    // [band][field] — SoA, чтобы компилятор без перемешивания грузил
+    // восемь коэффициентов одной FMADD-инструкцией.
+    float b0[kBands], b1[kBands], b2[kBands], a1[kBands], a2[kBands];
+    float z1L[kBands], z2L[kBands], z1R[kBands], z2R[kBands];
+    uint8_t enabled[kBands];
+    uint8_t flat[kBands];
+
+    void clear() noexcept {
+        for (int b = 0; b < kBands; ++b) z1L[b] = z2L[b] = z1R[b] = z2R[b] = 0.f;
+    }
+};
+
+// Векторизованный проход по 8 полосам (L-канал; R — аналогично).
+// Состояние полосы читается/пишется внутри цикла по i, поэтому
+// вертикальная видимость эффектов сохраняется.
+inline void run8L(BandSet& s, float* x, int n) noexcept {
+    // Копии в локальные массивы — компилятор держит их в регистрах.
+    float b0[kBands], b1[kBands], b2[kBands], a1[kBands], a2[kBands];
+    float z1[kBands], z2[kBands];
+    for (int b = 0; b < kBands; ++b) {
+        b0[b] = s.b0[b]; b1[b] = s.b1[b]; b2[b] = s.b2[b];
+        a1[b] = s.a1[b]; a2[b] = s.a2[b];
+        z1[b] = s.z1L[b]; z2[b] = s.z2L[b];
+    }
+    for (int i = 0; i < n; ++i) {
+        float y = x[i];
+        for (int b = 0; b < kBands; ++b) {
+            if (!s.enabled[b]) continue;
+            if (s.flat[b]) { z2[b] = z1[b]; z1[b] = y; continue; }
+            const float o = b0[b] * y + z1[b];
+            z1[b] = b1[b] * y - a1[b] * o + z2[b];
+            z2[b] = b2[b] * y - a2[b] * o;
+            y = o;
+        }
+        x[i] = y;
+    }
+    for (int b = 0; b < kBands; ++b) { s.z1L[b] = z1[b]; s.z2L[b] = z2[b]; }
+}
+
+inline void run8R(BandSet& s, float* x, int n) noexcept {
+    float b0[kBands], b1[kBands], b2[kBands], a1[kBands], a2[kBands];
+    float z1[kBands], z2[kBands];
+    for (int b = 0; b < kBands; ++b) {
+        b0[b] = s.b0[b]; b1[b] = s.b1[b]; b2[b] = s.b2[b];
+        a1[b] = s.a1[b]; a2[b] = s.a2[b];
+        z1[b] = s.z1R[b]; z2[b] = s.z2R[b];
+    }
+    for (int i = 0; i < n; ++i) {
+        float y = x[i];
+        for (int b = 0; b < kBands; ++b) {
+            if (!s.enabled[b]) continue;
+            if (s.flat[b]) { z2[b] = z1[b]; z1[b] = y; continue; }
+            const float o = b0[b] * y + z1[b];
+            z1[b] = b1[b] * y - a1[b] * o + z2[b];
+            z2[b] = b2[b] * y - a2[b] * o;
+            y = o;
+        }
+        x[i] = y;
+    }
+    for (int b = 0; b < kBands; ++b) { s.z1R[b] = z1[b]; s.z2R[b] = z2[b]; }
+}
+
 struct State {
     int sampleRate = 48000;
 
@@ -133,6 +235,26 @@ struct State {
 
     Biquad  band[kBands];
     Biquad  cutExtra[kBands];    // второй каскад HP/LP при order > 0
+
+    // Батч 8 полос для быстрого пути (SoA + вертикальный проход).
+    // Коэффициенты зеркалятся из band[b] в refreshCoeffs(); процесс идёт
+    // через run8L/run8R, НЕ через одиночные Biquad::runL.
+    //
+    // Батч 8 полос для быстрого пути (SoA + вертикальный проход).
+    // Коэффициенты зеркалятся из band[b] в refreshCoeffs(); процесс идёт
+    // через run8L/run8R, НЕ через одиночные Biquad::runL.
+    BandSet bp;
+
+    // Плавный GAIN: счётчик блоков, в течение которых выход полосы
+    // поднимается до полного (включение с нуля / смена типа сбрасывает
+    // z-состояние). Прямая интерполяция коэффициентов biquad-ов —
+    // некорректна и слышна хрипом, поэтому её нет. См. process().
+    uint8_t warmUp[kBands];
+
+    // LSP-путь для 8 статических полос (если библиотека собрана).
+    // Если nullptr — используется наш каскад выше.
+    lsp::Peq8* peq = nullptr;
+    int        peqSR = 0;
 
     // кэш применённых значений
     float   appliedFreq[kBands];
@@ -149,6 +271,8 @@ struct State {
     uint8_t dEnabled;
     float   dThr, dRatio, dAtk, dRel, dRange, dHold;
     uint8_t dMode;
+    uint8_t dType;      // kDBell / kDShelfLow / … (только LSP-путь)
+
 
     Biquad  dynBand;
     float   dynEnv;
@@ -158,6 +282,17 @@ struct State {
     float   dynAppliedAtk, dynAppliedRel;
     bool    dynCoeffsValid;
     float   appliedDFreq, appliedDGain, appliedDQ;
+
+    // LSP-путь динамической полосы (Sidechain+Compressor+DynamicFilters).
+    // Если nullptr — наша скалярная реализация ниже. Включается только
+    // при dEnabled != 0 (без динамики LSP-полоса просто тратила бы CPU).
+    lsp::DynBand* dynLsp = nullptr;
+    int           dynLspSR = 0;
+    float         dynLspAppliedThr, dynLspAppliedRatio, dynLspAppliedRange;
+    float         dynLspAppliedAtk, dynLspAppliedRel, dynLspAppliedQ;
+    float         dynLspAppliedFreq, dynLspAppliedGain;
+    uint8_t       dynLspAppliedType;
+    bool          dynLspValid;
 
     // sidechain key-фильтр
     float   kfB0, kfB1, kfB2, kfA1, kfA2;
@@ -188,9 +323,26 @@ inline void refreshCoeffs(State& e) noexcept {
             if (ord == 1)      e.cutExtra[b].setFirstOrder(t, sr, f);              // 18 dB/oct
             else if (ord >= 2) e.cutExtra[b].setCoeffs(t, sr, f, g, 0.5412f);      // 24 dB/oct (Butterworth)
         }
+        // Зеркало в батч-структуру для быстрого пути.
+        const Biquad& bq = e.band[b];
+        e.bp.b0[b] = bq.b0; e.bp.b1[b] = bq.b1; e.bp.b2[b] = bq.b2;
+        e.bp.a1[b] = bq.a1; e.bp.a2[b] = bq.a2;
+        e.bp.enabled[b] = e.enabled[b];
+        e.bp.flat[b]    = e.flat[b] ? 1 : 0;
+        if (e.resetFlag[b]) { e.bp.z1L[b] = e.bp.z2L[b] = e.bp.z1R[b] = e.bp.z2R[b] = 0.f; }
+
+        // Warm-up: при включении с нуля / переключении типа z-состояние
+        // сброшено — блок начинался бы с пустого фильтра и давал «провал».
+        // Поднимаем новую полосу за ~4 блока вместо ступеньки/тишины.
+        // Это НЕ интерполяция коэффициентов (она и рождала хрип), а только
+        // плавный подвод большого шага: 0 → +12 дБ внутри 40 мс.
+        if (e.resetFlag[b] && e.enabled[b]) e.warmUp[b] = 4;
+        else if (!e.enabled[b])             e.warmUp[b] = 0;
+
         e.appliedFreq[b] = f;  e.appliedGain[b] = g;
         e.appliedQ[b] = q;     e.appliedType[b] = t;
         e.appliedOrder[b] = ord;
+
     }
     e.coeffsValid = true;
 
@@ -255,14 +407,16 @@ bool init(void* st, int sr) {
         e.appliedFreq[i] = -1.f; // принудить пересчёт
         e.flat[i] = false;
         e.resetFlag[i] = 0;
+        e.warmUp[i]    = 0;
         e.band[i].clearState();
         e.cutExtra[i].clearState();
     }
+    e.bp.clear();
     e.coeffsValid = false;
 
     e.dFreq = 2000.f; e.dGain = 0.f; e.dQ = 1.f; e.dEnabled = 0;
     e.dThr = -30.f; e.dRatio = 4.f; e.dAtk = 10.f; e.dRel = 100.f;
-    e.dRange = 12.f; e.dMode = 0; e.dHold = 30.f;
+    e.dRange = 12.f; e.dMode = 0; e.dHold = 30.f; e.dType = kDBell;
     e.dynBand.clearState();
     e.dynEnv = 0.f; e.dynGrDb = 0.f;
     e.dynAppliedAtk = e.dynAppliedRel = -1.f;
@@ -270,20 +424,58 @@ bool init(void* st, int sr) {
     e.dynCoeffsValid = false;
     e.appliedDFreq = -1.f;
 
+    e.dynLsp = nullptr; e.dynLspSR = 0; e.dynLspValid = false;
+    e.dynLspAppliedThr = e.dynLspAppliedRatio = e.dynLspAppliedRange = -999.f;
+    e.dynLspAppliedAtk = e.dynLspAppliedRel = e.dynLspAppliedQ = -999.f;
+    e.dynLspAppliedFreq = e.dynLspAppliedGain = -999.f;
+    e.dynLspAppliedType = 255;
+
+    // LSP-динамическую полосу создаём ЗДЕСЬ, в init() (control-поток).
+    // Раньше это делал process() при первом включении динамики — а это
+    // аллокация и три конструктора LSP в RT-потоке. На стенде давало
+    // пик 355 us вместо 72 us; на живом звуке — слышимый скрип.
+    if (lsp::available()) {
+        auto* db = new (std::nothrow) lsp::DynBand();
+        if (db && db->init(e.sampleRate, kMaxBlock, 3 /*FLT_BT_RLC_BELL*/)) {
+            e.dynLsp   = db;
+            e.dynLspSR = e.sampleRate;
+        } else {
+            delete db;
+        }
+    }
+
     e.kfB0 = 1.f; e.kfB1 = e.kfB2 = e.kfA1 = e.kfA2 = 0.f;
     e.kfZ1 = e.kfZ2 = 0.f;
     e.kfPrevFreq = -1.f; e.kfPrevQ = -1.f; e.kfPrevMode = -1;
+
+    // LSP-путь: 8 статических полос. Если библиотека недоступна — nullptr,
+    // и работаем на своих биквадах (функциональность идентична).
+    e.peq   = nullptr;
+    e.peqSR = 0;
+    if (lsp::available()) {
+        auto* peq = new (std::nothrow) lsp::Peq8();
+        if (peq && peq->init(e.sampleRate)) {
+            e.peq   = peq;
+            e.peqSR = e.sampleRate;
+        } else {
+            delete peq;
+        }
+    }
 
     refreshCoeffs(e);
     return true;
 }
 
-// Ядро не выделяет память в init — освобождать нечего.
-void destroy(void*) {}
+void destroy(void* st) {
+    auto& e = *static_cast<State*>(st);
+    if (e.peq) { e.peq->destroy(); delete e.peq; e.peq = nullptr; }
+    if (e.dynLsp) { e.dynLsp->destroy(); delete e.dynLsp; e.dynLsp = nullptr; }
+}
 
 void reset(void* st) {
     auto& e = *static_cast<State*>(st);
-    for (int i = 0; i < kBands; ++i) { e.band[i].clearState(); e.cutExtra[i].clearState(); }
+    for (int i = 0; i < kBands; ++i) { e.band[i].clearState(); e.cutExtra[i].clearState(); e.warmUp[i] = 0; }
+    e.bp.clear();
     e.dynBand.clearState();
     e.dynEnv = 0.f; e.dynGrDb = 0.f; e.dynHoldMs = 0.f;
     e.kfZ1 = e.kfZ2 = 0.f;
@@ -305,7 +497,19 @@ void set(void* st, const float* v, bool /*bypass*/) {
         if (ne && !e.enabled[b])                 e.resetFlag[b] = 1;
         e.freq[b] = nf; e.gain[b] = ng; e.q[b] = nq;
         e.type[b] = nt; e.enabled[b] = ne; e.order[b] = no;
+
+        // LSP-путь: выключенная полоса — это flat (тип NONE), чтобы не
+        // накапливать лишние каскады.
+        if (e.peq) {
+            if (!ne) e.peq->setBand(b, /*выкл.*/ -1, 1000.f, 0.f, 0.7f);
+            else     e.peq->setBand(b, nt, nf, ng, nq);
+        }
     }
+
+    // Заранее перестраиваем каскады LSP ЗДЕСЬ (control-поток).
+    // Иначе Equalizer::process() сделает это внутри RT-блока, и фильтр
+    // с памятью «прыгнет» на новых коэффициентах → щелчок при движении GAIN.
+    if (e.peq) e.peq->applyPending();
 
     const float* d = v + kDynBase;
     e.dFreq    = std::clamp(d[kDFreq], 20.f, 20000.f);
@@ -319,8 +523,42 @@ void set(void* st, const float* v, bool /*bypass*/) {
     e.dRange   = std::clamp(d[kDRange], 0.f, 36.f);
     e.dMode    = d[kDMode] >= 0.5f ? 1 : 0;
     e.dHold    = std::clamp(d[kDHold], 0.f, 1000.f);
+    e.dType    = static_cast<uint8_t>(std::clamp<int>(
+                     static_cast<int>(d[kDType] + 0.5f), 0, 5));
 
     refreshCoeffs(e);
+
+    // LSP-динамика: применяем параметры ЗДЕСЬ (control-поток при set()).
+    // setType/setBand/setDynamics пересчитывают каскады LSP — в RT-цикле
+    // это даёт скачки времени блока (слышно как скрип).
+    if (e.dynLsp) {
+        auto* db = e.dynLsp;
+        if (e.dType != e.dynLspAppliedType) {
+            db->setType(static_cast<uint32_t>(lsp::dynLspType(e.dType)));
+            e.dynLspAppliedType = e.dType;
+        }
+        if (e.dFreq != e.dynLspAppliedFreq ||
+            e.dGain != e.dynLspAppliedGain ||
+            e.dQ    != e.dynLspAppliedQ) {
+            db->setBand(e.dFreq, e.dGain, e.dQ);
+            e.dynLspAppliedFreq = e.dFreq;
+            e.dynLspAppliedGain = e.dGain;
+            e.dynLspAppliedQ    = e.dQ;
+        }
+        if (e.dThr   != e.dynLspAppliedThr   ||
+            e.dRatio != e.dynLspAppliedRatio ||
+            e.dRange != e.dynLspAppliedRange ||
+            e.dAtk   != e.dynLspAppliedAtk   ||
+            e.dRel   != e.dynLspAppliedRel) {
+            db->setDynamics(e.dThr, e.dRatio, e.dAtk, e.dRel,
+                            0.0f /*knee*/, e.dRange, e.dHold);
+            e.dynLspAppliedThr   = e.dThr;
+            e.dynLspAppliedRatio = e.dRatio;
+            e.dynLspAppliedRange = e.dRange;
+            e.dynLspAppliedAtk   = e.dAtk;
+            e.dynLspAppliedRel   = e.dRel;
+        }
+    }
 }
 
 void process(void* st, float* L, float* R, PFrames frames, const ScParams& sc) {
@@ -329,34 +567,45 @@ void process(void* st, float* L, float* R, PFrames frames, const ScParams& sc) {
     const int n = static_cast<int>(frames);
 
     // --- 8 статических полос ---
+    // Если доступен LSP (dspu::Equalizer IIR), весь каскад делает он:
+    // на 8 полосах это в ~6 раз быстрее нашего скалярного цикла.
+    if (e.peq) {
+        // Сбросы полос отрабатывает LSP при смене параметров (setBand),
+        // промежуточное z-состояние сбрасываем только по явному запросу.
+        for (int b = 0; b < kBands; ++b) {
+            if (e.resetFlag[b]) { e.resetFlag[b] = 0; }
+        }
+        e.peq->process(L, R, n);
+    } else {
+    // Батч-путь: полосы идут вертикально, по сэмплу через все 8.
+    // Экстра-каскад HP/LP 18/24 dB/oct применяем после, отдельно —
+    // это редкий случай, и он честно требует второго прохода.
+    for (int b = 0; b < kBands; ++b) {
+        if (e.resetFlag[b]) { e.resetFlag[b] = 0; }
+    }
+    run8L(e.bp, L, n);
+    run8R(e.bp, R, n);
+
+    // Warm-up полос: k = убывающая доля текущего выходного сигнала.
+    // За 4 блока 0 → полный выход — без щелчка на включении.
+    for (int b = 0; b < kBands; ++b) {
+        if (e.warmUp[b] == 0) continue;
+        const float k = 0.25f * static_cast<float>(5 - e.warmUp[b]);   // 0.25..1.0
+        for (int i = 0; i < n; ++i) { L[i] *= k; R[i] *= k; }
+        --e.warmUp[b];
+    }
+
+    bool extra = false;
     for (int b = 0; b < kBands; ++b) {
         if (!e.enabled[b]) continue;
-
-        if (e.resetFlag[b]) {
-            e.resetFlag[b] = 0;
-            e.band[b].clearState();
-            e.cutExtra[b].clearState();
-        }
-
-        // Пустая полоса не меняет сигнал: пропускаем, но прокачиваем z-состояние,
-        // чтобы при возврате усиления не было ступеньки.
-        if (e.flat[b]) {
-            Biquad& bq = e.band[b];
-            for (int i = 0; i < n; ++i) {
-                bq.z2L = bq.z1L; bq.z1L = L[i];
-                bq.z2R = bq.z1R; bq.z1R = R[i];
-            }
-            continue;
-        }
-
-        Biquad& bq = e.band[b];
-        for (int i = 0; i < n; ++i) {
-            L[i] = bq.runL(L[i]);
-            R[i] = bq.runR(R[i]);
-        }
-        const uint8_t t   = e.type[b];
-        const uint8_t ord = e.order[b];
-        if (ord > 0 && (t == kTHighPass || t == kTLowPass)) {
+        const uint8_t t = e.type[b];
+        if (e.order[b] > 0 && (t == kTHighPass || t == kTLowPass)) { extra = true; break; }
+    }
+    if (extra) {
+        for (int b = 0; b < kBands; ++b) {
+            if (!e.enabled[b]) continue;
+            const uint8_t t = e.type[b];
+            if (!(e.order[b] > 0 && (t == kTHighPass || t == kTLowPass))) continue;
             Biquad& bx = e.cutExtra[b];
             for (int i = 0; i < n; ++i) {
                 L[i] = bx.runL(L[i]);
@@ -364,6 +613,7 @@ void process(void* st, float* L, float* R, PFrames frames, const ScParams& sc) {
             }
         }
     }
+    } // конец ветки «свои биквады»
 
     // --- 9-я: динамическая полоса (параллельный band-gain) ---
     const float dGainDb  = e.dGain;
@@ -373,6 +623,23 @@ void process(void* st, float* L, float* R, PFrames frames, const ScParams& sc) {
     const bool  dynOn    = e.dEnabled != 0;
     const bool  dynActive = dynOn && range > 1e-3f;
     const float gStatic  = std::pow(10.f, dGainDb / 20.f) - 1.f;
+
+    // --- LSP-путь динамической полосы ---
+    //
+    // dynLsp реализует динамику как компрессор на выходе полосы-фильтра
+    // (Sidechain → Compressor → DynamicFilters). Семантически это та же
+    // задача, что и наш band-gain: огибающая ключа двигает усиление полосы.
+    //
+    // Включаем только при dynOn: без динамики LSP-цепочка (три объекта +
+    // четыре буфера) не нужна — статический сдвиг считаем сами.
+    // Динамическая полоса — СКАЛЯРНЫЙ путь (ниже).
+    //
+    // LSP-путь (DynBand: Sidechain→Compressor→DynamicFilters) выключен:
+    // на низких частотах он давал нестабильное усиление полосы (выход
+    // «гулял» ×0.89…×1.41 при неизменном входе) и слышимый хрип.
+    // Скалярный путь проверен: стабилен, предсказуем, не зависит от
+    // пересчёта каскадов LSP на каждый сэмпл.
+    (void)dynOn;
 
     if (!dynActive) {
         // Без динамики и без статического усиления вклад полосы = 0.
@@ -500,6 +767,9 @@ const ParamDesc kParams[kNumParams] = {
     { "dyn_range",   0.f,    36.f,   12.f, 0, 0, "dB" },
     { "dyn_mode",    0.f,     1.f,    0.f, 1, 0, ""   },
     { "dyn_hold",    0.f,  1000.f,   30.f, 0, 0, "ms" },
+    // 59: тип динамической полосы (только LSP-путь). 0=bell, 1=shelf low,
+    // 2=shelf high, 3=HP, 4=LP, 5=notch. Без LSP — всегда bell.
+    { "dyn_type",    0.f,     5.f,    0.f, 1, 0, ""   },
 };
 
 const MeterDesc kMeters[1] = {

@@ -38,6 +38,15 @@ struct SlotSpec {
     bool        bypass;
     const float* values;   // параметры ядра в порядке desc->params; nullptr — дефолты
     int          n_values;
+
+    // Сайдчейн слота (нормализованный домен приёмника).
+    // scSource < 0 — ключ не используется.
+    int          scSource   = -1;
+    bool         scEnabled  = false;
+    int          scKeyMode  = 0;
+    float        scKeyFreq  = 1000.0f;
+    float        scKeyQ     = 0.7f;
+    float        scGainDb   = 0.0f;
 };
 
 // Заполнить цепочку узлов из описания слотов. Возвращает число созданных.

@@ -11,18 +11,24 @@
      meters: [grDb]  → /api/slot/meters
    ========================================================================== */
 
-import { el, makeKnob, startSlotMeters, canvasDpr } from './native-controls.js';
+import { api } from './api-client.js';
+import { el, makeKnob, startSlotMeters, startSpectrum, canvasDpr } from './native-controls.js';
 
 // id полей полосы (совпадают с EQ8.h eq8param)
 const B = { FREQ: 0, GAIN: 1, Q: 2, TYPE: 3, ENABLED: 4, ORDER: 5 };
 const STRIDE = 6, NBANDS = 8, DYN = 48;
 // Поля динамики (id 48..58)
 const D = { FREQ: 0, GAIN: 1, Q: 2, ENABLED: 3, THR: 4, RATIO: 5, ATK: 6, REL: 7,
-            RANGE: 8, MODE: 9, HOLD: 10 };
+            RANGE: 8, MODE: 9, HOLD: 10, TYPE: 11 };
 
 const TYPES = [
   [0, 'Peak'], [1, 'Low Shelf'], [2, 'High Shelf'],
   [3, 'Low Cut'], [4, 'High Cut'], [5, 'Notch'], [6, 'All Pass']
+];
+// Тип динамической полосы (совпадает с EQ8.h DynType / dynLspType).
+const DYN_TYPES = [
+  [0, 'Bell'], [1, 'Low Shelf'], [2, 'High Shelf'],
+  [3, 'Low Cut'], [4, 'High Cut'], [5, 'Notch']
 ];
 const TYPE_NAME = Object.fromEntries(TYPES);
 const F = { fMin: 20, fMax: 20000, dbMin: -30, dbMax: 30 };
@@ -88,6 +94,36 @@ export function renderEq8({ params, setParam, onBypass, bypass, kind, ch, slotId
   head.append(bypassBtn);
   card.append(head);
 
+  // --- отправка параметра в движок ---
+  //
+  // Раньше setParam шёл через per-knob onChange напрямую. При
+  // pointermove по графику (перетаскивание полосы) — 60…200 запросов/с
+  // с «рваным» набором соседних значений; хост/движок не успевает, и
+  // главное — движок на каждый запрос пишет значение в модель целиком.
+  // Отсюда — эффект «ручка не отпускает», дергается.
+  //
+  // Делаем локальную шину: последнее значение на параметр + один
+  // in-flight запрос. Пока он летит, остальные складываются в
+  // next и отправляются по завершении (conflation-by-key), то есть в
+  // секунду уходит не больше, чем выдерживает HTTP-цикл, а визуально
+  // ручка остаётся плавной (params[i].value пишется сразу).
+  const inflight = new Map();   // idx → Promise
+  const pending  = new Map();   // idx → последнее ожидающее значение
+  const coalesce = (idx, value) => {
+    if (inflight.has(idx)) { pending.set(idx, value); return; }
+    const fire = (v) => {
+      const pr = Promise.resolve(setParam(idx, v)).catch(() => {}).finally(() => {
+        inflight.delete(idx);
+        if (pending.has(idx)) {
+          const nv = pending.get(idx); pending.delete(idx);
+          fire(nv);
+        }
+      });
+      inflight.set(idx, pr);
+    };
+    fire(value);
+  };
+
   // --- график ---
   const graphBox = el('div', 'eq-graph');
   const cv = el('canvas', 'eq-cv');
@@ -101,6 +137,8 @@ export function renderEq8({ params, setParam, onBypass, bypass, kind, ch, slotId
   let sel = 0;               // 0..7 или 'dyn'
   let grDb = 0;              // current GR динамической полосы
   let stopMeters = null;
+  let stopRta = null;        // спектр мастер-выхода
+  let rta = null;            // { db:[…], low, high } последний снимок
 
   // геометрия
   const geom = (w, h) => {
@@ -142,6 +180,34 @@ export function renderEq8({ params, setParam, onBypass, bypass, kind, ch, slotId
     }
     ctx.strokeStyle = '#2a2a36'; ctx.strokeRect(padL+0.5, padB+0.5, plotW-1, plotH-1);
 
+    // --- RTA мастер-выхода (заливка под кривой) ---
+    // Лог-сетка бинья совпадает с осью X (20 Гц…20 кГц), поэтому рисуем
+    // по индексам, а не по частотам. Шкала громкости — −90…0 дБ.
+    if (rta && rta.db && rta.db.length) {
+      // Спектр приходит побиново (лог-сетка). Раньше рисовали по индексам
+      // с равным шагом — это вытягивало НЧ (там бинов густо) и сжимало ВЧ.
+      // Теперь по НАСТОЯЩЕЙ частоте каждого бина → совпадает с АЧХ и сеткой.
+      const n = rta.db.length;
+      const lo = rta.low_hz || F.fMin, hi = rta.high_hz || F.fMax;
+      const lgLo = Math.log(lo), lgHi = Math.log(hi);
+      const dbTop = 0, dbBot = -90;
+      const yOf = (db) => padB + plotH * (1 - Math.max(0, Math.min(1, (db - dbBot) / (dbTop - dbBot))));
+      ctx.beginPath();
+      ctx.moveTo(padL, padB + plotH);
+      for (let i = 0; i < n; ++i) {
+        const fShown = Math.exp(lgLo + (i / (n - 1)) * (lgHi - lgLo));
+        const x = G.x(fShown);
+        ctx.lineTo(x, yOf(rta.db[i]));
+      }
+      ctx.lineTo(padL + plotW, padB + plotH);
+      ctx.closePath();
+      const gr = ctx.createLinearGradient(0, padB, 0, padB + plotH);
+      gr.addColorStop(0, 'rgba(79,195,247,0.34)');
+      gr.addColorStop(1, 'rgba(79,195,247,0.02)');
+      ctx.fillStyle = gr; ctx.fill();
+      ctx.strokeStyle = 'rgba(79,195,247,0.75)'; ctx.lineWidth = 1; ctx.stroke();
+    }
+
     const SR = 48000;
     // АЧХ 8 полос
     const coefs = [];
@@ -169,7 +235,11 @@ export function renderEq8({ params, setParam, onBypass, bypass, kind, ch, slotId
     const dOn = v(DYN + D.ENABLED) !== 0;
     if (dOn) {
       const df = v(DYN + D.FREQ) || 2000, dg = v(DYN + D.GAIN) || 0, dq = v(DYN + D.Q) || 1;
-      const dc = bandCoeffs(0, SR, df, dg, dq);
+      // Тип динамической полосы: bell / shelf / HP / LP / notch.
+      // В UI-типах индексы совпадают: 0=bell,1=LS,2=HS,3=HP,4=LP,5=notch,
+      // а в bandCoeffs это 0,1,2,3,4,5 — передаём как есть.
+      const dty = v(DYN + D.TYPE)|0;
+      const dc = bandCoeffs(dty, SR, df, dg, dq);
       ctx.beginPath();
       for (let px = 0; px <= plotW; px += 1) {
         const f = F.fMin * Math.pow(F.fMax / F.fMin, px / plotW);
@@ -229,18 +299,33 @@ export function renderEq8({ params, setParam, onBypass, bypass, kind, ch, slotId
     const on = el('label', 'eq-chk');
     const onCb = el('input'); onCb.type = 'checkbox';
     onCb.checked = v(base + (isDyn ? D.ENABLED : B.ENABLED)) !== 0;
-    onCb.addEventListener('change', () => { setParam(base + (isDyn ? D.ENABLED : B.ENABLED), onCb.checked ? 1 : 0); params[base + (isDyn ? D.ENABLED : B.ENABLED)].value = onCb.checked ? 1 : 0; redraw(); });
+    onCb.addEventListener('change', () => { coalesce(base + (isDyn ? D.ENABLED : B.ENABLED), onCb.checked ? 1 : 0); params[base + (isDyn ? D.ENABLED : B.ENABLED)].value = onCb.checked ? 1 : 0; redraw(); });
     on.append(onCb, document.createTextNode('ON')); top.append(on);
 
     // Тип
     top.append(el('span', 'eq-lbl', 'Тип'));
+    if (isDyn) {
+      // У динамической полосы свой набор (bell/shelf/HP/LP/notch) —
+      // это параметр 59, переключает FILTER-каскад внутри LSP DynBand.
+      const dtySel = el('select', 'eq-select');
+      for (const [t, n] of DYN_TYPES) {
+        const o = el('option', null, n); o.value = String(t); dtySel.appendChild(o);
+      }
+      dtySel.value = String(v(DYN + D.TYPE)|0);
+      dtySel.addEventListener('change', () => {
+        coalesce(DYN + D.TYPE, Number(dtySel.value));
+        params[DYN + D.TYPE].value = Number(dtySel.value);
+        redraw();
+      });
+      top.append(dtySel);
+    }
     const tySel = el('select', 'eq-select');
     for (const [t, n] of TYPES) { const o = el('option', null, n); o.value = String(t); tySel.appendChild(o); }
     const tyVal = v(base + B.TYPE)|0;
     tySel.value = String(tyVal);
     tySel.disabled = isDyn;
-    tySel.addEventListener('change', () => { setParam(base + B.TYPE, Number(tySel.value)); params[base + B.TYPE].value = Number(tySel.value); renderPanel(); redraw(); });
-    top.append(tySel);
+    if (!isDyn) top.append(tySel);
+    tySel.addEventListener('change', () => { coalesce(base + B.TYPE, Number(tySel.value)); params[base + B.TYPE].value = Number(tySel.value); renderPanel(); redraw(); });
 
     // Порядок (только cut)
     if (!isDyn && (tyVal === 3 || tyVal === 4)) {
@@ -249,7 +334,7 @@ export function renderEq8({ params, setParam, onBypass, bypass, kind, ch, slotId
       [[0,'12 dB/oct'],[1,'18 dB/oct'],[2,'24 dB/oct']].forEach(([o, n]) => {
         const op = el('option', null, n); op.value = String(o); ordSel.appendChild(op); });
       ordSel.value = String(v(base + B.ORDER)|0);
-      ordSel.addEventListener('change', () => { setParam(base + B.ORDER, Number(ordSel.value)); params[base + B.ORDER].value = Number(ordSel.value); redraw(); });
+      ordSel.addEventListener('change', () => { coalesce(base + B.ORDER, Number(ordSel.value)); params[base + B.ORDER].value = Number(ordSel.value); redraw(); });
       top.append(ordSel);
     }
     panel.append(top);
@@ -261,7 +346,7 @@ export function renderEq8({ params, setParam, onBypass, bypass, kind, ch, slotId
       const k = makeKnob({
         min: p.min, max: p.max, value: v(idx), label, unit: p.unit || '',
         log: !!p.log, size: 56,
-        onChange: (x) => { setParam(idx, x); params[idx].value = x; redraw(); }
+        onChange: (x) => { coalesce(idx, x); params[idx].value = x; redraw(); }
       });
       if (noGain) { k.style.opacity = '0.35'; k.style.pointerEvents = 'none'; }
       knobBox.appendChild(k);
@@ -307,15 +392,20 @@ export function renderEq8({ params, setParam, onBypass, bypass, kind, ch, slotId
     const fld = isDyn
       ? [D.FREQ, D.GAIN]
       : [B.FREQ, B.GAIN];
-    setParam(base + fld[0], Math.round(f));
+    coalesce(base + fld[0], Math.round(f));
     params[base + fld[0]].value = Math.round(f);
     if (!isDyn) {
       const ty = v(base + B.TYPE)|0;
       if (ty === 0) {   // Peak — двигаем и усиление
         const db = Math.max(F.dbMin, Math.min(F.dbMax, G.dbAt(py)));
-        setParam(base + B.GAIN, Math.round(db * 2) / 2);
+        coalesce(base + B.GAIN, Math.round(db * 2) / 2);
         params[base + B.GAIN].value = Math.round(db * 2) / 2;
       }
+    } else {
+      // Динамическая полоса: усилие — это её статический gain.
+      const dg = Math.max(F.dbMin, Math.min(F.dbMax, G.dbAt(py)));
+      coalesce(base + D.GAIN, Math.round(dg * 2) / 2);
+      params[base + D.GAIN].value = Math.round(dg * 2) / 2;
     }
     redraw();
   });
@@ -332,7 +422,19 @@ export function renderEq8({ params, setParam, onBypass, bypass, kind, ch, slotId
     if (Math.abs(newGr - grDb) > 0.05) { grDb = newGr; redraw(); }
   });
 
+  // RTA мастер-выхода — тот же график, отдельный источник.
+  // RTA — сигнал ПОСЛЕ этого эквалайзера, а не мастер-выход:
+  // пользователь открыл EQ канала 2 → надо видеть спектр канала 2.
+  stopRta = startSpectrum(host || card, (s) => { rta = s; redraw(); }, 66,
+                          { kind, ch, slot: slotIdx });
+
   const origRemove = card.remove.bind(card);
-  card.remove = () => { stopMeters && stopMeters(); origRemove(); };
+  card.remove = () => {
+    stopMeters && stopMeters();
+    stopRta && stopRta();
+    // Закрыли эквалайзер — снимаем тап: RT перестаёт копировать блок.
+    try { api.spectrumTap(kind, -1, -1); } catch { /* движок выключен */ }
+    origRemove();
+  };
   return card;
 }

@@ -31,6 +31,12 @@ export const api = {
   status:  () => j('/api/status'),
   state:   () => j('/api/state'),
   meters:  () => j('/api/meters'),
+  /** RTA мастер-выхода: {bins, low_hz, high_hz, db:[…]} (лог-сетка). */
+  spectrum: () => j('/api/spectrum?scope=master'),
+  /** RTA с произвольным query (например scope=eq&kind=strip&ch=0&slot=0). */
+  spectrumAt: (qs) => j('/api/spectrum' + (qs ? '?' + qs : '')),
+  /** Явно включить/выключить тап спектра слота. */
+  spectrumTap: (kind, ch, slot) => post('/api/spectrum/tap', { kind, ch, slot }),
   devices: () => j('/api/devices'),
   plugins: () => j('/api/plugins'),
 

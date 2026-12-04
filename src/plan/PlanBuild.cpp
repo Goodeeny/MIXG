@@ -23,16 +23,34 @@ DelayLine makeDelay(int size) {
     return d;
 }
 
+// domain — домен приёмника (kScDomainStrip/kScDomainBus). Сайдчейн слота
+// активен, только если он задан в ТОМ ЖЕ домене (кросс-доменные рёбра
+// запрещены: они дали бы зависимость порядка между фазами рендера).
 void collectSlots(const ModelArray<SlotModel, kMaxSlots>& slots, uint8_t count,
-                  SlotSpec* out, float* valueStorage) {
+                  SlotSpec* out, float* valueStorage, int domain) {
     for (uint8_t i = 0; i < count && i < kMaxSlots; ++i) {
         const SlotModel& sm = slots[i];
         float* vals = valueStorage + static_cast<size_t>(i) * kMaxKernelParams;
         const int nv = std::min<int>(sm.valueCount.load(std::memory_order_relaxed),
                                     kMaxKernelParams);
         for (int k = 0; k < nv; ++k) vals[k] = paramValue(sm.values[k]);
-        out[i] = SlotSpec{ sm.type.c_str(), paramFlag(sm.bypass),
-                           nv > 0 ? vals : nullptr, nv };
+
+        SlotSpec& spec = out[i];
+        spec.type     = sm.type.c_str();
+        spec.bypass   = paramFlag(sm.bypass);
+        spec.values   = nv > 0 ? vals : nullptr;
+        spec.n_values = nv;
+
+        const int scDomain = sm.scDomain.load(std::memory_order_relaxed);
+        const int scSrc    = sm.scSource.load(std::memory_order_relaxed);
+        const bool scOn    = paramFlag(sm.scEnabled) && scSrc >= 0 &&
+                             domain != kScDomainNone && scDomain == domain;
+        spec.scEnabled = scOn;
+        spec.scSource  = scOn ? scSrc : -1;
+        spec.scKeyMode = sm.scKeyMode.load(std::memory_order_relaxed);
+        spec.scKeyFreq = paramValue(sm.scKeyFreq);
+        spec.scKeyQ    = paramValue(sm.scKeyQ);
+        spec.scGainDb  = paramValue(sm.scGainDb);
     }
 }
 
@@ -42,10 +60,11 @@ void collectSlots(const ModelArray<SlotModel, kMaxSlots>& slots, uint8_t count,
 // нужна снаружи, в PlanCompiler, для цепочки мастера).
 void buildChain(ChainNode* nodes, int capacity,
                 const ModelArray<SlotModel, kMaxSlots>& slots, uint8_t count,
-                int sampleRate, int period, int* chainCount, int* latency) {
+                int sampleRate, int period, int* chainCount, int* latency,
+                int domain) {
     SlotSpec specs[kMaxSlots];
     float    values[static_cast<size_t>(kMaxSlots) * kMaxKernelParams]{};
-    collectSlots(slots, count, specs, values);
+    collectSlots(slots, count, specs, values, domain);
     *chainCount = fillChain(nodes, capacity, specs, count, sampleRate, period);
     *latency    = chainLatency(nodes, *chainCount);
 }
@@ -110,10 +129,16 @@ void buildStrip(const StripModel& src, StripNodeState& dst, int stripId,
     dst.preR  = allocFrames(frames);
     dst.postL = allocFrames(frames);
     dst.postR = allocFrames(frames);
+    // Буфер ключа: каждый канал создаёт его всегда — на него могут ссылаться
+    // чужие сайдчейны. Плата — 0.25 КБ на канал при блоке 64.
+    dst.scKey = allocFrames(frames);
+    // Тап спектра — всегда, но копирование идёт только при tapBuf ≠ nullptr.
+    dst.tapBuf  = allocFrames(frames);
+    dst.tapSlot = -1;
 
     buildChain(dst.chain, kMaxSlots, src.slots,
                src.slotCount.load(std::memory_order_relaxed), sampleRate, frames,
-               &dst.chainCount, &dst.ownLatency);
+               &dst.chainCount, &dst.ownLatency, kScDomainStrip);
 }
 
 void buildBus(const BusModel& src, BusNodeState& dst, int busId,
@@ -139,10 +164,13 @@ void buildBus(const BusModel& src, BusNodeState& dst, int busId,
 
     dst.busL = allocFrames(frames);
     dst.busR = allocFrames(frames);
+    dst.scKey = allocFrames(frames);
+    dst.tapBuf  = allocFrames(frames);
+    dst.tapSlot = -1;
 
     buildChain(dst.chain, kMaxSlots, src.slots,
                src.slotCount.load(std::memory_order_relaxed), sampleRate, frames,
-               &dst.chainCount, &dst.ownLatency);
+               &dst.chainCount, &dst.ownLatency, kScDomainBus);
 }
 
 void buildOut(const OutputModel& src, OutputNodeState& dst, int sampleRate) {
@@ -171,7 +199,7 @@ void buildAux(const AuxModel& src, AuxNodeState& dst, int auxId,
 
     buildChain(dst.chain, kMaxSlots, src.slots,
                src.slotCount.load(std::memory_order_relaxed), sampleRate, frames,
-               &dst.chainCount, &dst.ownLatency);
+               &dst.chainCount, &dst.ownLatency, kScDomainNone);
 }
 
 void buildFx(const FxModel& src, FxNodeState& dst, int fxId,
@@ -192,7 +220,7 @@ void buildFx(const FxModel& src, FxNodeState& dst, int fxId,
 
     buildChain(dst.chain, kMaxSlots, src.slots,
                src.slotCount.load(std::memory_order_relaxed), sampleRate, frames,
-               &dst.chainCount, &dst.ownLatency);
+               &dst.chainCount, &dst.ownLatency, kScDomainNone);
 }
 
 } // namespace mixg::detail

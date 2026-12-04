@@ -10,6 +10,9 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 
 option(MIXG_SANITIZE "Build tests with address+undefined sanitizers" OFF)
+option(MIXG_LSP_DSP   "Use lsp-dsp-units for EQ8 (fast path, static link)" OFF)
+# Путь к собранному lsp-dsp-units (см. tools/lsp/fetch_lsp.sh).
+set(MIXG_LSP_DSP_ROOT "/tmp/lsp-dspu" CACHE PATH "lsp-dsp-units build tree")
 option(MIXG_TSAN     "Build tests with thread sanitizer" OFF)
 
 find_package(PkgConfig REQUIRED)
@@ -19,6 +22,7 @@ pkg_check_modules(ALSA REQUIRED alsa)
 add_library(mixg_rt STATIC
     src/alsa/AlsaEngine.cpp
     src/dsp/EQ8.cpp
+    src/dsp/LspDsp.cpp
     src/dsp/Gate.cpp
     src/dsp/Compressor.cpp
     src/dsp/Delay.cpp
@@ -36,6 +40,7 @@ add_library(mixg_rt STATIC
     src/clap/ClapKernel.cpp
     src/plan/PlanCompiler.cpp
     src/core/DeferredFree.cpp
+    src/core/Spectrum.cpp
 )
 target_include_directories(mixg_rt
     PUBLIC  ${CMAKE_CURRENT_SOURCE_DIR}/src
@@ -43,6 +48,27 @@ target_include_directories(mixg_rt
             ${CMAKE_CURRENT_SOURCE_DIR}/extern/clap/include
 )
 target_link_libraries(mixg_rt PUBLIC ${ALSA_LIBRARIES} ${CMAKE_DL_LIBS})
+
+# ---------- Опционально: LSP DSP (ускорение EQ8) ----------
+if(MIXG_LSP_DSP)
+    set(_lspu "${MIXG_LSP_DSP_ROOT}")
+    set(_lspu_lib "${_lspu}/.build/target/lsp-dsp-units/liblsp-dsp-units-1.0.39.a")
+    if(NOT EXISTS "${_lspu_lib}")
+        message(FATAL_ERROR
+            "MIXG_LSP_DSP=ON, но нет ${_lspu_lib}.\n"
+            "Соберите: sh tools/lsp/fetch_lsp.sh")
+    endif()
+    target_compile_definitions(mixg_rt PUBLIC MIXG_HAVE_LSP_DSP=1)
+    target_include_directories(mixg_rt PRIVATE
+        "${_lspu}/modules/lsp-common-lib/include"
+        "${_lspu}/modules/lsp-dsp-lib/include"
+        "${_lspu}/include")
+    # Статическая линковка ОБЯЗАТЕЛЬНА: в .so таблица указателей dsp-lib
+    # локальна для библиотеки, и dsp::init() снаружи её не заполняет.
+    target_link_libraries(mixg_rt PUBLIC
+        "${_lspu_lib}" sndfile expat)
+    message(STATUS "MIXG: LSP DSP включён (${_lspu_lib})")
+endif()
 target_compile_options(mixg_rt PRIVATE
     -fno-exceptions
     -fno-rtti
@@ -96,9 +122,15 @@ function(mixg_add_test name source)
 endfunction()
 
 mixg_add_test(mixg_bench      tests/bench.cpp)
+mixg_add_test(mixg_prof       tests/prof.cpp)
 mixg_add_test(mixg_eq8_test   tests/eq8_test.cpp)
 mixg_add_test(mixg_gate_test  tests/gate_test.cpp)
 mixg_add_test(mixg_comp_test  tests/comp_test.cpp)
+mixg_add_test(mixg_sidechain_test tests/sidechain_test.cpp)
+mixg_add_test(mixg_sidechain_routing_test tests/sidechain_routing_test.cpp)
+mixg_add_test(mixg_dynband_test tests/dynband_test.cpp)
+mixg_add_test(mixg_spectrum_test tests/spectrum_test.cpp)
+mixg_add_test(mixg_spectrum_tap_test tests/spectrum_tap_test.cpp)
 mixg_add_test(mixg_plan_test  tests/plan_test.cpp)
 mixg_add_test(mixg_fastpath_test tests/fastpath_test.cpp)
 mixg_add_test(mixg_pdc_test     tests/pdc_test.cpp)

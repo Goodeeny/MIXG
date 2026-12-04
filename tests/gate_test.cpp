@@ -121,6 +121,28 @@ int main() {
         CHECK(gr < -40.f, "sidechain must close gate on quiet key");
     }
 
+    // 6) Дефолтная конфигурация (zone=0, hyst=0): громкий сигнал, затем тихий.
+    //    Регрессия: раньше индекс кривой вырождался в gain=1 на всём диапазоне
+    //    выше порога, а release-коэффициент применялся раз в блок (вместо
+    //    раз в сэмпл), поэтому env залипал и гейт НИКОГДА не закрывался.
+    {
+        std::vector<float> st;
+        setup(st, -20.f, 60.f, 1.f, 20.f, 0.f, 0.f, 0.f);
+        const int n = 512;
+        std::vector<float> L(n), R(n);
+        float gr = 0.f;
+        for (int b = 0; b < 80; ++b) {
+            const float amp = b < 10 ? 0.5f : 0.001f;   // 10 блоков громко → тихо
+            for (int i = 0; i < n; ++i) { L[i] = amp * std::sin(0.2f * i); R[i] = L[i]; }
+            gateDesc().process(st.data(), L.data(), R.data(), n, sc);
+            gr = gateDesc().meter(st.data(), gateparam::kMeterGr);
+        }
+        const float open = gateDesc().meter(st.data(), gateparam::kMeterOpen);
+        std::printf("gate defaults (zone=0,hyst=0): GR %.1f dB open %.0f (expect closed)\n", gr, open);
+        CHECK(gr < -40.f, "default gate must close on quiet signal");
+        CHECK(open < 0.5f, "default gate must report closed");
+    }
+
     if (failures == 0) std::printf("Gate: all tests passed\n");
     else std::printf("Gate: %d failures\n", failures);
     return failures ? 1 : 0;

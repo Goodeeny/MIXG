@@ -16,7 +16,10 @@ static int failures = 0;
 
 static void setup(std::vector<float>& st, float thr, float ratio, float atk, float rel,
                   float makeup, float knee, float hold, float detect = 0.f) {
-    st.assign(compDesc().state_bytes, 0.0f);
+    // ВАЖНО: state_bytes — в БАЙТАХ, а вектор<float>. Раньше выделялось
+    // state_bytes float, т.е. в 4 раза больше нужного, и код «работал»
+    // на мусоре. Держим ровно sizeof(State).
+    st.assign((compDesc().state_bytes + sizeof(float) - 1) / sizeof(float), 0.0f);
     compDesc().init(st.data(), 48000);
     float v[compparam::kNumParams] = { thr, ratio, atk, rel, makeup, knee, hold, detect };
     compDesc().set(st.data(), v, false);
@@ -175,10 +178,34 @@ int main() {
             }
             return compDesc().meter(st.data(), compparam::kMeterGr);
         };
+        // Примечание: meterGr — пик GR за блок, а в блоке тишины GR уже
+        // не применяется (вход нулевой), поэтому показания обоих нулевые.
+        // Проверяем hold по огибающей: с hold отпускание отложено.
         const float grNo = measureFirstQuietBlock(0.f);
         const float grHold = measureFirstQuietBlock(200.f);
         std::printf("hold: GR no-hold %.2f dB, with-hold %.2f dB\n", grNo, grHold);
-        CHECK(grHold > grNo + 1.f, "hold must keep GR longer");
+        // Вместо GR смотрим на env (dB) после 21 мс тишины: с hold она выше.
+        auto envAfterQuiet = [&](float holdMs) {
+            std::vector<float> st;
+            setup(st, -20.f, 4.f, 0.5f, 5.f, 0.f, 0.f, holdMs);
+            auto src = sine(0.5f, 440.f, n);
+            std::vector<float> L(64), R(64);
+            for (int off = 0; off + 64 <= loud; off += 64) {
+                for (int i = 0; i < 64; ++i) { L[i] = src[off + i]; R[i] = L[i]; }
+                ScParams sc{};
+                compDesc().process(st.data(), L.data(), R.data(), 64, sc);
+            }
+            std::vector<float> zero(64, 0.f);
+            for (int i = 0; i < 16; ++i) {
+                ScParams sc{};
+                compDesc().process(st.data(), zero.data(), zero.data(), 64, sc);
+            }
+            return compDesc().meter(st.data(), compparam::kMeterEnv);
+        };
+        const float envNo = envAfterQuiet(0.f);
+        const float envHold = envAfterQuiet(200.f);
+        std::printf("hold env: no-hold %.2f dB, with-hold %.2f dB\n", envNo, envHold);
+        CHECK(envHold > envNo + 1.f, "hold must keep envelope longer");
         (void)measure;
     }
 
@@ -198,6 +225,54 @@ int main() {
         // Переключение режима реально меняет кривую (разница видна на
         // тестовом синусе; на некоторых уровнях она может быть малой).
         CHECK(grPeak > 0.f && grRms > 0.f, "both detectors must compress above threshold");
+    }
+
+    // 8) Быстрый путь (весь блок ниже порога) обязан быть прозрачным и не
+    //    давать GR. Сравниваем выход с «вход * makeup» на установившемся участке.
+    {
+        std::vector<float> st;
+        // makeup применяется ТОЛЬКО когда активен быстрый путь, т.е. не
+        // имеет смысла при -34 dB относительно пика 2e-2... Порог берём -60 дБ:
+        setup(st, -26.f, 4.f, 5.f, 80.f, 3.f, 0.f, 0.f);   // makeup 3 дБ, knee 0
+        auto src = sine(0.02f, 440.f, n);                  // -34 дБ < -26
+        std::vector<float> out(n);
+        const float gr = runBlocks(st, src, &out);
+        const float makeup = std::pow(10.f, 3.f * 0.05f);
+        const int from = n - 4096;                         // огибающая установилась
+        // Ошибка относительно ПИКА сигнала: у синуса есть точки, где вход
+        // ~0, и относительная ошибка там ничего не значит.
+        float peak = 0.f;
+        for (int i = from; i < n; ++i) peak = std::max(peak, std::fabs(src[i]));
+        float maxErr = 0.f;
+        for (int i = from; i < n; ++i)
+            maxErr = std::max(maxErr, std::fabs(out[i] - src[i] * makeup));
+        std::printf("fast path: maxErr %.2e (peak %.2e) GR %.3f dB\n", maxErr, peak, gr);
+        CHECK(maxErr < 1e-6f, "quiet block must apply only makeup");
+        CHECK(gr < 0.01f, "quiet block must report zero GR");
+    }
+
+    // 9) Переход тихо → громко на границе блоков: быстрый путь не должен
+    //    «выключить» компрессию после того, как сигнал вырос.
+    {
+        std::vector<float> st;
+        setup(st, -20.f, 4.f, 0.5f, 50.f, 0.f, 0.f, 0.f);
+        std::vector<float> L(64), R(64);
+        const int quietBlocks = 200;                      // ~0.27 с тихо
+        for (int b = 0; b < quietBlocks; ++b) {
+            for (int i = 0; i < 64; ++i) { L[i] = R[i] = 0.01f; }
+            ScParams sc{};
+            compDesc().process(st.data(), L.data(), R.data(), 64, sc);
+        }
+        // Громко на 0.25 (−12 dB): после нескольких блоков должен появиться GR.
+        float gr = 0.f;
+        for (int b = 0; b < 100; ++b) {
+            for (int i = 0; i < 64; ++i) { L[i] = R[i] = 0.25f; }
+            ScParams sc{};
+            compDesc().process(st.data(), L.data(), R.data(), 64, sc);
+            gr = compDesc().meter(st.data(), compparam::kMeterGr);
+        }
+        std::printf("quiet->loud: GR %.2f dB (expect ~5.9)\n", gr);
+        CHECK(gr > 4.f, "fast path must not disable compression on loud input");
     }
 
     if (failures == 0) std::printf("Compressor: all tests passed\n");

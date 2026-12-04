@@ -42,6 +42,10 @@ void freeBusFx(float*& L, float*& R, StereoDelay& pdc,
                ChainNode* chain, int& chainCount) noexcept;
 
 // Прогнать цепочку вставок in-place.
+//
+// Ключ для детекторных ядер планировщик уже положил в node.scBuf
+// (выровненный буфер источника, см. PlanNodes.h). Если scBuf == nullptr,
+// ядро работает по собственному сигналу.
 void runChain(ChainNode* chain, int count, float* L, float* R, PFrames n) noexcept;
 
 } // namespace mixg::detail

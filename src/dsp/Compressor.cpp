@@ -292,7 +292,9 @@ void process(void* st, float* L, float* R, PFrames frames, const ScParams& sc) {
                     e += tauA * d2;
                     if (e >= peak) { peak = e; hold = holdLen; }
                 }
+                // Ниже порога GR = 1, но makeup — тоже стерео.
                 L[i] *= makeup;
+                R[i] *= makeup;
             }
             c.env = e; c.peak = peak; c.holdCounter = hold;
             c.meterGr = 0.f;
@@ -354,7 +356,13 @@ void process(void* st, float* L, float* R, PFrames frames, const ScParams& sc) {
             // проще один log10 на блок по минимуму g (см. ниже).
             if (g < minG) minG = g;
         }
-        L[i] = L[i] * g * makeup;
+        // ВАЖНО: КОМПРЕССИЯ — СТЕРЕО. Детектор работает по моно-сумме, но
+        // усиление обязано применяться к ОБОИМ каналам одинаково — иначе
+        // левый канал сжимается, правый нет: стерео-разница, «хрип слева».
+        // (В Gate.cpp так и было, в Compressor.cpp — забыли правый.)
+        const float gain = g * makeup;
+        L[i] *= gain;
+        R[i] *= gain;
     }
 
     if (minG < 1.f)

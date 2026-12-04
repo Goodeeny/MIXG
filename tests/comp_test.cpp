@@ -275,6 +275,31 @@ int main() {
         CHECK(gr > 4.f, "fast path must not disable compression on loud input");
     }
 
+    // 10) Стерео-симметрия: L и R обязаны обрабатываться одинаково.
+    //     Был баг: process() умножал только L[i], R оставался необработанным
+    //     — отсюда «хрип в левом канале» при одинаковых L/R на входе.
+    {
+        std::vector<float> st;
+        setup(st, -20.f, 4.f, 1.f, 100.f, 0.f, 0.f, 0.f);
+        std::vector<float> L(64), R(64);
+        float maxDiff = 0.f;
+        for (int b = 0; b < 400; ++b) {
+            for (int i = 0; i < 64; ++i) {
+                const float x = 0.4f * std::sin(2.f * 3.14159265f * 220.f *
+                                    static_cast<float>(b * 64 + i) / 48000.f);
+                L[i] = x; R[i] = x;   // идентичные каналы
+            }
+            ScParams sc{};
+            compDesc().process(st.data(), L.data(), R.data(), 64, sc);
+            if (b > 50) {   // после прогрева баллистики
+                for (int i = 0; i < 64; ++i)
+                    maxDiff = std::max(maxDiff, std::fabs(L[i] - R[i]));
+            }
+        }
+        std::printf("stereo symmetry: max |L-R| = %.3e\n", maxDiff);
+        CHECK(maxDiff < 1e-6f, "compressor must process L and R identically");
+    }
+
     if (failures == 0) std::printf("Compressor: all tests passed\n");
     else std::printf("Compressor: %d failures\n", failures);
     return failures ? 1 : 0;

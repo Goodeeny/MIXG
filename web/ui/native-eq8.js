@@ -180,9 +180,10 @@ export function renderEq8({ params, setParam, onBypass, bypass, kind, ch, slotId
     }
     ctx.strokeStyle = '#2a2a36'; ctx.strokeRect(padL+0.5, padB+0.5, plotW-1, plotH-1);
 
-    // --- RTA мастер-выхода (заливка под кривой) ---
-    // Лог-сетка бинья совпадает с осью X (20 Гц…20 кГц), поэтому рисуем
-    // по индексам, а не по частотам. Шкала громкости — −90…0 дБ.
+    // --- RTA (заливка под кривой) ---
+    // Лог-сетка бинов совпадает с осью X (20 Гц…20 кГц). Шкала громкости
+    // RTA — −120…+6 дБ: живой сигнал микрофона часто −60…−100 дБ, при
+    // старом дне −90 дБ спектр уходил за край и был невидим.
     if (rta && rta.db && rta.db.length) {
       // Спектр приходит побиново (лог-сетка). Раньше рисовали по индексам
       // с равным шагом — это вытягивало НЧ (там бинов густо) и сжимало ВЧ.
@@ -190,7 +191,7 @@ export function renderEq8({ params, setParam, onBypass, bypass, kind, ch, slotId
       const n = rta.db.length;
       const lo = rta.low_hz || F.fMin, hi = rta.high_hz || F.fMax;
       const lgLo = Math.log(lo), lgHi = Math.log(hi);
-      const dbTop = 0, dbBot = -90;
+      const dbTop = 6, dbBot = -120;
       const yOf = (db) => padB + plotH * (1 - Math.max(0, Math.min(1, (db - dbBot) / (dbTop - dbBot))));
       ctx.beginPath();
       ctx.moveTo(padL, padB + plotH);
@@ -422,18 +423,17 @@ export function renderEq8({ params, setParam, onBypass, bypass, kind, ch, slotId
     if (Math.abs(newGr - grDb) > 0.05) { grDb = newGr; redraw(); }
   });
 
-  // RTA мастер-выхода — тот же график, отдельный источник.
-  // RTA — сигнал ПОСЛЕ этого эквалайзера, а не мастер-выход:
-  // пользователь открыл EQ канала 2 → надо видеть спектр канала 2.
-  stopRta = startSpectrum(host || card, (s) => { rta = s; redraw(); }, 66,
-                          { kind, ch, slot: slotIdx });
+  // RTA — сигнал ПОСЛЕ этого эквалайзера (для канала/шины — тап слота).
+  // У МАСТЕРА своего тапа нет: показываем мастер-выход (scope=master).
+  const rtaTarget = (kind === 'master') ? null : { kind, ch, slot: slotIdx };
+  stopRta = startSpectrum(host || card, (s) => { rta = s; redraw(); }, 66, rtaTarget);
 
   const origRemove = card.remove.bind(card);
   card.remove = () => {
     stopMeters && stopMeters();
     stopRta && stopRta();
-    // Закрыли эквалайзер — снимаем тап: RT перестаёт копировать блок.
-    try { api.spectrumTap(kind, -1, -1); } catch { /* движок выключен */ }
+    // Закрыли эквалайзер — снимаем тап (только для канала/шины).
+    if (kind !== 'master') { try { api.spectrumTap(kind, -1, -1); } catch { /* движок выключен */ } }
     origRemove();
   };
   return card;

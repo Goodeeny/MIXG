@@ -347,7 +347,7 @@ bool Session::recompileLocked(std::string& err) {
         Plan* np = live_.load(std::memory_order_relaxed);
         if (np && tch >= 0 && tsl >= 0 && tch < static_cast<int>(np->strips.size())) {
             StripNodeState& ns = np->strips[static_cast<size_t>(tch)];
-            if (tsl < ns.chainCount) { ns.tapSlot = tsl; spectrum_.tap().clear(); }
+            if (tsl < ns.chainCount) { ns.tapSlot.store(tsl, std::memory_order_relaxed); spectrum_.tap().clear(); }
         }
     }
 
@@ -430,7 +430,9 @@ void Session::pushSpectrum(Plan& p, int frames) noexcept {
     const int tapCh = tapCh_.load(std::memory_order_relaxed);
     if (tapCh >= 0 && tapCh < static_cast<int>(p.strips.size())) {
         const StripNodeState& s = p.strips[static_cast<size_t>(tapCh)];
-        if (s.tapBuf && s.tapSlot >= 0) spectrum_.tap().pushBlock(s.tapBuf, n);
+        if (s.tapBuf && s.tapSlot.load(std::memory_order_relaxed) >= 0) {
+            spectrum_.tap().pushBlock(s.tapBuf, n);
+        }
     } else if (tapCh == -2) {   // мастер-цепочка
         if (p.master.chainCount > 0) {
             // Для мастера спектр после всей его цепочки — это уже мастер-выход,
@@ -442,18 +444,27 @@ void Session::pushSpectrum(Plan& p, int frames) noexcept {
 
 bool Session::setSpectrumTap(const std::string& kind, int ch, int slot) {
     // Тап живёт только у стрипа и шины: у AUX/FX/мастера своего tapBuf нет.
-    // Выключение — любой kind с ch < 0.
     if (ch < 0 || slot < 0) { clearSpectrumTap(); return true; }
     if (kind != "strip" && kind != "bus") { clearSpectrumTap(); return false; }
 
-    Plan* p = planForWrite();
+    // pubMtx_ сериализует с controlLoop (recompileLocked публикует live_
+    // под ним). Без лока tapSlot мог попасть в СТАРЫЙ план, который RT
+    // уже не исполняет — спектр замирал, хотя API говорит «tap ок».
+    std::lock_guard<std::mutex> lk(pubMtx_);
+    Plan* p = live_.load(std::memory_order_acquire);
     if (!p) return false;
 
-    // Сначала снимаем старый тап (чтобы два не копировали одновременно).
+    // Повторный запрос того же источника — ничего не делаем (UI опрашивает
+    // ~15 Гц). ВАЖНО: проверять ДО снятия старого тапа ниже, иначе
+    // снимали бы свой же активный тап и не ставили его обратно.
+    const int prevCh   = tapCh_.load(std::memory_order_relaxed);
+    const int prevSlot = tapSlot_.load(std::memory_order_relaxed);
+    if (prevCh == ch && prevSlot == slot && prevCh >= 0) return true;
+
     const int old = tapCh_.load(std::memory_order_relaxed);
     if (old >= 0) {
-        if (old < static_cast<int>(p->strips.size())) p->strips[old].tapSlot = -1;
-        if (old < static_cast<int>(p->buses.size()))  p->buses[old].tapSlot  = -1;
+        if (old < static_cast<int>(p->strips.size())) p->strips[old].tapSlot.store(-1, std::memory_order_relaxed);
+        if (old < static_cast<int>(p->buses.size()))  p->buses[old].tapSlot.store(-1, std::memory_order_relaxed);
     }
 
     StripNodeState*  st = nullptr;
@@ -469,29 +480,35 @@ bool Session::setSpectrumTap(const std::string& kind, int ch, int slot) {
     const int count = st ? st->chainCount : bz->chainCount;
     if (slot >= count) return false;
 
-    // Повторный запрос того же источника — ничего не делаем: clear()
-    // обнулял snap на кажды GET UI'я (спектр мигал в −180 и не успевал
-    // накопиться). Сбрасываем только при реальной смене ч/слота.
-    const int prevCh   = tapCh_.load(std::memory_order_relaxed);
-    const int prevSlot = tapSlot_.load(std::memory_order_relaxed);
-    if (prevCh == ch && prevSlot == slot) return true;
-
-    if (st) { st->tapSlot = slot; }
-    else    { bz->tapSlot = slot; }
+    if (st) { st->tapSlot.store(slot, std::memory_order_relaxed); }
+    else    { bz->tapSlot.store(slot, std::memory_order_relaxed); }
 
     // Смена источника — старые накопления больше не про тот сигнал.
     spectrum_.tap().clear();
     tapCh_.store(ch, std::memory_order_release);
     tapSlot_.store(slot, std::memory_order_release);
+
+    // Под тем же локом записываем tapSlot в АКТУАЛЬНЫЙ live_ план — здесь
+    // он гарантированно тот, что видит RT (recompile тоже под pubMtx_).
+    if (Plan* lp = live_.load(std::memory_order_acquire)) {
+        if (kind == "strip" && ch < static_cast<int>(lp->strips.size())) {
+            StripNodeState& x = lp->strips[static_cast<size_t>(ch)];
+            if (slot < x.chainCount) x.tapSlot.store(slot, std::memory_order_relaxed);
+        } else if (kind == "bus" && ch < static_cast<int>(lp->buses.size())) {
+            BusNodeState& x = lp->buses[static_cast<size_t>(ch)];
+            if (slot < x.chainCount) x.tapSlot.store(slot, std::memory_order_relaxed);
+        }
+    }
     return true;
 }
 
 void Session::clearSpectrumTap() {
-    Plan* p = planForWrite();
+    std::lock_guard<std::mutex> lk(pubMtx_);
+    Plan* p = live_.load(std::memory_order_acquire);
     const int old = tapCh_.load(std::memory_order_relaxed);
     if (p && old >= 0) {
-        if (old < static_cast<int>(p->strips.size())) p->strips[old].tapSlot = -1;
-        if (old < static_cast<int>(p->buses.size()))  p->buses[old].tapSlot  = -1;
+        if (old < static_cast<int>(p->strips.size())) p->strips[old].tapSlot.store(-1, std::memory_order_relaxed);
+        if (old < static_cast<int>(p->buses.size()))  p->buses[old].tapSlot.store(-1, std::memory_order_relaxed);
     }
     tapCh_.store(-1, std::memory_order_release);
     tapSlot_.store(-1, std::memory_order_release);

@@ -133,7 +133,7 @@ struct StripNodeState {
     // Включение/выключение — атомарно, без пересборки плана: UI открыл
     // эквалайзер → выставил tapSlot и получил буфер из контрольной плана.
     float* tapBuf  = nullptr;   // nullptr = тап выключен, RT не копирует
-    int    tapSlot = -1;        // индекс слота, после которого снимается спектр
+    std::atomic<int> tapSlot{-1};  // индекс слота после которого снимается спектр (RT читает)
 
     int       chainCount = 0;
     ChainNode chain[kMaxSlots];
@@ -175,7 +175,7 @@ struct BusNodeState {
 
     // Тап для спектра слота (как у StripNodeState).
     float* tapBuf  = nullptr;
-    int    tapSlot = -1;
+    std::atomic<int> tapSlot{-1};
 
     float curGain = 1.0f;
     float curMute = 1.0f;

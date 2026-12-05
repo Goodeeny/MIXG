@@ -247,23 +247,29 @@ function nativePluginCard(type, { slot, onParam, onBypass } = {}) {
     cvWrap.style.cursor = 'ns-resize';
     cvWrap.style.touchAction = 'none';
     let dragStart = null;
-    cvWrap.addEventListener('pointerdown', e => {
-      e.preventDefault();
-      cvWrap.setPointerCapture(e.pointerId);
-      dragStart = { y: e.clientY, norm: toNorm(cur) };
-    });
-    cvWrap.addEventListener('pointermove', e => {
-      if (!dragStart) return;
+    const onMove = (e) => {
+      if (!dragStart || (dragStart.id !== undefined && e.pointerId !== undefined && e.pointerId !== dragStart.id)) return;
       // 200 px по вертикали = вся шкала; Shift — точная подстройка.
       const scale = e.shiftKey ? 1000 : 200;
       const n = Math.max(0, Math.min(1, dragStart.norm + (dragStart.y - e.clientY) / scale));
       cur = fromNorm(n);
       paint();
       onParam(i, cur);
+    };
+    const onUp = () => {
+      if (!dragStart) return; dragStart = null;
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+    };
+    cvWrap.addEventListener('pointerdown', e => {
+      if (e.button !== 0 && e.button !== undefined) return;
+      e.preventDefault();
+      dragStart = { y: e.clientY, norm: toNorm(cur), id: e.pointerId };
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+      window.addEventListener('pointercancel', onUp);
     });
-    const end = () => { dragStart = null; };
-    cvWrap.addEventListener('pointerup', end);
-    cvWrap.addEventListener('pointercancel', end);
   });
   card.appendChild(grid);
   return card;

@@ -77,18 +77,25 @@ export function makeKnob({ min, max, value, label = '', unit = '', log = false,
   };
 
   let drag = null;
-  cv.addEventListener('pointerdown', e => {
-    e.preventDefault(); cv.setPointerCapture(e.pointerId);
-    drag = { y: e.clientY, f: toFrac(v) };
-  });
-  cv.addEventListener('pointermove', e => {
-    if (!drag) return;
+  const onMove = (e) => {
+    if (!drag || (drag.id !== undefined && e.pointerId !== undefined && e.pointerId !== drag.id)) return;
     const f = Math.max(0, Math.min(1, drag.f + (drag.y - e.clientY) / 160));
     v = q(fromFrac(f)); draw(); onChange?.(v);
+  };
+  const onUp = () => {
+    if (!drag) return; drag = null;
+    window.removeEventListener('pointermove', onMove);
+    window.removeEventListener('pointerup', onUp);
+    window.removeEventListener('pointercancel', onUp);
+  };
+  cv.addEventListener('pointerdown', e => {
+    if (e.button !== 0 && e.button !== undefined) return;
+    e.preventDefault();
+    drag = { y: e.clientY, f: toFrac(v), id: e.pointerId };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
   });
-  const stop = () => { drag = null; };
-  cv.addEventListener('pointerup', stop);
-  cv.addEventListener('pointercancel', stop);
   cv.addEventListener('dblclick', () => { v = q(fromFrac(0.5)); draw(); onChange?.(v); });
 
   draw();

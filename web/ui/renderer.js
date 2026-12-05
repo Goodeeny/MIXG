@@ -83,20 +83,28 @@ function renderKnob(screen, b, value, onChange) {
 
   let drag = null;
   cv.style.cursor = 'ns-resize';
-  cv.addEventListener('pointerdown', e => {
-    e.preventDefault(); cv.setPointerCapture(e.pointerId);
-    drag = { y: e.clientY, n: clamp(norm, 0, 1) };
-  });
-  cv.addEventListener('pointermove', e => {
-    if (!drag) return;
+  const onMove = (e) => {
+    if (!drag || (drag.id !== undefined && e.pointerId !== undefined && e.pointerId !== drag.id)) return;
     const n = clamp(drag.n + (drag.y - e.clientY) / 140, 0, 1);
     v = min + n * (max - min);
     redraw();
     if (onChange) onChange(v);
+  };
+  const onUp = () => {
+    if (!drag) return;
+    drag = null;
+    window.removeEventListener('pointermove', onMove);
+    window.removeEventListener('pointerup', onUp);
+    window.removeEventListener('pointercancel', onUp);
+  };
+  cv.addEventListener('pointerdown', e => {
+    if (e.button !== 0 && e.button !== undefined) return;
+    e.preventDefault();
+    drag = { y: e.clientY, n: clamp(norm, 0, 1), id: e.pointerId };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
   });
-  const stop = () => { drag = null; };
-  cv.addEventListener('pointerup', stop);
-  cv.addEventListener('pointercancel', stop);
   return wrap;
 }
 
@@ -130,23 +138,33 @@ function renderFader(b, value, onChange) {
   window.addEventListener('resize', layout);
 
   let drag = null;
-  cap.addEventListener('pointerdown', e => {
-    e.preventDefault(); cap.setPointerCapture(e.pointerId);
-    const r = f.getBoundingClientRect();
-    drag = { off: e.clientY - r.top };
-  });
-  cap.addEventListener('pointermove', e => {
-    if (!drag) return;
+  // Тяга через window-listeners, а не setPointerCapture на cap: каптив
+  // терялся (элемент уходит из-под курсора / перерисовка) и движение
+  // фейдера обрывалось после первого пикселя. На window — не теряется.
+  const onMove = (e) => {
+    if (!drag || (drag.id !== undefined && e.pointerId !== undefined && e.pointerId !== drag.id)) return;
     const H = f.clientHeight || 200, pad = 10, usable = H - 2 * pad;
     const r = f.getBoundingClientRect();
     const frac = clamp((e.clientY - r.top - pad) / usable, 0, 1);
     v = max - frac * (max - min);
     layout();
     if (onChange) onChange(v);
+  };
+  const onUp = (e) => {
+    if (!drag) return;
+    drag = null;
+    window.removeEventListener('pointermove', onMove);
+    window.removeEventListener('pointerup', onUp);
+    window.removeEventListener('pointercancel', onUp);
+  };
+  cap.addEventListener('pointerdown', e => {
+    if (e.button !== 0 && e.button !== undefined) return;
+    e.preventDefault();
+    drag = { id: e.pointerId };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
   });
-  const stop = () => { drag = null; };
-  cap.addEventListener('pointerup', stop);
-  cap.addEventListener('pointercancel', stop);
   return f;
 }
 
@@ -268,9 +286,19 @@ function renderSlider(b, onChange) {
     return min + n * (max - min);
   };
   let drag = false;
-  s.addEventListener('pointerdown', e => { drag = true; s.setPointerCapture(e.pointerId); v = fromX(e.clientX); layout(); if (onChange) onChange(v); });
-  s.addEventListener('pointermove', e => { if (drag) { v = fromX(e.clientX); layout(); if (onChange) onChange(v); } });
-  s.addEventListener('pointerup', () => { drag = false; });
+  const onMove = (e) => { if (drag) { v = fromX(e.clientX); layout(); if (onChange) onChange(v); } };
+  const onUp = () => {
+    if (!drag) return; drag = false;
+    window.removeEventListener('pointermove', onMove);
+    window.removeEventListener('pointerup', onUp);
+    window.removeEventListener('pointercancel', onUp);
+  };
+  s.addEventListener('pointerdown', e => {
+    drag = true; v = fromX(e.clientX); layout(); if (onChange) onChange(v);
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+  });
   return s;
 }
 
@@ -316,19 +344,27 @@ function renderPanner(b, value, onChange) {
   window.addEventListener('resize', onResize);
 
   let drag = null;
-  cv.addEventListener('pointerdown', e => {
-    e.preventDefault(); cv.setPointerCapture(e.pointerId);
-    drag = { y: e.clientY, v: pan };
-  });
-  cv.addEventListener('pointermove', e => {
-    if (!drag) return;
+  const onMove = (e) => {
+    if (!drag || (drag.id !== undefined && e.pointerId !== undefined && e.pointerId !== drag.id)) return;
     pan = clamp(drag.v + (drag.y - e.clientY) / 70, -1, 1);
     draw();
     if (onChange) onChange(pan);
+  };
+  const onUp = () => {
+    if (!drag) return;
+    drag = null;
+    window.removeEventListener('pointermove', onMove);
+    window.removeEventListener('pointerup', onUp);
+    window.removeEventListener('pointercancel', onUp);
+  };
+  cv.addEventListener('pointerdown', e => {
+    if (e.button !== 0 && e.button !== undefined) return;
+    e.preventDefault();
+    drag = { y: e.clientY, v: pan, id: e.pointerId };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
   });
-  const stop = () => { drag = null; };
-  cv.addEventListener('pointerup', stop);
-  cv.addEventListener('pointercancel', stop);
   // Двойной клик — центр. Значение ОБЯЗАТЕЛЬНО уходит в движок, иначе
   // кнопка сбрасывалась только на экране, а в сессии оставался старый pan.
   cv.addEventListener('dblclick', () => {

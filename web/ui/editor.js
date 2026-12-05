@@ -278,14 +278,7 @@ export function buildPropertyPanel({ onAdd, onDelete, onDuplicate, onChanged, on
 
   const headEl = panel.querySelector('[data-drag]');
   let dragOff = null;
-  headEl.addEventListener('pointerdown', e => {
-    if (e.target.closest('button')) return;   // кнопки в шапке — не тащим
-    e.preventDefault();
-    headEl.setPointerCapture(e.pointerId);
-    const r = panel.getBoundingClientRect();
-    dragOff = { x: e.clientX - r.left, y: e.clientY - r.top };
-  });
-  headEl.addEventListener('pointermove', e => {
+  const onHeadMove = (e) => {
     if (!dragOff) return;
     // Держим окно в пределах экрана, чтобы его нельзя было потерять.
     const w = panel.offsetWidth, h = panel.offsetHeight;
@@ -295,10 +288,22 @@ export function buildPropertyPanel({ onAdd, onDelete, onDuplicate, onChanged, on
     panel.style.top = y + 'px';
     panel.style.right = 'auto';
     panel.style.bottom = 'auto';
+  };
+  const onHeadUp = () => {
+    if (!dragOff) return; dragOff = null;
+    window.removeEventListener('pointermove', onHeadMove);
+    window.removeEventListener('pointerup', onHeadUp);
+    window.removeEventListener('pointercancel', onHeadUp);
+  };
+  headEl.addEventListener('pointerdown', e => {
+    if (e.target.closest('button')) return;   // кнопки в шапке — не тащим
+    e.preventDefault();
+    const r = panel.getBoundingClientRect();
+    dragOff = { x: e.clientX - r.left, y: e.clientY - r.top };
+    window.addEventListener('pointermove', onHeadMove);
+    window.addEventListener('pointerup', onHeadUp);
+    window.addEventListener('pointercancel', onHeadUp);
   });
-  const endDrag = () => { dragOff = null; };
-  headEl.addEventListener('pointerup', endDrag);
-  headEl.addEventListener('pointercancel', endDrag);
 
   /* ---------- Открытие / закрытие ---------- */
   function openAt(clientX, clientY) {

@@ -371,18 +371,7 @@ export function renderEq8({ params, setParam, onBypass, bypass, kind, ch, slotId
 
   // --- жесты на графике: выбор/перетаскивание точки ---
   let drag = null;
-  cv.addEventListener('pointerdown', (e) => {
-    const r = cv.getBoundingClientRect();
-    const px = e.clientX - r.left, py = e.clientY - r.top;
-    let hit = null;
-    for (const p of pts) if (Math.hypot(p.x - px, p.y - py) < 12) { hit = p; break; }
-    if (!hit) return;
-    sel = hit.kind === 'dyn' ? 'dyn' : hit.b;
-    cv.setPointerCapture(e.pointerId);
-    drag = { p: hit };
-    renderPanel(); redraw();
-  });
-  cv.addEventListener('pointermove', (e) => {
+  const onMove = (e) => {
     if (!drag) return;
     const r = cv.getBoundingClientRect();
     const px = e.clientX - r.left, py = e.clientY - r.top;
@@ -390,9 +379,7 @@ export function renderEq8({ params, setParam, onBypass, bypass, kind, ch, slotId
     const f = Math.max(F.fMin, Math.min(F.fMax, G.fAt(px)));
     const isDyn = sel === 'dyn';
     const base = isDyn ? DYN : sel * STRIDE;
-    const fld = isDyn
-      ? [D.FREQ, D.GAIN]
-      : [B.FREQ, B.GAIN];
+    const fld = isDyn ? [D.FREQ, D.GAIN] : [B.FREQ, B.GAIN];
     coalesce(base + fld[0], Math.round(f));
     params[base + fld[0]].value = Math.round(f);
     if (!isDyn) {
@@ -403,16 +390,33 @@ export function renderEq8({ params, setParam, onBypass, bypass, kind, ch, slotId
         params[base + B.GAIN].value = Math.round(db * 2) / 2;
       }
     } else {
-      // Динамическая полоса: усилие — это её статический gain.
       const dg = Math.max(F.dbMin, Math.min(F.dbMax, G.dbAt(py)));
       coalesce(base + D.GAIN, Math.round(dg * 2) / 2);
       params[base + D.GAIN].value = Math.round(dg * 2) / 2;
     }
     redraw();
+  };
+  const onUp = () => {
+    if (!drag) return; drag = null;
+    window.removeEventListener('pointermove', onMove);
+    window.removeEventListener('pointerup', onUp);
+    window.removeEventListener('pointercancel', onUp);
+    renderPanel();
+  };
+  cv.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 && e.button !== undefined) return;
+    const r = cv.getBoundingClientRect();
+    const px = e.clientX - r.left, py = e.clientY - r.top;
+    let hit = null;
+    for (const p of pts) if (Math.hypot(p.x - px, p.y - py) < 12) { hit = p; break; }
+    if (!hit) return;
+    sel = hit.kind === 'dyn' ? 'dyn' : hit.b;
+    drag = { p: hit };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+    renderPanel(); redraw();
   });
-  const endDrag = () => { drag = null; renderPanel(); };
-  cv.addEventListener('pointerup', endDrag);
-  cv.addEventListener('pointercancel', endDrag);
 
   renderPanel();
   redraw();

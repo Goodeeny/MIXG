@@ -63,12 +63,7 @@ function sendStrip(source, level, { onChange, meterValue }) {
   };
 
   let drag = null;
-  cap.addEventListener('pointerdown', e => {
-    e.preventDefault();
-    cap.setPointerCapture(e.pointerId);
-    drag = true;
-  });
-  cap.addEventListener('pointermove', e => {
+  const onMove = (e) => {
     if (!drag) return;
     const H = fader.clientHeight || 220, pad = 12, usable = H - 2 * pad;
     const r = fader.getBoundingClientRect();
@@ -77,9 +72,21 @@ function sendStrip(source, level, { onChange, meterValue }) {
     // В самом низу — «выключено»: посыл уходит в kSendOffDb.
     if (v <= SEND_MIN + 0.5) v = SEND_MIN;
     layout(); showValue(); onChange?.(v);
+  };
+  const onUp = () => {
+    if (!drag) return; drag = null;
+    window.removeEventListener('pointermove', onMove);
+    window.removeEventListener('pointerup', onUp);
+    window.removeEventListener('pointercancel', onUp);
+  };
+  cap.addEventListener('pointerdown', e => {
+    if (e.button !== 0 && e.button !== undefined) return;
+    e.preventDefault();
+    drag = true;
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
   });
-  cap.addEventListener('pointerup', () => { drag = null; });
-  cap.addEventListener('pointercancel', () => { drag = null; });
   // Двойной клик — ноль дБ (обычное положение посыла).
   cap.addEventListener('dblclick', () => { v = 0; layout(); showValue(); onChange?.(v); });
 

@@ -352,7 +352,10 @@ function renderPanner(b, value, onChange) {
   // Панорама-ЛИНИЯ: тонкий горизонтальный слайдер (0 в центре), без кноба.
   if (b.props?.line) return renderPanLine(b, value, onChange);
   const wrap = el('div', 'panner-fill');
+  const lblL = el('span', 'pan-lr', 'L');
+  const lblR = el('span', 'pan-lr', 'R');
   const cv = el('canvas', 'panner-knob');
+  wrap.append(lblL, cv, lblR);
   let pan = value ?? 0;
   const getComputedColor = (name) => getComputedStyle(document.documentElement)
     .getPropertyValue(name).trim() || '#888';
@@ -448,7 +451,6 @@ function renderPanner(b, value, onChange) {
     draw();
     if (onChange) onChange(0);
   });
-  wrap.appendChild(cv);
   return wrap;
 }
 

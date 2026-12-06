@@ -34,7 +34,8 @@ body{background:radial-gradient(1400px 700px at 25% -15%, #1f2229 0%, var(--bg) 
        padding:calc(var(--u)*0.23) calc(var(--u)*0.23) 0;--fc:var(--a1)}
 .clip-row{display:flex;justify-content:flex-start;width:100%;height:calc(var(--u)*0.46);
           align-items:flex-end;margin:0 0 calc(var(--u)*0.2) 0;padding:0}
-.clip-led{width:calc(var(--u)*0.5);height:calc(var(--u)*0.5);border-radius:50%;flex:0 0 auto;
+.clip-led{width:calc(var(--u)*0.7);height:calc(var(--u)*0.7);border-radius:calc(var(--u)*0.12);flex:0 0 auto;
+  margin:calc(var(--u)*0.15) 0 0 calc(var(--u)*0.15);
   background:radial-gradient(circle at 35% 30%,#3a2020,#16181d);
   box-shadow:inset 0 1px 2px rgba(0,0,0,.8),0 0 0 1px #0a0b0e}
 .clip-led.on{background:radial-gradient(circle at 35% 30%,
@@ -172,8 +173,10 @@ body{background:radial-gradient(1400px 700px at 25% -15%, #1f2229 0%, var(--bg) 
 /* ---- КНОБ / ПАНОРАМА (СЕТКА) ---- */
 .knob-fill{width:100%;height:100%;display:flex;align-items:center;justify-content:center}
 .knob{cursor:ns-resize;touch-action:none;filter:drop-shadow(0 4px 5px rgba(0,0,0,.55))}
-.panner-fill{width:100%;height:100%;display:flex;align-items:flex-start;justify-content:center;padding-top:2px}
+.panner-fill{width:100%;height:100%;display:flex;align-items:center;justify-content:space-between;padding:0 calc(var(--u)*0.12)}
 .panner-knob{cursor:ns-resize;touch-action:none;filter:drop-shadow(0 3px 5px rgba(0,0,0,.6))}
+.pan-lr{font:600 calc(var(--u)*0.5) 'Segoe UI';color:var(--faint);letter-spacing:.04em;
+  user-select:none;pointer-events:none;align-self:center}
 
 /* ---- СЛАЙДЕР ---- */
 .sl{position:relative;height:100%;--fc:var(--a1);touch-action:none;cursor:pointer}

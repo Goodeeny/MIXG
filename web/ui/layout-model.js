@@ -28,7 +28,7 @@
 /* Версия КОДОВЫХ шаблонов. Повышайте при изменении геометрии шаблонов
    (channel/subgroup/aux/fx/master): сохранённые сессии со старой версией
    получат новые шаблоны из кода, а пользовательские зоны/правки сохранятся. */
-export const TEMPLATES_REV = 10;
+export const TEMPLATES_REV = 11;
 export const BLOCK_KINDS = {
   knob:   { label: 'Кноб',      component: 'knob',   minW: 2, minH: 4 },
   fader:  { label: 'Фейдер',    component: 'fader',  minW: 2, minH: 8 },
@@ -358,7 +358,7 @@ export function channelTemplate() {
   const out = [
     makeBlock('panner', { x: 0, y: 0, w: 6, h: 4,
                           bind: { target: 'channel', param: 'pan' } }),
-    makeBlock('button', { x: 1, y: 4, w: 4, h: 1,
+    makeBlock('button', { x: 0, y: 4, w: 6, h: 1,
       props: { text: 'SOLO', style: 'solo' },
       bind: { target: 'channel', param: 'solo' } }),
     makeBlock('led', { x: 0, y: 5, w: 1, h: 1, bind: { target: 'channel', param: 'clip' } }),
@@ -367,7 +367,7 @@ export function channelTemplate() {
     makeBlock('fader', { x: 3, y: 6, w: 3, h: 12, props: { body: true, neutral: true },
                          bind: { target: 'channel', param: 'faderDb' } }),
     // Хвост снизу: MUTE (по центру) и имя.
-    makeBlock('button', { x: 1, y: 0, w: 4, h: 1, offset: 2, anchor: 'bottom',
+    makeBlock('button', { x: 0, y: 0, w: 6, h: 1, offset: 2, anchor: 'bottom',
       props: { text: 'MUTE', style: 'mute' },
       bind: { target: 'channel', param: 'mute' } }),
     makeBlock('name', { x: 0, y: 0, w: 6, h: 2, offset: 0, anchor: 'bottom' })
@@ -381,7 +381,7 @@ export function subgroupTemplate() {
   const out = [
     makeBlock('panner', { x: 0, y: 0, w: 6, h: 4,
                           bind: { target: 'bus', param: 'pan' } }),
-    makeBlock('button', { x: 1, y: 4, w: 4, h: 1,
+    makeBlock('button', { x: 0, y: 4, w: 6, h: 1,
       props: { text: 'SOLO', style: 'solo' }, bind: { target: 'bus', param: 'solo' } }),
     makeBlock('led', { x: 0, y: 5, w: 1, h: 1, bind: { target: 'bus', param: 'clip' } }),
     makeBlock('meter', { x: 0, y: 6, w: 1, h: 12, props: { chan: 'L', body: true, fill: true },
@@ -390,7 +390,7 @@ export function subgroupTemplate() {
                          bind: { target: 'bus', param: 'meter' } }),
     makeBlock('fader', { x: 2, y: 6, w: 4, h: 12, props: { body: true, neutral: true },
                          bind: { target: 'bus', param: 'faderDb' } }),
-    makeBlock('button', { x: 1, y: 0, w: 4, h: 1, offset: 2, anchor: 'bottom',
+    makeBlock('button', { x: 0, y: 0, w: 6, h: 1, offset: 2, anchor: 'bottom',
       props: { text: 'MUTE', style: 'mute' }, bind: { target: 'bus', param: 'mute' } }),
     makeBlock('name', { x: 0, y: 0, w: 6, h: 2, offset: 0, anchor: 'bottom' })
   ];
@@ -409,7 +409,7 @@ export function auxTemplate() {
                          bind: { target: 'aux', param: 'meter' } }),
     makeBlock('fader', { x: 2, y: 6, w: 4, h: 12, props: { body: true, neutral: true },
                          bind: { target: 'aux', param: 'faderDb' } }),
-    makeBlock('button', { x: 1, y: 0, w: 4, h: 1, offset: 2, anchor: 'bottom',
+    makeBlock('button', { x: 0, y: 0, w: 6, h: 1, offset: 2, anchor: 'bottom',
                           props: { text: 'MUTE', style: 'mute' },
                           bind: { target: 'aux', param: 'mute' } }),
     makeBlock('name', { x: 0, y: 0, w: 6, h: 2, offset: 0, anchor: 'bottom' })
@@ -422,14 +422,14 @@ export function fxTemplate() {
   const out = [
     makeBlock('panner', { x: 0, y: 0, w: 6, h: 4,
                           bind: { target: 'fx', param: 'pan' } }),
-    makeBlock('button', { x: 1, y: 4, w: 4, h: 1,
+    makeBlock('button', { x: 0, y: 4, w: 6, h: 1,
       props: { text: 'SOLO', style: 'solo' }, bind: { target: 'fx', param: 'solo' } }),
     makeBlock('led', { x: 0, y: 5, w: 1, h: 1, bind: { target: 'fx', param: 'clip' } }),
     makeBlock('meter', { x: 0, y: 6, w: 2, h: 12, props: { body: true, fill: true },
                          bind: { target: 'fx', param: 'meter' } }),
     makeBlock('fader', { x: 3, y: 6, w: 3, h: 12, props: { body: true, neutral: true },
                          bind: { target: 'fx', param: 'faderDb' } }),
-    makeBlock('button', { x: 1, y: 0, w: 4, h: 1, offset: 2, anchor: 'bottom',
+    makeBlock('button', { x: 0, y: 0, w: 6, h: 1, offset: 2, anchor: 'bottom',
                           props: { text: 'MUTE', style: 'mute' },
                           bind: { target: 'fx', param: 'mute' } }),
     makeBlock('name', { x: 0, y: 0, w: 6, h: 2, offset: 0, anchor: 'bottom' })

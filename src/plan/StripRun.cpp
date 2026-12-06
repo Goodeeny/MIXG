@@ -313,25 +313,7 @@ void runStrip(StripNodeState& s,
         s.curGainL = g; s.curGainR = g; s.curMute = muteTarget;
     }
 
-    // --- 9. Метр (после фейдера, до панорамы — как в консолях) --------
-    {
-        const float* pkL = stereo ? s.postL : s.postMono;
-        const float* pkR = stereo ? s.postR : s.postMono;
-        float peak = peakOf(pkL, n);
-        if (stereo) { const float pr = peakOf(pkR, n); if (pr > peak) peak = pr; }
-        peak *= std::fabs(postMute);
-        // PPM ballistics (Ardour meter.cc): атака мгновенная, спад ~20 дБ/с.
-        // Держим в дБ и сбрасываем линейно по дБ — как интегральный уровень глазом.
-        const float peakDb = peak > 1e-6f ? 20.0f * std::log10(peak) : -120.0f;
-        float smDb = s.meterSmooth;
-        if (peakDb > smDb) smDb = peakDb;                    // атака — сразу
-        else smDb -= 20.0f * static_cast<float>(n) / static_cast<float>(t.rate > 0 ? t.rate : 48000);
-        if (smDb < -120.0f) smDb = -120.0f;
-        s.meterSmooth = smDb;
-        s.meterPeak.store(peak, std::memory_order_relaxed);
-        s.meterPeakDb.store(smDb, std::memory_order_relaxed);
-        if (peak > 1.0f) s.clip.store(1, std::memory_order_relaxed);
-    }
+    // --- 9. (метр перенесён после панорамы — см. 10a) ----------------
 
 // --- 10. Main: панорама КАНАЛА (мастер/шина всегда стерео) --------
     // Алгоритм Ardour (Panner1in2out): pan-law −3 dB + интерполяция ≤64
@@ -358,6 +340,7 @@ void runStrip(StripNodeState& s,
         const float* srcL = stereo ? s.postL : s.postMono;
         const float* srcR = stereo ? s.postR : s.postMono;
 
+        float mPeakL = 0.0f, mPeakR = 0.0f;   // метр post-pan (реальный вклад в main)
         if (std::fabs(tgtL - s.curMainPanL) > 0.002f ||
             std::fabs(tgtR - s.curMainPanR) > 0.002f) {
             const float stepL = (tgtL - s.curMainPanL) / static_cast<float>(limit);
@@ -368,10 +351,14 @@ void runStrip(StripNodeState& s,
                 pL += stepL; pR += stepR;
                 t.mainL[i] += srcL[i] * pL;
                 if (t.mainR) t.mainR[i] += srcR[i] * pR;
+                const float al = std::fabs(srcL[i] * pL), ar = std::fabs(srcR[i] * pR);
+                if (al > mPeakL) mPeakL = al; if (ar > mPeakR) mPeakR = ar;
             }
             for (; i < n; ++i) {
                 t.mainL[i] += srcL[i] * tgtL;
                 if (t.mainR) t.mainR[i] += srcR[i] * tgtR;
+                const float al = std::fabs(srcL[i] * tgtL), ar = std::fabs(srcR[i] * tgtR);
+                if (al > mPeakL) mPeakL = al; if (ar > mPeakR) mPeakR = ar;
             }
             s.curMainPanL = tgtL;
             s.curMainPanR = tgtR;
@@ -382,9 +369,42 @@ void runStrip(StripNodeState& s,
                 for (PFrames i = 0; i < n; ++i) {
                     t.mainL[i] += srcL[i] * tgtL;
                     if (t.mainR) t.mainR[i] += srcR[i] * tgtR;
+                    const float al = std::fabs(srcL[i] * tgtL), ar = std::fabs(srcR[i] * tgtR);
+                    if (al > mPeakL) mPeakL = al; if (ar > mPeakR) mPeakR = ar;
                 }
             }
         }
+
+        // --- 10a. Метр канала: POST-PAN (реальный вклад в main, L+R max) ---
+        // Так канал в центре показывает тот же уровень, что и мастер
+        // (equal-power: L=R=0.707, peak=−3 дБ). Раньше метр был pre-pan и
+        // расходился с мастером на −3 дБ.
+        float peak = mPeakL > mPeakR ? mPeakL : mPeakR;
+        const float peakDb = peak > 1e-6f ? 20.0f * std::log10(peak) : -120.0f;
+        float smDb = s.meterSmooth;
+        if (peakDb > smDb) smDb = peakDb;
+        else smDb -= 20.0f * static_cast<float>(n) / static_cast<float>(t.rate > 0 ? t.rate : 48000);
+        if (smDb < -120.0f) smDb = -120.0f;
+        s.meterSmooth = smDb;
+        s.meterPeak.store(peak, std::memory_order_relaxed);
+        s.meterPeakDb.store(smDb, std::memory_order_relaxed);
+        if (peak > 1.0f) s.clip.store(1, std::memory_order_relaxed);
+    } else {
+        // main выключен (канал только в посылы) — метр post-fader.
+        const float* pkL = stereo ? s.postL : s.postMono;
+        const float* pkR = stereo ? s.postR : s.postMono;
+        float peak = peakOf(pkL, n);
+        if (stereo) { const float pr = peakOf(pkR, n); if (pr > peak) peak = pr; }
+        peak *= std::fabs(postMute);
+        const float peakDb = peak > 1e-6f ? 20.0f * std::log10(peak) : -120.0f;
+        float smDb = s.meterSmooth;
+        if (peakDb > smDb) smDb = peakDb;
+        else smDb -= 20.0f * static_cast<float>(n) / static_cast<float>(t.rate > 0 ? t.rate : 48000);
+        if (smDb < -120.0f) smDb = -120.0f;
+        s.meterSmooth = smDb;
+        s.meterPeak.store(peak, std::memory_order_relaxed);
+        s.meterPeakDb.store(smDb, std::memory_order_relaxed);
+        if (peak > 1.0f) s.clip.store(1, std::memory_order_relaxed);
     }
 
     // --- 11. Пост-фейдерные посылы ------------------------------------

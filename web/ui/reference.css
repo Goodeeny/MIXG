@@ -620,9 +620,13 @@ body.gesturing .props-panel{pointer-events:none;opacity:.85}
 /* ==========================================================================
    Нативный генератор сигналов (gen)
    ========================================================================== */
-.gen-body{display:flex;flex-direction:column;gap:10px;margin-top:6px}
-.gen-row{display:grid;grid-template-columns:120px 40px auto 1fr;align-items:center;gap:12px;
-  padding:8px 10px;background:var(--panel2);border:1px solid var(--edge);border-radius:6px}
+.gen-body{display:flex;flex-direction:column;gap:6px;margin-top:6px}
+.gen-row{display:flex;align-items:center;gap:14px;
+  padding:4px 12px;background:var(--panel2);border:1px solid var(--edge);border-radius:6px}
+.gen-row .gen-name{flex:1 1 auto}
+.gen-row .nk{flex:0 0 auto}
+.gen-row .nk-lbl{font-size:8.5px;letter-spacing:0}
+.gen-row .nk-val{font-size:10px}
 .gen-name{font:700 12px 'Segoe UI';letter-spacing:.04em;color:var(--txt);text-transform:uppercase}
 /* чекбокс */
 .gen-chk{position:relative;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;width:20px;height:20px}

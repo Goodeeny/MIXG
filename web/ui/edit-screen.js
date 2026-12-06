@@ -295,44 +295,11 @@ function renderGenerator(slot, { onParam, onBypass } = {}) {
   const body = el('div', 'gen-body');
   const setP = (i, v) => onParam?.(i, v);
 
-  // Уровень — горизонтальный слайдер 0..1.
-  const levelSlider = (idx, def) => {
-    const wrap = el('div', 'gen-level');
-    const trk = el('div', 'gen-level-trk');
-    const fill = el('div', 'gen-level-fill');
-    const kn = el('div', 'gen-level-kn');
-    trk.append(fill, kn);
-    wrap.append(trk);
-    let v = val(idx, def);
-    const layout = () => {
-      const n = Math.max(0, Math.min(1, v));
-      fill.style.width = (n * 100) + '%';
-      kn.style.left = (n * 100) + '%';
-    };
-    layout();
-    let drag = null;
-    const fromX = cx => { const r = trk.getBoundingClientRect(); return Math.max(0, Math.min(1, (cx - r.left) / r.width)); };
-    const onMove = e => { if (!drag || (drag.id !== undefined && e.pointerId !== undefined && e.pointerId !== drag.id)) return;
-      v = fromX(e.clientX); layout(); setP(idx, v); };
-    const onUp = () => { if (!drag) return; drag = null;
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
-      window.removeEventListener('pointercancel', onUp); };
-    const down = e => { if (e.button !== 0 && e.button !== undefined) return; e.preventDefault();
-      drag = { id: e.pointerId }; v = fromX(e.clientX); layout(); setP(idx, v);
-      window.addEventListener('pointermove', onMove);
-      window.addEventListener('pointerup', onUp);
-      window.addEventListener('pointercancel', onUp); };
-    trk.addEventListener('pointerdown', down);
-    wrap.appendChild(el('div', 'gen-level-pct'));
-    updatePct(wrap, v);
-    wrap._setPct = (x) => updatePct(wrap, x);
-    return wrap;
-  };
-  const updatePct = (wrap, v) => {
-    const p = wrap.querySelector('.gen-level-pct');
-    if (p) p.textContent = Math.round(Math.max(0, Math.min(1, v)) * 100) + '%';
-  };
+  // Уровень — КНОБ 0..100% (в движок уходит 0..1).
+  const levelKnob = (idx, def) => makeKnob({
+    min: 0, max: 100, value: Math.round(val(idx, def) * 100), label: 'уров.', unit: '%', size: 44,
+    onChange: (v) => setP(idx, v / 100)
+  });
 
   // Чекбокс вкл/выкл.
   const checkbox = (idx, def) => {
@@ -346,7 +313,7 @@ function renderGenerator(slot, { onParam, onBypass } = {}) {
   // Кноб частоты (синус).
   const freqKnob = (idx, def) => {
     const k = makeKnob({
-      min: 20, max: 20000, value: val(idx, def), label: 'Hz', log: true, size: 52,
+      min: 20, max: 20000, value: val(idx, def), label: 'Hz', log: true, size: 44,
       onChange: (v) => setP(idx, v)
     });
     return k;
@@ -358,7 +325,7 @@ function renderGenerator(slot, { onParam, onBypass } = {}) {
     r.append(el('div', 'gen-name', title));
     r.append(checkbox(onIdx, 0));
     if (freqIdx != null) r.append(freqKnob(freqIdx, freqDef ?? 1000));
-    r.append(levelSlider(levelIdx, 0.2));
+    r.append(levelKnob(levelIdx, 0.2));
     return r;
   };
 

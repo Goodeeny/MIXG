@@ -79,14 +79,14 @@
   .deck{scrollbar-width:none;overscroll-behavior:contain}
   .deck::-webkit-scrollbar{width:0;height:0}
   /* Стадия MIX: зоны в строку; масштабируется JS'ом (fitStage). */
-  .stage{display:flex;align-items:flex-start;gap:calc(var(--u)*0.4);width:max-content;height:100%;
+  .stage{display:flex;align-items:stretch;gap:calc(var(--u)*0.4);width:max-content;height:100%;
          will-change:transform}
-  .stage .zone-wrap{display:flex;flex-direction:column;align-items:flex-start}
+  .stage .zone-wrap{display:flex;flex-direction:column;align-items:flex-start;height:100%}
   .stage .zone{display:flex}
   .deck .zone{display:flex}
   .zone-label{font:600 calc(var(--u)*0.44) 'Segoe UI';letter-spacing:.06em;color:var(--faint);
               text-transform:uppercase;margin:0 0 calc(var(--u)*0.3) calc(var(--u)*0.16)}
-  .zone-wrap{display:flex;flex-direction:column;align-items:flex-start}
+  .zone-wrap{display:flex;flex-direction:column;align-items:flex-start;height:100%}
   .hint{position:fixed;left:12px;bottom:52px;font:600 10.5px ui-monospace,monospace;
         color:var(--info);background:rgba(79,195,247,.1);border:1px solid rgba(79,195,247,.3);
         padding:4px 9px;border-radius:5px;z-index:70}

@@ -361,34 +361,38 @@ function renderPanner(b, value, onChange) {
   // Панорама-ЛИНИЯ: тонкий горизонтальный слайдер (0 в центре), без кноба.
   if (b.props?.line) return renderPanLine(b, value, onChange);
   const wrap = el('div', 'panner-fill');
-  const lblC = el('span', 'pan-c', 'C');       // «C» над кнобом (центр)
-  const lblL = el('span', 'pan-lr', 'L');
-  const lblR = el('span', 'pan-lr', 'R');
   const cv = el('canvas', 'panner-knob');
-  const row = el('div', 'pan-row');
-  row.append(lblL, cv, lblR);
-  wrap.append(lblC, row);
+  wrap.appendChild(cv);
   let pan = value ?? 0;
   const getComputedColor = (name) => getComputedStyle(document.documentElement)
     .getPropertyValue(name).trim() || '#888';
   const theme = () => document.documentElement.getAttribute('data-theme');
   const isFlat = () => theme() === 'lmx' || theme() === 'live';
-  // Кноб в стиле референса: серый диск с вертикальной насечкой-указателем.
+  // Весь кноб рисуется на canvas: L [диск с насечкой] R и буква C сверху.
   const draw = () => {
-    const size = 64;
+    const W = 120, H = 84;            // канвас шире диска — есть место L/R и C
     const dpr = Math.max(1, devicePixelRatio || 1);
-    cv.width = size * dpr; cv.height = size * dpr;
-    cv.style.width = size + 'px'; cv.style.height = size + 'px';
+    cv.width = W * dpr; cv.height = H * dpr;
+    cv.style.width = W + 'px'; cv.style.height = H + 'px';
     const g = cv.getContext('2d');
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    g.clearRect(0, 0, size, size);
-    const cx = size / 2, cy = size / 2, R = size / 2 - 6;
+    g.clearRect(0, 0, W, H);
+    const cx = W / 2, cy = H / 2 + 6, R = 28;   // диск ниже центра — место под C
     const a0 = Math.PI * 0.75, a1 = Math.PI * 2.25;
     const ang = a0 + (a1 - a0) * ((pan + 1) / 2), mid = (a0 + a1) / 2;
     const accent = getComputedColor(b.color);
 
+    // Подписи L / R / C — прямо на canvas.
+    g.font = '600 13px "Segoe UI",Roboto,sans-serif';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = isFlat() ? '#ffffff' : '#a4a4a4';
+    g.fillText('L', cx - R - 14, cy);
+    g.fillText('R', cx + R + 14, cy);
+    g.fillStyle = isFlat() ? '#ffffff' : '#a4a4a4';
+    g.fillText('C', cx, cy - R - 12);
+
     if (isFlat()) {
-      // ПЛОСКИЙ кноб: сплошной диск #6e6e6e, обводка #afafaf, тёмная насечка.
+      // ПЛОСКИЙ кноб: сплошной диск #6e6e6e, обводка #afafaf, насечка того же цвета.
       g.beginPath(); g.arc(cx, cy, R, 0, 7);
       g.fillStyle = '#6e6e6e'; g.fill();
       g.strokeStyle = '#afafaf'; g.lineWidth = 3; g.stroke();

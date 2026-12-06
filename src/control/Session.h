@@ -126,6 +126,8 @@ private:
     bool        recompileLocked(std::string& err);
     void        rtCallback(const float* const* in, int nIn,
                            float* const* out, int nOut, int frames);
+    void        crossfadeChunk(const float* const* in, int nIn,
+                               float* const* out, int nOut, int n) noexcept;
     void        pushSpectrum(Plan& p, int frames) noexcept;
     void        controlLoop();
 
@@ -164,6 +166,17 @@ private:
     // Диагностика: пик каждого входа до обработки (RT пишет, API читает).
     std::atomic<float> inPeak_[kMaxDevIn]{};
     std::atomic<int>   inPeakCount_{0};
+
+    // --- Кроссфейд при смене плана (вставка/замена плагина и т.п.) ---
+    // RT держит прежний план и плавно гасит его звук, новый — вводит.
+    // Старый план жив grace (DeferredFree) — один блок фейда безопасен.
+    Plan* xfLast_ = nullptr;   // план, который RT исполнял в прошлый раз
+    Plan* xfPrev_ = nullptr;   // прежний план, который сейчас догоняет
+    int   xfLeft_ = 0;         // сколько сэмплов осталось фейда
+    // Скретч для выхода старого плана (kMaxDevOut × maxFrames), control-alloc.
+    std::unique_ptr<float[]> xfScratch_;
+    int   xfScratchFrames_ = 0;
+    int   xfScratchOut_ = 0;
 
 public:
     // Анализатор спектра мастер-выхода (для UI). RT только копирует

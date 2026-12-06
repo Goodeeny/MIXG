@@ -18,6 +18,9 @@ namespace {
 
 constexpr int kDefaultStrips = 2;
 constexpr int kGraceBlocks   = 8;   // сколько блоков держать старый план
+// Длина кроссфейда при смене плана (в сэмплах): ~5 мс при 48к. Должна укладываться
+// в grace старого плана (8 блоков × period ≈ 512 сэмплов при 48к/64).
+constexpr int kCrossfadeSamples = 384;
 
 // Переливка fast-path параметров из модели в опубликованный план.
 // Используется, когда структурных изменений нет, но значения уже поменялись
@@ -214,6 +217,16 @@ bool Session::openDevice(const TransportConfig& cfg, std::string& err) {
     model_.sampleRate = static_cast<int>(cfg.rate);
     model_.period     = static_cast<int>(cfg.period);
 
+    // Скретч кроссфейда при смене плана — разово, ДО старта RT (без гонки
+    // за указатель). maxFrames ≤ period, поэтому хватает.
+    {
+        const int mf = cfg.period > 0 ? static_cast<int>(cfg.period) : 64;
+        xfScratch_.reset(new float[static_cast<size_t>(kMaxDevOut) * static_cast<size_t>(mf)]());
+        xfScratchFrames_ = mf;
+        xfScratchOut_    = kMaxDevOut;
+        xfLast_ = nullptr; xfPrev_ = nullptr; xfLeft_ = 0;
+    }
+
     // Анализатор спектра — под частоту устройства. Неудача не фатальна:
     // без него движок работает, UI просто не получит спектр.
     spectrum_.destroy();
@@ -397,8 +410,28 @@ void Session::rtCallback(const float* const* in, int nIn,
         return;
     }
 
+    // --- Смена плана (вставка/замена плагина и т.п.): короткий кроссфейд. ---
+    // Новый план стартует с нулевым z-состоянием плагинов — на стыке без
+    // кроссфейда был бы щелчок. Гасим выход старого плана и вводим новый.
+    if (p != xfLast_) {
+        xfPrev_ = xfLast_;
+        // Фейд не длиннее grace старого плана (иначе use-after-free).
+        int fade = kCrossfadeSamples;
+        if (xfPrev_) {
+            const int grace = kGraceBlocks * (p->period > 0 ? p->period : 64);
+            if (fade > grace - p->period) fade = std::max(0, grace - p->period);
+        }
+        xfLeft_ = xfPrev_ ? fade : 0;
+        xfLast_ = p;
+    }
+
+    // Скретч под выход старого плана (только если нужен фейд).
+    const bool needFade = xfLeft_ > 0 && xfPrev_ && xfScratch_ &&
+                          xfScratchOut_ >= nOut && xfScratchFrames_ >= p->maxFrames;
+
     if (frames <= p->maxFrames) {
         p->run(in, nIn, out, nOut, frames);
+        if (needFade) crossfadeChunk(in, nIn, out, nOut, frames);
         pushSpectrum(*p, frames);
         return;
     }
@@ -413,8 +446,35 @@ void Session::rtCallback(const float* const* in, int nIn,
         for (int c = 0; c < nOut && c < kMaxDevOut; ++c)
             outPart[c] = out[c] ? out[c] + off : nullptr;
         p->run(inPart, nIn, outPart, nOut, n);
+        if (needFade) crossfadeChunk(inPart, nIn, outPart, nOut, n);
         pushSpectrum(*p, n);
     }
+}
+
+// Кроссфейд в текущем блоке: прогнать прежний план в скретч и смешать с
+// выходом нового. nOut-буферов скретча длиной maxFrames.
+void Session::crossfadeChunk(const float* const* in, int nIn,
+                             float* const* out, int nOut, int n) noexcept {
+    if (xfLeft_ <= 0 || !xfPrev_) return;
+    const int stride = xfScratchFrames_;
+    // Подготовить выход прежнего плана.
+    float* scr[kMaxDevOut];
+    for (int c = 0; c < nOut && c < kMaxDevOut; ++c) scr[c] = xfScratch_.get() + static_cast<size_t>(c) * stride;
+    xfPrev_->run(in, nIn, scr, nOut, n);
+    // Микс: out = new*wn + old*wo, wo плавно 1→0 за kCrossfadeSamples.
+    const float total = static_cast<float>(kCrossfadeSamples);
+    int left = xfLeft_;
+    for (int i = 0; i < n; ++i) {
+        const float wo = left > 0 ? static_cast<float>(left) / total : 0.0f;
+        const float wn = 1.0f - wo;
+        if (left > 0) --left;
+        for (int c = 0; c < nOut && c < kMaxDevOut; ++c) {
+            if (!out[c] || !scr[c]) continue;
+            out[c][i] = out[c][i] * wn + scr[c][i] * wo;
+        }
+    }
+    xfLeft_ = left;
+    if (xfLeft_ <= 0) xfPrev_ = nullptr;
 }
 
 void Session::startControlLoop() {

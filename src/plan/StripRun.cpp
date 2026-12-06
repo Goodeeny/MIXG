@@ -111,6 +111,7 @@ void chainMonoTapped(StripNodeState& s, PFrames n) noexcept {
             sc.keyMode = node.scKeyMode.load(std::memory_order_relaxed);
             sc.keyFreq = node.scKeyFreq.load(std::memory_order_relaxed);
             sc.keyQ    = node.scKeyQ.load(std::memory_order_relaxed);
+            sc.keyGain = dbToLin(node.scGain.load(std::memory_order_relaxed));
         }
 
         if (node.desc->processMono) node.desc->processMono(node.state, s.mono, n, sc);
@@ -151,6 +152,7 @@ void runChainTapped(StripNodeState& s, PFrames n) noexcept {
             sc.keyMode = node.scKeyMode.load(std::memory_order_relaxed);
             sc.keyFreq = node.scKeyFreq.load(std::memory_order_relaxed);
             sc.keyQ    = node.scKeyQ.load(std::memory_order_relaxed);
+            sc.keyGain = dbToLin(node.scGain.load(std::memory_order_relaxed));
         }
 
         node.desc->process(node.state, s.preL, s.preR, n, sc);

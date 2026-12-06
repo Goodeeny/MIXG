@@ -755,7 +755,7 @@ void process(void* st, float* L, float* R, PFrames frames, const ScParams& sc) {
         // Уровень ключа: внешний SC или «что слышно в полосе».
         float lvl;
         if (useSc) {
-            float k = sc.buffer[i];
+            float k = sc.buffer[i] * sc.keyGain;
             if (sc.keyMode != 0) {
                 const float y = e.kfB0 * k + e.kfZ1;
                 e.kfZ1 = e.kfB1 * k - e.kfA1 * y + e.kfZ2;
@@ -858,7 +858,7 @@ void processMono(void* st, float* buf, PFrames frames, const ScParams& sc) {
 
         float lvl;
         if (useSc) {
-            float k = sc.buffer[i];
+            float k = sc.buffer[i] * sc.keyGain;
             if (sc.keyMode != 0) {
                 const float y = e.kfB0 * k + e.kfZ1;
                 e.kfZ1 = e.kfB1 * k - e.kfA1 * y + e.kfZ2;

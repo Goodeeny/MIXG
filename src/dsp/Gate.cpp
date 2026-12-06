@@ -208,7 +208,7 @@ void process(void* st, float* L, float* R, PFrames frames, const ScParams& sc) {
 
     for (int i = 0; i < n; ++i) {
         if (useSc) {
-            float k = sc.buffer[i];
+            float k = sc.buffer[i] * sc.keyGain;
             if (sc.keyMode != 0) {
                 const float y = g.kfB0 * k + g.kfZ1;
                 g.kfZ1 = g.kfB1 * k - g.kfA1 * y + g.kfZ2;

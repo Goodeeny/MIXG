@@ -43,7 +43,24 @@ const NATIVE_UI = {
     ['THR', -60, 0, -18], ['RATIO', 1, 20, 4], ['ATTACK', 0.1, 200, 10, true],
     ['RELEASE', 1, 2000, 120, true], ['KNEE', 0, 30, 6], ['MAKEUP', 0, 24, 0]
   ]},
-  delay:{ label: 'Delay',     knobs: [['TIME', 0, 2000, 250, true]] }
+  delay:{ label: 'Delay',     knobs: [['TIME', 0, 2000, 250, true]] },
+  // Delay FX: time, feedback, mix, mode(0..3: stereo/ping-pong/LR/RL), damp, width.
+  delayfx:{ label: 'Delay FX', knobs: [
+    ['TIME', 1, 2000, 300, true], ['FEEDBK', 0, 0.95, 0.3], ['MIX', 0, 1, 0.3],
+    ['MODE', 0, 3, 0], ['DAMP', 0, 1, 0], ['WIDTH', 0, 1, 1]
+  ]},
+  // Reverb: size, decay(s), damping, predelay(ms), width, mix, type(0..3).
+  reverb:{ label: 'Reverb',  knobs: [
+    ['SIZE', 0, 1, 0.5], ['DECAY', 0.2, 20, 2, true], ['DAMP', 0, 1, 0.5],
+    ['PREDLY', 0, 200, 0, true], ['WIDTH', 0, 1, 1], ['MIX', 0, 1, 0.3], ['TYPE', 0, 3, 1]
+  ]},
+  // AmpForge: ключевые ручки (gain/drive/EQ/level + эффекты). Порядок индексов
+  // — как в AmpForge.h (kInputGain=0 … kReverbMix=34). Берём самое полезное.
+  ampforge:{ label: 'AmpForge', knobs: [
+    ['INPUT', -24, 24, 0, false, 0], ['DRIVE', 0, 36, 0, false, 17], ['BASS', -12, 12, 0, false, 18],
+    ['MID', -12, 12, 0, false, 19], ['TREBLE', -12, 12, 0, false, 20], ['VOL', -24, 12, 0, false, 21],
+    ['PRES', 0, 12, 0, false, 22], ['DLY MIX', 0, 1, 0.3, false, 30], ['REV MIX', 0, 1, 0.3, false, 34]
+  ]}
 };
 
 /* ---------- Типы контролов для параметров CLAP ----------
@@ -218,7 +235,10 @@ function nativePluginCard(type, { slot, onParam, onBypass } = {}) {
 
   const values = slot?.values || [];
   const grid = el('div', 'knob-grid');
-  (ui?.knobs || []).forEach(([name, min, max, def, log], i) => {
+  (ui?.knobs || []).forEach(([name, min, max, def, log, pin], i) => {
+    // pin — явный индекс параметра в дескрипторе (если ручки не совпадают
+    // с порядком параметров, напр. AmpForge). Иначе — позиция в гриде.
+    const paramIdx = (pin !== undefined && pin !== null) ? pin : i;
     const w = el('div', 'mini-knob');
     const cv = el('canvas', 'mini-knob-cv');
     const lab = el('div', 'mini-knob-lab', name);
@@ -234,7 +254,7 @@ function nativePluginCard(type, { slot, onParam, onBypass } = {}) {
       : min + n * (max - min);
 
     // Реальное значение из модели, иначе — дефолт макета.
-    let cur = values[i] !== undefined ? values[i] : def;
+    let cur = values[paramIdx] !== undefined ? values[paramIdx] : def;
     const paint = () => {
       drawKnob(cv, { size: 64, n: Math.max(0, Math.min(1, toNorm(cur))),
                      color: cssColor('--a2') });
@@ -255,7 +275,7 @@ function nativePluginCard(type, { slot, onParam, onBypass } = {}) {
       const n = Math.max(0, Math.min(1, dragStart.norm + (dragStart.y - e.clientY) / scale));
       cur = fromNorm(n);
       paint();
-      onParam(i, cur);
+      onParam(paramIdx, cur);
     };
     const onUp = () => {
       if (!dragStart) return; dragStart = null;

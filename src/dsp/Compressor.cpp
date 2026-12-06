@@ -338,7 +338,7 @@ void process(void* st, float* L, float* R, PFrames frames, const ScParams& sc) {
         // --- 1. Детектор ---
         float s;
         if (useSc) {
-            float k = sc.buffer[i];
+            float k = sc.buffer[i] * sc.keyGain;
             if (sc.keyMode != 0) {
                 const float y = c.kfB0 * k + c.kfZ1;
                 c.kfZ1 = c.kfB1 * k - c.kfA1 * y + c.kfZ2;

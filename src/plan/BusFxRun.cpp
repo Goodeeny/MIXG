@@ -28,6 +28,7 @@ void runChain(ChainNode* chain, int count, float* L, float* R, PFrames n) noexce
             sc.keyMode = node.scKeyMode.load(std::memory_order_relaxed);
             sc.keyFreq = node.scKeyFreq.load(std::memory_order_relaxed);
             sc.keyQ    = node.scKeyQ.load(std::memory_order_relaxed);
+            sc.keyGain = dbToLin(node.scGain.load(std::memory_order_relaxed));
         }
 
         node.desc->process(node.state, L, R, n, sc);
@@ -61,6 +62,7 @@ void runChainMono(ChainNode* chain, int count, float* buf, PFrames n) noexcept {
             sc.keyMode = node.scKeyMode.load(std::memory_order_relaxed);
             sc.keyFreq = node.scKeyFreq.load(std::memory_order_relaxed);
             sc.keyQ    = node.scKeyQ.load(std::memory_order_relaxed);
+            sc.keyGain = dbToLin(node.scGain.load(std::memory_order_relaxed));
         }
 
         if (node.desc->processMono) {

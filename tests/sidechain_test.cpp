@@ -169,6 +169,41 @@ int main() {
         CHECK(grHp < -40.f,   "HP-rejected key must leave gate closed");
     }
 
+    {
+        // 4. SC gain (dB): ключ громкий, но с отрицательным gain → не должен
+        //    сжимать (раньше scGain игнорировался). Прогоняем компрессор с
+        //    одним и тем же ключом, меняя только keyGain.
+        const int B = 64;
+        auto runGain = [&](float keyGainLin) {
+            std::vector<float> st;
+            st.assign((compDesc().state_bytes + sizeof(float) - 1) / sizeof(float), 0.f);
+            compDesc().init(st.data(), 48000);
+            float v[compparam::kNumParams] = { -30.f, 8.f, 1.f, 50.f, 0.f, 0.f, 0.f, 0.f };
+            compDesc().set(st.data(), v, false);
+            auto loudKey = tone(0.5f, 440.f, N);
+            auto main = tone(0.05f, 300.f, N);
+            std::vector<float> L(B), R(B);
+            float gr = 0.f;
+            for (size_t off = 0; off + B <= main.size(); off += B) {
+                for (int i = 0; i < B; ++i) { L[i] = main[off + i]; R[i] = L[i]; }
+                ScParams sc{};
+                sc.buffer = loudKey.data() + off;
+                sc.frames = B;
+                sc.active = true;
+                sc.keyGain = keyGainLin;
+                compDesc().process(st.data(), L.data(), R.data(), B, sc);
+                gr = compDesc().meter(st.data(), compparam::kMeterGr);
+            }
+            compDesc().destroy(st.data());
+            return gr;
+        };
+        const float grUnity = runGain(1.0f);          // ключ как есть → сильное сжатие
+        const float grCut   = runGain(0.003f);        // −50 дБ → почти без сжатия
+        std::printf("SC gain: unity GR %.1f dB, -50dB GR %.1f dB\n", grUnity, grCut);
+        CHECK(grUnity > 5.f, "loud key at unity gain must compress");
+        CHECK(grCut < grUnity * 0.5f, "key gain must scale detection (scGain was ignored before)");
+    }
+
     if (failures == 0) std::printf("SC: all tests passed\n");
     else std::printf("SC: %d failures\n", failures);
     return failures ? 1 : 0;

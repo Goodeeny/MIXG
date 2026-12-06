@@ -24,6 +24,7 @@ struct ScParams {
     float        keyFreq = 1000.0f;
     float        keyQ    = 0.7f;
     uint8_t      keyMode = 0;       // 0 = bypass, 1 = BP, 2 = LP, 3 = HP
+    float        keyGain = 1.0f;    // линейный gain ключа (dB → лин.), применяется в детекторе
 };
 
 struct ParamDesc {

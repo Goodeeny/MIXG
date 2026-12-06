@@ -38,8 +38,21 @@ cmake --build build -j"$(nproc)"
 | `--in <pcm>` | ALSA capture-устройство (`default`, `hw:XR18`, `null`) |
 | `--out <pcm>` | ALSA playback-устройство |
 | `--period <n>` | кадров на блок (по умолчанию 64) |
+| `--rt-cpus <l>` | ядра для RT-потока — ДОЛЖНЫ быть isolcpus (пример `0,1`) |
 | `--bind` / `--port` | адрес и порт HTTP |
 | `--no-start` | только HTTP; движок стартует через API |
+
+### RT-стабильность (обязательно для 64/96 сэмплов)
+
+Ключ к нулю xrun — RT-поток на **isolated ядрах** (`isolcpus`). В ядре:
+
+```
+isolcpus=0,1 nohz_full=0,1 rcu_nocbs=0,1 irqaffinity=2,3
+```
+
+Затем запуск с `--rt-cpus 0,1` (те же ядра, что isolcpus). Если RT-поток
+работает на неизолированных ядрах вместе с xHCI IRQ — периодические xrun
+(`snd_pcm_wait` ждёт 10–20 мс). На изолированных: max_wake ~3 мс, 0 xrun.
 
 Фоновый запуск (переживает закрытие терминала):
 

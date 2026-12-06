@@ -475,9 +475,18 @@ snd_pcm_sframes_t AlsaEngine::readInterleaved(snd_pcm_t* pcm, snd_pcm_uframes_t 
 }
 
 snd_pcm_sframes_t AlsaEngine::writeInterleaved(snd_pcm_t* pcm, snd_pcm_uframes_t n) {
+    // НЕБЛОКИРУЮЩАЯ запись: пишем столько, сколько помещается по avail.
+    // Блокирующий write при полном буфере тормозил цикл → вход переполнялся
+    // (capture overrun → тихий пропуск блока). При равном темпе in/out
+    // avail ≈ period, терять нечего; при недоборе остаток — тишина.
+    const snd_pcm_sframes_t av = snd_pcm_avail_update(pcm);
+    if (av < 0) return av;
+    const snd_pcm_uframes_t put =
+        static_cast<snd_pcm_uframes_t>(av) < n ? static_cast<snd_pcm_uframes_t>(av) : n;
+    if (put == 0) return 0;
     if (outMmapAccess_)
-        return snd_pcm_mmap_writei(pcm, outWireBuf_.data(), n);
-    return snd_pcm_writei(pcm, outWireBuf_.data(), n);
+        return snd_pcm_mmap_writei(pcm, outWireBuf_.data(), put);
+    return snd_pcm_writei(pcm, outWireBuf_.data(), put);
 }
 
 void AlsaEngine::allocateBuffers() {
@@ -680,10 +689,10 @@ void AlsaEngine::threadMain() {
         // полного блокирующего времени (wake→write), а не только DSP.
         const auto tRead0 = clk::now();
 
-        // ЕДИНСТВЕННОЕ явное ожидание цикла — на ДРАЙВЕРЕ (выходе),
-        // как в bench/RtAudio. Дальше блокирующий read входа берёт ровно период
-        // (это нормально — вход уже готов к этому моменту), write не ждёт.
-        snd_pcm_t* waitOn = play_ ? play_ : capt_;
+        // Одно ожидание: ждём ВХОД (capture) — источник данных такта.
+        // Выход пишется без ожидания (буфер выхода). На XR18 in/out — один
+        // USB-клок, период совпадает; ждать выход раньше входа — двойное ожидание.
+        snd_pcm_t* waitOn = capt_ ? capt_ : play_;
         if (waitOn) {
             const snd_pcm_sframes_t wr = waitAndCheckI(waitOn);
             if (wr < 0) {

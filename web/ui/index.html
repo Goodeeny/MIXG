@@ -27,7 +27,7 @@
        border-bottom:1px solid var(--edgeLo);background:rgba(17,19,23,.9);min-height:0;overflow:hidden}
   /* Тело (10/12): лента 10/12 ширины + мастер 1/12 + панель 1/12. */
   .mix-body{grid-row:3;min-height:0;display:grid;
-       grid-template-columns:10fr 1fr 1fr;gap:0} 
+       grid-template-columns:10fr 1.35fr 1fr;gap:0} 
   .brand{font:700 calc(var(--u)*0.62) 'Segoe UI';letter-spacing:.16em;color:var(--dim);margin-right:calc(var(--u)*0.4)}
   .modes{display:flex;gap:calc(var(--u)*0.16)}
   .mode{font:700 var(--fs) 'Segoe UI';letter-spacing:.06em;height:calc(var(--u)*1.25);padding:0 calc(var(--u)*0.7);
@@ -111,25 +111,28 @@
     50%{transform:scale(1.06);box-shadow:0 0 0 2px rgba(0,0,0,.5), 0 2px 5px rgba(0,0,0,.7),
       0 0 26px 6px color-mix(in srgb, var(--fc) 90%, transparent),
       inset 0 2px 3px rgba(255,255,255,.55)}}
-  /* Мастер: индикаторы true-peak / K-meter / LUFS */
-  .master-tp-k{position:sticky;bottom:0;display:flex;flex-direction:column;
-    gap:calc(var(--u)*0.14);
-    padding:calc(var(--u)*0.24) calc(var(--u)*0.16);
-    background:#111318;border-top:1px solid var(--edge);
-    font:calc(var(--u)*0.4) ui-monospace,monospace;color:var(--dim)
-  }
-  .mt-row{display:flex;align-items:center;gap:calc(var(--u)*0.16)}
-  .mt-lbl{color:var(--faint);width:calc(var(--u)*0.95);flex:0 0 auto}
-  .mt-bar-wrap{flex:1;height:calc(var(--u)*0.3);background:rgba(255,255,255,.06);
-    border-radius:calc(var(--u)*0.12);overflow:hidden}
-  .mt-bar{display:block;height:100%;width:0;border-radius:inherit;
-    background:var(--info);transition:width .08s linear}
+  /* Мастер: strip (5u) + вертикальные бары TP/K/M/S/I (5u) рядом — flex-ряд */
+  .master-sub{display:flex;align-items:stretch;height:100%}
+  .master-sub > .zone-wrap{flex:0 0 auto}
+  .master-sub .strip{width:calc(var(--u)*5);}
+  .master-bars{display:flex;gap:calc(var(--u)*0.1);padding:calc(var(--u)*0.3) 0 calc(var(--u)*0.1) calc(var(--u)*0.2);
+    align-items:stretch;flex:0 0 auto}
+  .mv-col{display:flex;flex-direction:column;align-items:center;
+    width:calc(var(--u)*0.85);flex:0 0 auto}
+  .mv-val{font:calc(var(--u)*0.3) ui-monospace,monospace;color:var(--dim);
+    height:calc(var(--u)*1.0);overflow:hidden;text-align:center}
+  .mv-track{flex:1;width:calc(var(--u)*0.4);min-height:calc(var(--u)*2);
+    background:rgba(255,255,255,.08);border-radius:calc(var(--u)*0.14);
+    overflow:hidden;display:flex;align-items:flex-end}
+  .mv-bar{width:100%;height:0;border-radius:inherit;transition:height .08s linear;
+    background:var(--info)}
   .mt-k-bar{background:var(--warn)}
   .mt-m-bar,.mt-s-bar,.mt-i-bar{background:#7bd88f}
   .mt-tp-bar{background:var(--danger)}
-  .mt-val{color:var(--text);width:calc(var(--u)*1.6);text-align:right;flex:0 0 auto}
-  .mt-tp-led{width:calc(var(--u)*0.26);height:calc(var(--u)*0.26);border-radius:50%;
-    background:var(--faint);opacity:.4;flex:0 0 auto}
+  .mv-lbl{font:calc(var(--u)*0.32) ui-monospace,monospace;color:var(--faint);
+    padding-top:calc(var(--u)*0.06)}
+  .mt-tp-led{width:calc(var(--u)*0.24);height:calc(var(--u)*0.24);border-radius:50%;
+    background:var(--faint);opacity:.4;flex:0 0 auto;margin-top:calc(var(--u)*0.06)}
   .mt-tp-led.on{background:var(--danger);opacity:1;
     box-shadow:0 0 calc(var(--u)*0.4) var(--danger)}
   /* True-peak tail — горизонтальная линия на мастер-метре */
@@ -452,16 +455,15 @@ function applyMeters() {
     if (led) led.classList.toggle('on', !!m.clip);
   });
 
-  // Мастер: графические индикаторы (бар + число), не зависят от поиска strip.
+  // Мастер: вертикальные бары TP/K/M/S/I + числа.
   if (masterColEl && meters.master) {
     const mm = meters.master;
-    // db → 0..1 по шкале [lo..hi]
     const fracTo = (db, lo, hi) => Math.max(0, Math.min(1, ((db ?? lo) - lo) / (hi - lo)));
     const set = (valCls, barCls, db, lo, hi) => {
       const v = masterColEl.querySelector('.' + valCls);
       if (v) v.textContent = fmtDb(db ?? lo);
       const b = masterColEl.querySelector('.' + barCls);
-      if (b) b.style.width = (fracTo(db, lo, hi) * 100).toFixed(1) + '%';
+      if (b) b.style.height = (fracTo(db, lo, hi) * 100).toFixed(1) + '%';
     };
     set('mt-tp', 'mt-tp-bar', mm.truePeakDb, -60, 0);
     set('mt-k', 'mt-k-bar', mm.kmeterDb, -60, 20);
@@ -822,28 +824,38 @@ function renderMix(screen) {
     (z.kind === 'master' ? masterCol : stage).appendChild(wrap);
   }
 
-  // Мастер: графические индикаторы true-peak / K-meter / LUFS.
-  // Каждая строка = метка + мини-бар (заполнение по значению) + число.
+  // Мастер: вертикальные бары TP/K/M/S/I РЯДОМ с метром (в той же колонке).
   if (masterCol.querySelector('[data-zone="master"]')) {
     const rows = [
-      ['TP', 'mt-tp', 'mt-tp-bar', -60, 0, true],
-      ['K',  'mt-k',  'mt-k-bar',  -60, 20, false],
-      ['M',  'mt-lufs-m', 'mt-m-bar', -40, 0, false],
-      ['S',  'mt-lufs-s', 'mt-s-bar', -40, 0, false],
-      ['I',  'mt-lufs-i', 'mt-i-bar', -40, 0, false]
+      ['TP', 'mt-tp', 'mt-tp-bar', true],
+      ['K',  'mt-k',  'mt-k-bar', false],
+      ['M',  'mt-lufs-m', 'mt-m-bar', false],
+      ['S',  'mt-lufs-s', 'mt-s-bar', false],
+      ['I',  'mt-lufs-i', 'mt-i-bar', false]
     ];
     let html = '';
-    for (const [lbl, valCls, barCls, , , led] of rows) {
-      html += '<div class="mt-row"><span class="mt-lbl">' + lbl + '</span>' +
-              '<span class="mt-bar-wrap"><span class="mt-bar ' + barCls + '"></span></span>' +
-              '<span class="mt-val ' + valCls + '">−∞</span>' +
-              (led ? '<span class="mt-tp-led" title="true-peak clip"></span>' : '') +
+    for (const [lbl, valCls, barCls, led] of rows) {
+      html += '<div class="mv-col ' + barCls + '-col">' +
+              '<div class="mv-val ' + valCls + '">−∞</div>' +
+              '<div class="mv-track"><div class="mv-bar ' + barCls + '"></div></div>' +
+              '<div class="mv-lbl">' + lbl + '</div>' +
+              (led ? '<div class="mt-tp-led" title="true-peak clip"></div>' : '') +
               '</div>';
     }
-    const info = document.createElement('div');
-    info.className = 'master-tp-k';
-    info.innerHTML = html;
-    masterCol.appendChild(info);
+    const bars = document.createElement('div');
+    bars.className = 'master-bars';
+    bars.innerHTML = html;
+    // Оборачиваем strip и бары в горизонтальный flex — бары справа от метра.
+    const sub = document.createElement('div');
+    sub.className = 'master-sub';
+    // Найти wrap мастера (последний .zone-wrap) — его и бары кладём в sub.
+    const mwrap = masterCol.querySelector('[data-zone="master"]')?.closest('.zone-wrap');
+    if (mwrap) {
+      mwrap.remove();
+      sub.appendChild(mwrap);
+    }
+    sub.appendChild(bars);
+    masterCol.appendChild(sub);
   }
 
   deck.appendChild(stage);
@@ -859,6 +871,8 @@ function fitStripWidths() {
   const w = Math.round(M.getU() * 6);
   document.documentElement.style.setProperty('--strip-w', w + 'px');
   document.querySelectorAll('.mix-body .zone').forEach(z => {
+    // Мастер-колонку не трогаем: у неё своя раскладка (strip 5u + бары 5u).
+    if (z.closest('#masterCol')) return;
     z.querySelectorAll('.strip').forEach(s => { s.style.width = w + 'px'; });
   });
 }

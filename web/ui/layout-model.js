@@ -28,7 +28,7 @@
 /* Версия КОДОВЫХ шаблонов. Повышайте при изменении геометрии шаблонов
    (channel/subgroup/aux/fx/master): сохранённые сессии со старой версией
    получат новые шаблоны из кода, а пользовательские зоны/правки сохранятся. */
-export const TEMPLATES_REV = 14;
+export const TEMPLATES_REV = 15;
 export const BLOCK_KINDS = {
   knob:   { label: 'Кноб',      component: 'knob',   minW: 2, minH: 4 },
   fader:  { label: 'Фейдер',    component: 'fader',  minW: 2, minH: 8 },
@@ -367,7 +367,7 @@ export function channelTemplate() {
     makeBlock('scale', { x: 1.95, y: 8.8, w: 1.05, h: 20, props: { body: true } }),
     makeBlock('fader', { x: 3.0, y: 8.8, w: 2.6, h: 20, props: { body: true, neutral: true, plate: true },
                          bind: { target: 'channel', param: 'faderDb' } }),
-    makeBlock('button', { x: 1.24, y: 0, w: 3.62, h: 1.5, offset: 4, anchor: 'bottom',
+    makeBlock('button', { x: 1.24, y: 0, w: 3.62, h: 1.5, offset: 3.4, anchor: 'bottom',
       props: { text: 'MUTE', style: 'mute' },
       bind: { target: 'channel', param: 'mute' } }),
     makeBlock('name', { x: 0, y: 0, w: 6, h: 3.4, offset: 0, anchor: 'bottom' })
@@ -390,7 +390,7 @@ export function subgroupTemplate() {
     makeBlock('scale', { x: 2.15, y: 8.8, w: 0.85, h: 20, props: { body: true } }),
     makeBlock('fader', { x: 3.0, y: 8.8, w: 2.6, h: 20, props: { body: true, neutral: true, plate: true },
                          bind: { target: 'bus', param: 'faderDb' } }),
-    makeBlock('button', { x: 1.24, y: 0, w: 3.62, h: 1.5, offset: 4, anchor: 'bottom',
+    makeBlock('button', { x: 1.24, y: 0, w: 3.62, h: 1.5, offset: 3.4, anchor: 'bottom',
       props: { text: 'MUTE', style: 'mute' }, bind: { target: 'bus', param: 'mute' } }),
     makeBlock('name', { x: 0, y: 0, w: 6, h: 3.4, offset: 0, anchor: 'bottom' })
   ];
@@ -410,7 +410,7 @@ export function auxTemplate() {
     makeBlock('scale', { x: 2.15, y: 8.8, w: 0.85, h: 20, props: { body: true } }),
     makeBlock('fader', { x: 3.0, y: 8.8, w: 2.6, h: 20, props: { body: true, neutral: true, plate: true },
                          bind: { target: 'aux', param: 'faderDb' } }),
-    makeBlock('button', { x: 1.24, y: 0, w: 3.62, h: 1.5, offset: 4, anchor: 'bottom',
+    makeBlock('button', { x: 1.24, y: 0, w: 3.62, h: 1.5, offset: 3.4, anchor: 'bottom',
                           props: { text: 'MUTE', style: 'mute' },
                           bind: { target: 'aux', param: 'mute' } }),
     makeBlock('name', { x: 0, y: 0, w: 6, h: 3.4, offset: 0, anchor: 'bottom' })
@@ -431,7 +431,7 @@ export function fxTemplate() {
     makeBlock('scale', { x: 1.95, y: 8.8, w: 1.05, h: 20, props: { body: true } }),
     makeBlock('fader', { x: 3.0, y: 8.8, w: 2.6, h: 20, props: { body: true, neutral: true, plate: true },
                          bind: { target: 'fx', param: 'faderDb' } }),
-    makeBlock('button', { x: 1.24, y: 0, w: 3.62, h: 1.5, offset: 4, anchor: 'bottom',
+    makeBlock('button', { x: 1.24, y: 0, w: 3.62, h: 1.5, offset: 3.4, anchor: 'bottom',
                           props: { text: 'MUTE', style: 'mute' },
                           bind: { target: 'fx', param: 'mute' } }),
     makeBlock('name', { x: 0, y: 0, w: 6, h: 3.4, offset: 0, anchor: 'bottom' })
@@ -453,7 +453,7 @@ export function masterTemplate() {
     makeBlock('scale', { x: 2.15 * s, y: 8.8, w: 0.85 * s, h: 20, props: { body: true } }),
     makeBlock('fader', { x: 3.0 * s, y: 8.8, w: 2.6 * s, h: 20, props: { body: true, neutral: true, plate: true },
                          bind: { target: 'master', param: 'faderDb' } }),
-    makeBlock('button', { x: 0.3 * s, y: 0, w: 4.4 * s, h: 1.5, offset: 4, anchor: 'bottom',
+    makeBlock('button', { x: 0.3 * s, y: 0, w: 4.4 * s, h: 1.5, offset: 3.4, anchor: 'bottom',
       props: { text: 'MUTE', style: 'mute' }, bind: { target: 'master', param: 'mute' } }),
     makeBlock('name', { x: 0, y: 0, w: W, h: 3.4, offset: 0, anchor: 'bottom' })
   ];

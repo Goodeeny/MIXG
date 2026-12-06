@@ -111,14 +111,14 @@
     50%{transform:scale(1.06);box-shadow:0 0 0 2px rgba(0,0,0,.5), 0 2px 5px rgba(0,0,0,.7),
       0 0 26px 6px color-mix(in srgb, var(--fc) 90%, transparent),
       inset 0 2px 3px rgba(255,255,255,.55)}}
-  /* Мастер: strip (5u) + вертикальные бары TP/K/M/S/I (5u) рядом — flex-ряд */
+  /* Мастер: M/I мини-бары — внутри стрипа, справа от L/R-метра */
   .master-sub{display:flex;align-items:stretch;height:100%}
   .master-sub > .zone-wrap{flex:0 0 auto}
-  .master-sub .strip{width:calc(var(--u)*5) !important;}
-  .master-bars{display:flex;gap:calc(var(--u)*0.08);padding:calc(var(--u)*0.5) 0 calc(var(--u)*0.5) calc(var(--u)*0.12);
-    align-items:stretch;flex:0 0 auto}
+  .master-col .strip, .mix-master .strip{width:100%}
+  .master-bars{position:absolute;display:flex;gap:calc(var(--u)*0.06);
+    align-items:stretch;flex:0 0 auto;pointer-events:none;z-index:5}
   .mv-col{display:flex;flex-direction:column;align-items:center;
-    width:calc(var(--u)*0.55);flex:0 0 auto}
+    width:calc(var(--u)*0.42);flex:0 0 auto}
   .mv-val{font:calc(var(--u)*0.28) ui-monospace,monospace;color:var(--dim);
     height:calc(var(--u)*0.95);overflow:hidden;text-align:center}
   .mv-track{flex:1;width:calc(var(--u)*0.28);min-height:calc(var(--u)*2);
@@ -826,8 +826,8 @@ function renderMix(screen) {
     (z.kind === 'master' ? masterCol : stage).appendChild(wrap);
   }
 
-  // Мастер: вертикальные бары M/I (LUFS momentary + integrated) рядом с метром;
-  // TP — только LED клипа (высота дублирует стерео-пик). K и S убраны.
+  // Мастер: мини-бары M/I (LUFS momentary + integrated) РЯДОМ С МЕТРАМИ,
+  // внутри стрипа (абсолютный блок справа от L/R-метра). TP — LED клипа.
   if (masterCol.querySelector('[data-zone="master"]')) {
     const rows = [
       ['M',  'mt-lufs-m', 'mt-m-bar'],
@@ -840,24 +840,20 @@ function renderMix(screen) {
               '<div class="mv-track"><div class="mv-bar ' + barCls + '"></div></div>' +
               '<div class="mv-lbl">' + lbl + '</div></div>';
     }
-    // TP — только LED клипа + число, без столбика.
-    html += '<div class="mv-col"><div class="mv-val mt-tp">−∞</div>' +
-            '<div class="mt-tp-led" title="true-peak clip"></div>' +
-            '<div class="mv-lbl">TP</div></div>';
     const bars = document.createElement('div');
     bars.className = 'master-bars';
     bars.innerHTML = html;
-    // Оборачиваем strip и бары в горизонтальный flex — бары справа от метра.
-    const sub = document.createElement('div');
-    sub.className = 'master-sub';
-    // Найти wrap мастера (последний .zone-wrap) — его и бары кладём в sub.
-    const mwrap = masterCol.querySelector('[data-zone="master"]')?.closest('.zone-wrap');
-    if (mwrap) {
-      mwrap.remove();
-      sub.appendChild(mwrap);
+    // Встраиваем бары ВНУТРЬ strip мастера, выравниваем по вертикали с метром.
+    const stripEl = masterCol.querySelector('[data-zone="master"]');
+    const meterEl = stripEl && stripEl.querySelector('.ch-meter');
+    if (stripEl && meterEl) {
+      stripEl.appendChild(bars);
+      const u = M.getU();
+      // Справа от правого стерео-метра (метры заканчиваются ~2.1u).
+      bars.style.left = (2.15 * u) + 'px';
+      bars.style.top = meterEl.offsetTop + 'px';
+      bars.style.height = meterEl.offsetHeight + 'px';
     }
-    sub.appendChild(bars);
-    masterCol.appendChild(sub);
   }
 
   deck.appendChild(stage);
@@ -873,8 +869,6 @@ function fitStripWidths() {
   const w = Math.round(M.getU() * 6);
   document.documentElement.style.setProperty('--strip-w', w + 'px');
   document.querySelectorAll('.mix-body .zone').forEach(z => {
-    // Мастер-колонку не трогаем: у неё своя раскладка (strip 5u + бары 5u).
-    if (z.closest('#masterCol')) return;
     z.querySelectorAll('.strip').forEach(s => { s.style.width = w + 'px'; });
   });
 }

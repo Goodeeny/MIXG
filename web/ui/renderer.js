@@ -395,7 +395,7 @@ function renderPanner(b, value, onChange) {
       g.beginPath();
       g.moveTo(cx + Math.cos(ang) * (R * .28), cy + Math.sin(ang) * (R * .28));
       g.lineTo(cx + Math.cos(ang) * (R * .82), cy + Math.sin(ang) * (R * .82));
-      g.strokeStyle = '#1a1c20'; g.lineWidth = 3; g.lineCap = 'round'; g.stroke();
+      g.strokeStyle = '#afafaf'; g.lineWidth = 3; g.lineCap = 'round'; g.stroke();
       return;
     }
 
@@ -411,7 +411,7 @@ function renderPanner(b, value, onChange) {
     g.beginPath();
     g.moveTo(cx + Math.cos(ang) * (R * .32), cy + Math.sin(ang) * (R * .32));
     g.lineTo(cx + Math.cos(ang) * (R * .82), cy + Math.sin(ang) * (R * .82));
-    g.strokeStyle = '#1a1c20'; g.lineWidth = 3; g.lineCap = 'round'; g.stroke();
+    g.strokeStyle = '#afafaf'; g.lineWidth = 3; g.lineCap = 'round'; g.stroke();
   };
 
   queueMicrotask(draw);

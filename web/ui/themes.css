@@ -26,7 +26,9 @@ html[data-theme="live"]{
 html[data-theme="live"] body{background:var(--bg)}
 html[data-theme="live"] .top{background:#414141}
 html[data-theme="live"] .subtop{background:#414141}
-/* Полоса — плоская панель #414141 */
+/* Полоса — плоская панель #414141, между стрипами зазор 2px (фон виден) */
+html[data-theme="live"] .deck .zone,
+html[data-theme="live"] .stage .zone{ gap:2px }
 html[data-theme="live"] .deck .strip,
 html[data-theme="live"] .stage .strip{
   background:#414141; border:none; border-radius:0; box-shadow:none;

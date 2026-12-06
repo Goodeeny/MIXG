@@ -458,47 +458,47 @@ function renderPanner(b, value, onChange) {
     .getPropertyValue(name).trim() || '#888';
   const theme = () => document.documentElement.getAttribute('data-theme');
   const isFlat = () => theme() === 'lmx' || theme() === 'live';
-  // Весь кноб рисуется на canvas: L [диск с насечкой] R и буква C сверху.
+  // Весь кноб рисуется на canvas: L [диск с насечкой] R и «C» сверху.
+  // Размер берётся из контейнера (адаптив): при ресайзе окна/u — пересчёт.
   const draw = () => {
-    const W = 120, H = 100;            // есть место C сверху и L/R по 45° снизу
+    const W = Math.max(40, wrap.clientWidth || 120);
+    const H = Math.max(40, wrap.clientHeight || 100);
     const dpr = Math.max(1, devicePixelRatio || 1);
-    cv.width = W * dpr; cv.height = H * dpr;
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
     cv.style.width = W + 'px'; cv.style.height = H + 'px';
     const g = cv.getContext('2d');
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, W, H);
-    const cx = W / 2, cy = H / 2 - 4, R = 28;   // немного выше центра — место под L/R снизу
-    const a0 = Math.PI * 0.75, a1 = Math.PI * 2.25;   // 135° / 405° (=45°) — крайние положения
+    // Диск — % от меньшей стороны (есть место под C сверху и L/R по 45°).
+    const R = Math.min(W * 0.27, H * 0.30);
+    const cx = W / 2, cy = H / 2 - R * 0.14;
+    const a0 = Math.PI * 0.75, a1 = Math.PI * 2.25;   // 135° / 405° (=45°)
     const ang = a0 + (a1 - a0) * ((pan + 1) / 2), mid = (a0 + a1) / 2;
     const accent = getComputedColor(b.color);
 
-    // Подписи L / R / C — прямо на canvas.
-    g.font = '600 13px "Segoe UI",Roboto,sans-serif';
+    // Подписи L / R / C — прямо на canvas, размер шрифта от R.
+    g.font = `600 ${Math.max(9, R * 0.46)}px "Segoe UI",Roboto,sans-serif`;
     g.textAlign = 'center'; g.textBaseline = 'middle';
     const labelCol = isFlat() ? '#ffffff' : '#a4a4a4';
     g.fillStyle = labelCol;
-    // L/R — на тех же крайних углах шкалы (a0=135°, a1=405°), снаружи диска.
-    const rl = R + 13;
+    const rl = R + R * 0.46;
     g.fillText('L', cx + Math.cos(a0) * rl, cy + Math.sin(a0) * rl);
     g.fillText('R', cx + Math.cos(a1) * rl, cy + Math.sin(a1) * rl);
-    // C — сверху по центру.
-    g.fillText('C', cx, cy - R - 12);
+    g.fillText('C', cx, cy - R - R * 0.42);
 
     if (isFlat()) {
-      // ПЛОСКИЙ кноб: диск --dim, обводка и насечка --edgeHi (из темы).
       const discCol = getComputedColor('--faint') || '#5b606a';
       const ringCol = getComputedColor('--dim') || '#8b909a';
       g.beginPath(); g.arc(cx, cy, R, 0, 7);
       g.fillStyle = discCol; g.fill();
-      g.strokeStyle = ringCol; g.lineWidth = 3; g.stroke();
+      g.strokeStyle = ringCol; g.lineWidth = Math.max(2, R * 0.11); g.stroke();
       g.beginPath();
       g.moveTo(cx + Math.cos(ang) * (R * .28), cy + Math.sin(ang) * (R * .28));
       g.lineTo(cx + Math.cos(ang) * (R * .82), cy + Math.sin(ang) * (R * .82));
-      g.strokeStyle = ringCol; g.lineWidth = 3; g.lineCap = 'round'; g.stroke();
+      g.strokeStyle = ringCol; g.lineWidth = Math.max(2, R * 0.11); g.lineCap = 'round'; g.stroke();
       return;
     }
 
-    // Серый диск фейдер-стиля (стандарт).
     const body = g.createRadialGradient(cx - R * .3, cy - R * .35, 1, cx, cy, R);
     body.addColorStop(0, '#9a9fa6'); body.addColorStop(.55, '#6f757d'); body.addColorStop(1, '#4a4f56');
     g.beginPath(); g.arc(cx, cy, R, 0, 7); g.fillStyle = body; g.fill();
@@ -514,8 +514,9 @@ function renderPanner(b, value, onChange) {
   };
 
   queueMicrotask(draw);
-  // Обработчик resize снимаем при отрыве элемента от документа: иначе
-  // каждая перерисовка оставляла вечный слушатель (утечка + тормоза).
+  // Адаптив: ResizeObserver по контейнеру (ресайз окна/u) + resize fallback.
+  const ro = new ResizeObserver(() => { if (wrap.isConnected) draw(); else ro.disconnect(); });
+  ro.observe(wrap);
   const onResize = () => { if (cv.isConnected) draw(); else window.removeEventListener('resize', onResize); };
   window.addEventListener('resize', onResize);
 

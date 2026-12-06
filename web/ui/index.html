@@ -111,6 +111,18 @@
     50%{transform:scale(1.06);box-shadow:0 0 0 2px rgba(0,0,0,.5), 0 2px 5px rgba(0,0,0,.7),
       0 0 26px 6px color-mix(in srgb, var(--fc) 90%, transparent),
       inset 0 2px 3px rgba(255,255,255,.55)}}
+  /* Мастер: индикаторы true-peak / K-meter */
+  .master-tp-k{display:flex;flex-direction:column;gap:calc(var(--u)*0.12);
+    padding:calc(var(--u)*0.22) calc(var(--u)*0.12);
+    font:calc(var(--u)*0.42) ui-monospace,monospace;color:var(--dim)
+  }
+  .mt-row{display:flex;align-items:center;gap:calc(var(--u)*0.18)}
+  .mt-lbl{color:var(--faint);width:calc(var(--u)*0.9)}
+  .mt-val{color:var(--text);flex:1;text-align:right}
+  .mt-tp-led{width:calc(var(--u)*0.28);height:calc(var(--u)*0.28);border-radius:50%;
+    background:var(--faint);opacity:.4;flex:0 0 auto}
+  .mt-tp-led.on{background:var(--danger);opacity:1;
+    box-shadow:0 0 calc(var(--u)*0.4) var(--danger)}
 </style>
 </head>
 <body>
@@ -391,6 +403,7 @@ function applyMeters() {
     aux:      meters.auxes,
     fx:       meters.fx
   };
+  const masterColEl = document.getElementById('masterCol');
   const clipToFrac = db => Math.max(0, Math.min(1, (db + 60) / 70));
   const now = performance.now();
 
@@ -418,7 +431,23 @@ function applyMeters() {
 
     const led = el.querySelector('.clip-led');
     if (led) led.classList.toggle('on', !!m.clip);
+
+    // Мастер: true-peak / K-meter индикаторы (вне strips, в #masterCol).
+    if (kind === 'master') {
+      const tp = masterColEl?.querySelector('.mt-tp');
+      const k = masterColEl?.querySelector('.mt-k');
+      const tpled = masterColEl?.querySelector('.mt-tp-led');
+      if (tp) tp.textContent = fmtDb(m.truePeakDb ?? -120);
+      if (k) k.textContent = fmtDb(m.kmeterDb ?? -60);
+      if (tpled) tpled.classList.toggle('on', !!m.tpClip);
+    }
   });
+}
+
+// "−12.3" или "−∞"
+function fmtDb(db) {
+  if (!isFinite(db) || db <= -119) return '−∞';
+  return db.toFixed(1);
 }
 
 /* ==========================================================================
@@ -763,6 +792,20 @@ function renderMix(screen) {
     wrap.append(lab, zoneEl);
     (z.kind === 'master' ? masterCol : stage).appendChild(wrap);
   }
+
+  // Мастер: блок true-peak / K-meter под метр-зоной.
+  if (masterCol.querySelector('[data-zone="master"]')) {
+    const info = document.createElement('div');
+    info.className = 'master-tp-k';
+    info.innerHTML =
+      '<div class="mt-row"><span class="mt-lbl">TP</span>' +
+      '<span class="mt-val mt-tp">−∞</span>' +
+      '<span class="mt-tp-led" title="true-peak clip"></span></div>' +
+      '<div class="mt-row"><span class="mt-lbl">K</span>' +
+      '<span class="mt-val mt-k">−∞</span></div>';
+    masterCol.appendChild(info);
+  }
+
   deck.appendChild(stage);
   // Применить ширину стрипов (1/12 окна) после рендера.
   fitStripWidths();

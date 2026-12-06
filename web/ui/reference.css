@@ -616,3 +616,27 @@ body.gesturing .props-panel{pointer-events:none;opacity:.85}
 .send-cell{padding:2px}
 .send-lvl{width:58px;height:26px;background:#1a1a22;border:1px solid #333;color:var(--txt);
   border-radius:5px;text-align:center;font:600 11px ui-monospace,monospace}
+
+/* ==========================================================================
+   Нативный генератор сигналов (gen)
+   ========================================================================== */
+.gen-body{display:flex;flex-direction:column;gap:10px;margin-top:6px}
+.gen-row{display:grid;grid-template-columns:120px 40px auto 1fr;align-items:center;gap:12px;
+  padding:8px 10px;background:var(--panel2);border:1px solid var(--edge);border-radius:6px}
+.gen-name{font:700 12px 'Segoe UI';letter-spacing:.04em;color:var(--txt);text-transform:uppercase}
+/* чекбокс */
+.gen-chk{position:relative;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;width:20px;height:20px}
+.gen-chk input{position:absolute;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}
+.gen-chk-mark{width:16px;height:16px;border-radius:3px;background:#0d0f13;border:1px solid var(--edgeHi);box-sizing:border-box}
+.gen-chk input:checked + .gen-chk-mark{background:var(--ok);border-color:var(--ok);
+  box-shadow:0 0 8px color-mix(in srgb,var(--ok) 60%, transparent)}
+.gen-chk input:checked + .gen-chk-mark::after{content:'';display:block;width:4px;height:8px;
+  border:solid #0b1116;border-width:0 2px 2px 0;transform:rotate(45deg);margin:1px auto 0}
+/* слайдер уровня */
+.gen-level{display:flex;align-items:center;gap:8px;min-width:0}
+.gen-level-trk{position:relative;flex:1 1 auto;height:8px;border-radius:4px;background:#0d0f13;
+  border:1px solid var(--edge);cursor:pointer;touch-action:none}
+.gen-level-fill{position:absolute;left:0;top:0;bottom:0;width:0;border-radius:4px;background:var(--info);opacity:.85}
+.gen-level-kn{position:absolute;top:50%;width:14px;height:14px;margin-left:-7px;margin-top:-7px;
+  border-radius:50%;background:var(--dim);box-shadow:0 0 0 1px rgba(0,0,0,.5)}
+.gen-level-pct{font:600 11px ui-monospace,monospace;color:var(--dim);width:38px;text-align:right;flex:0 0 auto}

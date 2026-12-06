@@ -17,6 +17,7 @@ import { renderStrip, renderBlock, drawKnob } from './renderer.js';
 import { templateFor } from './layout-model.js';
 import { renderEq8 } from './native-eq8.js';
 import { renderGate } from './native-gate.js';
+import { makeKnob } from './native-controls.js';
 
 const el = (tag, cls, html) => {
   const e = document.createElement(tag);
@@ -272,6 +273,104 @@ function nativePluginCard(type, { slot, onParam, onBypass } = {}) {
     });
   });
   card.appendChild(grid);
+  return card;
+}
+
+/* ---------- Нативный генератор сигналов ----------
+   Источники: белый шум, розовый шум, 4 синусоиды. Параметры в порядке
+   дескриптора (genDesc): white[on,level], pink[on,level], sineN[freq,on,level].
+   У каждого источника — чекбокс вкл + слайдер уровня; у синусоид ещё кноб частоты. */
+function renderGenerator(slot, { onParam, onBypass } = {}) {
+  const values = slot?.values || [];
+  const val = (i, def) => values[i] !== undefined ? values[i] : def;
+
+  const card = el('div', 'slot-card native gen-card' + (slot?.bypass ? ' bypassed' : ''));
+  const head = el('div', 'slot-head');
+  const bypassBtn = el('button', 'slot-bypass' + (slot?.bypass ? ' on' : ''), 'BYPASS');
+  if (onBypass) bypassBtn.addEventListener('click', () => onBypass(!slot?.bypass));
+  else bypassBtn.disabled = true;
+  head.append(el('span', 'slot-name', 'Generator'), el('span', 'slot-tag', 'нативный'), bypassBtn);
+  card.appendChild(head);
+
+  const body = el('div', 'gen-body');
+  const setP = (i, v) => onParam?.(i, v);
+
+  // Уровень — горизонтальный слайдер 0..1.
+  const levelSlider = (idx, def) => {
+    const wrap = el('div', 'gen-level');
+    const trk = el('div', 'gen-level-trk');
+    const fill = el('div', 'gen-level-fill');
+    const kn = el('div', 'gen-level-kn');
+    trk.append(fill, kn);
+    wrap.append(trk);
+    let v = val(idx, def);
+    const layout = () => {
+      const n = Math.max(0, Math.min(1, v));
+      fill.style.width = (n * 100) + '%';
+      kn.style.left = (n * 100) + '%';
+    };
+    layout();
+    let drag = null;
+    const fromX = cx => { const r = trk.getBoundingClientRect(); return Math.max(0, Math.min(1, (cx - r.left) / r.width)); };
+    const onMove = e => { if (!drag || (drag.id !== undefined && e.pointerId !== undefined && e.pointerId !== drag.id)) return;
+      v = fromX(e.clientX); layout(); setP(idx, v); };
+    const onUp = () => { if (!drag) return; drag = null;
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp); };
+    const down = e => { if (e.button !== 0 && e.button !== undefined) return; e.preventDefault();
+      drag = { id: e.pointerId }; v = fromX(e.clientX); layout(); setP(idx, v);
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+      window.addEventListener('pointercancel', onUp); };
+    trk.addEventListener('pointerdown', down);
+    wrap.appendChild(el('div', 'gen-level-pct'));
+    updatePct(wrap, v);
+    wrap._setPct = (x) => updatePct(wrap, x);
+    return wrap;
+  };
+  const updatePct = (wrap, v) => {
+    const p = wrap.querySelector('.gen-level-pct');
+    if (p) p.textContent = Math.round(Math.max(0, Math.min(1, v)) * 100) + '%';
+  };
+
+  // Чекбокс вкл/выкл.
+  const checkbox = (idx, def) => {
+    const c = el('label', 'gen-chk');
+    const inp = el('input'); inp.type = 'checkbox'; inp.checked = val(idx, def) >= 0.5;
+    inp.addEventListener('change', () => setP(idx, inp.checked ? 1 : 0));
+    c.append(inp, el('span', 'gen-chk-mark'));
+    return c;
+  };
+
+  // Кноб частоты (синус).
+  const freqKnob = (idx, def) => {
+    const k = makeKnob({
+      min: 20, max: 20000, value: val(idx, def), label: 'Hz', log: true, size: 52,
+      onChange: (v) => setP(idx, v)
+    });
+    return k;
+  };
+
+  // Ряд источника.
+  const row = (title, { onIdx, levelIdx, freqIdx, freqDef } = {}) => {
+    const r = el('div', 'gen-row');
+    r.append(el('div', 'gen-name', title));
+    r.append(checkbox(onIdx, 0));
+    if (freqIdx != null) r.append(freqKnob(freqIdx, freqDef ?? 1000));
+    r.append(levelSlider(levelIdx, 0.2));
+    return r;
+  };
+
+  body.append(
+    row('Белый шум',  { onIdx: 0, levelIdx: 1 }),
+    row('Розовый шум', { onIdx: 2, levelIdx: 3 }),
+    row('Синус 1', { onIdx: 5, levelIdx: 6, freqIdx: 4, freqDef: 1000 }),
+    row('Синус 2', { onIdx: 8, levelIdx: 9, freqIdx: 7, freqDef: 1000 }),
+    row('Синус 3', { onIdx: 11, levelIdx: 12, freqIdx: 10, freqDef: 1000 }),
+    row('Синус 4', { onIdx: 14, levelIdx: 15, freqIdx: 13, freqDef: 1000 })
+  );
+  card.appendChild(body);
   return card;
 }
 
@@ -696,7 +795,13 @@ export function renderEditScreen({
         onBypass: onSlotToggleBypass ? on => onSlotToggleBypass(slotIdx, on) : null
       });
 
-      if (slot.type === 'eq8' || slot.type === 'gate') {
+      if (slot.type === 'gen') {
+        // Генератор сигналов: свой UI (чекбоксы/Sliders/кнобы частоты).
+        pane.appendChild(renderGenerator(slot, {
+          onParam: onSlotParam ? (idx, v) => onSlotParam(item, slotIdx, idx, v) : null,
+          onBypass: onSlotToggleBypass ? on => onSlotToggleBypass(slotIdx, on) : null
+        }));
+      } else if (slot.type === 'eq8' || slot.type === 'gate') {
         const holder = el('div', 'native-wrap');
         holder.appendChild(el('div', 'clap-loading', 'Загрузка параметров…'));
         pane.appendChild(holder);

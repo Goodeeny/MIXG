@@ -5,6 +5,7 @@
 #include "dsp/Delay.h"
 #include "dsp/EQ8.h"
 #include "dsp/Gate.h"
+#include "dsp/Generator.h"
 
 #include <algorithm>
 #include <cstring>
@@ -52,6 +53,7 @@ const NativeEntry kNative[] = {
     { "eq8",   &dsp::eq8Desc   },
     { "comp",  &dsp::compDesc  },
     { "delay", &dsp::delayDesc },
+    { "gen",   &dsp::genDesc   },
 };
 
 // Выравнивание состояния под 16 байт — SSE-friendly.
@@ -169,6 +171,7 @@ const std::vector<NativeInfo>& nativeKernelCatalog() {
         { "gate",  "Gate",   static_cast<int>(dsp::gateDesc().n_params) },
         { "comp",  "Comp",   static_cast<int>(dsp::compDesc().n_params) },
         { "delay", "Delay",  static_cast<int>(dsp::delayDesc().n_params) },
+        { "gen",   "Generator", static_cast<int>(dsp::genDesc().n_params) },
     };
     return catalog;
 }

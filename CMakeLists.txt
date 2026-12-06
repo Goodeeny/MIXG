@@ -33,6 +33,7 @@ add_library(mixg_rt STATIC
     src/dsp/Gate.cpp
     src/dsp/Compressor.cpp
     src/dsp/Delay.cpp
+    src/dsp/Generator.cpp
     src/plan/Plan.cpp
     src/plan/StripRun.cpp
     src/plan/BusRun.cpp

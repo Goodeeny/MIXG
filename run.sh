@@ -15,6 +15,9 @@
 #   sh run.sh restart --in plughw:0,0 --out plughw:0,0 \
 #                     --in-ch 18 --out-ch 18 --period 256
 #
+# RT: движок сам привязывает RT-поток к isolcpus из /proc/cmdline (--rt-cpus
+# не нужен). На стенде: isolcpus=0,1 → RT на cpu0,1, max_wake ~3-4 мс, 0 xrun.
+#
 # Лог: /tmp/mixg.log
 set -e
 cd "$(dirname "$0")"

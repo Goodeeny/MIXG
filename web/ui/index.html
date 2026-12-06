@@ -68,7 +68,7 @@
        position:relative;touch-action:pan-y;cursor:grab}
   .strip-lane.dragging{cursor:grabbing}
   .strip-lane .deck{height:100%;overflow:hidden}
-  .mix-master{grid-column:2;min-width:0;min-height:0;overflow:hidden;
+  .mix-master{grid-column:2;min-width:0;min-height:0;overflow-y:auto;
        border-left:1px solid var(--edge);background:#111318}
   .mix-panel{grid-column:3;min-width:0;min-height:0;overflow:hidden;
        border-left:1px solid var(--edgeLo);background:#0f1115}
@@ -111,10 +111,12 @@
     50%{transform:scale(1.06);box-shadow:0 0 0 2px rgba(0,0,0,.5), 0 2px 5px rgba(0,0,0,.7),
       0 0 26px 6px color-mix(in srgb, var(--fc) 90%, transparent),
       inset 0 2px 3px rgba(255,255,255,.55)}}
-  /* Мастер: индикаторы true-peak / K-meter */
-  .master-tp-k{display:flex;flex-direction:column;gap:calc(var(--u)*0.12);
-    padding:calc(var(--u)*0.22) calc(var(--u)*0.12);
-    font:calc(var(--u)*0.42) ui-monospace,monospace;color:var(--dim)
+  /* Мастер: индикаторы true-peak / K-meter / LUFS */
+  .master-tp-k{position:sticky;bottom:0;display:flex;flex-direction:column;
+    gap:calc(var(--u)*0.1);
+    padding:calc(var(--u)*0.2) calc(var(--u)*0.12);
+    background:#111318;border-top:1px solid var(--edge);
+    font:calc(var(--u)*0.4) ui-monospace,monospace;color:var(--dim)
   }
   .mt-row{display:flex;align-items:center;gap:calc(var(--u)*0.18)}
   .mt-lbl{color:var(--faint);width:calc(var(--u)*0.9)}

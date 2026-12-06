@@ -40,9 +40,9 @@ void collectSlots(const ModelArray<SlotModel, kMaxSlots>& slots, uint8_t count,
         spec.bypass   = paramFlag(sm.bypass);
         spec.values   = nv > 0 ? vals : nullptr;
         spec.n_values = nv;
-        // Нативные ядра применяют параметры на RT-потоке по этим атомикам.
-        spec.liveVals = (nv > 0 && !isClapSlotType(sm.type.c_str()))
-                            ? &sm.values[0].value : nullptr;
+        // Нативные ядра применяют параметры на RT-потоке по этим моделям.
+        spec.liveParams = (nv > 0 && !isClapSlotType(sm.type.c_str()))
+                            ? &sm.values[0] : nullptr;
 
         const int scDomain = sm.scDomain.load(std::memory_order_relaxed);
         const int scSrc    = sm.scSource.load(std::memory_order_relaxed);

@@ -8,6 +8,7 @@
 #include "core/Dsp.h"
 #include "core/Types.h"
 #include "dsp/Kernel.h"
+#include "plan/ModelParts.h"
 #include "plan/PlanMatrix.h"
 
 #include <atomic>
@@ -22,11 +23,11 @@ struct ChainNode {
     std::atomic<bool> bypass{false};
     std::atomic<uint8_t> pendingParamMask; // (зарезервировано под ramp-очереди)
 
-    // Указатель на атомарные значения параметров слота в модели (живые).
-    // RT читает их в начале блока и вызывает desc->set сам — на RT-потоке,
-    // вместе с process. Так нет гонки control-set ↔ RT-process (была: щелчок
-    // при движении GAIN EQ). nullptr — параметры статичны (set уже сделан).
-    const std::atomic<float>* liveVals = nullptr;
+    // Указатель на модели параметров слота (живые). RT читает значения в начале
+    // блока и вызывает desc->set сам — на RT-потоке, вместе с process.
+    // ВАЖНО: это массив Param (value+stamp), шаг = sizeof(Param); читаем
+    // liveParams[i].value, НЕ как float подряд (была бы грязь из stamp).
+    const Param*              liveParams = nullptr;
     int                       liveN    = 0;
 
     int latencySamples = 0;
@@ -54,6 +55,18 @@ struct ChainNode {
 
     bool valid() const noexcept { return desc && state; }
 };
+
+// Применить живые параметры нативного ядра (RT-поток). set+process на одном
+// потоке — нет гонки с control. Вызывается на каждом блоке перед process
+// во ВСЕХ путях обработки цепочки (стрип, шина, aux, fx).
+inline void applyNodeLiveParams(ChainNode& node) noexcept {
+    if (!node.liveParams || node.liveN <= 0 || !node.desc || !node.desc->set) return;
+    float v[kMaxKernelParams];
+    const int np = node.liveN < static_cast<int>(node.desc->n_params)
+                       ? node.liveN : static_cast<int>(node.desc->n_params);
+    for (int i = 0; i < np; ++i) v[i] = node.liveParams[i].value.load(std::memory_order_relaxed);
+    node.desc->set(node.state, v, false);
+}
 
 // --- Стерео-кольцо задержки (PDC и физ. задержки) ---
 struct StereoDelay {

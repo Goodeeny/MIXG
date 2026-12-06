@@ -94,7 +94,9 @@ inline void tapAfterSlotStereo(StripNodeState& s, int slot, PFrames n) noexcept 
 void chainMonoTapped(StripNodeState& s, PFrames n) noexcept {
     for (int k = 0; k < s.chainCount; ++k) {
         ChainNode& node = s.chain[k];
-        if (!node.valid() || node.bypass.load(std::memory_order_relaxed)) {
+        if (!node.valid()) { tapAfterSlotMono(s, k, n); continue; }
+        applyNodeLiveParams(node);
+        if (node.bypass.load(std::memory_order_relaxed)) {
             tapAfterSlotMono(s, k, n);
             continue;
         }
@@ -132,7 +134,9 @@ void chainMonoTapped(StripNodeState& s, PFrames n) noexcept {
 void runChainTapped(StripNodeState& s, PFrames n) noexcept {
     for (int k = 0; k < s.chainCount; ++k) {
         ChainNode& node = s.chain[k];
-        if (!node.valid() || node.bypass.load(std::memory_order_relaxed)) {
+        if (!node.valid()) { tapAfterSlotStereo(s, k, n); continue; }
+        applyNodeLiveParams(node);
+        if (node.bypass.load(std::memory_order_relaxed)) {
             tapAfterSlotStereo(s, k, n);
             continue;
         }

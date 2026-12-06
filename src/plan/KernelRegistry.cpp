@@ -157,9 +157,9 @@ int fillChain(ChainNode* out, int maxNodes, const SlotSpec* slots, int slotCount
             for (int p = 0; p < np; ++p) values[p] = slots[i].values[p];
             desc->set(st, values, slots[i].bypass);
         }
-        // Живые атомики — RT-set на каждом блоке (без гонки с control).
-        node.liveVals = slots[i].liveVals;
-        node.liveN    = slots[i].liveVals
+        // Живые модели параметров — RT-set на каждом блоке (без гонки с control).
+        node.liveParams = slots[i].liveParams;
+        node.liveN    = slots[i].liveParams
                             ? std::min(slots[i].n_values, static_cast<int>(desc->n_params)) : 0;
 
         node.latencySamples = desc->latency(st);

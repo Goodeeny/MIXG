@@ -8,21 +8,11 @@
 
 namespace mixg::detail {
 
-// Применить живые параметры нативного ядра (RT-поток). set+process на одном
-// потоке — нет гонки с control. Вызывается на каждом блоке перед process.
-static inline void applyLiveParams(ChainNode& node) noexcept {
-    if (!node.liveVals || node.liveN <= 0 || !node.desc || !node.desc->set) return;
-    float v[kMaxKernelParams];
-    const int np = std::min(node.liveN, static_cast<int>(node.desc->n_params));
-    for (int i = 0; i < np; ++i) v[i] = node.liveVals[i].load(std::memory_order_relaxed);
-    node.desc->set(node.state, v, false);
-}
-
 void runChain(ChainNode* chain, int count, float* L, float* R, PFrames n) noexcept {
     for (int k = 0; k < count; ++k) {
         ChainNode& node = chain[k];
         if (!node.valid()) continue;
-        applyLiveParams(node);
+        applyNodeLiveParams(node);
         if (node.bypass.load(std::memory_order_relaxed)) continue;
 
         // Сайдчейн: один снимок атомиков на блок. Ключ уже выровнен по PDC
@@ -57,7 +47,7 @@ void runChainMono(ChainNode* chain, int count, float* buf, PFrames n) noexcept {
     for (int k = 0; k < count; ++k) {
         ChainNode& node = chain[k];
         if (!node.valid()) continue;
-        applyLiveParams(node);
+        applyNodeLiveParams(node);
         if (node.bypass.load(std::memory_order_relaxed)) continue;
 
         const float* key = node.scBuf;

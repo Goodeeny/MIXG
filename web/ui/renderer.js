@@ -361,68 +361,47 @@ function renderPanner(b, value, onChange) {
   // Панорама-ЛИНИЯ: тонкий горизонтальный слайдер (0 в центре), без кноба.
   if (b.props?.line) return renderPanLine(b, value, onChange);
   const wrap = el('div', 'panner-fill');
+  const lblC = el('span', 'pan-c', 'C');       // «C» над кнобом (центр)
   const lblL = el('span', 'pan-lr', 'L');
   const lblR = el('span', 'pan-lr', 'R');
   const cv = el('canvas', 'panner-knob');
-  wrap.append(lblL, cv, lblR);
+  const row = el('div', 'pan-row');
+  row.append(lblL, cv, lblR);
+  wrap.append(lblC, row);
   let pan = value ?? 0;
   const getComputedColor = (name) => getComputedStyle(document.documentElement)
     .getPropertyValue(name).trim() || '#888';
   const isFlat = () => document.documentElement.getAttribute('data-theme') === 'lmx';
+  // Кноб в стиле референса: серый диск с вертикальной насечкой-указателем.
   const draw = () => {
-    // Кноб панорамы в референсе — 72px. Не раздуваем его на высоких блоках.
-    const size = 72;
+    const size = 64;
     const dpr = Math.max(1, devicePixelRatio || 1);
     cv.width = size * dpr; cv.height = size * dpr;
     cv.style.width = size + 'px'; cv.style.height = size + 'px';
     const g = cv.getContext('2d');
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, size, size);
-    const cx = size / 2, cy = size / 2, R = size / 2 - 5;
+    const cx = size / 2, cy = size / 2, R = size / 2 - 6;
     const a0 = Math.PI * 0.75, a1 = Math.PI * 2.25;
     const ang = a0 + (a1 - a0) * ((pan + 1) / 2), mid = (a0 + a1) / 2;
     const accent = getComputedColor(b.color);
 
-    if (isFlat()) {
-      // Плоский вид (тема LMX): сплошные цвета, без градиентов и свечения.
-      const panel2 = getComputedColor('--panel2') || '#232a31';
-      const edge    = getComputedColor('--edge')   || '#2e3740';
-      const edgeHi  = getComputedColor('--edgeHi') || '#3a4550';
-      // Базовый диск
-      g.beginPath(); g.arc(cx, cy, R, 0, 7); g.fillStyle = panel2; g.fill();
-      g.lineWidth = 1; g.strokeStyle = edge; g.stroke();
-      // Дуга шкалы
-      g.beginPath(); g.arc(cx, cy, R - 3, a0, a1);
-      g.strokeStyle = edge; g.lineWidth = 3; g.lineCap = 'round'; g.stroke();
-      // Заполненная часть (акцент, без тени)
-      g.beginPath(); g.arc(cx, cy, R - 3, Math.min(mid, ang), Math.max(mid, ang));
-      g.strokeStyle = accent; g.lineWidth = 3; g.stroke();
-      // Внутренний диск
-      g.beginPath(); g.arc(cx, cy, R * .72, 0, 7);
-      g.fillStyle = panel2; g.fill();
-      g.strokeStyle = edgeHi; g.lineWidth = 1; g.stroke();
-      // Указатель
-      g.beginPath(); g.moveTo(cx, cy);
-      g.lineTo(cx + Math.cos(ang) * (R * .66), cy + Math.sin(ang) * (R * .66));
-      g.strokeStyle = accent; g.lineWidth = 2.4; g.lineCap = 'round'; g.stroke();
-      return;
-    }
-
-    const outer = g.createLinearGradient(0, 0, 0, size);
-    outer.addColorStop(0, '#454b57'); outer.addColorStop(.45, '#2a2e38'); outer.addColorStop(1, '#0e1014');
-    g.beginPath(); g.arc(cx, cy, R, 0, 7); g.fillStyle = outer; g.fill();
-    g.beginPath(); g.arc(cx, cy, R - 2, a0, a1);
-    g.strokeStyle = '#14161b'; g.lineWidth = 3.5; g.lineCap = 'round'; g.stroke();
-    g.beginPath(); g.arc(cx, cy, R - 2, Math.min(mid, ang), Math.max(mid, ang));
-    g.strokeStyle = `var(${b.color})`; g.strokeStyle = getComputedColor(b.color);
-    g.lineWidth = 3.5; g.shadowColor = g.strokeStyle; g.shadowBlur = 6; g.stroke(); g.shadowBlur = 0;
-    const body = g.createRadialGradient(cx - R * .32, cy - R * .38, 1, cx, cy, R * .78);
-    body.addColorStop(0, '#3c4250'); body.addColorStop(.5, '#242731'); body.addColorStop(1, '#13151a');
-    g.beginPath(); g.arc(cx, cy, R * .78, 0, 7); g.fillStyle = body; g.fill();
-    g.strokeStyle = 'rgba(0,0,0,.85)'; g.lineWidth = 1.3; g.stroke();
-    g.beginPath(); g.moveTo(cx, cy);
-    g.lineTo(cx + Math.cos(ang) * (R * .72), cy + Math.sin(ang) * (R * .72));
-    g.strokeStyle = getComputedColor(b.color); g.lineWidth = 2.6; g.lineCap = 'round'; g.stroke();
+    // Серый диск фейдер-стиля (референс + стандарт).
+    const body = g.createRadialGradient(cx - R * .3, cy - R * .35, 1, cx, cy, R);
+    body.addColorStop(0, '#9a9fa6'); body.addColorStop(.55, '#6f757d'); body.addColorStop(1, '#4a4f56');
+    g.beginPath(); g.arc(cx, cy, R, 0, 7); g.fillStyle = body; g.fill();
+    g.strokeStyle = 'rgba(0,0,0,.55)'; g.lineWidth = 1.5; g.stroke();
+    // Кольцо-шкала с акцентом дуги (видно отклонение от центра).
+    g.beginPath(); g.arc(cx, cy, R - 3, a0, a1);
+    g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = 3; g.lineCap = 'round'; g.stroke();
+    g.beginPath(); g.arc(cx, cy, R - 3, Math.min(mid, ang), Math.max(mid, ang));
+    g.strokeStyle = accent; g.lineWidth = 3; g.stroke();
+    // Вертикальная насечка-указатель (по значению pan).
+    g.beginPath();
+    g.moveTo(cx + Math.cos(ang) * (R * .32), cy + Math.sin(ang) * (R * .32));
+    g.lineTo(cx + Math.cos(ang) * (R * .82), cy + Math.sin(ang) * (R * .82));
+    g.strokeStyle = '#1a1c20'; g.lineWidth = 3; g.lineCap = 'round'; g.stroke();
+    if (isFlat()) return;
   };
 
   queueMicrotask(draw);

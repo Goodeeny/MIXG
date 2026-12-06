@@ -117,11 +117,11 @@ body{background:radial-gradient(1400px 700px at 25% -15%, #1f2229 0%, var(--bg) 
 
 /* ---- ФЕЙДЕР (СЕТКА: заполняет блок, а не фиксированные 340px) ---- */
 .fader-fill-wrap{position:relative;width:100%;height:100%;--fc:var(--a1)}
-.fader-track{position:absolute;left:50%;top:0;bottom:0;width:calc(var(--u)*0.35);margin-left:calc(var(--u)*-0.175);
-  border-radius:calc(var(--u)*0.175);
-  background:linear-gradient(90deg,#050608,#101319 45%,#0b0d11 55%,#050608);
-  box-shadow:inset 0 0 0 1px #000, inset 2px 0 4px rgba(0,0,0,.9),
-             inset -2px 0 4px rgba(0,0,0,.9), 0 1px 0 rgba(255,255,255,.05)}
+.fader-track{position:absolute;left:50%;top:0;bottom:0;width:calc(var(--u)*0.42);margin-left:calc(var(--u)*-0.21);
+  border-radius:calc(var(--u)*0.1);
+  background:#0a0b0e;
+  box-shadow:inset 0 0 0 1px #000, inset 1px 0 2px rgba(0,0,0,.9),
+             inset -1px 0 2px rgba(0,0,0,.9)}
 .fader-fill{position:absolute;left:50%;width:calc(var(--u)*0.23);margin-left:calc(var(--u)*-0.115);border-radius:calc(var(--u)*0.115);
   background:linear-gradient(180deg,
     color-mix(in srgb, var(--fc) 78%, #fff) 0%,
@@ -182,10 +182,13 @@ body{background:radial-gradient(1400px 700px at 25% -15%, #1f2229 0%, var(--bg) 
 /* ---- КНОБ / ПАНОРАМА (СЕТКА) ---- */
 .knob-fill{width:100%;height:100%;display:flex;align-items:center;justify-content:center}
 .knob{cursor:ns-resize;touch-action:none;filter:drop-shadow(0 4px 5px rgba(0,0,0,.55))}
-.panner-fill{width:100%;height:100%;display:flex;align-items:center;justify-content:space-between;padding:0 calc(var(--u)*0.12)}
-.panner-knob{cursor:ns-resize;touch-action:none;filter:drop-shadow(0 3px 5px rgba(0,0,0,.6))}
-.pan-lr{font:600 calc(var(--u)*0.5) 'Segoe UI';color:var(--faint);letter-spacing:.04em;
-  user-select:none;pointer-events:none;align-self:center}
+.panner-fill{width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding:calc(var(--u)*0.1) 0 0}
+.pan-row{display:flex;align-items:center;justify-content:space-between;width:100%;padding:0 calc(var(--u)*0.12);flex:1 1 auto;min-height:0}
+.panner-knob{cursor:ns-resize;touch-action:none;filter:drop-shadow(0 2px 3px rgba(0,0,0,.5))}
+.pan-c{font:600 calc(var(--u)*0.42) 'Segoe UI';color:var(--faint);letter-spacing:.04em;
+  user-select:none;pointer-events:none;line-height:1}
+.pan-lr{font:600 calc(var(--u)*0.46) 'Segoe UI';color:var(--faint);letter-spacing:.04em;
+  user-select:none;pointer-events:none;align-self:flex-end;padding-bottom:calc(var(--u)*0.2)}
 
 /* ---- СЛАЙДЕР ---- */
 .sl{position:relative;height:100%;--fc:var(--a1);touch-action:none;cursor:pointer}

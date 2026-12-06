@@ -201,4 +201,29 @@ inline void setupFpu() noexcept {
 #endif
 }
 
+// --- LUFS / BS.1770: K-weighting (2 biquad) + блочная мощность ---
+// Коэффициенты K-weighting стадии 1 (high-shelf) и 2 (high-pass) для 48 kHz.
+// Для других FS коэффициенты пересчитываются; у нас 48k — фиксируем.
+struct KWeight {
+    // Стадия 1: high shelf (+4 dB @ ~1500 Гц)
+    float s1b0 = 1.53512485958697f, s1b1 = -2.69169618940638f, s1b2 = 1.19839281085285f;
+    float s1a1 = -1.69065929318241f, s1a2 = 0.73248077421585f;
+    // Стадия 2: high-pass (~38 Гц)
+    float s2b0 = 1.0f, s2b1 = -2.0f, s2b2 = 1.0f;
+    float s2a1 = -1.99004745483398f, s2a2 = 0.99007225036621f;
+    float x1 = 0, x2 = 0, y1 = 0, y2 = 0;   // стадия 1 состояние
+    float u1 = 0, u2 = 0, v1 = 0, v2 = 0;   // стадия 2 состояние
+
+    float process(float x) noexcept {
+        // стадия 1
+        float y = s1b0 * x + s1b1 * x1 + s1b2 * x2 - s1a1 * y1 - s1a2 * y2;
+        x2 = x1; x1 = x; y2 = y1; y1 = y;
+        // стадия 2
+        float v = s2b0 * y + s2b1 * u1 + s2b2 * u2 - s2a1 * v1 - s2a2 * v2;
+        u2 = u1; u1 = y; v2 = v1; v1 = v;
+        return v;
+    }
+    void reset() noexcept { x1 = x2 = y1 = y2 = u1 = u2 = v1 = v2 = 0; }
+};
+
 } // namespace mixg

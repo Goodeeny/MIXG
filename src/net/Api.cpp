@@ -1450,6 +1450,9 @@ svr->Delete("/api/session/remove", [](const httplib::Request& req, httplib::Resp
             master["truePeakDb"] = p->master.masterTruePeakDb.load(std::memory_order_relaxed);
             master["tpClip"] = p->master.masterTpClip.load(std::memory_order_relaxed) != 0;
             master["kmeterDb"] = p->master.masterKmeterDb.load(std::memory_order_relaxed);
+            master["lufsM"] = p->master.lufsMomentary.load(std::memory_order_relaxed);
+            master["lufsS"] = p->master.lufsShort.load(std::memory_order_relaxed);
+            master["lufsI"] = p->master.lufsIntegrated.load(std::memory_order_relaxed);
         }
         json j = { { "strips", strips }, { "buses", buses },
                    { "auxes", auxes }, { "fx", fx }, { "master", master } };

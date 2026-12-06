@@ -123,6 +123,9 @@
     background:var(--faint);opacity:.4;flex:0 0 auto}
   .mt-tp-led.on{background:var(--danger);opacity:1;
     box-shadow:0 0 calc(var(--u)*0.4) var(--danger)}
+  /* True-peak tail — горизонтальная линия на мастер-метре */
+  .ch-meter-tp{position:absolute;left:0;right:0;height:2px;background:var(--warn);
+    opacity:.85;pointer-events:none;display:none}
 </style>
 </head>
 <body>
@@ -427,21 +430,35 @@ function applyMeters() {
       if (b) b.style.clipPath = meterClip(frac.shown);
       const pk = mm.querySelector('.ch-meter-peak');
       if (pk) pk.style.bottom = `calc(${frac.peak * 100}% - 1px)`;
+      // True-peak tail — только на мастере: линия по truePeakDb.
+      if (kind === 'master' && m.truePeakDb != null && m.truePeakDb > -119) {
+        let tl = mm.querySelector('.ch-meter-tp');
+        if (!tl) { tl = document.createElement('div'); tl.className = 'ch-meter-tp'; mm.appendChild(tl); }
+        tl.style.bottom = `calc(${clipToFrac(m.truePeakDb) * 100}% - 1px)`;
+        tl.style.display = 'block';
+      }
     });
 
     const led = el.querySelector('.clip-led');
     if (led) led.classList.toggle('on', !!m.clip);
-
-    // Мастер: true-peak / K-meter индикаторы (вне strips, в #masterCol).
-    if (kind === 'master') {
-      const tp = masterColEl?.querySelector('.mt-tp');
-      const k = masterColEl?.querySelector('.mt-k');
-      const tpled = masterColEl?.querySelector('.mt-tp-led');
-      if (tp) tp.textContent = fmtDb(m.truePeakDb ?? -120);
-      if (k) k.textContent = fmtDb(m.kmeterDb ?? -60);
-      if (tpled) tpled.classList.toggle('on', !!m.tpClip);
-    }
   });
+
+  // Мастер: true-peak / K-meter (отдельно, не зависит от поиска strip).
+  if (masterColEl && meters.master) {
+    const mm = meters.master;
+    const tp = masterColEl.querySelector('.mt-tp');
+    const k = masterColEl.querySelector('.mt-k');
+    const tpled = masterColEl.querySelector('.mt-tp-led');
+    if (tp) tp.textContent = fmtDb(mm.truePeakDb ?? -120);
+    if (k) k.textContent = fmtDb(mm.kmeterDb ?? -60);
+    if (tpled) tpled.classList.toggle('on', !!mm.tpClip);
+    const ms = masterColEl.querySelector('.mt-lufs-m');
+    const ss = masterColEl.querySelector('.mt-lufs-s');
+    const is = masterColEl.querySelector('.mt-lufs-i');
+    if (ms) ms.textContent = fmtDb(mm.lufsM ?? -70);
+    if (ss) ss.textContent = fmtDb(mm.lufsS ?? -70);
+    if (is) is.textContent = fmtDb(mm.lufsI ?? -70);
+  }
 }
 
 // "−12.3" или "−∞"
@@ -802,7 +819,13 @@ function renderMix(screen) {
       '<span class="mt-val mt-tp">−∞</span>' +
       '<span class="mt-tp-led" title="true-peak clip"></span></div>' +
       '<div class="mt-row"><span class="mt-lbl">K</span>' +
-      '<span class="mt-val mt-k">−∞</span></div>';
+      '<span class="mt-val mt-k">−∞</span></div>' +
+      '<div class="mt-row"><span class="mt-lbl">M</span>' +
+      '<span class="mt-val mt-lufs-m">−∞</span></div>' +
+      '<div class="mt-row"><span class="mt-lbl">S</span>' +
+      '<span class="mt-val mt-lufs-s">−∞</span></div>' +
+      '<div class="mt-row"><span class="mt-lbl">I</span>' +
+      '<span class="mt-val mt-lufs-i">−∞</span></div>';
     masterCol.appendChild(info);
   }
 

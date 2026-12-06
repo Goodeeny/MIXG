@@ -75,13 +75,13 @@ body{background:radial-gradient(1400px 700px at 25% -15%, #1f2229 0%, var(--bg) 
   box-shadow:1px 0 0 rgba(255,255,255,.05), -1px 0 0 rgba(0,0,0,.8)}
 
 /* ---- МУЗЫКАЛЬНЫЕ ШКАЛЫ / МЕТР ---- */
-.ch-meter{position:relative;width:var(--meter-w,50%);height:100%;border-radius:7px;overflow:hidden;
+.ch-meter{position:relative;width:var(--meter-w,26%);height:100%;border-radius:7px;overflow:hidden;
   margin:0 auto;
   background:linear-gradient(90deg,#07080b,#101319 45%,#0b0d11);
   box-shadow:inset 0 0 0 1px #000, inset 2px 0 4px rgba(0,0,0,.9),
              inset -2px 0 4px rgba(0,0,0,.9)}
 /* Перебиваем .block > *{flex:1 1 auto}: метру ширину задаёт --meter-w, не flex. */
-.block > .ch-meter{flex:0 0 var(--meter-w,50%)}
+.block > .ch-meter{flex:0 0 var(--meter-w,26%)}
 /* Пик-холд: тонкая яркая линия на максимуме за 200 мс (держется 5 с). */
 .ch-meter-peak{position:absolute;left:0;right:0;height:2px;background:#fff;
   box-shadow:0 0 4px #fff,0 0 8px color-mix(in srgb,var(--ok) 60%,transparent);

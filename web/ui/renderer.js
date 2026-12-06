@@ -242,7 +242,9 @@ function renderScale() {
   [[10,'+10'],[6,'+6'],[2,'+2'],[0,'0'],[-2,'−2'],[-6,'−6'],[-10,'−10'],
    [-20,'−20'],[-30,'−30'],[-40,'−40'],[-60,'−∞']].forEach(([db, lab]) => {
     const i = el('i');
-    i.style.top = ((10 - db) / 70 * 100) + '%';
+    // Риски по той же fader-law, что и ручка (Ardour control_math),
+    // иначе метки не совпадают с положением фейдера.
+    i.style.top = ((1 - faderDbToPos(db)) * 100) + '%';
     if (db === 0 || db === 10 || db === -60) i.className = 'major';
     i.appendChild(el('span', null, lab));
     s.appendChild(i);

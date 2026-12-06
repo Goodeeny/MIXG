@@ -1495,19 +1495,28 @@ setInterval(pollStatus, 1000);
   lane.addEventListener('pointerdown', (e) => {
     // Клики по кнопкам/фейдерам не должны превращаться в панораму.
     if (e.target.closest('button, input, select, textarea, .fader, .knob, .panner, canvas, .chk')) return;
-    drag = { x: e.clientX, left: scroller.scrollLeft, id: e.pointerId };
-    lane.classList.add('dragging');
-    lane.setPointerCapture?.(e.pointerId);
+    // Не захватываем capture сразу: иначе двойной клик по стрипу
+    // не генерирует dblclick (захват ленты перехватывает второй клик).
+    // Запоминаем старт; drag начинаем только после сдвига > порога.
+    drag = { x: e.clientX, left: scroller.scrollLeft, id: e.pointerId, active: false };
   });
   lane.addEventListener('pointermove', (e) => {
     if (!drag || e.pointerId !== drag.id) return;
-    scroller.scrollLeft = drag.left - (e.clientX - drag.x);
+    const dx = e.clientX - drag.x;
+    if (!drag.active) {
+      if (Math.abs(dx) < 5) return;   // ещё не свайп — не мешаем dblclick
+      drag.active = true;
+      lane.classList.add('dragging');
+      lane.setPointerCapture?.(e.pointerId);
+    }
+    scroller.scrollLeft = drag.left - dx;
   });
   const end = (e) => {
     if (!drag) return;
+    const wasActive = drag.active;
     drag = null;
     lane.classList.remove('dragging');
-    lane.releasePointerCapture?.(e.pointerId);
+    if (wasActive) lane.releasePointerCapture?.(e.pointerId);
   };
   lane.addEventListener('pointerup', end);
   lane.addEventListener('pointercancel', end);

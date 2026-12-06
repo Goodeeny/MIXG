@@ -793,14 +793,17 @@ function renderMix(screen) {
   const laneH = document.getElementById('lane')?.clientHeight || 0;
   const u = M.getU();
   if (laneH > 0 && u > 0) {
-    // Резерв 1.5u: подпись зоны (≈1u) + запас на округление — стрип не должен
-    // вылезать за низ экрана (баг: rows*h чуть больше ленты).
-    const rows = Math.max(20, Math.floor((laneH - u * 1.5) / u));
+    // Высота полосы = ВСЯ высота ленты минус подпись зоны (~0.85u).
+    // Дробное значение в u допустимо (координаты ×u) — стрип заполняет
+    // ленту без пустого зазора снизу (раньше rows=floor давал остаток).
+    const labelU = 0.85;
+    const rows = Math.max(20, laneH / u - labelU);
     for (const k of ['channels', 'subgroup', 'aux', 'fx', 'master']) {
       const tpl = screen.templates?.[k];
       if (tpl) tpl.h = rows;
     }
   }
+  document.documentElement.style.setProperty('--lane-h', (laneH > 0 ? laneH : 0) + 'px');
   // Лента: всё, кроме мастера — в #deck (свайп по горизонтали).
   // Мастер — отдельная закреплённая колонка справа (#masterCol).
   const stage = document.createElement('div');

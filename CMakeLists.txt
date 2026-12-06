@@ -16,13 +16,18 @@ set(MIXG_LSP_DSP_ROOT "/tmp/lsp-dspu" CACHE PATH "lsp-dsp-units build tree")
 option(MIXG_TSAN     "Build tests with thread sanitizer" OFF)
 
 find_package(PkgConfig REQUIRED)
-# На ветке feature/pipewire-transport ALSA-движок не собирается: только PipeWire.
-pkg_check_modules(PIPEWIRE REQUIRED libpipewire-0.3)
+# PipeWire-транспорт
+pkg_check_modules(PIPEWIRE libpipewire-0.3)
+# ALSA-транспорт (прямой, максимальная эффективность). Опционален:
+# без libasound ALSA-транспорт не собирается, но остальное работает.
+pkg_check_modules(ALSA alsa)
 # sndfile/expat нужны только для LSP-моста (см. ниже).
 
 # ---------- RT-safe ядро: без исключений и RTTI ----------
 add_library(mixg_rt STATIC
     src/transport/PwTransport.cpp
+    src/transport/AlsaTransport.cpp
+    src/alsa/AlsaEngine.cpp
     src/dsp/EQ8.cpp
     src/dsp/LspDsp.cpp
     src/dsp/Gate.cpp
@@ -47,9 +52,21 @@ add_library(mixg_rt STATIC
 target_include_directories(mixg_rt
     PUBLIC  ${CMAKE_CURRENT_SOURCE_DIR}/src
     PRIVATE ${PIPEWIRE_INCLUDE_DIRS}
+            ${ALSA_INCLUDE_DIRS}
             ${CMAKE_CURRENT_SOURCE_DIR}/extern/clap/include
 )
-target_link_libraries(mixg_rt PUBLIC ${PIPEWIRE_LIBRARIES} ${CMAKE_DL_LIBS})
+target_link_libraries(mixg_rt PUBLIC ${CMAKE_DL_LIBS})
+if(PIPEWIRE_FOUND)
+    target_link_libraries(mixg_rt PUBLIC ${PIPEWIRE_LIBRARIES})
+    target_compile_definitions(mixg_rt PUBLIC MIXG_HAVE_PIPEWIRE=1)
+endif()
+if(ALSA_FOUND)
+    target_link_libraries(mixg_rt PUBLIC ${ALSA_LIBRARIES})
+    target_compile_definitions(mixg_rt PUBLIC MIXG_HAVE_ALSA=1)
+    message(STATUS "MIX.G: ALSA-транспорт включён")
+else()
+    message(STATUS "MIX.G: ALSA не найден — только PipeWire")
+endif()
 
 # ---------- Опционально: LSP DSP (ускорение EQ8) ----------
 if(MIXG_LSP_DSP)
@@ -93,6 +110,7 @@ target_include_directories(mixg PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/extern/json
     ${CMAKE_CURRENT_SOURCE_DIR}/extern/clap/include
     ${PIPEWIRE_INCLUDE_DIRS}
+    ${ALSA_INCLUDE_DIRS}
 )
 target_link_libraries(mixg PRIVATE mixg_rt pthread)
 target_compile_options(mixg PRIVATE -Wall -Wextra -Wno-unused-parameter)

@@ -86,6 +86,16 @@ constexpr snd_pcm_format_t kPcmFormat = SND_PCM_FORMAT_FLOAT_LE;
 // тогда работаем по его периоду и конвертируем кадры промежуточным float-слоем.
 constexpr unsigned kMaxDevicePeriod = 8192;
 
+// Формат на проводе по имени из конфига.
+snd_pcm_format_t wireFormatFor(const std::string& s) {
+    if (s == "float" || s == "f32" || s == "FLOAT") return SND_PCM_FORMAT_FLOAT_LE;
+    if (s == "s16"   || s == "i16" || s == "S16")   return SND_PCM_FORMAT_S16_LE;
+    return SND_PCM_FORMAT_S32_LE;
+}
+
+bool isS32(snd_pcm_format_t f) { return f == SND_PCM_FORMAT_S32_LE; }
+bool isS16(snd_pcm_format_t f) { return f == SND_PCM_FORMAT_S16_LE; }
+
 // "hw:CARD=X,DEV=0" → "plughw:CARD=X,DEV=0". Другие имена не трогаем:
 // у "default"/"sysdefault" plug-слой уже встроен.
 std::string plugNameFor(const std::string& name) {
@@ -139,27 +149,37 @@ bool AlsaEngine::openPcm() {
     // цепочка без конверсии (при plug-слое период может вырасти).
     auto openWithFallback = [&](snd_pcm_t*& pcm, const std::string& name, bool playback,
                                 unsigned& chOut, snd_pcm_uframes_t& perOut,
-                                bool& convertOut) -> bool {
-        if (openStream(pcm, name, rate, playback, chOut, perOut, convertOut)) return true;
+                                bool& convertOut, bool& interleavedOut,
+                                snd_pcm_format_t& wireOut, bool& mmapAccessOut) -> bool {
+        snd_pcm_format_t wf = SND_PCM_FORMAT_UNKNOWN;
+        if (openStream(pcm, name, rate, playback, chOut, perOut, convertOut, interleavedOut,
+                       wf, mmapAccessOut)) { wireOut = wf; return true; }
         const std::string plug = plugNameFor(name);
         if (plug.empty()) return false;
         // Важно: plughw — это уже конвертирующий слой, режим direct для него
         // неприменим (именно он требовал ровно FLOAT+NI и отклонял открытие).
         const bool savedDirect = cfg_.direct;
         cfg_.direct = false;
-        const bool ok = openStream(pcm, plug, rate, playback, chOut, perOut, convertOut);
+        wf = SND_PCM_FORMAT_UNKNOWN;
+        const bool ok = openStream(pcm, plug, rate, playback, chOut, perOut, convertOut,
+                                   interleavedOut, wf, mmapAccessOut);
         cfg_.direct = savedDirect;
         if (ok) {
+            wireOut = wf;
             // Статус должен показывать реально открытое устройство.
             if (playback) cfg_.pcmOut = plug; else cfg_.pcmIn = plug;
         }
         return ok;
     };
 
-    if (!openWithFallback(play_, cfg_.pcmOut, /*playback=*/true, outCh_, per, outConvert_)) {
+    bool tmpMmap = false;
+    (void)tmpMmap;
+    if (!openWithFallback(play_, cfg_.pcmOut, /*playback=*/true, outCh_, per, outConvert_,
+                          outInterleaved_, outWire_, outMmapAccess_)) {
         closePcm();
         return false;
     }
+    outMmap_ = !outInterleaved_ && outMmapAccess_;
     period_ = per;
     // Период теперь запрошен точно (dir = 0), но карта вправе изменить его,
     // если запрошенное недостижимо. RT-цикл обязан работать ФАКТИЧЕСКИМ
@@ -170,10 +190,12 @@ bool AlsaEngine::openPcm() {
     if (cfg_.capture && !cfg_.pcmIn.empty()) {
         snd_pcm_uframes_t cper = 0;
         // Вход опционален: без него микшер работает как воспроизводящий.
-        if (!openWithFallback(capt_, cfg_.pcmIn, /*playback=*/false, inCh_, cper, inConvert_)) {
+        if (!openWithFallback(capt_, cfg_.pcmIn, /*playback=*/false, inCh_, cper, inConvert_,
+                              inInterleaved_, inWire_, inMmapAccess_)) {
             capt_ = nullptr;
             inCh_ = 0;
         }
+        inMmap_ = capt_ && !inInterleaved_ && inMmapAccess_;
         inPeriod_ = cper ? cper : period_;
         // Вход и выход должны иметь ОДИН период: иначе RT-такт не совпадает
         // с одним из стримов. Если карта не дала одинаковый — честно говорим
@@ -194,13 +216,20 @@ bool AlsaEngine::openPcm() {
 
 bool AlsaEngine::openStream(snd_pcm_t*& pcm, const std::string& name, unsigned rate,
                             bool playback, unsigned& ch, snd_pcm_uframes_t& period,
-                            bool& convertFrames) {
+                            bool& convertFrames, bool& interleaved, snd_pcm_format_t& wireFmt,
+                            bool& mmapAccess) {
     const auto stream = playback ? SND_PCM_STREAM_PLAYBACK : SND_PCM_STREAM_CAPTURE;
+    const snd_pcm_format_t wantFmt = wireFormatFor(cfg_.sampleFormat);
     convertFrames = false;
+    interleaved = false;
+    mmapAccess = false;
+    wireFmt = wantFmt;
 
     snd_pcm_hw_params_t* hwp = nullptr;
     snd_pcm_hw_params_alloca(&hwp);
 
+    // Прямой путь (hw:) — только обязательные форматы; plug-путь — любые.
+    const bool isHw = name.rfind("hw:", 0) == 0;
     if (snd_pcm_open(&pcm, name.c_str(), stream, 0) < 0) {
         pcm = nullptr;
         return false;
@@ -213,19 +242,31 @@ bool AlsaEngine::openStream(snd_pcm_t*& pcm, const std::string& name, unsigned r
         return false;
     };
 
-    if (snd_pcm_hw_params_any(pcm, hwp) < 0) {
-        return fail();
-    }
+    if (snd_pcm_hw_params_any(pcm, hwp) < 0) return fail();
 
-    // Приоритет — MMAP_NONINTERLEAVED (zero-copy прямо в DMA-буфер, без
-    // syscall'а чтения/записи). Если устройство не умеет — откат на RW.
-    bool useMmap = snd_pcm_hw_params_set_access(
-                       pcm, hwp, SND_PCM_ACCESS_MMAP_NONINTERLEAVED) == 0;
-    if (!useMmap) {
-        snd_pcm_hw_params_any(pcm, hwp);   // hwp могла измениться
-        snd_pcm_hw_params_set_access(pcm, hwp, SND_PCM_ACCESS_RW_NONINTERLEAVED);
+    // 1) Интерлив (S32/S16): XR18 умеет только его. mmap — zero-copy, rw — запасной.
+    // 2) Если не вышло — non-interleaved (запрос «float/NI» для карт, что умеют).
+    auto tryAccess = [&](snd_pcm_access_t a) {
+        if (snd_pcm_hw_params_any(pcm, hwp) < 0) return false;
+        return snd_pcm_hw_params_set_access(pcm, hwp, a) == 0;
+    };
+    bool okAccess = false;
+    if (tryAccess(SND_PCM_ACCESS_MMAP_INTERLEAVED)) { interleaved = true; mmapAccess = true; okAccess = true; }
+    else if (tryAccess(SND_PCM_ACCESS_RW_INTERLEAVED)) { interleaved = true; mmapAccess = false; okAccess = true; }
+    else if (tryAccess(SND_PCM_ACCESS_MMAP_NONINTERLEAVED)) { interleaved = false; mmapAccess = true; okAccess = true; }
+    else if (tryAccess(SND_PCM_ACCESS_RW_NONINTERLEAVED)) { interleaved = false; mmapAccess = false; okAccess = true; }
+    if (!okAccess) return fail();
+
+    if (snd_pcm_hw_params_set_format(pcm, hwp, wantFmt) < 0) {
+        // Не берёт запрошенный формат — для plug-пути пробуем FLOAT (plug сконвертирует).
+        if (!isHw && snd_pcm_hw_params_set_format(pcm, hwp, SND_PCM_FORMAT_FLOAT_LE) == 0) {
+            wireFmt = SND_PCM_FORMAT_FLOAT_LE;
+        } else if (isHw) {
+            return fail();   // прямой путь обманывать не будем: пусть вызывающий выберет plug
+        } else {
+            return fail();
+        }
     }
-    snd_pcm_hw_params_set_format(pcm, hwp, kPcmFormat);
 
     unsigned nch = static_cast<unsigned>(playback ? cfg_.outCh : cfg_.inCh);
     snd_pcm_hw_params_set_channels_near(pcm, hwp, &nch);
@@ -237,15 +278,12 @@ bool AlsaEngine::openStream(snd_pcm_t*& pcm, const std::string& name, unsigned r
     // Было dir = 1 («вверх»), и XR18 отдавала 64 → 65, 96 → 97.
     // Движок же обязан обрабатывать ровно N кадров на блок, поэтому
     // «лишний кадр» неоткуда взять — он превращался в дрейф и глитч.
-    // Карта умеет точный период (проверено: 64 → 64, 96 → 96).
     int dir = 0;
     snd_pcm_hw_params_set_period_size_near(pcm, hwp, &per, &dir);
     unsigned nper = cfg_.periods;
     snd_pcm_hw_params_set_periods_near(pcm, hwp, &nper, nullptr);
 
-    if (snd_pcm_hw_params(pcm, hwp) < 0) {
-        return fail();
-    }
+    if (snd_pcm_hw_params(pcm, hwp) < 0) return fail();
 
     // Фактические параметры могут отличаться от запрошенных — от них зависит
     // размер буферов и шаг чтения/записи.
@@ -254,28 +292,33 @@ bool AlsaEngine::openStream(snd_pcm_t*& pcm, const std::string& name, unsigned r
     snd_pcm_hw_params_get_rate(hwp, &actualRate, nullptr);
     snd_pcm_hw_params_get_period_size(hwp, &period, nullptr);
 
-    // ГЛАВНАЯ проверка: с каким форматом и доступом устройство реально открылось.
-    // Устройство без поддержки FLOAT (например, hw:CARD=HID) принимает запрос
-    // на несовместимые set_* «вхолостую», а затем требует S16/S32 в записи —
-    // это давало молчаливый отказ на каждом блоке (миллионы xrun) вместо
-    // понятной ошибки. Здесь это отсекается на открытии.
+    // Проверяем, с каким форматом/доступом устройство реально открылось.
     snd_pcm_format_t actualFormat = SND_PCM_FORMAT_UNKNOWN;
-    snd_pcm_hw_params_get_format(hwp, &actualFormat);
     snd_pcm_access_t actualAccess = SND_PCM_ACCESS_RW_INTERLEAVED;
+    snd_pcm_hw_params_get_format(hwp, &actualFormat);
     snd_pcm_hw_params_get_access(hwp, &actualAccess);
-    const bool accMMAP = actualAccess == SND_PCM_ACCESS_MMAP_NONINTERLEAVED;
-    const bool accRW   = actualAccess == SND_PCM_ACCESS_RW_NONINTERLEAVED;
-    if (actualFormat != kPcmFormat || (!accMMAP && !accRW)) {
-        if (cfg_.direct) {
-            // Прямой режим требует ровно float/NI — отказываемся честно,
-            // чтобы вызывающий выбрал plug-слой.
-            return fail();
-        }
-        // Через plug-слой libasound конвертирует сам — формат не наш, но
-        // данные мы всё равно отдаём как float+NI от своего имени.
-        if (!accMMAP && !accRW) return fail();
+    const bool accInt = actualAccess == SND_PCM_ACCESS_MMAP_INTERLEAVED ||
+                        actualAccess == SND_PCM_ACCESS_RW_INTERLEAVED;
+    const bool accNonInt = actualAccess == SND_PCM_ACCESS_MMAP_NONINTERLEAVED ||
+                           actualAccess == SND_PCM_ACCESS_RW_NONINTERLEAVED;
+    const bool accMmap = actualAccess == SND_PCM_ACCESS_MMAP_INTERLEAVED ||
+                         actualAccess == SND_PCM_ACCESS_MMAP_NONINTERLEAVED;
+
+    // Прямой путь требует ровно того формата/доступа, что мы задумали.
+    const bool intFmtOK = !isS32(actualFormat) && !isS16(actualFormat) &&
+                          actualFormat != SND_PCM_FORMAT_FLOAT_LE;
+    if (isHw) {
+        if (accInt) { if (actualFormat != wantFmt) return fail(); }
+        else if (accNonInt) { if (actualFormat != SND_PCM_FORMAT_FLOAT_LE) return fail(); }
+        else return fail();
+    } else {
+        // plug-слой: что отдал — то отдал, лишь бы интерлив/NI поддерживался.
+        if ((!accInt && !accNonInt) || intFmtOK) return fail();
     }
-    useMmap = accMMAP;
+    interleaved = accInt;
+    mmapAccess = accMmap;
+    wireFmt = actualFormat;
+    convertFrames = !accMmap;   // staging нужен только для RW-доступа (без mmap)
 
     if (actualCh == 0 || actualCh > 256 || period == 0 || period > kMaxDevicePeriod) {
         return fail();
@@ -287,22 +330,21 @@ bool AlsaEngine::openStream(snd_pcm_t*& pcm, const std::string& name, unsigned r
     }
 
     ch = actualCh;
-    convertFrames = !useMmap;   // staging нужен только для RW-доступа
 
     snd_pcm_sw_params_t* swp = nullptr;
     snd_pcm_sw_params_alloca(&swp);
     snd_pcm_sw_params_current(pcm, swp);
     // Для mmap буфер уже готов; start_threshold = период — минимум задержки.
     snd_pcm_sw_params_set_start_threshold(pcm, swp,
-        playback ? (useMmap ? period : static_cast<snd_pcm_uframes_t>(period * nper)) : 1);
+        playback ? (mmapAccess ? period : static_cast<snd_pcm_uframes_t>(period * nper)) : 1);
     snd_pcm_sw_params_set_avail_min(pcm, swp, period);
     snd_pcm_sw_params(pcm, swp);
     snd_pcm_prepare(pcm);
-    if (playback) outMmap_ = useMmap; else inMmap_ = useMmap;
-    std::fprintf(stderr, "mixg: %s %s %s/%uch period %lu\n",
+    std::fprintf(stderr, "mixg: %s %s %s %uch period %lu\n",
                  playback ? "out" : "in", name.c_str(),
-                 useMmap ? "mmap" : "rw", actualCh,
-                 static_cast<unsigned long>(period));
+                 interleaved ? (mmapAccess ? "mmap-int" : "rw-int") :
+                               (mmapAccess ? "mmap-ni" : "rw-ni"),
+                 actualCh, static_cast<unsigned long>(period));
     return true;
 }
 
@@ -333,17 +375,109 @@ static snd_pcm_sframes_t waitAndCheck(snd_pcm_t* pcm) {
 snd_pcm_sframes_t AlsaEngine::mmapRead(snd_pcm_t* pcm, float* const* dst, unsigned ch,
                                        snd_pcm_uframes_t n) {
     (void)ch;
-    const snd_pcm_sframes_t rc = waitAndCheck(pcm);
-    if (rc < 0) return rc;
+    // Модель №2 (JACK2): ожидание — ОДНО, на выходе, в начале цикла.
+    // Здесь читаем без своего wait: вход тикает тем же периодом.
     return snd_pcm_mmap_readn(pcm, reinterpret_cast<void**>(const_cast<float**>(dst)), n);
 }
 
 snd_pcm_sframes_t AlsaEngine::mmapWrite(snd_pcm_t* pcm, float* const* src, unsigned ch,
                                         snd_pcm_uframes_t n) {
     (void)ch;
-    const snd_pcm_sframes_t rc = waitAndCheck(pcm);
-    if (rc < 0) return rc;
     return snd_pcm_mmap_writen(pcm, reinterpret_cast<void**>(const_cast<float**>(src)), n);
+}
+
+snd_pcm_sframes_t AlsaEngine::waitAndCheckI(snd_pcm_t* pcm) {
+    // Единая точка ожидания цикла (модель №2): ждём событие на ВЫХОДЕ
+    // (драйвер такта). Вход читается тем же периодом — у XR18 in/out
+    // идут от одного USB-клока (drift=0, подтверждено bench'ем).
+    // Раньше read и write ждали КАЖДЫЙ — два ожидания подряд давали
+    // max_wake ~16 мс и xrun. Теперь - одно.
+    for (;;) {
+        const int rc = snd_pcm_wait(pcm, -1);
+        if (rc < 0) return static_cast<snd_pcm_sframes_t>(rc);
+        const snd_pcm_state_t s = snd_pcm_state(pcm);
+        if (s == SND_PCM_STATE_XRUN || s == SND_PCM_STATE_SUSPENDED ||
+            s == SND_PCM_STATE_SETUP || s == SND_PCM_STATE_DISCONNECTED)
+            return s == SND_PCM_STATE_DISCONNECTED ? -ENODEV : -EPIPE;
+        return rc;
+    }
+}
+
+// интерлив на проводе (S32/S16/FLOAT) — конвертация в памяти.
+// wire → float ⊕: каждый канал из interleaved-буфера в его нить inPtr_[c].
+void AlsaEngine::wireToFloatIn(snd_pcm_uframes_t n) {
+    const unsigned ch = inCh_;
+    const snd_pcm_format_t f = inWire_;
+    if (isS32(f)) {
+        const int32_t* w = reinterpret_cast<const int32_t*>(inWireBuf_.data());
+        constexpr float k = 1.0f / 2147483648.0f;
+        for (unsigned c = 0; c < ch; ++c) {
+            float* d = inPtr_[c];
+            for (snd_pcm_uframes_t i = 0; i < n; ++i) d[i] = w[i * ch + c] * k;
+        }
+    } else if (isS16(f)) {
+        const int16_t* w = reinterpret_cast<const int16_t*>(inWireBuf_.data());
+        constexpr float k = 1.0f / 32768.0f;
+        for (unsigned c = 0; c < ch; ++c) {
+            float* d = inPtr_[c];
+            for (snd_pcm_uframes_t i = 0; i < n; ++i) d[i] = w[i * ch + c] * k;
+        }
+    } else {   // FLOAT
+        const float* w = reinterpret_cast<const float*>(inWireBuf_.data());
+        for (unsigned c = 0; c < ch; ++c) {
+            float* d = inPtr_[c];
+            for (snd_pcm_uframes_t i = 0; i < n; ++i) d[i] = w[i * ch + c];
+        }
+    }
+}
+
+// float → wire ⊕ (с клипом для целых форматов).
+void AlsaEngine::floatToWireOut(snd_pcm_uframes_t n) {
+    const unsigned ch = outCh_;
+    const snd_pcm_format_t f = outWire_;
+    if (isS32(f)) {
+        int32_t* w = reinterpret_cast<int32_t*>(outWireBuf_.data());
+        for (unsigned c = 0; c < ch; ++c) {
+            const float* s = outPtr_[c];
+            for (snd_pcm_uframes_t i = 0; i < n; ++i) {
+                float v = s[i];
+                v = v > 1.0f ? 1.0f : (v < -1.0f ? -1.0f : v);
+                w[i * ch + c] = static_cast<int32_t>(v * 2147483647.0f);
+            }
+        }
+    } else if (isS16(f)) {
+        int16_t* w = reinterpret_cast<int16_t*>(outWireBuf_.data());
+        for (unsigned c = 0; c < ch; ++c) {
+            const float* s = outPtr_[c];
+            for (snd_pcm_uframes_t i = 0; i < n; ++i) {
+                float v = s[i];
+                v = v > 1.0f ? 1.0f : (v < -1.0f ? -1.0f : v);
+                w[i * ch + c] = static_cast<int16_t>(v * 32767.0f);
+            }
+        }
+    } else {   // FLOAT
+        float* w = reinterpret_cast<float*>(outWireBuf_.data());
+        for (unsigned c = 0; c < ch; ++c) {
+            const float* s = outPtr_[c];
+            for (snd_pcm_uframes_t i = 0; i < n; ++i) w[i * ch + c] = s[i];
+        }
+    }
+}
+
+snd_pcm_sframes_t AlsaEngine::readInterleaved(snd_pcm_t* pcm, snd_pcm_uframes_t n) {
+    // БЛОКИРУЮЩЕЕ чтение ровно n кадров (как в bench): это ОДНО ожидание цикла,
+    // оно ждёт именно готовность ВХОДА. avail_update-вариант давал недобор
+    // (вход пуст сразу после wait на выходе) — сигнал пропадал.
+    // Второго ожидания нет: write ниже не ждёт (к этому моменту выход готов).
+    if (inMmapAccess_)
+        return snd_pcm_mmap_readi(pcm, inWireBuf_.data(), n);
+    return snd_pcm_readi(pcm, inWireBuf_.data(), n);
+}
+
+snd_pcm_sframes_t AlsaEngine::writeInterleaved(snd_pcm_t* pcm, snd_pcm_uframes_t n) {
+    if (outMmapAccess_)
+        return snd_pcm_mmap_writei(pcm, outWireBuf_.data(), n);
+    return snd_pcm_writei(pcm, outWireBuf_.data(), n);
 }
 
 void AlsaEngine::allocateBuffers() {
@@ -372,6 +506,17 @@ void AlsaEngine::allocateBuffers() {
             inStagePtr_[c] = inStaging_.data() + static_cast<size_t>(c) * stageN;
         for (unsigned c = 0; c < outCh_; ++c)
             outStagePtr_[c] = outStaging_.data() + static_cast<size_t>(c) * stageN;
+    }
+
+    // Буферы провода — только для interleaved-устройств (XR18 S32).
+    {
+        const size_t frames = static_cast<size_t>(std::max(inPeriod_, period_));
+        const size_t fsz = (inWire_ == SND_PCM_FORMAT_S16_LE || outWire_ == SND_PCM_FORMAT_S16_LE)
+                               ? 2 : 4;
+        if (inInterleaved_ && inCh_)
+            inWireBuf_.assign(static_cast<size_t>(inCh_) * frames * fsz, 0);
+        if (outInterleaved_ && outCh_)
+            outWireBuf_.assign(static_cast<size_t>(outCh_) * frames * fsz, 0);
     }
 }
 
@@ -477,6 +622,16 @@ void AlsaEngine::threadMain() {
     setupFpu();
     using clk = std::chrono::steady_clock;
 
+    // Capture в состоянии PREPARED сам не «просыпается» — snd_pcm_wait на нём
+    // висит вечно. Плейбэк стартует на первом write, а capture нужно запустить
+    // явно. Без этого RT-поток блокируется в первом snd_pcm_wait и метрики = 0.
+    if (capt_) {
+        const int st = snd_pcm_state(capt_);
+        if (st == SND_PCM_STATE_PREPARED) {
+            snd_pcm_start(capt_);
+        }
+    }
+
     // Конечный автомат:
     //   WORK  — читаем / обрабатываем / пишем
     //   LOST  — устройства нет: спим 1 с и пробуем открыть заново
@@ -521,9 +676,21 @@ void AlsaEngine::threadMain() {
 
         // --- WORK: обычный цикл ---
         bool lostNow = false;
-        // Точка пробуждения — до snd_pcm_wait в чтении. Нужна для честного
-        // замера полного блокирующего времени (wake→write), а не только DSP.
+        // Точка пробуждения — до единого wait. Нужна для честного замера
+        // полного блокирующего времени (wake→write), а не только DSP.
         const auto tRead0 = clk::now();
+
+        // ЕДИНСТВЕННОЕ явное ожидание цикла — на ДРАЙВЕРЕ (выходе),
+        // как в bench/RtAudio. Дальше блокирующий read входа берёт ровно период
+        // (это нормально — вход уже готов к этому моменту), write не ждёт.
+        snd_pcm_t* waitOn = play_ ? play_ : capt_;
+        if (waitOn) {
+            const snd_pcm_sframes_t wr = waitAndCheckI(waitOn);
+            if (wr < 0) {
+                const int e = static_cast<int>(wr);
+                if (isFatalDeviceError(e) || recoverDevice(e) < 0) lostNow = true;
+            }
+        }
 
         // Шаг 1. Чтение — ровно периодом устройства.
         // Периоды входа и выхода должны совпадать (XR18 при dir=0 даёт
@@ -534,7 +701,23 @@ void AlsaEngine::threadMain() {
                                          : cfg_.period;
         bool haveStagingIn = false;   // staging не нужен при равных периодах
 
-        if (capt_ && inMmap_) {
+        if (lostNow) {
+            // Драйвер упал на wait — не читаем, уйдём в markLost().
+        } else if (capt_ && inInterleaved_) {
+            const snd_pcm_uframes_t want = static_cast<snd_pcm_uframes_t>(inPer);
+            const snd_pcm_sframes_t got = readInterleaved(capt_, want);
+            if (got < 0) {
+                const int e = static_cast<int>(got);
+                if (isFatalDeviceError(e) || recoverDevice(e) < 0) lostNow = true;
+                else { stats_.xruns++; for (auto* p : inPtr_) std::memset(p, 0, cfg_.period * sizeof(float)); }
+            } else if (got < static_cast<snd_pcm_sframes_t>(want)) {
+                wireToFloatIn(static_cast<snd_pcm_uframes_t>(got));
+                for (unsigned c = 0; c < inCh_; ++c)
+                    std::memset(inPtr_[c] + got, 0, static_cast<size_t>(want - got) * sizeof(float));
+            } else {
+                wireToFloatIn(want);
+            }
+        } else if (capt_ && inMmap_) {
             const snd_pcm_uframes_t want = static_cast<snd_pcm_uframes_t>(inPer);
             float* const* dst = inPtr_.data();
             const snd_pcm_sframes_t got = mmapRead(capt_, dst, inCh_, want);
@@ -598,7 +781,17 @@ void AlsaEngine::threadMain() {
             // Шаг 3. Запись.
             //  mmap: наш буфер → areas, commit (zero-copy).
             //  RW:   блокирующий writen.
-            if (play_ && outMmap_) {
+            if (play_ && outInterleaved_) {
+                const snd_pcm_uframes_t want = static_cast<snd_pcm_uframes_t>(rt);
+                floatToWireOut(want);
+                const snd_pcm_sframes_t put = writeInterleaved(play_, want);
+                if (put < 0) {
+                    const int e = static_cast<int>(put);
+                    const bool ours = isFatalDeviceError(e) || recoverDevice(e) < 0;
+                    if (ours) lostNow = true;
+                    else stats_.xruns++;
+                }
+            } else if (play_ && outMmap_) {
                 const snd_pcm_uframes_t want = static_cast<snd_pcm_uframes_t>(rt);
                 const snd_pcm_sframes_t put = mmapWrite(play_, outPtr_.data(), outCh_, want);
                 if (put < 0) {

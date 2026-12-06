@@ -5,18 +5,14 @@
 
 #include "core/Types.h"
 
+#include <alsa/asoundlib.h>
+
 #include <atomic>
 #include <functional>
 #include <string>
 #include <vector>
 
-// Сырые типы ALSA без подключения asoundlib.h в публичный интерфейс.
-extern "C" {
-struct _snd_pcm;
-typedef struct _snd_pcm snd_pcm_t;
-typedef unsigned long snd_pcm_uframes_t;
-typedef long snd_pcm_sframes_t;
-}
+// Сырые типы ALSA объявляются самим <alsa/asoundlib.h> выше.
 
 namespace mixg {
 
@@ -35,9 +31,15 @@ public:
         bool        sync   = false;  // snd_pcm_link in/out (одна карта)
 
         /// true — открыть устройство напрямую (hw:), без plug-слоя,
-        /// только если оно само умеет FLOAT non-interleaved и нужный период.
+        /// только если оно само умеет нужный формат и период.
         /// Иначе — plug-слой (default/plughw) с собственным конвертером.
         bool        direct = true;
+
+        /// Формат выборки на ПРОВОДЕ. XR18 умеет только S32_LE — тогда
+        /// движок конвертирует float↔int32 сам (дёшево, без plug-слоя и
+        /// без ресемплинга). FLOAT нужен только для карт, что его умеют.
+        /// "s32", "s16", "float".
+        std::string sampleFormat = "s32";
 
         /// RT-обвязка (Этап 1 концепта):
         ///   • mlockall(MCL_CURRENT|MCL_FUTURE) — без page faults в горячем пути;
@@ -110,7 +112,8 @@ private:
     /// каналов/период и режим конвертации кадров.
     bool openStream(snd_pcm_t*& pcm, const std::string& name, unsigned rate,
                     bool playback, unsigned& ch, snd_pcm_uframes_t& period,
-                    bool& convertFrames);
+                    bool& convertFrames, bool& interleaved, snd_pcm_format_t& wireFmt,
+                    bool& mmapAccess);
 
     void closePcm();
     void allocateBuffers();
@@ -120,6 +123,14 @@ private:
     // Возвращают число кадров или <0 (код ошибки ALSA).
     snd_pcm_sframes_t mmapRead(snd_pcm_t* pcm, float* const* dst, unsigned ch, snd_pcm_uframes_t n);
     snd_pcm_sframes_t mmapWrite(snd_pcm_t* pcm, float* const* src, unsigned ch, snd_pcm_uframes_t n);
+
+    // Путь для interleaved-устройств (XR18 S32): читаем/пишем в промежуточный
+    // образ провода, конвертируем float↔wire в памяти. Без plug-слоя.
+    snd_pcm_sframes_t readInterleaved(snd_pcm_t* pcm, snd_pcm_uframes_t n);
+    snd_pcm_sframes_t writeInterleaved(snd_pcm_t* pcm, snd_pcm_uframes_t n);
+    snd_pcm_sframes_t waitAndCheckI(snd_pcm_t* pcm);
+    void wireToFloatIn(snd_pcm_uframes_t n);
+    void floatToWireOut(snd_pcm_uframes_t n);
 
     /// Закрыть мёртвые хэндлы и помечать устройство потерянным.
     void markLost();
@@ -146,6 +157,16 @@ private:
     // использует mmap_begin/commit (zero-copy, без syscall чтения/записи).
     bool inMmap_  = false;
     bool outMmap_ = false;
+    // true — устройство открыто INTERLEAVED (S32/S16 на проводе, как XR18):
+    // RT читает/пишет блок и конвертирует float↔wire в коде движка.
+    bool inInterleaved_  = false;
+    bool outInterleaved_ = false;
+    bool inMmapAccess_   = false;   // mmap vs rw на interleaved-пути
+    bool outMmapAccess_  = false;
+    snd_pcm_format_t inWire_  = SND_PCM_FORMAT_UNKNOWN;
+    snd_pcm_format_t outWire_ = SND_PCM_FORMAT_UNKNOWN;
+    std::vector<uint8_t> inWireBuf_;
+    std::vector<uint8_t> outWireBuf_;
 
     // Промежуточные non-interleaved буферы (float).
     std::vector<float*>  inPtr_;

@@ -486,6 +486,10 @@ void Peq8::applyPending() {}
 
 void Peq8::process(float*, float*, int) {}
 
+void Peq8::processMono(float*, int) {}
+
+bool Peq8::fading() const { return false; }
+
 void Peq8::reset() {}
 
 void Peq8::destroy() { impl_ = nullptr; ready_ = false; }

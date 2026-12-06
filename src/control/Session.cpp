@@ -5,6 +5,7 @@
 
 #include "clap/PluginBridge.h"
 #include "transport/PwTransport.h"
+#include "transport/AlsaTransport.h"
 
 #include <algorithm>
 
@@ -211,16 +212,19 @@ bool Session::openDevice(const TransportConfig& cfg, std::string& err) {
     // Новый план — новый тап: сбросим старое состояние и снимок.
     spectrum_.tap().clear();
 
-    // Транспорт выбирается конфигом: "pipewire" (по умолчанию) или "alsa" (стенд).
+    // Транспорт выбирается конфигом: "pipewire" (по умолчанию) или "alsa".
     if (cfg.transport == "alsa") {
-        // На ветке feature/pipewire-transport ALSA-путь не собирается.
-        err = "transport 'alsa' is not built in this configuration";
-        return false;
+        auto* at = new AlsaTransport(AlsaTransport::Config{
+            cfg.pcmIn, cfg.pcmOut, cfg.rate, cfg.period, cfg.periods,
+            cfg.inCh, cfg.outCh, cfg.mlock, cfg.rtPrio, cfg.rtNice,
+            cfg.rtCpus, /*irqCpus*/ std::string(), /*direct*/ true});
+        transport_ = at;
+    } else {
+        auto* tr = new PwTransport(PwTransport::Config{
+            cfg.inCh, cfg.outCh, cfg.rate, cfg.nodeName, cfg.period, cfg.periods,
+            cfg.rtPrio ? cfg.rtNice : 95, cfg.rtCpus});
+        transport_ = tr;
     }
-    auto* tr = new PwTransport(PwTransport::Config{
-        cfg.inCh, cfg.outCh, cfg.rate, cfg.nodeName, cfg.period, cfg.periods,
-        cfg.rtPrio ? cfg.rtNice : 95, cfg.rtCpus});
-    transport_ = tr;
 
     // Обработчик ставим ДО open: он не зависит от устройства.
     transport_->setCallback([this](const float* const* in, int nIn,

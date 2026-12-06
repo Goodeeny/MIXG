@@ -596,10 +596,6 @@ export function renderZone(screen, zone, items, template, makeCtx, opts = {}) {
   z.style.gap = '0';
 
   items.forEach((item, i) => {
-    if (i > 0) {
-      const d = el('div', 'divider');
-      z.appendChild(d);
-    }
     const ctx = makeCtx(item);
     ctx.zone = zone.kind;             // шаблон ищется по зоне
     const s = renderStrip(screen, template, ctx);

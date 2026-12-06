@@ -38,6 +38,8 @@ struct SlotSpec {
     bool        bypass;
     const float* values;   // параметры ядра в порядке desc->params; nullptr — дефолты
     int          n_values;
+    // Живые атомарные значения (для RT-set на блоке). nullptr — нет.
+    const std::atomic<float>* liveVals = nullptr;
 
     // Сайдчейн слота (нормализованный домен приёмника).
     // scSource < 0 — ключ не используется.

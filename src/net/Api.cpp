@@ -513,7 +513,6 @@ bool Api::start(const std::string& bindAddr, int port, std::string& err) {
     svr->Post("/api/slot/param", [this](const httplib::Request& req, httplib::Response& res) {
         try {
             auto j = json::parse(req.body);
-            EngineModel& m = session_.model();
             const int ch   = j.value("ch", -1);
             const int idx  = j.value("slot", -1);
             const int par  = j.value("param", -1);

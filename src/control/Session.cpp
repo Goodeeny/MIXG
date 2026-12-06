@@ -105,14 +105,22 @@ void applyModelParams(const EngineModel& m, Plan& p) noexcept {
     // перечитываем значения модели и отдаём их ядру в его же state.
     auto applyChainParams = [&m](const ModelArray<SlotModel, kMaxSlots>& slots,
                                  uint8_t count, ChainNode* chain, int chainCount) {
+        (void)m;
+        // Нативные ядра теперь получают параметры НА RT-ПОТОКЕ (ChainNode::liveVals,
+        // в runChain). Здесь их не трогаем: запись desc->set с control-потока
+        // гонялась с process (torn-состояние → щелчок при движении GAIN EQ).
+        // CLAP-ядро параметры получает своим путём (instance->setParam).
+        (void)slots; (void)count; (void)chain; (void)chainCount;
+    };
+#if 0
+    auto applyChainParamsOld = [&m](const ModelArray<SlotModel, kMaxSlots>& slots,
+                                 uint8_t count, ChainNode* chain, int chainCount) {
         const int n = std::min<int>(count, chainCount);
         for (int k = 0; k < n; ++k) {
             ChainNode& node = chain[k];
             if (!node.valid()) continue;
             const SlotModel& sm = slots[k];
-            // CLAP-ядро параметры получает своим путём (instance->setParam).
             if (!node.desc || node.desc != findNativeKernel(sm.type.c_str())) continue;
-
             const int np = std::min<int>(sm.valueCount.load(std::memory_order_relaxed),
                                          static_cast<int>(node.desc->n_params));
             float v[kMaxKernelParams];
@@ -120,6 +128,7 @@ void applyModelParams(const EngineModel& m, Plan& p) noexcept {
             if (np > 0) node.desc->set(node.state, v, node.bypass.load(std::memory_order_relaxed));
         }
     };
+#endif
 
     for (int i = 0; i < p.strips.size(); ++i) {
         StripNodeState& dst = p.strips[i];

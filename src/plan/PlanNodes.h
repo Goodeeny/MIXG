@@ -22,6 +22,13 @@ struct ChainNode {
     std::atomic<bool> bypass{false};
     std::atomic<uint8_t> pendingParamMask; // (зарезервировано под ramp-очереди)
 
+    // Указатель на атомарные значения параметров слота в модели (живые).
+    // RT читает их в начале блока и вызывает desc->set сам — на RT-потоке,
+    // вместе с process. Так нет гонки control-set ↔ RT-process (была: щелчок
+    // при движении GAIN EQ). nullptr — параметры статичны (set уже сделан).
+    const std::atomic<float>* liveVals = nullptr;
+    int                       liveN    = 0;
+
     int latencySamples = 0;
 
     // Метры ядра последнего блока (порядок — MeterDesc дескриптора).

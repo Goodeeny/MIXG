@@ -92,9 +92,10 @@ struct StripNodeState {
 
     // Метр: пик блока после фейдера и пана (как в референсе — столбик).
     // fast-path чтения из UI; обновляется RT один раз на блок.
-    std::atomic<float>   meterPeak{0.0f};     // 0..1 линейный
+    std::atomic<float>   meterPeak{0.0f};     // 0..1 линейный (мгновенный clip-пик)
     std::atomic<float>   meterPeakDb{-60.0f}; // для UI
     std::atomic<uint8_t> clip{0};             // 1 = перегруз, сбрасывается UI
+    float                meterSmooth = 0.0f;  // RT-only: PPM ballistics (атака/спад)
 
     StereoDelay inputDelay;
     StereoDelay pdc;
@@ -167,6 +168,8 @@ struct BusNodeState {
     std::atomic<float>   meterPeakL{-60.0f};
     std::atomic<float>   meterPeakR{-60.0f};
     std::atomic<uint8_t> clip{0};
+    float                meterSmoothL = -120.0f;  // RT-only PPM ballistics
+    float                meterSmoothR = -120.0f;
 
     int     ownLatency  = 0;      // сумма latency ядер цепочки шины
 
@@ -220,6 +223,8 @@ struct AuxNodeState {
     std::atomic<float>   meterPeakL{-60.0f};
     std::atomic<float>   meterPeakR{-60.0f};
     std::atomic<uint8_t> clip{0};
+    float                meterSmoothL = -120.0f;
+    float                meterSmoothR = -120.0f;
 
     int ownLatency = 0;
 
@@ -260,6 +265,8 @@ struct FxNodeState {
     std::atomic<float>   meterPeakL{-60.0f};
     std::atomic<float>   meterPeakR{-60.0f};
     std::atomic<uint8_t> clip{0};
+    float                meterSmoothL = -120.0f;
+    float                meterSmoothR = -120.0f;
 
     int ownLatency = 0;
 
@@ -307,6 +314,18 @@ struct MasterNodeState {
     std::atomic<float> masterPeakL{-60.0f};
     std::atomic<float> masterPeakR{-60.0f};
     std::atomic<uint8_t> masterClip{0};
+    // Ballistics (PPM 20 дБ/с).
+    float masterSmoothL = -120.0f;
+    float masterSmoothR = -120.0f;
+    // True-peak: оценка inter-sample по 4× передискретизации (дБTP).
+    std::atomic<float> masterTruePeakDb{-120.0f};
+    std::atomic<uint8_t> masterTpClip{0};
+    float tpStateL[8]{};   // история для полифазного FIR (L)
+    float tpStateR[8]{};   // (R)
+    float masterTpSmooth = -120.0f;
+    // K-meter (K-20): RMS-подобный с интеграцией + гейт; шкала −60..+20.
+    std::atomic<float> masterKmeterDb{-60.0f};
+    float kSmoothPow = 0.0f;   // интегральное среднее мощности
 
     // Цепочка вставок мастера (до гейна/панорамы).
     int       chainCount = 0;

@@ -26,6 +26,8 @@ struct MixTargets {
     // сумма идёт в destL (в destR его нет).
     uint8_t destMono[kMaxSends]{};
     float  soloAttn = 1.0f;
+    // Частота дискретизации (для ballistics метра: спад в дБ/с).
+    int    rate = 48000;
     // true — канал в заглушённой мьют-группе (глушит всю группу).
     bool   groupMuted = false;
 };

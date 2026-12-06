@@ -243,11 +243,6 @@ void runStrip(StripNodeState& s,
     const float muteTarget = mute * t.soloAttn;
     const float postMute   = (s.phase.load(std::memory_order_relaxed) ? -1.0f : 1.0f);
 
-    // Начало/конец сглаживания (одинаково для L/R).
-    const float invN = 1.0f / static_cast<float>(n);
-    const float dG = (g - s.curGainL) * invN;
-    const float dM = (muteTarget - s.curMute) * invN;
-
     // --- 7. Пре-фейдерные посылы (сигнал ДО фейдера) ------------------
     // В моно-канале сигнал = s.mono; в стерео — preL/preR.
     // Панорама: у моно-источника — панорама ПОСЫЛА, у стерео — сам стерео.
@@ -292,19 +287,20 @@ void runStrip(StripNodeState& s,
     }
 
     // --- 8. Фейдер → postMono / postL,R (БЕЗ панорамы для моно) -------
+    // Линейный ramp за блок: за один блок значение ДОХОДИТ до цели —
+    // отклик мгновенный по восприятию (≤1 период, десятки мс), без щелчка.
+    const float invN = 1.0f / static_cast<float>(n);
+    const float dG = (g - s.curGainL) * invN;
+    const float dM = (muteTarget - s.curMute) * invN;
     if (!stereo) {
         float gm = s.curMute;
-        const float gStart = s.curGainL;
-        float gain = gStart;
-        // postMono = mono × фейдер × mute (панорама применяется в отправках).
+        float gain = s.curGainL;
         for (PFrames i = 0; i < n; ++i) {
             gain += dG; gm += dM;
             s.mono[i] *= gain * gm;
         }
         std::memcpy(s.postMono, s.mono, static_cast<size_t>(n) * sizeof(float));
-        s.curGainL = g;
-        s.curGainR = g;
-        s.curMute  = muteTarget;
+        s.curGainL = g; s.curGainR = g; s.curMute = muteTarget;
     } else {
         float gl = s.curGainL, gr = s.curGainR, gm = s.curMute;
         for (PFrames i = 0; i < n; ++i) {
@@ -314,9 +310,7 @@ void runStrip(StripNodeState& s,
         }
         std::memcpy(s.postL, s.preL, static_cast<size_t>(n) * sizeof(float));
         std::memcpy(s.postR, s.preR, static_cast<size_t>(n) * sizeof(float));
-        s.curGainL = g;
-        s.curGainR = g;
-        s.curMute  = muteTarget;
+        s.curGainL = g; s.curGainR = g; s.curMute = muteTarget;
     }
 
     // --- 9. Метр (после фейдера, до панорамы — как в консолях) --------
@@ -326,9 +320,16 @@ void runStrip(StripNodeState& s,
         float peak = peakOf(pkL, n);
         if (stereo) { const float pr = peakOf(pkR, n); if (pr > peak) peak = pr; }
         peak *= std::fabs(postMute);
+        // PPM ballistics (Ardour meter.cc): атака мгновенная, спад ~20 дБ/с.
+        // Держим в дБ и сбрасываем линейно по дБ — как интегральный уровень глазом.
+        const float peakDb = peak > 1e-6f ? 20.0f * std::log10(peak) : -120.0f;
+        float smDb = s.meterSmooth;
+        if (peakDb > smDb) smDb = peakDb;                    // атака — сразу
+        else smDb -= 20.0f * static_cast<float>(n) / static_cast<float>(t.rate > 0 ? t.rate : 48000);
+        if (smDb < -120.0f) smDb = -120.0f;
+        s.meterSmooth = smDb;
         s.meterPeak.store(peak, std::memory_order_relaxed);
-        s.meterPeakDb.store(peak > 1e-6f ? 20.0f * std::log10(peak) : -60.0f,
-                            std::memory_order_relaxed);
+        s.meterPeakDb.store(smDb, std::memory_order_relaxed);
         if (peak > 1.0f) s.clip.store(1, std::memory_order_relaxed);
     }
 

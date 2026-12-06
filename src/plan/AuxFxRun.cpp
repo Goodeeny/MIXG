@@ -19,6 +19,8 @@ BusFxCore core(AuxNodeState& a) {
     c.meterPeakDb = &a.meterPeakDb;
     c.meterPeakL  = &a.meterPeakL;
     c.meterPeakR  = &a.meterPeakR;
+    c.meterSmoothL = &a.meterSmoothL;
+    c.meterSmoothR = &a.meterSmoothR;
     c.clip        = &a.clip;
     c.curGain     = &a.curGain;
     c.curMute     = &a.curMute;
@@ -39,6 +41,8 @@ BusFxCore core(FxNodeState& f) {
     c.meterPeakDb = &f.meterPeakDb;
     c.meterPeakL  = &f.meterPeakL;
     c.meterPeakR  = &f.meterPeakR;
+    c.meterSmoothL = &f.meterSmoothL;
+    c.meterSmoothR = &f.meterSmoothR;
     c.clip        = &f.clip;
     c.curGain     = &f.curGain;
     c.curMute     = &f.curMute;
@@ -77,16 +81,19 @@ void runAux(AuxNodeState& a, float* masterL, float* masterR, int frames) noexcep
         a.curGain = target;
         a.curMute = mute;
 
-        // Метр
+        // Метр (ballistics: атака мгновенно, спад ~20 дБ/с)
         {
+            const float fall = 20.0f * static_cast<float>(n) / 48000.0f;
             const float peak = peakOf(a.auxL, n);
+            const float db = peak > 1e-6f ? 20.0f * std::log10(peak) : -120.0f;
+            float s = a.meterSmoothL;
+            s = (db > s) ? db : std::max(-120.0f, s - fall);
+            a.meterSmoothL = s;
+            a.meterSmoothR = s;
             a.meterPeak.store(peak, std::memory_order_relaxed);
-            a.meterPeakDb.store(peak > 1e-6f ? 20.0f * std::log10(peak) : -60.0f,
-                                std::memory_order_relaxed);
-            a.meterPeakL.store(a.meterPeakDb.load(std::memory_order_relaxed),
-                               std::memory_order_relaxed);
-            a.meterPeakR.store(a.meterPeakDb.load(std::memory_order_relaxed),
-                               std::memory_order_relaxed);
+            a.meterPeakDb.store(s, std::memory_order_relaxed);
+            a.meterPeakL.store(s, std::memory_order_relaxed);
+            a.meterPeakR.store(s, std::memory_order_relaxed);
             if (peak > 1.0f) a.clip.store(1, std::memory_order_relaxed);
         }
 

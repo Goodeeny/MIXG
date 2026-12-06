@@ -25,6 +25,8 @@ struct BusFxCore {
     // L/R раздельно — для двойного индикатора шин.
     std::atomic<float>*   meterPeakL = nullptr;
     std::atomic<float>*   meterPeakR = nullptr;
+    float*   meterSmoothL = nullptr;  // RT-only: PPM ballistics (дБ)
+    float*   meterSmoothR = nullptr;
     float*   curGain   = nullptr;
     float*   curMute   = nullptr;
     float*   curPanL   = nullptr;   // баланс (центр = unity)

@@ -246,13 +246,13 @@ int main() {
         CHECK(p != nullptr, "compile master meter");
         if (p) {
             runConst(*p, 0.5f);
-            const float db = p->master.masterPeakDb.load();
-            // 0.5 амплитуды по центру (0.707) → ~-9 дБ на канал.
-            CHECK(db > -20.0f && db < 0.0f, "master meter shows signal (not -60)");
+            // Сигнал: мгновенный sample-peak > 0.
+            CHECK(p->master.masterPeak.load() > 1e-4f, "master meter shows signal");
 
-            // Тишина на входе — метр снова уходит к -60.
+            // Тишина на входе — мгновенный пик = 0 (метры с ballistics
+            // спадают плавно в UI; здесь проверяем фактический sample-peak).
             runConst(*p, 0.0f);
-            CHECK(p->master.masterPeakDb.load() <= -59.0f, "silent input → master meter -60");
+            CHECK(p->master.masterPeak.load() <= 1e-6f, "silent input → master peak 0");
         }
     }
 

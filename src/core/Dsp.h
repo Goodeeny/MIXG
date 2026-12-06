@@ -109,6 +109,40 @@ inline void mixNoGain(float* dst, const float* src, PFrames n) noexcept {
     mixNoGainSimd(dst, src, n);
 }
 
+// --- True-peak (inter-sample) оценка: 4× передискретизация ---
+// Полифазный 4-фазный FIR (windowed sinc, 8 taps/фаза) — лёгкий, точнее
+// sample-peak на ~0.5 дБ. Возвращает максимум |inter-sample| по блоку.
+// state — история 8 предыдущих сэмплов (обновляется).
+namespace detail_tp {
+// Коэффициенты 4 фаз × 8 taps (нормированные, окно Ханна).
+static const float kTpCoef[4][8] = {
+    { 0.000000f, -0.027651f,  0.000000f,  0.311912f,  0.715739f,  0.027651f, -0.055502f,  0.027651f },
+    {-0.018507f,  0.000000f,  0.182941f,  0.635979f,  0.235956f, -0.054178f,  0.036987f, -0.018778f },
+    { 0.027651f, -0.055502f,  0.027651f,  0.715739f,  0.311912f,  0.000000f, -0.027651f,  0.000000f },
+    {-0.018778f,  0.036987f, -0.054178f,  0.235956f,  0.635979f,  0.182941f,  0.000000f, -0.018507f },
+};
+} // namespace detail_tp
+
+inline float truePeakBlock(const float* buf, PFrames n, float (&hist)[8]) noexcept {
+    float peak = 0.0f;
+    for (PFrames i = 0; i < n; ++i) {
+        // сдвиг истории
+        for (int k = 7; k > 0; --k) hist[k] = hist[k - 1];
+        hist[0] = buf[i];
+        const float a = std::fabs(buf[i]);
+        if (a > peak) peak = a;
+        // 4 inter-sample фазы
+        for (int ph = 0; ph < 4; ++ph) {
+            float v = 0.0f;
+            const float* c = detail_tp::kTpCoef[ph];
+            for (int k = 0; k < 8; ++k) v += c[k] * hist[k];
+            v = std::fabs(v);
+            if (v > peak) peak = v;
+        }
+    }
+    return peak;
+}
+
 // Плавный gain от g0 к g1 за n сэмплов. Возвращает конечное значение.
 inline float rampGain(float* buf, PFrames n, float g0, float g1) noexcept {
     if (n == 0) return g1;

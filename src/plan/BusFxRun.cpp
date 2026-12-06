@@ -3,6 +3,7 @@
 #include "core/Dsp.h"
 #include "plan/KernelRegistry.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace mixg::detail {
@@ -120,17 +121,31 @@ void runBusCore(const BusFxCore& c, float* destL, float* destR,
     if (c.curPanR) *c.curPanR = prT;
 
     // Метр — пик после фейдера/панорамы. L и R раздельно + общий + клип.
+    // Ballistics (Ardour meter.cc): атака мгновенная, спад ~20 дБ/с.
     {
+        const float fall = 20.0f * static_cast<float>(n) / 48000.0f;
         const float peakL = peakOf(c.L, n);
         const float peakR = peakOf(c.R, n);
-        if (c.meterPeakL) c.meterPeakL->store(peakL > 1e-6f ? 20.0f * std::log10(peakL) : -60.0f,
-                                             std::memory_order_relaxed);
-        if (c.meterPeakR) c.meterPeakR->store(peakR > 1e-6f ? 20.0f * std::log10(peakR) : -60.0f,
-                                             std::memory_order_relaxed);
+        const float dbL = peakL > 1e-6f ? 20.0f * std::log10(peakL) : -120.0f;
+        const float dbR = peakR > 1e-6f ? 20.0f * std::log10(peakR) : -120.0f;
+        if (c.meterSmoothL) {
+            float s = *c.meterSmoothL;
+            s = (dbL > s) ? dbL : std::max(-120.0f, s - fall);
+            *c.meterSmoothL = s;
+            if (c.meterPeakL) c.meterPeakL->store(s, std::memory_order_relaxed);
+        }
+        if (c.meterSmoothR) {
+            float s = *c.meterSmoothR;
+            s = (dbR > s) ? dbR : std::max(-120.0f, s - fall);
+            *c.meterSmoothR = s;
+            if (c.meterPeakR) c.meterPeakR->store(s, std::memory_order_relaxed);
+        }
         const float peak = peakL > peakR ? peakL : peakR;
+        const float db = peak > 1e-6f ? 20.0f * std::log10(peak) : -120.0f;
+        const float sAvg = (c.meterSmoothL && c.meterSmoothR)
+                               ? std::max(*c.meterSmoothL, *c.meterSmoothR) : db;
         c.meterPeak->store(peak, std::memory_order_relaxed);
-        c.meterPeakDb->store(peak > 1e-6f ? 20.0f * std::log10(peak) : -60.0f,
-                             std::memory_order_relaxed);
+        c.meterPeakDb->store(sAvg, std::memory_order_relaxed);
         if (peak > 1.0f) c.clip->store(1, std::memory_order_relaxed);
     }
 

@@ -19,6 +19,8 @@ BusFxCore core(BusNodeState& b, std::atomic<uint32_t>* mask) {
     c.meterPeakDb = &b.meterPeakDb;
     c.meterPeakL  = &b.meterPeakL;
     c.meterPeakR  = &b.meterPeakR;
+    c.meterSmoothL = &b.meterSmoothL;
+    c.meterSmoothR = &b.meterSmoothR;
     c.clip        = &b.clip;
     c.curGain     = &b.curGain;
     c.curMute     = &b.curMute;

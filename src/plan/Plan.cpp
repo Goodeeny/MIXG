@@ -141,19 +141,50 @@ int Plan::run(const float* const* in, int numIn,
     master.curPanL = panLT;
     master.curPanR = panRT;
 
-    // Метр мастера: L и R раздельно + клип (двойной индикатор).
+    // Метр мастера: sample-peak + ballistics + true-peak + K-meter.
     {
+        const int rate = sampleRate > 0 ? sampleRate : 48000;
+        const float fall = 20.0f * static_cast<float>(n) / static_cast<float>(rate);
         const float peakL = peakOf(masterL, n);
         const float peakR = peakOf(masterR, n);
-        master.masterPeakL.store(peakL > 1e-6f ? 20.0f * std::log10(peakL) : -60.0f,
-                                 std::memory_order_relaxed);
-        master.masterPeakR.store(peakR > 1e-6f ? 20.0f * std::log10(peakR) : -60.0f,
-                                 std::memory_order_relaxed);
+        // ballistics L/R (атака мгновенно, спад 20 дБ/с)
+        const float dbL = peakL > 1e-6f ? 20.0f * std::log10(peakL) : -120.0f;
+        const float dbR = peakR > 1e-6f ? 20.0f * std::log10(peakR) : -120.0f;
+        master.masterSmoothL = (dbL > master.masterSmoothL) ? dbL : std::max(-120.0f, master.masterSmoothL - fall);
+        master.masterSmoothR = (dbR > master.masterSmoothR) ? dbR : std::max(-120.0f, master.masterSmoothR - fall);
+        master.masterPeakL.store(master.masterSmoothL, std::memory_order_relaxed);
+        master.masterPeakR.store(master.masterSmoothR, std::memory_order_relaxed);
         const float peak = peakL > peakR ? peakL : peakR;
         master.masterPeak.store(peak, std::memory_order_relaxed);
-        master.masterPeakDb.store(peak > 1e-6f ? 20.0f * std::log10(peak) : -60.0f,
+        master.masterPeakDb.store(std::max(master.masterSmoothL, master.masterSmoothR),
                                   std::memory_order_relaxed);
         if (peak > 1.0f) master.masterClip.store(1, std::memory_order_relaxed);
+
+        // True-peak (4× oversampling) — inter-sample clip детектится точнее.
+        const float tpL = truePeakBlock(masterL, n, master.tpStateL);
+        const float tpR = truePeakBlock(masterR, n, master.tpStateR);
+        const float tp = tpL > tpR ? tpL : tpR;
+        const float tpDb = tp > 1e-6f ? 20.0f * std::log10(tp) : -120.0f;
+        master.masterTpSmooth = (tpDb > master.masterTpSmooth) ? tpDb
+                                  : std::max(-120.0f, master.masterTpSmooth - fall);
+        master.masterTruePeakDb.store(master.masterTpSmooth, std::memory_order_relaxed);
+        if (tp > 1.0f) master.masterTpClip.store(1, std::memory_order_relaxed);
+
+        // K-meter (K-20): интегральная мощность с обрезкой тишины (gate -70 dB).
+        {
+            float pow = 0.0f;
+            for (PFrames i = 0; i < n; ++i) {
+                pow += masterL[i] * masterL[i] + masterR[i] * masterR[i];
+            }
+            pow /= (2.0f * static_cast<float>(n));
+            // сглаживание (RMS-окно ~300 мс) и гейт
+            const float a = 1.0f - std::exp(-static_cast<float>(n) / (0.3f * static_cast<float>(rate)));
+            master.kSmoothPow += a * (pow - master.kSmoothPow);
+            float kdb = master.kSmoothPow > 1e-12f ? 10.0f * std::log10(master.kSmoothPow) : -120.0f;
+            if (kdb < -70.0f) kdb = -70.0f;  // gate
+            kdb += 20.0f;  // K-20: +20 дБ headroom
+            master.masterKmeterDb.store(kdb, std::memory_order_relaxed);
+        }
     }
 
     // Выходная матрица: источник → физический канал.

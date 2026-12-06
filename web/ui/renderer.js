@@ -469,9 +469,9 @@ function renderPanner(b, value, onChange) {
     const g = cv.getContext('2d');
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, W, H);
-    // Диск — % от меньшей стороны (есть место под C сверху и L/R по 45°).
-    const R = Math.min(W * 0.27, H * 0.30);
-    const cx = W / 2, cy = H / 2 - R * 0.14;
+    // Диск — с запасом сверху (под «C») и снизу (под L/R по 45°).
+    const R = Math.min(W * 0.20, H * 0.24);
+    const cx = W / 2, cy = H / 2 - R * 0.10;
     const a0 = Math.PI * 0.75, a1 = Math.PI * 2.25;   // 135° / 405° (=45°)
     const ang = a0 + (a1 - a0) * ((pan + 1) / 2), mid = (a0 + a1) / 2;
     const accent = getComputedColor(b.color);
@@ -481,10 +481,10 @@ function renderPanner(b, value, onChange) {
     g.textAlign = 'center'; g.textBaseline = 'middle';
     const labelCol = isFlat() ? '#ffffff' : '#a4a4a4';
     g.fillStyle = labelCol;
-    const rl = R + R * 0.46;
+    const rl = R + R * 0.55;
     g.fillText('L', cx + Math.cos(a0) * rl, cy + Math.sin(a0) * rl);
     g.fillText('R', cx + Math.cos(a1) * rl, cy + Math.sin(a1) * rl);
-    g.fillText('C', cx, cy - R - R * 0.42);
+    g.fillText('C', cx, cy - R - R * 0.55);
 
     if (isFlat()) {
       const discCol = getComputedColor('--faint') || '#5b606a';

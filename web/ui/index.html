@@ -113,15 +113,22 @@
       inset 0 2px 3px rgba(255,255,255,.55)}}
   /* Мастер: индикаторы true-peak / K-meter / LUFS */
   .master-tp-k{position:sticky;bottom:0;display:flex;flex-direction:column;
-    gap:calc(var(--u)*0.1);
-    padding:calc(var(--u)*0.2) calc(var(--u)*0.12);
+    gap:calc(var(--u)*0.14);
+    padding:calc(var(--u)*0.24) calc(var(--u)*0.16);
     background:#111318;border-top:1px solid var(--edge);
     font:calc(var(--u)*0.4) ui-monospace,monospace;color:var(--dim)
   }
-  .mt-row{display:flex;align-items:center;gap:calc(var(--u)*0.18)}
-  .mt-lbl{color:var(--faint);width:calc(var(--u)*0.9)}
-  .mt-val{color:var(--text);flex:1;text-align:right}
-  .mt-tp-led{width:calc(var(--u)*0.28);height:calc(var(--u)*0.28);border-radius:50%;
+  .mt-row{display:flex;align-items:center;gap:calc(var(--u)*0.16)}
+  .mt-lbl{color:var(--faint);width:calc(var(--u)*0.95);flex:0 0 auto}
+  .mt-bar-wrap{flex:1;height:calc(var(--u)*0.3);background:rgba(255,255,255,.06);
+    border-radius:calc(var(--u)*0.12);overflow:hidden}
+  .mt-bar{display:block;height:100%;width:0;border-radius:inherit;
+    background:var(--info);transition:width .08s linear}
+  .mt-k-bar{background:var(--warn)}
+  .mt-m-bar,.mt-s-bar,.mt-i-bar{background:#7bd88f}
+  .mt-tp-bar{background:var(--danger)}
+  .mt-val{color:var(--text);width:calc(var(--u)*1.6);text-align:right;flex:0 0 auto}
+  .mt-tp-led{width:calc(var(--u)*0.26);height:calc(var(--u)*0.26);border-radius:50%;
     background:var(--faint);opacity:.4;flex:0 0 auto}
   .mt-tp-led.on{background:var(--danger);opacity:1;
     box-shadow:0 0 calc(var(--u)*0.4) var(--danger)}
@@ -445,21 +452,24 @@ function applyMeters() {
     if (led) led.classList.toggle('on', !!m.clip);
   });
 
-  // Мастер: true-peak / K-meter (отдельно, не зависит от поиска strip).
+  // Мастер: графические индикаторы (бар + число), не зависят от поиска strip.
   if (masterColEl && meters.master) {
     const mm = meters.master;
-    const tp = masterColEl.querySelector('.mt-tp');
-    const k = masterColEl.querySelector('.mt-k');
+    // db → 0..1 по шкале [lo..hi]
+    const fracTo = (db, lo, hi) => Math.max(0, Math.min(1, ((db ?? lo) - lo) / (hi - lo)));
+    const set = (valCls, barCls, db, lo, hi) => {
+      const v = masterColEl.querySelector('.' + valCls);
+      if (v) v.textContent = fmtDb(db ?? lo);
+      const b = masterColEl.querySelector('.' + barCls);
+      if (b) b.style.width = (fracTo(db, lo, hi) * 100).toFixed(1) + '%';
+    };
+    set('mt-tp', 'mt-tp-bar', mm.truePeakDb, -60, 0);
+    set('mt-k', 'mt-k-bar', mm.kmeterDb, -60, 20);
+    set('mt-lufs-m', 'mt-m-bar', mm.lufsM, -40, 0);
+    set('mt-lufs-s', 'mt-s-bar', mm.lufsS, -40, 0);
+    set('mt-lufs-i', 'mt-i-bar', mm.lufsI, -40, 0);
     const tpled = masterColEl.querySelector('.mt-tp-led');
-    if (tp) tp.textContent = fmtDb(mm.truePeakDb ?? -120);
-    if (k) k.textContent = fmtDb(mm.kmeterDb ?? -60);
     if (tpled) tpled.classList.toggle('on', !!mm.tpClip);
-    const ms = masterColEl.querySelector('.mt-lufs-m');
-    const ss = masterColEl.querySelector('.mt-lufs-s');
-    const is = masterColEl.querySelector('.mt-lufs-i');
-    if (ms) ms.textContent = fmtDb(mm.lufsM ?? -70);
-    if (ss) ss.textContent = fmtDb(mm.lufsS ?? -70);
-    if (is) is.textContent = fmtDb(mm.lufsI ?? -70);
   }
 }
 
@@ -812,22 +822,27 @@ function renderMix(screen) {
     (z.kind === 'master' ? masterCol : stage).appendChild(wrap);
   }
 
-  // Мастер: блок true-peak / K-meter под метр-зоной.
+  // Мастер: графические индикаторы true-peak / K-meter / LUFS.
+  // Каждая строка = метка + мини-бар (заполнение по значению) + число.
   if (masterCol.querySelector('[data-zone="master"]')) {
+    const rows = [
+      ['TP', 'mt-tp', 'mt-tp-bar', -60, 0, true],
+      ['K',  'mt-k',  'mt-k-bar',  -60, 20, false],
+      ['M',  'mt-lufs-m', 'mt-m-bar', -40, 0, false],
+      ['S',  'mt-lufs-s', 'mt-s-bar', -40, 0, false],
+      ['I',  'mt-lufs-i', 'mt-i-bar', -40, 0, false]
+    ];
+    let html = '';
+    for (const [lbl, valCls, barCls, , , led] of rows) {
+      html += '<div class="mt-row"><span class="mt-lbl">' + lbl + '</span>' +
+              '<span class="mt-bar-wrap"><span class="mt-bar ' + barCls + '"></span></span>' +
+              '<span class="mt-val ' + valCls + '">−∞</span>' +
+              (led ? '<span class="mt-tp-led" title="true-peak clip"></span>' : '') +
+              '</div>';
+    }
     const info = document.createElement('div');
     info.className = 'master-tp-k';
-    info.innerHTML =
-      '<div class="mt-row"><span class="mt-lbl">TP</span>' +
-      '<span class="mt-val mt-tp">−∞</span>' +
-      '<span class="mt-tp-led" title="true-peak clip"></span></div>' +
-      '<div class="mt-row"><span class="mt-lbl">K</span>' +
-      '<span class="mt-val mt-k">−∞</span></div>' +
-      '<div class="mt-row"><span class="mt-lbl">M</span>' +
-      '<span class="mt-val mt-lufs-m">−∞</span></div>' +
-      '<div class="mt-row"><span class="mt-lbl">S</span>' +
-      '<span class="mt-val mt-lufs-s">−∞</span></div>' +
-      '<div class="mt-row"><span class="mt-lbl">I</span>' +
-      '<span class="mt-val mt-lufs-i">−∞</span></div>';
+    info.innerHTML = html;
     masterCol.appendChild(info);
   }
 

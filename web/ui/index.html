@@ -11,7 +11,7 @@
 <script>
   /* Тема — до отрисовки, чтобы не мигать. */
   try {
-    var _t = localStorage.getItem('mixg.theme') || 'default';
+    var _t = localStorage.getItem('mixg.theme') || 'live';
     document.documentElement.setAttribute('data-theme', _t);
   } catch (e) {}
 </script>
@@ -145,8 +145,8 @@
 <div class="top">
   <span class="brand">MIX.G</span>
   <select class="theme-select" id="themeSelect" title="Тема оформления">
+    <option value="live">Тема: Live (плоская)</option>
     <option value="default">Тема: Стандарт</option>
-    <option value="live">Тема: Live (референс)</option>
     <option value="lmx">Тема: LMX (простая)</option>
   </select>
   <span class="grow"></span>
@@ -262,15 +262,16 @@ let editor = null, props = null;
 function initTheme() {
   const sel = document.getElementById('themeSelect');
   if (!sel) return;
-  let cur = 'default';
-  try { cur = localStorage.getItem('mixg.theme') || 'default'; } catch (e) {}
+  let cur = 'live';
+  try { cur = localStorage.getItem('mixg.theme') || 'live'; } catch (e) {}
   document.documentElement.setAttribute('data-theme', cur);
   sel.value = cur;
   sel.addEventListener('change', () => {
-    const t = sel.value || 'default';
+    const t = sel.value || 'live';
     document.documentElement.setAttribute('data-theme', t);
     try { localStorage.setItem('mixg.theme', t); } catch (e) {}
-    // Тема меняет размеры компонентов — пере-фит раскладки.
+    // Тема меняет и вид кнобов (canvas) — перерисовываем экран заново.
+    try { render && render(); } catch (e) {}
     try { fitStripWidths && fitStripWidths(); } catch (e) {}
   });
 }

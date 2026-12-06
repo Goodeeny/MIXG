@@ -371,7 +371,8 @@ function renderPanner(b, value, onChange) {
   let pan = value ?? 0;
   const getComputedColor = (name) => getComputedStyle(document.documentElement)
     .getPropertyValue(name).trim() || '#888';
-  const isFlat = () => document.documentElement.getAttribute('data-theme') === 'lmx';
+  const theme = () => document.documentElement.getAttribute('data-theme');
+  const isFlat = () => theme() === 'lmx' || theme() === 'live';
   // Кноб в стиле референса: серый диск с вертикальной насечкой-указателем.
   const draw = () => {
     const size = 64;
@@ -386,22 +387,31 @@ function renderPanner(b, value, onChange) {
     const ang = a0 + (a1 - a0) * ((pan + 1) / 2), mid = (a0 + a1) / 2;
     const accent = getComputedColor(b.color);
 
-    // Серый диск фейдер-стиля (референс + стандарт).
+    if (isFlat()) {
+      // ПЛОСКИЙ кноб: сплошной диск #6e6e6e, обводка #afafaf, тёмная насечка.
+      g.beginPath(); g.arc(cx, cy, R, 0, 7);
+      g.fillStyle = '#6e6e6e'; g.fill();
+      g.strokeStyle = '#afafaf'; g.lineWidth = 3; g.stroke();
+      g.beginPath();
+      g.moveTo(cx + Math.cos(ang) * (R * .28), cy + Math.sin(ang) * (R * .28));
+      g.lineTo(cx + Math.cos(ang) * (R * .82), cy + Math.sin(ang) * (R * .82));
+      g.strokeStyle = '#1a1c20'; g.lineWidth = 3; g.lineCap = 'round'; g.stroke();
+      return;
+    }
+
+    // Серый диск фейдер-стиля (стандарт).
     const body = g.createRadialGradient(cx - R * .3, cy - R * .35, 1, cx, cy, R);
     body.addColorStop(0, '#9a9fa6'); body.addColorStop(.55, '#6f757d'); body.addColorStop(1, '#4a4f56');
     g.beginPath(); g.arc(cx, cy, R, 0, 7); g.fillStyle = body; g.fill();
     g.strokeStyle = 'rgba(0,0,0,.55)'; g.lineWidth = 1.5; g.stroke();
-    // Кольцо-шкала с акцентом дуги (видно отклонение от центра).
     g.beginPath(); g.arc(cx, cy, R - 3, a0, a1);
     g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = 3; g.lineCap = 'round'; g.stroke();
     g.beginPath(); g.arc(cx, cy, R - 3, Math.min(mid, ang), Math.max(mid, ang));
     g.strokeStyle = accent; g.lineWidth = 3; g.stroke();
-    // Вертикальная насечка-указатель (по значению pan).
     g.beginPath();
     g.moveTo(cx + Math.cos(ang) * (R * .32), cy + Math.sin(ang) * (R * .32));
     g.lineTo(cx + Math.cos(ang) * (R * .82), cy + Math.sin(ang) * (R * .82));
     g.strokeStyle = '#1a1c20'; g.lineWidth = 3; g.lineCap = 'round'; g.stroke();
-    if (isFlat()) return;
   };
 
   queueMicrotask(draw);

@@ -46,7 +46,7 @@ body{background:radial-gradient(1400px 700px at 25% -15%, #1f2229 0%, var(--bg) 
   transition:background .12s, box-shadow .12s}
 .ch-name{width:100%;height:100%;display:flex;align-items:center;
   justify-content:center;border-radius:calc(var(--u)*0.25);padding:0 calc(var(--u)*0.3);
-  font:700 calc(var(--u)*0.55) 'Segoe UI';letter-spacing:.08em;color:var(--txt);
+  font:700 calc(var(--u)*0.78) 'Segoe UI';letter-spacing:.06em;color:var(--txt);
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
   background:linear-gradient(180deg,#0b0d11,#14171d);
   border:1px solid var(--edgeLo);
@@ -82,6 +82,11 @@ body{background:radial-gradient(1400px 700px at 25% -15%, #1f2229 0%, var(--bg) 
              inset -2px 0 4px rgba(0,0,0,.9)}
 /* Перебиваем .block > *{flex:1 1 auto}: метру ширину задаёт --meter-w, не flex. */
 .block > .ch-meter{flex:0 0 var(--meter-w,26%)}
+/* Метр на всю ширину блока (в канальной полосе): цветной бар слева от фейдера. */
+.block > .ch-meter.fill{flex:1 1 auto;width:100%;border-radius:calc(var(--u)*0.3);
+  background:linear-gradient(90deg,#14181f,#1c222b 50%,#12161c)}
+.block > .ch-meter.fill > .ch-meter-bar{left:calc(var(--u)*0.18);right:calc(var(--u)*0.18);
+  bottom:calc(var(--u)*0.18);top:calc(var(--u)*0.18);border-radius:calc(var(--u)*0.2)}
 /* Пик-холд: тонкая яркая линия на максимуме за 200 мс (держется 5 с). */
 .ch-meter-peak{position:absolute;left:0;right:0;height:2px;background:#fff;
   box-shadow:0 0 4px #fff,0 0 8px color-mix(in srgb,var(--ok) 60%,transparent);
@@ -139,6 +144,30 @@ body{background:radial-gradient(1400px 700px at 25% -15%, #1f2229 0%, var(--bg) 
   box-shadow:0 0 0 2px rgba(0,0,0,.5), 0 2px 5px rgba(0,0,0,.7),
              0 0 12px color-mix(in srgb, var(--fc) 70%, transparent),
              inset 0 2px 3px rgba(255,255,255,.45)}
+/* Нейтральный фейдер (канальная полоса): серые ручка/заливка/ноль, чтобы
+   не путаться с цветным метром слева. */
+.fader-fill.neutral{background:linear-gradient(180deg,#8a929c 0%,#5b636d 30%,#333a42 100%);
+  box-shadow:0 0 6px rgba(0,0,0,.6)}
+.fader-zero.neutral{background:#c8d0d8;box-shadow:0 0 6px rgba(200,208,216,.7)}
+.fader-cap.neutral{background:radial-gradient(circle at 34% 28%, #5a616b 0%, #3a4049 40%, #2a2f37 64%, #171a1f 100%)}
+.fader-cap.neutral::after{background:radial-gradient(circle at 36% 30%, #eef2f6, #aeb6c0 58%, #6d757f);
+  box-shadow:0 0 0 2px rgba(0,0,0,.5), 0 2px 5px rgba(0,0,0,.7),
+             inset 0 2px 3px rgba(255,255,255,.45)}
+
+/* ---- ЛИНИЯ ПАНОРАМЫ (тонкий горизонтальный слайдер) ---- */
+.pan-line{position:relative;width:100%;height:100%;display:flex;align-items:center;
+  padding:0 calc(var(--u)*0.2);cursor:ew-resize;touch-action:none;--fc:var(--a1)}
+.pan-line-trk{position:relative;width:100%;height:calc(var(--u)*0.18);border-radius:calc(var(--u)*0.09);
+  background:linear-gradient(90deg,#050608,#101319 45%,#0b0d11 55%,#050608);
+  box-shadow:inset 0 0 0 1px #000}
+.pan-line-trk::before{content:'';position:absolute;left:50%;top:calc(var(--u)*-0.16);bottom:calc(var(--u)*-0.16);
+  width:1px;margin-left:-0.5px;background:rgba(255,255,255,.28)}
+.pan-line-fill{position:absolute;top:50%;height:calc(var(--u)*0.18);margin-top:calc(var(--u)*-0.09);
+  border-radius:calc(var(--u)*0.09);background:var(--fc);opacity:.85;box-shadow:0 0 6px var(--fc)}
+.pan-line-kn{position:absolute;top:50%;width:calc(var(--u)*0.9);height:calc(var(--u)*0.9);
+  margin-left:calc(var(--u)*-0.45);margin-top:calc(var(--u)*-0.45);border-radius:50%;
+  background:radial-gradient(circle at 36% 30%, color-mix(in srgb,var(--fc) 55%,#fff), var(--fc) 60%, color-mix(in srgb,var(--fc) 55%,#000));
+  box-shadow:0 0 0 1px rgba(0,0,0,.5), 0 1px 3px rgba(0,0,0,.7), 0 0 8px color-mix(in srgb,var(--fc) 70%,transparent)}
 
 /* ---- КНОБ / ПАНОРАМА (СЕТКА) ---- */
 .knob-fill{width:100%;height:100%;display:flex;align-items:center;justify-content:center}

@@ -149,10 +149,13 @@ function renderKnob(screen, b, value, onChange) {
 
 function renderFader(b, value, onChange) {
   const f = el('div', 'fader-fill-wrap');
-  const cap = el('div', 'fader-cap');
+  // Нейтральный фейдер: ручка/заливка — серые, не в цвет канала. Так метр
+  // (цветной, слева) и фейдер (нейтральный, справа) визуально не путаются.
+  const neutral = !!b.props?.neutral;
+  const cap = el('div', 'fader-cap' + (neutral ? ' neutral' : ''));
   const track = el('div', 'fader-track');
-  const fill = el('div', 'fader-fill');
-  const zero = el('div', 'fader-zero');
+  const fill = el('div', 'fader-fill' + (neutral ? ' neutral' : ''));
+  const zero = el('div', 'fader-zero' + (neutral ? ' neutral' : ''));
   f.append(track, fill, zero, cap);
   f.style.setProperty('--fc', `var(${b.color})`);
 
@@ -346,6 +349,8 @@ function renderSlider(b, onChange) {
 }
 
 function renderPanner(b, value, onChange) {
+  // Панорама-ЛИНИЯ: тонкий горизонтальный слайдер (0 в центре), без кноба.
+  if (b.props?.line) return renderPanLine(b, value, onChange);
   const wrap = el('div', 'panner-fill');
   const cv = el('canvas', 'panner-knob');
   let pan = value ?? 0;
@@ -447,6 +452,50 @@ function renderPanner(b, value, onChange) {
   return wrap;
 }
 
+function renderPanLine(b, value, onChange) {
+  const w = el('div', 'pan-line');
+  const trk = el('div', 'pan-line-trk');
+  const fill = el('div', 'pan-line-fill');
+  const kn  = el('div', 'pan-line-kn');
+  w.append(trk, fill, kn);
+  w.style.setProperty('--fc', `var(${b.color})`);
+  let pan = clamp(value ?? 0, -1, 1);
+  const layout = () => {
+    const n = (pan + 1) / 2;                 // 0..1, 0.5 = центр
+    kn.style.left = (n * 100) + '%';
+    const c = 50;                            // заливка от центра к ручке
+    fill.style.left = Math.min(c, n * 100) + '%';
+    fill.style.width = Math.abs(n * 100 - c) + '%';
+  };
+  queueMicrotask(layout);
+  const fromX = cx => {
+    const r = w.getBoundingClientRect();
+    return clamp((cx - r.left) / r.width * 2 - 1, -1, 1);
+  };
+  let drag = null;
+  const onMove = (e) => {
+    if (!drag || (drag.id !== undefined && e.pointerId !== undefined && e.pointerId !== drag.id)) return;
+    pan = fromX(e.clientX); layout(); if (onChange) onChange(pan);
+  };
+  const onUp = () => {
+    if (!drag) return; drag = null;
+    window.removeEventListener('pointermove', onMove);
+    window.removeEventListener('pointerup', onUp);
+    window.removeEventListener('pointercancel', onUp);
+  };
+  w.addEventListener('pointerdown', e => {
+    if (e.button !== 0 && e.button !== undefined) return;
+    e.preventDefault();
+    drag = { id: e.pointerId };
+    pan = fromX(e.clientX); layout(); if (onChange) onChange(pan);
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+  });
+  w.addEventListener('dblclick', () => { pan = 0; layout(); if (onChange) onChange(0); });
+  return w;
+}
+
 function renderName(b, text, color) {
   const n = el('div', 'ch-name');
   n.textContent = text || 'CH';
@@ -484,6 +533,8 @@ export function renderBlock(screen, b, ctx) {
                   : (ctx.level || 0);
         const meter = renderMeter(src || 0);
         if (ch) meter.dataset.chan = ch;
+        // props.fill: метр заполняет ширину блока (а не 26% от него).
+        if (b.props?.fill) meter.classList.add('fill');
         inner = meter;
       }
       break;

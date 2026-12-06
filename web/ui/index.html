@@ -1196,7 +1196,7 @@ function bindEditorDom(root) {
       // Органы управления (чекбоксы, поля, селекты, кнопки): клик должен
       // дойти до них как click. beginDrag перерисовывает DOM на pointerup
       // → элемент подменяется и click теряется. Не начинаем жест.
-      if (e.target.closest('button, input, select, textarea, .chk, .knob, .fader, .cfg-sw')) return;
+      if (e.target.closest('button, input, select, textarea, .chk, .knob, .fader, .pan-line, .cfg-sw')) return;
       editor.select(found.block, found.scope, box);
       const mode = e.target.classList.contains('resize-handle') ? 'resize' : 'move';
       editor.beginDrag(box, found.block, found.scope, e, mode);
@@ -1494,7 +1494,7 @@ setInterval(pollStatus, 1000);
   let drag = null;
   lane.addEventListener('pointerdown', (e) => {
     // Клики по кнопкам/фейдерам не должны превращаться в панораму.
-    if (e.target.closest('button, input, select, textarea, .fader, .knob, .panner, canvas, .chk')) return;
+    if (e.target.closest('button, input, select, textarea, .fader, .knob, .panner, .pan-line, canvas, .chk')) return;
     // Не захватываем capture сразу: иначе двойной клик по стрипу
     // не генерирует dblclick (захват ленты перехватывает второй клик).
     // Запоминаем старт; drag начинаем только после сдвига > порога.
@@ -1523,7 +1523,7 @@ setInterval(pollStatus, 1000);
   // Колесо мыши по горизонтали — листает ленту, кроме элементов управления.
   // Если курсор над органом управления (фейдер, крутилка, поле, кнопка, canvas),
   // не перехватываем — там колесо может иметь свой смысл.
-  const CONTROL_SEL = 'button, input, select, textarea, .fader, .knob, .panner, canvas, [data-control]';
+  const CONTROL_SEL = 'button, input, select, textarea, .fader, .knob, .panner, .pan-line, canvas, [data-control]';
   lane.addEventListener('wheel', (e) => {
     if (e.target.closest?.(CONTROL_SEL)) return;
     if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) {

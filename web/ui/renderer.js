@@ -14,6 +14,25 @@ import {
   BLOCK_KINDS, ZONE_KINDS, blockStyle, gridX, gridY, resolveStrip
 } from './layout-model.js';
 
+/* ---------- Fader law (из Ardour: pbd/control_math.h) ------------------
+   Линейная связка position↔dB «уводит в тишину срзу»: почти весь ход
+   приходится на −60..−20 dB. Ardour использует IEC-подобную кривую:
+     position_to_gain(pos) = exp(((pos^(1/8)*198)-192)/6 * ln2)  (gain 0..2)
+   Больше хода в полезной зоне (−20..+6 dB), тишина — только у самого низа. */
+const FADER_MAX_DB = 6;   // Ardour gain=2 → +6 dB
+function faderPosToDb(pos) {
+  pos = Math.max(0, Math.min(1, pos));
+  if (pos === 0) return -Infinity;
+  const gain = Math.exp(((Math.pow(pos, 1 / 8) * 198) - 192) / 6 * Math.LN2);
+  return 20 * Math.log10(gain);
+}
+function faderDbToPos(db) {
+  if (!isFinite(db)) return 0;
+  const gain = Math.pow(10, db / 20);
+  if (gain <= 0) return 0;
+  return Math.min(1, Math.max(0, Math.pow((6 * Math.log2(gain) + 192) / 198, 8)));
+}
+
 /* ---------- Canvas-рисование кноба (1:1 из референса) ---------- */
 export function drawKnob(cv, o) {
   const dpr = Math.max(1, devicePixelRatio || 1), size = o.size;
@@ -28,6 +47,26 @@ export function drawKnob(cv, o) {
   const a0 = Math.PI * 0.75, a1 = Math.PI * 2.25;
   const ang = a0 + (a1 - a0) * o.n;
   const arc = o.fromCenter === false ? ang : a0;
+
+  // Плоский вид (тема LMX): сплошные цвета, без градиентов и свечения.
+  if (document.documentElement.getAttribute('data-theme') === 'lmx') {
+    const cs = getComputedStyle(document.documentElement);
+    const panel2 = cs.getPropertyValue('--panel2').trim() || '#232a31';
+    const edge   = cs.getPropertyValue('--edge').trim()   || '#2e3740';
+    const edgeHi = cs.getPropertyValue('--edgeHi').trim() || '#3a4550';
+    g.beginPath(); g.arc(cx, cy, R, 0, 7); g.fillStyle = panel2; g.fill();
+    g.lineWidth = 1; g.strokeStyle = edge; g.stroke();
+    g.beginPath(); g.arc(cx, cy, R - 2, a0, a1);
+    g.strokeStyle = edge; g.lineWidth = 4; g.lineCap = 'round'; g.stroke();
+    g.beginPath(); g.arc(cx, cy, R - 2, Math.min(arc, ang), Math.max(arc, ang));
+    g.strokeStyle = o.color; g.lineWidth = 4; g.stroke();
+    g.beginPath(); g.arc(cx, cy, R * .8, 0, 7); g.fillStyle = panel2; g.fill();
+    g.strokeStyle = edgeHi; g.lineWidth = 1; g.stroke();
+    g.beginPath(); g.moveTo(cx, cy);
+    g.lineTo(cx + Math.cos(ang) * (R * .74), cy + Math.sin(ang) * (R * .74));
+    g.strokeStyle = o.color; g.lineWidth = 3; g.lineCap = 'round'; g.stroke();
+    return;
+  }
 
   const outer = g.createLinearGradient(0, 0, 0, size);
   outer.addColorStop(0, '#454b57'); outer.addColorStop(.45, '#2a2e38'); outer.addColorStop(1, '#0e1014');
@@ -123,16 +162,16 @@ function renderFader(b, value, onChange) {
   const layout = () => {
     const H = f.clientHeight || 200, pad = 10, capH = Math.min(52, H * 0.2);
     const usable = H - 2 * pad;
-    const frac = clamp((max - v) / (max - min), 0, 1);
+    // Fader law (Ardour): положение из dB, а не линейно.
+    const pos = faderDbToPos(v);
+    const frac = 1 - pos;           // 0 сверху (макс) … 1 снизу (тишина)
     const y = pad + frac * usable;
     cap.style.width = cap.style.height = capH + 'px';
     cap.style.marginLeft = (-capH / 2) + 'px';
     cap.style.top = (y - capH / 2) + 'px';
-    // Заполнение — от нижнего края трека ДО ручки. Без bottom/height
-    // элемент нулевой высоты и «светящейся линейки» не видно совсем.
     fill.style.top = (y + capH / 2 - 2) + 'px';
     fill.style.bottom = (pad - 2) + 'px';
-    zero.style.top = (pad + (10 / 70) * usable - 1) + 'px';
+    zero.style.top = (pad + (1 - faderDbToPos(0)) * usable - 1) + 'px';
   };
   queueMicrotask(layout);
   window.addEventListener('resize', layout);
@@ -146,7 +185,9 @@ function renderFader(b, value, onChange) {
     const H = f.clientHeight || 200, pad = 10, usable = H - 2 * pad;
     const r = f.getBoundingClientRect();
     const frac = clamp((e.clientY - r.top - pad) / usable, 0, 1);
-    v = max - frac * (max - min);
+    // Fader law: frac(0…1 сверху) → dB через кривую Ardour.
+    v = faderPosToDb(1 - frac);
+    if (!isFinite(v)) v = min;
     layout();
     if (onChange) onChange(v);
   };
@@ -306,6 +347,9 @@ function renderPanner(b, value, onChange) {
   const wrap = el('div', 'panner-fill');
   const cv = el('canvas', 'panner-knob');
   let pan = value ?? 0;
+  const getComputedColor = (name) => getComputedStyle(document.documentElement)
+    .getPropertyValue(name).trim() || '#888';
+  const isFlat = () => document.documentElement.getAttribute('data-theme') === 'lmx';
   const draw = () => {
     // Кноб панорамы в референсе — 72px. Не раздуваем его на высоких блоках.
     const size = 72;
@@ -318,6 +362,33 @@ function renderPanner(b, value, onChange) {
     const cx = size / 2, cy = size / 2, R = size / 2 - 5;
     const a0 = Math.PI * 0.75, a1 = Math.PI * 2.25;
     const ang = a0 + (a1 - a0) * ((pan + 1) / 2), mid = (a0 + a1) / 2;
+    const accent = getComputedColor(b.color);
+
+    if (isFlat()) {
+      // Плоский вид (тема LMX): сплошные цвета, без градиентов и свечения.
+      const panel2 = getComputedColor('--panel2') || '#232a31';
+      const edge    = getComputedColor('--edge')   || '#2e3740';
+      const edgeHi  = getComputedColor('--edgeHi') || '#3a4550';
+      // Базовый диск
+      g.beginPath(); g.arc(cx, cy, R, 0, 7); g.fillStyle = panel2; g.fill();
+      g.lineWidth = 1; g.strokeStyle = edge; g.stroke();
+      // Дуга шкалы
+      g.beginPath(); g.arc(cx, cy, R - 3, a0, a1);
+      g.strokeStyle = edge; g.lineWidth = 3; g.lineCap = 'round'; g.stroke();
+      // Заполненная часть (акцент, без тени)
+      g.beginPath(); g.arc(cx, cy, R - 3, Math.min(mid, ang), Math.max(mid, ang));
+      g.strokeStyle = accent; g.lineWidth = 3; g.stroke();
+      // Внутренний диск
+      g.beginPath(); g.arc(cx, cy, R * .72, 0, 7);
+      g.fillStyle = panel2; g.fill();
+      g.strokeStyle = edgeHi; g.lineWidth = 1; g.stroke();
+      // Указатель
+      g.beginPath(); g.moveTo(cx, cy);
+      g.lineTo(cx + Math.cos(ang) * (R * .66), cy + Math.sin(ang) * (R * .66));
+      g.strokeStyle = accent; g.lineWidth = 2.4; g.lineCap = 'round'; g.stroke();
+      return;
+    }
+
     const outer = g.createLinearGradient(0, 0, 0, size);
     outer.addColorStop(0, '#454b57'); outer.addColorStop(.45, '#2a2e38'); outer.addColorStop(1, '#0e1014');
     g.beginPath(); g.arc(cx, cy, R, 0, 7); g.fillStyle = outer; g.fill();
@@ -334,8 +405,6 @@ function renderPanner(b, value, onChange) {
     g.lineTo(cx + Math.cos(ang) * (R * .72), cy + Math.sin(ang) * (R * .72));
     g.strokeStyle = getComputedColor(b.color); g.lineWidth = 2.6; g.lineCap = 'round'; g.stroke();
   };
-  const getComputedColor = (name) => getComputedStyle(document.documentElement)
-    .getPropertyValue(name).trim() || '#888';
 
   queueMicrotask(draw);
   // Обработчик resize снимаем при отрыве элемента от документа: иначе

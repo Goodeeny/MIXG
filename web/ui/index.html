@@ -7,6 +7,14 @@
 <link rel="stylesheet" href="start-dialog.css">
 <link rel="stylesheet" href="settings.css">
 <link rel="stylesheet" href="subgroups.css">
+<link rel="stylesheet" href="themes.css">
+<script>
+  /* Тема — до отрисовки, чтобы не мигать. */
+  try {
+    var _t = localStorage.getItem('mixg.theme') || 'default';
+    document.documentElement.setAttribute('data-theme', _t);
+  } catch (e) {}
+</script>
 <style>
   /* Каркас окна: по вертикали 12 строк (верх 1, служебная 1, тело 10),
      по горизонтали лента стрипов + Мастер + Панель. */
@@ -109,6 +117,10 @@
 
 <div class="top">
   <span class="brand">MIX.G</span>
+  <select class="theme-select" id="themeSelect" title="Тема оформления">
+    <option value="default">Тема: Стандарт</option>
+    <option value="lmx">Тема: LMX (простая)</option>
+  </select>
   <span class="grow"></span>
   <!-- Статус: точкой обозначен звук, текстом — частота/нагрузка. -->
   <span class="stat" id="stat" title="Состояние аудиодвижка">
@@ -217,6 +229,24 @@ const statText = document.getElementById('statText');
 const setStat = (text, cls) => { statText.textContent = text; statEl.className = 'stat' + (cls ? ' ' + cls : ''); };
 
 let editor = null, props = null;
+
+/* ---------- тема оформления ---------- */
+function initTheme() {
+  const sel = document.getElementById('themeSelect');
+  if (!sel) return;
+  let cur = 'default';
+  try { cur = localStorage.getItem('mixg.theme') || 'default'; } catch (e) {}
+  document.documentElement.setAttribute('data-theme', cur);
+  sel.value = cur;
+  sel.addEventListener('change', () => {
+    const t = sel.value || 'default';
+    document.documentElement.setAttribute('data-theme', t);
+    try { localStorage.setItem('mixg.theme', t); } catch (e) {}
+    // Тема меняет размеры компонентов — пере-фит раскладки.
+    try { fitStripWidths && fitStripWidths(); } catch (e) {}
+  });
+}
+initTheme();
 
 /* ---------- уведомления ---------- */
 function toast(text, isErr) {

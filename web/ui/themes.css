@@ -1,0 +1,167 @@
+/* ==========================================================================
+   MIX.G — темы оформления
+   Переключение: html[data-theme="..."] на корневом <html>.
+   Тема задаёт токены и «плоские» переопределения поверх reference.css.
+
+   Темы:
+     default — как в approved-референсе (объёмная «железка»).
+     lmx     — плоский вид пульта LMX (app/web/style.css): без градиентов,
+               теней и глоу; однотонный зелёный метр, простой фейдер, полоса-
+               карточка с рамкой; цвета #14171b / #1c2127 / #2e3740 / #4ea3ff.
+   ========================================================================== */
+
+/* ---------- ТЕМА lmx: плоская, минимальная ---------- */
+html[data-theme="lmx"]{
+  --bg:#14171b; --panel:#1c2127; --panel2:#232a31; --raised:#232a31;
+  --edge:#2e3740; --edgeHi:#3a4550; --edgeLo:#0f1216;
+  --txt:#d7dee6; --dim:#8b94a0; --faint:#5b6470;
+  --ok:#3ddc84; --warn:#ffd23f; --danger:#ff5252; --info:#4ea3ff;
+  --a1:#4ea3ff; --a2:#3ddc84; --a3:#b07cf0; --a4:#ffb74d;
+  --a5:#f06292; --a6:#4db6ac; --a7:#ffd23f; --a8:#90a4ae;
+}
+
+html[data-theme="lmx"] body{
+  background:var(--bg);
+}
+html[data-theme="lmx"] .top,
+html[data-theme="lmx"] .subtop{
+  background:var(--panel);
+}
+html[data-theme="lmx"] .stat.live .stat-dot,
+html[data-theme="lmx"] .stat.warn .stat-dot,
+html[data-theme="lmx"] .stat.bad  .stat-dot{
+  box-shadow:none;
+}
+
+html[data-theme="lmx"] .mode{
+  color:var(--dim);
+  border:1px solid transparent;
+  background:transparent;
+}
+html[data-theme="lmx"] .mode:hover{color:var(--txt);background:var(--panel2)}
+html[data-theme="lmx"] .mode.active{
+  color:#fff; border-color:var(--info); background:var(--panel2);
+}
+
+/* Кнопки: плоские */
+html[data-theme="lmx"] .btn-editor,
+html[data-theme="lmx"] .btn-start,
+html[data-theme="lmx"] .mute-btn,
+html[data-theme="lmx"] .solo-btn{
+  background:var(--panel2);
+  border:1px solid var(--edge);
+  box-shadow:none;
+  color:var(--txt);
+}
+html[data-theme="lmx"] .btn-editor:hover,
+html[data-theme="lmx"] .mute-btn:hover,
+html[data-theme="lmx"] .solo-btn:hover{filter:none;border-color:var(--info);color:#fff}
+
+html[data-theme="lmx"] .btn-editor.on{
+  background:var(--info); border-color:var(--info); color:#0b1116; box-shadow:none;
+}
+html[data-theme="lmx"] .btn-start{
+  background:var(--panel2); border-color:var(--ok); color:var(--ok); box-shadow:none;
+}
+html[data-theme="lmx"] .btn-start.stop{
+  border-color:var(--danger); color:var(--danger); background:var(--panel2);
+}
+
+html[data-theme="lmx"] .mute-btn.on{
+  background:var(--danger); border-color:var(--danger); color:#111; box-shadow:none;
+}
+html[data-theme="lmx"] .solo-btn.on{
+  background:var(--warn); border-color:var(--warn); color:#111; box-shadow:none;
+}
+
+/* Полоса: плоский фон-карточка, простая рамка */
+html[data-theme="lmx"] .strip{--fc:var(--a1)}
+html[data-theme="lmx"] .deck .strip,
+html[data-theme="lmx"] .stage .strip{
+  background:var(--panel);
+  border:1px solid var(--edge);
+  border-radius:6px;
+}
+html[data-theme="lmx"] .ch-name{
+  background:var(--panel2);
+  border:1px solid var(--edge);
+  box-shadow:none;
+  border-radius:4px;
+}
+html[data-theme="lmx"] .clip-led{
+  background:#1a1e23; box-shadow:none; border:1px solid var(--edge);
+}
+html[data-theme="lmx"] .clip-led.on{
+  background:var(--danger); box-shadow:none;
+}
+html[data-theme="lmx"] .divider{
+  background:var(--edge); box-shadow:none;
+}
+
+/* Метр: плоский однотонный (как LMX), без градиента и глоу */
+html[data-theme="lmx"] .ch-meter{
+  background:#0e1115; border-radius:4px; box-shadow:none;
+}
+html[data-theme="lmx"] .ch-meter-bar{
+  background:var(--ok);
+  box-shadow:none;
+  border-radius:3px;
+}
+html[data-theme="lmx"] .ch-meter-peak{
+  box-shadow:none; background:#fff;
+}
+html[data-theme="lmx"] .ch-scale i::before,
+html[data-theme="lmx"] .ch-scale i::after{background:var(--dim)}
+
+/* Фейдер: простой трек и прямоугольная ручка (в духе range-скина LMX) */
+html[data-theme="lmx"] .fader-track{
+  background:#0e1115; box-shadow:none;
+  border:1px solid var(--edge);
+  border-radius:2px;
+}
+html[data-theme="lmx"] .fader-fill{
+  background:var(--info); box-shadow:none; border-radius:2px;
+}
+html[data-theme="lmx"] .fader-zero{
+  background:var(--dim); box-shadow:none; opacity:1;
+}
+html[data-theme="lmx"] .fader-cap{
+  background:var(--panel2);
+  border:1px solid var(--edgeHi);
+  border-radius:calc(var(--u)*.4);
+  box-shadow:none;
+}
+html[data-theme="lmx"] .fader-cap::after{
+  background:var(--info);
+  box-shadow:none;
+}
+html[data-theme="lmx"] .deck .strip.selected .fader-cap{
+  box-shadow:none; border-color:var(--info);
+}
+html[data-theme="lmx"] .deck .strip.selected .fader-cap::after{
+  animation:none;
+}
+html[data-theme="lmx"] .deck .strip.selected .fader-fill{filter:none}
+
+/* Кноб/панорама: убираем drop-shadow обёрток */
+html[data-theme="lmx"] .knob{filter:none; background:transparent; box-shadow:none}
+html[data-theme="lmx"] .panner-fill{box-shadow:none}
+
+/* Прочее: плитки, выпадашки, диалоги — плоско */
+html[data-theme="lmx"] .toast div{
+  background:var(--panel); box-shadow:none; border-color:var(--edge);
+}
+html[data-theme="lmx"] .zone-label{color:var(--dim)}
+
+/* Переключатель темы — всегда виден */
+.theme-select{
+  height:calc(var(--u)*1.25);
+  padding:0 calc(var(--u)*0.4);
+  border-radius:calc(var(--u)*0.25);
+  border:1px solid var(--edgeHi);
+  background:var(--panel2);
+  color:var(--txt);
+  font:var(--fs) 'Segoe UI',Roboto,sans-serif;
+  cursor:pointer;
+}
+html[data-theme="lmx"] .theme-select{border-color:var(--edge);background:var(--panel2)}

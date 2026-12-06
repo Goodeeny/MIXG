@@ -443,16 +443,11 @@ function applyMeters() {
                   : chan === 'R' ? (m.dbR ?? m.db)
                   : m.db;
       const frac = ballistic(mm, clipToFrac(rawDb ?? -60), now);
-      const b = mm.querySelector('.ch-meter-bar');
-      if (b) b.style.clipPath = meterClip(frac.shown);
-      const pk = mm.querySelector('.ch-meter-peak');
-      if (pk) pk.style.bottom = `calc(${frac.peak * 100}% - 1px)`;
-      // True-peak tail — только на мастере: линия по truePeakDb.
-      if (kind === 'master' && m.truePeakDb != null && m.truePeakDb > -119) {
-        let tl = mm.querySelector('.ch-meter-tp');
-        if (!tl) { tl = document.createElement('div'); tl.className = 'ch-meter-tp'; mm.appendChild(tl); }
-        tl.style.bottom = `calc(${clipToFrac(m.truePeakDb) * 100}% - 1px)`;
-        tl.style.display = 'block';
+      if (mm._meter) {
+        mm._meter.setTarget(frac.shown);
+        mm._meter.peak = Math.max(mm._meter.shown, frac.peak);   // пик из общего балестика
+        if (kind === 'master' && m.truePeakDb != null && m.truePeakDb > -119)
+          mm._meter.setTruePeak(clipToFrac(m.truePeakDb));
       }
     });
 

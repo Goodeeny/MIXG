@@ -28,7 +28,7 @@
 /* Версия КОДОВЫХ шаблонов. Повышайте при изменении геометрии шаблонов
    (channel/subgroup/aux/fx/master): сохранённые сессии со старой версией
    получат новые шаблоны из кода, а пользовательские зоны/правки сохранятся. */
-export const TEMPLATES_REV = 17;
+export const TEMPLATES_REV = 18;
 export const BLOCK_KINDS = {
   knob:   { label: 'Кноб',      component: 'knob',   minW: 2, minH: 4 },
   fader:  { label: 'Фейдер',    component: 'fader',  minW: 2, minH: 8 },
@@ -361,7 +361,7 @@ export function channelTemplate() {
     makeBlock('button', { x: 1.3, y: 4.8, w: 3.6, h: 1.5,
       props: { text: 'SOLO', style: 'solo' },
       bind: { target: 'channel', param: 'solo' } }),
-    makeBlock('led', { x: 1.33, y: 7.7, w: 0.7, h: 0.7, bind: { target: 'channel', param: 'clip' } }),
+    makeBlock('led', { x: 1.1, y: 7.6, w: 2.6, h: 0.9, bind: { target: 'channel', param: 'clip' } }),
     makeBlock('meter', { x: 1.5, y: 8.8, w: 0.34, h: 20, props: { fill: true, body: true },
                          bind: { target: 'channel', param: 'meter' } }),
     makeBlock('scale', { x: 1.95, y: 8.8, w: 1.05, h: 20, props: { body: true } }),
@@ -382,7 +382,7 @@ export function subgroupTemplate() {
                           bind: { target: 'bus', param: 'pan' } }),
     makeBlock('button', { x: 1.3, y: 4.8, w: 3.6, h: 1.5,
       props: { text: 'SOLO', style: 'solo' }, bind: { target: 'bus', param: 'solo' } }),
-    makeBlock('led', { x: 1.33, y: 7.7, w: 0.7, h: 0.7, bind: { target: 'bus', param: 'clip' } }),
+    makeBlock('led', { x: 1.1, y: 7.6, w: 2.6, h: 0.9, bind: { target: 'bus', param: 'clip' } }),
     makeBlock('meter', { x: 1.2, y: 8.8, w: 0.34, h: 20, props: { fill: true, chan: 'L', body: true },
                          bind: { target: 'bus', param: 'meter' } }),
     makeBlock('meter', { x: 1.75, y: 8.8, w: 0.34, h: 20, props: { fill: true, chan: 'R', body: true },
@@ -402,7 +402,7 @@ export function auxTemplate() {
   const out = [
     makeBlock('panner', { x: 0, y: 0, w: 6, h: 4.8,
                           bind: { target: 'aux', param: 'pan' } }),
-    makeBlock('led', { x: 1.33, y: 7.7, w: 0.7, h: 0.7, bind: { target: 'aux', param: 'clip' } }),
+    makeBlock('led', { x: 1.1, y: 7.6, w: 2.6, h: 0.9, bind: { target: 'aux', param: 'clip' } }),
     makeBlock('meter', { x: 1.2, y: 8.8, w: 0.34, h: 20, props: { fill: true, chan: 'L', body: true },
                          bind: { target: 'aux', param: 'meter' } }),
     makeBlock('meter', { x: 1.75, y: 8.8, w: 0.34, h: 20, props: { fill: true, chan: 'R', body: true },
@@ -425,7 +425,7 @@ export function fxTemplate() {
                           bind: { target: 'fx', param: 'pan' } }),
     makeBlock('button', { x: 1.3, y: 4.8, w: 3.6, h: 1.5,
       props: { text: 'SOLO', style: 'solo' }, bind: { target: 'fx', param: 'solo' } }),
-    makeBlock('led', { x: 1.33, y: 7.7, w: 0.7, h: 0.7, bind: { target: 'fx', param: 'clip' } }),
+    makeBlock('led', { x: 1.1, y: 7.6, w: 2.6, h: 0.9, bind: { target: 'fx', param: 'clip' } }),
     makeBlock('meter', { x: 1.5, y: 8.8, w: 0.34, h: 20, props: { fill: true, body: true },
                          bind: { target: 'fx', param: 'meter' } }),
     makeBlock('scale', { x: 1.95, y: 8.8, w: 1.05, h: 20, props: { body: true } }),
@@ -445,7 +445,7 @@ export function masterTemplate() {
   const out = [
     makeBlock('panner', { x: 0, y: 0, w: W, h: 4.8,
                           bind: { target: 'master', param: 'pan' } }),
-    makeBlock('led', { x: 1.33, y: 7.7, w: 0.7, h: 0.7, bind: { target: 'master', param: 'clip' } }),
+    makeBlock('led', { x: 1.1, y: 7.6, w: 2.6, h: 0.9, bind: { target: 'master', param: 'clip' } }),
     makeBlock('meter', { x: 1.2, y: 8.8, w: 0.34, h: 20, props: { fill: true, chan: 'L', body: true },
                          bind: { target: 'master', param: 'meter' } }),
     makeBlock('meter', { x: 1.62, y: 8.8, w: 0.34, h: 20, props: { fill: true, chan: 'R', body: true },

@@ -34,8 +34,12 @@ body{background:radial-gradient(1400px 700px at 25% -15%, #1f2229 0%, var(--bg) 
        padding:calc(var(--u)*0.23) calc(var(--u)*0.23) 0;--fc:var(--a1)}
 .clip-row{display:flex;justify-content:flex-start;width:100%;height:calc(var(--u)*0.46);
           align-items:flex-end;margin:0 0 calc(var(--u)*0.2) 0;padding:0}
+.clip-row{width:100%;height:100%;display:flex;align-items:flex-start;justify-content:space-between;
+  gap:calc(var(--u)*0.2);padding:0 calc(var(--u)*0.15)}
+.clip-val{font:600 calc(var(--u)*0.44) ui-monospace,monospace;color:var(--txt);
+  line-height:1;padding-top:calc(var(--u)*0.12);white-space:nowrap;font-variant-numeric:tabular-nums}
 .clip-led{width:calc(var(--u)*0.7);height:calc(var(--u)*0.7);border-radius:calc(var(--u)*0.12);flex:0 0 auto;
-  margin:calc(var(--u)*0.15) 0 0 calc(var(--u)*0.15);
+  margin-top:calc(var(--u)*0.1);
   background:radial-gradient(circle at 35% 30%,#3a2020,#16181d);
   box-shadow:inset 0 1px 2px rgba(0,0,0,.8),0 0 0 1px #0a0b0e}
 .clip-led.on{background:radial-gradient(circle at 35% 30%,
@@ -81,12 +85,13 @@ body{background:radial-gradient(1400px 700px at 25% -15%, #1f2229 0%, var(--bg) 
   background:linear-gradient(90deg,#07080b,#101319 45%,#0b0d11);
   box-shadow:inset 0 0 0 1px #000, inset 2px 0 4px rgba(0,0,0,.9),
              inset -2px 0 4px rgba(0,0,0,.9)}
+/* Canvas-метр заполняет контейнер */
+.ch-meter-cv{display:block;width:100%;height:100%}
 /* Перебиваем .block > *{flex:1 1 auto}: метру ширину задаёт --meter-w, не flex. */
 .block > .ch-meter{flex:0 0 var(--meter-w,26%)}
 /* Метр на всю ширину блока (в канальной полосе): цветной бар слева от фейдера. */
 .block > .ch-meter.fill{flex:1 1 auto;width:100%;border-radius:calc(var(--u)*0.12);
   margin:0;background:#0b0d11;box-shadow:inset 0 0 0 1px #000}
-.block > .ch-meter.fill > .ch-meter-bar{left:1px;right:1px;bottom:1px;top:1px;border-radius:calc(var(--u)*0.08)}
 /* Пик-холд: тонкая яркая линия на максимуме за 200 мс (держется 5 с). */
 .ch-meter-peak{position:absolute;left:0;right:0;height:2px;background:#fff;
   box-shadow:0 0 4px #fff,0 0 8px color-mix(in srgb,var(--ok) 60%,transparent);

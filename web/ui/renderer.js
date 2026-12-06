@@ -221,27 +221,103 @@ function renderFader(b, value, onChange) {
   return f;
 }
 
-// Уровень 0..1 (шкала −60…+10) → clip-path бара.
-// Бар залит полным градиентом по шкале; открываем снизу до уровня.
+// Уровень 0..1 (шкала −60…+10) → clip-path бара (оставлено для совместимости).
 function meterClip(level01) {
   const hidden = 100 - clamp(level01, 0, 1) * 100;
   return `inset(${hidden}% 0 0 0)`;
 }
 
+/* ---------- Canvas-метр (DPR + ResizeObserver + градиент) ----------
+   Чёткий на любой плотности (devicePixelRatio), сам подстраивается под
+   размер контейнера, рисует бар зелёный→жёлтый→красный + голубой пик.
+   Уровень (target) задаётся извне через setTarget(0..1); сглаживание —
+   быстрая атака, медленный спад. Пик-холд — линия сверху. */
+class MeterCanvas {
+  constructor(wrap) {
+    this.wrap = wrap;
+    this.cv = document.createElement('canvas');
+    this.cv.className = 'ch-meter-cv';
+    wrap.appendChild(this.cv);
+    this.g = this.cv.getContext('2d');
+    this.dpr = 1;
+    this.shown = 0;      // сглаженный уровень
+    this.target = 0;     // целевой
+    this.peak = 0;       // пик (линия)
+    this.tp = null;      // true-peak db→доля (только мастер)
+    this.ro = new ResizeObserver(() => this.resize());
+    this.ro.observe(wrap);
+    this.resize();
+    this._raf = requestAnimationFrame(() => this.tick());
+  }
+  resize() {
+    const r = this.wrap.getBoundingClientRect();
+    this.dpr = Math.max(1, devicePixelRatio || 1);
+    this.w = Math.max(1, r.width);
+    this.h = Math.max(1, r.height);
+    this.cv.width = Math.round(this.w * this.dpr);
+    this.cv.height = Math.round(this.h * this.dpr);
+    this.cv.style.width = this.w + 'px';
+    this.cv.style.height = this.h + 'px';
+    this.g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    this.draw();
+  }
+  setTarget(v) { this.target = clamp(v, 0, 1); }
+  setTruePeak(frac) { this.tp = (frac == null || !isFinite(frac)) ? null : clamp(frac, 0, 1); }
+  tick() {
+    if (!this.wrap.isConnected) { cancelAnimationFrame(this._raf); this.ro.disconnect(); return; }
+    // Атака быстро, спад медленно (в долях шкалы за кадр).
+    if (this.target >= this.shown) this.shown += (this.target - this.shown) * 0.5;
+    else this.shown += (this.target - this.shown) * 0.12;
+    // Пик: держим максимум, потом медленно опускаем.
+    if (this.shown > this.peak) this.peak = this.shown;
+    else this.peak = Math.max(this.shown, this.peak - 0.004);
+    this.draw();
+    this._raf = requestAnimationFrame(() => this.tick());
+  }
+  draw() {
+    const g = this.g, w = this.w, h = this.h, lv = this.shown;
+    g.clearRect(0, 0, w, h);
+    if (lv <= 0.002) { this._drawPeak(w, h); return; }
+    const barH = h * lv, y = h - barH;
+    const grad = g.createLinearGradient(0, h, 0, 0);
+    grad.addColorStop(0, '#00ff00');
+    grad.addColorStop(0.6, '#00ff00');
+    grad.addColorStop(0.85, '#ffff00');
+    grad.addColorStop(1, '#ff0000');
+    g.fillStyle = grad;
+    g.fillRect(0, y, w, barH);
+    // Голубой отблеск на пике (как на фото).
+    if (lv > 0.9) {
+      g.fillStyle = '#00e5ff';
+      g.fillRect(0, y, w, Math.min(barH, 8));
+    }
+    this._drawPeak(w, h);
+  }
+  _drawPeak(w, h) {
+    if (this.peak > 0.002) {
+      const py = h - h * this.peak;
+      this.g.fillStyle = '#fff';
+      this.g.fillRect(0, Math.max(0, py - 1), w, 1.5);
+    }
+    if (this.tp != null) {
+      const ty = h - h * this.tp;
+      this.g.fillStyle = '#ffb300';
+      this.g.fillRect(0, Math.max(0, ty - 1), w, 2);
+    }
+  }
+}
+
 function renderMeter(level) {
   const m = el('div', 'ch-meter');
-  const bar = el('div', 'ch-meter-bar');
-  bar.style.clipPath = meterClip(typeof level === 'function' ? level() : level);
-  // Смещение: шкала −60..+10 → доля высоты.
-  m.appendChild(bar);
   m.style.height = '100%';
+  m._meter = new MeterCanvas(m);
 
-  // Если уровень передаётся функцией — тянем его в кадре. Так большой стрип
-  // в EDIT живёт, не дожидаясь общего applyMeters (у него нет data-strip-id).
+  // Если уровень передаётся функцией — тянем его в кадре (большой стрип в EDIT).
+  // В MIX значения подаёт applyMeters через setTarget (общий балестик).
   if (typeof level === 'function') {
     const tick = () => {
       if (!m.isConnected) return;
-      bar.style.clipPath = meterClip(level());
+      m._meter.setTarget(level());
       requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
@@ -296,8 +372,22 @@ function renderSelect(b) {
   return s;
 }
 
-function renderLed() {
-  return el('div', 'clip-led');
+function renderLed(ctx) {
+  const box = el('div', 'clip-row');
+  const led = el('div', 'clip-led');
+  const val = el('span', 'clip-val', '');
+  box.append(led, val);
+  // Живое значение фейдера (дБ) рядом с клип-LED, как в референсе/UI.html.
+  const fv = ctx?.value?.('faderDb');
+  const fmt = (db) => (!isFinite(db) || db <= -60) ? '−∞'
+    : (db > 0 ? '+' : '') + db.toFixed(1);
+  if (typeof fv === 'function') {
+    const tick = () => { if (!box.isConnected) return; val.textContent = fmt(fv()); requestAnimationFrame(tick); };
+    requestAnimationFrame(tick);
+  } else if (fv != null) {
+    val.textContent = fmt(fv);
+  }
+  return box;
 }
 
 /* Панель — визуальный контейнер/фон (рамка, мягкая заливка). Не параметр. */
@@ -551,7 +641,7 @@ export function renderBlock(screen, b, ctx) {
     case 'button':  inner = renderButton(b, ctx.state?.(p), on => ctx.toggle?.(p, on)); break;
     case 'toggle':  inner = renderToggle(b, ctx.state?.(p), on => ctx.toggle?.(p, on)); break;
     case 'select':  inner = renderSelect(b); break;
-    case 'led':     inner = renderLed(); break;
+    case 'led':     inner = renderLed(ctx); break;
     case 'label':   inner = renderLabel(b); break;
     case 'slider':  inner = renderSlider(b, v => ctx.set?.(p, v)); break;
     case 'panner':  inner = renderPanner(b, ctx.value?.(p), v => ctx.set?.(p, v)); break;

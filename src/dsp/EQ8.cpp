@@ -163,9 +163,12 @@ struct BandSet {
     // [band][field] — SoA, чтобы компилятор без перемешивания грузил
     // восемь коэффициентов одной FMADD-инструкцией.
     float b0[kBands], b1[kBands], b2[kBands], a1[kBands], a2[kBands];
+    // Предыдущие коэффициенты: для плавного перехода (ramp) на блоке.
+    float pb0[kBands], pb1[kBands], pb2[kBands], pa1[kBands], pa2[kBands];
     float z1L[kBands], z2L[kBands], z1R[kBands], z2R[kBands];
     uint8_t enabled[kBands];
     uint8_t flat[kBands];
+    uint8_t ramp[kBands];    // 1 — плавно интерполировать коэф-ты на блоке
 
     void clear() noexcept {
         for (int b = 0; b < kBands; ++b) z1L[b] = z2L[b] = z1R[b] = z2R[b] = 0.f;
@@ -178,11 +181,23 @@ struct BandSet {
 inline void run8L(BandSet& s, float* x, int n) noexcept {
     // Копии в локальные массивы — компилятор держит их в регистрах.
     float b0[kBands], b1[kBands], b2[kBands], a1[kBands], a2[kBands];
+    float db0[kBands], db1[kBands], db2[kBands], da1[kBands], da2[kBands];
     float z1[kBands], z2[kBands];
+    const float invN = n > 0 ? 1.f / static_cast<float>(n) : 0.f;
     for (int b = 0; b < kBands; ++b) {
         b0[b] = s.b0[b]; b1[b] = s.b1[b]; b2[b] = s.b2[b];
         a1[b] = s.a1[b]; a2[b] = s.a2[b];
         z1[b] = s.z1L[b]; z2[b] = s.z2L[b];
+        if (s.ramp[b]) {
+            // Плавный переход: старт с прежних коэф-тов, шаг к новым за блок.
+            db0[b] = (s.b0[b] - s.pb0[b]) * invN; db1[b] = (s.b1[b] - s.pb1[b]) * invN;
+            db2[b] = (s.b2[b] - s.pb2[b]) * invN; da1[b] = (s.a1[b] - s.pa1[b]) * invN;
+            da2[b] = (s.a2[b] - s.pa2[b]) * invN;
+            b0[b] = s.pb0[b]; b1[b] = s.pb1[b]; b2[b] = s.pb2[b];
+            a1[b] = s.pa1[b]; a2[b] = s.pa2[b];
+        } else {
+            db0[b] = db1[b] = db2[b] = da1[b] = da2[b] = 0.f;
+        }
     }
     for (int i = 0; i < n; ++i) {
         float y = x[i];
@@ -193,6 +208,8 @@ inline void run8L(BandSet& s, float* x, int n) noexcept {
             z1[b] = b1[b] * y - a1[b] * o + z2[b];
             z2[b] = b2[b] * y - a2[b] * o;
             y = o;
+            b0[b] += db0[b]; b1[b] += db1[b]; b2[b] += db2[b];
+            a1[b] += da1[b]; a2[b] += da2[b];
         }
         x[i] = y;
     }
@@ -201,11 +218,20 @@ inline void run8L(BandSet& s, float* x, int n) noexcept {
 
 inline void run8R(BandSet& s, float* x, int n) noexcept {
     float b0[kBands], b1[kBands], b2[kBands], a1[kBands], a2[kBands];
+    float db0[kBands], db1[kBands], db2[kBands], da1[kBands], da2[kBands];
     float z1[kBands], z2[kBands];
+    const float invN = n > 0 ? 1.f / static_cast<float>(n) : 0.f;
     for (int b = 0; b < kBands; ++b) {
         b0[b] = s.b0[b]; b1[b] = s.b1[b]; b2[b] = s.b2[b];
         a1[b] = s.a1[b]; a2[b] = s.a2[b];
         z1[b] = s.z1R[b]; z2[b] = s.z2R[b];
+        if (s.ramp[b]) {
+            db0[b] = (s.b0[b] - s.pb0[b]) * invN; db1[b] = (s.b1[b] - s.pb1[b]) * invN;
+            db2[b] = (s.b2[b] - s.pb2[b]) * invN; da1[b] = (s.a1[b] - s.pa1[b]) * invN;
+            da2[b] = (s.a2[b] - s.pa2[b]) * invN;
+            b0[b] = s.pb0[b]; b1[b] = s.pb1[b]; b2[b] = s.pb2[b];
+            a1[b] = s.pa1[b]; a2[b] = s.pa2[b];
+        } else { db0[b] = db1[b] = db2[b] = da1[b] = da2[b] = 0.f; }
     }
     for (int i = 0; i < n; ++i) {
         float y = x[i];
@@ -216,6 +242,8 @@ inline void run8R(BandSet& s, float* x, int n) noexcept {
             z1[b] = b1[b] * y - a1[b] * o + z2[b];
             z2[b] = b2[b] * y - a2[b] * o;
             y = o;
+            b0[b] += db0[b]; b1[b] += db1[b]; b2[b] += db2[b];
+            a1[b] += da1[b]; a2[b] += da2[b];
         }
         x[i] = y;
     }
@@ -225,11 +253,20 @@ inline void run8R(BandSet& s, float* x, int n) noexcept {
 // Моно-прод: один буфер через 8 полос (L-состояние).
 inline void run8Mono(BandSet& s, float* x, int n) noexcept {
     float b0[kBands], b1[kBands], b2[kBands], a1[kBands], a2[kBands];
+    float db0[kBands], db1[kBands], db2[kBands], da1[kBands], da2[kBands];
     float z1[kBands], z2[kBands];
+    const float invN = n > 0 ? 1.f / static_cast<float>(n) : 0.f;
     for (int b = 0; b < kBands; ++b) {
         b0[b] = s.b0[b]; b1[b] = s.b1[b]; b2[b] = s.b2[b];
         a1[b] = s.a1[b]; a2[b] = s.a2[b];
         z1[b] = s.z1L[b]; z2[b] = s.z2L[b];
+        if (s.ramp[b]) {
+            db0[b] = (s.b0[b] - s.pb0[b]) * invN; db1[b] = (s.b1[b] - s.pb1[b]) * invN;
+            db2[b] = (s.b2[b] - s.pb2[b]) * invN; da1[b] = (s.a1[b] - s.pa1[b]) * invN;
+            da2[b] = (s.a2[b] - s.pa2[b]) * invN;
+            b0[b] = s.pb0[b]; b1[b] = s.pb1[b]; b2[b] = s.pb2[b];
+            a1[b] = s.pa1[b]; a2[b] = s.pa2[b];
+        } else { db0[b] = db1[b] = db2[b] = da1[b] = da2[b] = 0.f; }
     }
     for (int i = 0; i < n; ++i) {
         float y = x[i];
@@ -240,6 +277,8 @@ inline void run8Mono(BandSet& s, float* x, int n) noexcept {
             z1[b] = b1[b] * y - a1[b] * o + z2[b];
             z2[b] = b2[b] * y - a2[b] * o;
             y = o;
+            b0[b] += db0[b]; b1[b] += db1[b]; b2[b] += db2[b];
+            a1[b] += da1[b]; a2[b] += da2[b];
         }
         x[i] = y;
     }
@@ -337,18 +376,36 @@ inline void refreshCoeffs(State& e) noexcept {
         const bool same = e.appliedFreq[b] == f && e.appliedGain[b] == g &&
                           e.appliedQ[b] == q && e.appliedType[b] == t &&
                           e.appliedOrder[b] == ord;
-        if (same && e.coeffsValid) continue;
+        if (same && e.coeffsValid) { e.bp.ramp[b] = 0; continue; }
 
         e.band[b].setCoeffs(t, sr, f, g, q);
-        // Peak/Shelf при gain=0 — тождественный фильтр; cut/notch/allpass — нет.
-        const bool gainZero = std::fabs(g) < 1e-4f;
-        e.flat[b] = gainZero && (t == kTPeak || t == kTLowShelf || t == kTHighShelf);
+        // ЩЁЛЧОК ЧЕРЕЗ НОЛЬ: раньше peak/shelf при gain≈0 помечались flat и
+        // полоса ПРОПУСКАЛАСЬ. При переходе gain через 0 линия то включалась,
+        // то выключалась — z-состояние биквада прыгало → щелчок.
+        // Теперь полоса ВСЕГДА считается биквадом (при gain=0 он тождественный,
+        // z-состояние непрерывно), а flat — только для реально отключённых.
+        e.flat[b] = !e.enabled[b];
         if (t == kTHighPass || t == kTLowPass) {
             if (ord == 1)      e.cutExtra[b].setFirstOrder(t, sr, f);              // 18 dB/oct
             else if (ord >= 2) e.cutExtra[b].setCoeffs(t, sr, f, g, 0.5412f);      // 24 dB/oct (Butterworth)
         }
         // Зеркало в батч-структуру для быстрого пути.
         const Biquad& bq = e.band[b];
+        // Плавный переход коэф-тов на блоке (без щелчка при движении ручки).
+        // Не рамим при смене типа/включении/сбросе — там z-состояние всё равно
+        // обнуляется (тогда мгновенно, warmUp подводит уровень).
+        const bool typeOrEnableChange =
+            e.appliedType[b] != t || e.appliedOrder[b] != ord;
+        const bool firstTime = !e.coeffsValid;
+        if (!firstTime && !typeOrEnableChange && !e.resetFlag[b]) {
+            e.bp.pb0[b] = e.bp.b0[b]; e.bp.pb1[b] = e.bp.b1[b]; e.bp.pb2[b] = e.bp.b2[b];
+            e.bp.pa1[b] = e.bp.a1[b]; e.bp.pa2[b] = e.bp.a2[b];
+            e.bp.ramp[b] = 1;
+        } else {
+            e.bp.pb0[b] = bq.b0; e.bp.pb1[b] = bq.b1; e.bp.pb2[b] = bq.b2;
+            e.bp.pa1[b] = bq.a1; e.bp.pa2[b] = bq.a2;
+            e.bp.ramp[b] = 0;
+        }
         e.bp.b0[b] = bq.b0; e.bp.b1[b] = bq.b1; e.bp.b2[b] = bq.b2;
         e.bp.a1[b] = bq.a1; e.bp.a2[b] = bq.a2;
         e.bp.enabled[b] = e.enabled[b];

@@ -672,12 +672,42 @@ export function renderStrip(screen, template, ctx) {
   strip.style.padding = '0';
   strip.style.setProperty('--fc', `var(${ctx.color || '--a1'})`);
 
-  // Адаптив по высоте: тело тянется, низ прижат (anchor:'bottom').
-  for (const { b, y, h } of resolveStrip(template)) {
+  const gX = gridX(screen), gY = gridY(screen);
+  const resolved = resolveStrip(template);
+
+  // Блоки с props.body (метр/шкала/фейдер) оборачиваем в ОДИН контейнер
+  // с отступом (margin) от краёв — они визуально одна группа.
+  const MARGIN = 0.18;  // в единицах u
+  const bodyItems = resolved.filter(({ b }) => b.props && b.props.body);
+  const rest      = resolved.filter(({ b }) => !(b.props && b.props.body));
+
+  if (bodyItems.length) {
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const { b, y, h } of bodyItems) {
+      minX = Math.min(minX, b.x); maxX = Math.max(maxX, b.x + b.w);
+      minY = Math.min(minY, y);   maxY = Math.max(maxY, y + h);
+    }
+    const m = MARGIN * gX;
+    const grp = el('div', 'strip-group');
+    grp.style.cssText = `position:absolute;left:${minX*gX + m}px;top:${minY*gY + m}px;`
+      + `width:${(maxX-minX)*gX - 2*m}px;height:${(maxY-minY)*gY - 2*m}px;`;
+    for (const { b, y, h } of bodyItems) {
+      const node = renderBlock(screen, b, ctx);
+      // Позиция и ширина — относительно контейнера группы.
+      node.style.left = (b.x*gX - (minX*gX + m)) + 'px';
+      node.style.width = (b.w*gX) + 'px';
+      node.style.top  = (y*gY - (minY*gY + m)) + 'px';
+      node.style.height = (h*gY) + 'px';
+      grp.appendChild(node);
+    }
+    strip.appendChild(grp);
+  }
+
+  // Остальные блоки — прямо в strip (абсолют).
+  for (const { b, y, h } of rest) {
     const node = renderBlock(screen, b, ctx);
-    // Переопределяем вертикаль из resolveStrip (горизонталь — из blockStyle).
-    node.style.top = (y * gridY(screen)) + 'px';
-    node.style.height = (h * gridY(screen)) + 'px';
+    node.style.top = (y * gY) + 'px';
+    node.style.height = (h * gY) + 'px';
     strip.appendChild(node);
   }
   return strip;

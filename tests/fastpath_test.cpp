@@ -59,8 +59,11 @@ int main() {
 
     const uint64_t rev0 = plan->revision;
 
-    // −3 dB: средняя позиция панорамы при constant-power law.
-    constexpr float kCenter = 0.70710678f;
+    // −3 dB: центр панорамы по Ardour pan-law (Panner1in2out):
+    //   scale = 2 − 4·10^(−3/20) = −0.831783138; coeff(x)=x·(scale·x+1−scale)
+    //   центр x=0.5 → 0.70795 (≈ −3 dB). Раньше был cos45°=0.70711.
+    constexpr float kScale  = -0.831783138f;
+    constexpr float kCenter = 0.5f * (kScale * 0.5f + 1.0f - kScale);
 
     // 1) Базовая громкость.
     float y = runBlock(*plan, 0.5f);

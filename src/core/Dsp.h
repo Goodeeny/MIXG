@@ -11,8 +11,72 @@
 #if defined(__SSE__)
 #include <xmmintrin.h>
 #endif
+#if defined(__x86_64__) || defined(__i386__)
+#include <immintrin.h>
+#define MIXG_X86 1
+#endif
 
 namespace mixg {
+
+// --- SIMD summing (по мотивам Ardour sse_functions_avx_linux.cc) ---
+// dst += src * g. AVX (8 float/итер) с откатом на хвост скаляром.
+// target("avx") — интринсики доступны без глобального -mavx; выбор
+// в рантайме через __builtin_cpu_supports.
+#if defined(MIXG_X86)
+__attribute__((target("avx")))
+inline void mixWithGainAvx(float* dst, const float* src, PFrames n, float g) noexcept {
+    const __m256 vg = _mm256_set1_ps(g);
+    PFrames i = 0;
+    for (; i + 16 <= n; i += 16) {
+        __m256 s0 = _mm256_loadu_ps(src + i);
+        __m256 s1 = _mm256_loadu_ps(src + i + 8);
+        __m256 d0 = _mm256_loadu_ps(dst + i);
+        __m256 d1 = _mm256_loadu_ps(dst + i + 8);
+        d0 = _mm256_add_ps(d0, _mm256_mul_ps(vg, s0));
+        d1 = _mm256_add_ps(d1, _mm256_mul_ps(vg, s1));
+        _mm256_storeu_ps(dst + i, d0);
+        _mm256_storeu_ps(dst + i + 8, d1);
+    }
+    for (; i + 8 <= n; i += 8) {
+        __m256 d0 = _mm256_add_ps(_mm256_loadu_ps(dst + i),
+                                  _mm256_mul_ps(vg, _mm256_loadu_ps(src + i)));
+        _mm256_storeu_ps(dst + i, d0);
+    }
+    for (; i < n; ++i) dst[i] += src[i] * g;
+    _mm256_zeroupper();
+}
+
+__attribute__((target("avx")))
+inline void mixNoGainAvx(float* dst, const float* src, PFrames n) noexcept {
+    PFrames i = 0;
+    for (; i + 16 <= n; i += 16) {
+        __m256 d0 = _mm256_add_ps(_mm256_loadu_ps(dst + i), _mm256_loadu_ps(src + i));
+        __m256 d1 = _mm256_add_ps(_mm256_loadu_ps(dst + i + 8), _mm256_loadu_ps(src + i + 8));
+        _mm256_storeu_ps(dst + i, d0);
+        _mm256_storeu_ps(dst + i + 8, d1);
+    }
+    for (; i + 8 <= n; i += 8) {
+        __m256 d0 = _mm256_add_ps(_mm256_loadu_ps(dst + i), _mm256_loadu_ps(src + i));
+        _mm256_storeu_ps(dst + i, d0);
+    }
+    for (; i < n; ++i) dst[i] += src[i];
+    _mm256_zeroupper();
+}
+#endif
+
+inline void mixWithGainSimd(float* dst, const float* src, PFrames n, float g) noexcept {
+#if defined(MIXG_X86)
+    if (__builtin_cpu_supports("avx")) { mixWithGainAvx(dst, src, n, g); return; }
+#endif
+    for (PFrames i = 0; i < n; ++i) dst[i] += src[i] * g;
+}
+
+inline void mixNoGainSimd(float* dst, const float* src, PFrames n) noexcept {
+#if defined(MIXG_X86)
+    if (__builtin_cpu_supports("avx")) { mixNoGainAvx(dst, src, n); return; }
+#endif
+    for (PFrames i = 0; i < n; ++i) dst[i] += src[i];
+}
 
 // --- dB <-> линейная амплитуда ---
 inline float dbToLin(float db) noexcept {
@@ -38,11 +102,11 @@ inline float peakOf(const float* buf, PFrames n) noexcept {
 }
 
 inline void mixWithGain(float* dst, const float* src, PFrames n, float g) noexcept {
-    for (PFrames i = 0; i < n; ++i) dst[i] += src[i] * g;
+    mixWithGainSimd(dst, src, n, g);
 }
 
 inline void mixNoGain(float* dst, const float* src, PFrames n) noexcept {
-    for (PFrames i = 0; i < n; ++i) dst[i] += src[i];
+    mixNoGainSimd(dst, src, n);
 }
 
 // Плавный gain от g0 к g1 за n сэмплов. Возвращает конечное значение.

@@ -11,8 +11,6 @@ namespace mixg::detail {
 
 namespace {
 
-constexpr float kPi = 3.14159265f;
-
 // Суммирование с рампом уровня посыла за блок (без щелчка).
 inline void addRamped(float* dst, const float* src, PFrames n, float from, float to) noexcept {
     if (!dst || !src) return;
@@ -28,27 +26,53 @@ inline void addRamped(float* dst, const float* src, PFrames n, float from, float
     }
 }
 
-// То же, но с ПОСТОЯННОЙ панорамой L/R (посыл в стерео-назначение).
-// gL/gR применяются поверх рампa уровня: dst += src × gain × pan.
+// Сглаживание панорамы посыла в стерео-назначение — алгоритм Ardour
+// (Panner1in2out): порог 0.002, интерполяция за ≤64 сэмпла, затем фиксация.
+// Нужен отдельный от уровня: уровень может не меняться (from==to), но pan — да.
 inline void addRampedPan(float* dstL, float* dstR, const float* src, PFrames n,
-                         float from, float to, float panL, float panR) noexcept {
+                         float from, float to,
+                         float& curPanL, float& curPanR,
+                         float tgtPanL, float tgtPanR) noexcept {
     if (!dstL || !dstR || !src) return;
-    if (from == to) {
+    const PFrames limit = n < 64 ? n : 64;
+    const bool panMove = std::fabs(tgtPanL - curPanL) > 0.002f ||
+                         std::fabs(tgtPanR - curPanR) > 0.002f;
+    const bool lvlMove = from != to;
+
+    if (!panMove && !lvlMove) {
         const float g = to;
         if (g != 0.0f) {
             for (PFrames i = 0; i < n; ++i) {
-                dstL[i] += src[i] * (g * panL);
-                dstR[i] += src[i] * (g * panR);
+                dstL[i] += src[i] * (g * curPanL);
+                dstR[i] += src[i] * (g * curPanR);
             }
         }
         return;
     }
-    const float step = (to - from) / static_cast<float>(n);
-    float g = from;
-    for (PFrames i = 0; i < n; ++i) {
-        g += step;
-        dstL[i] += src[i] * (g * panL);
-        dstR[i] += src[i] * (g * panR);
+
+    const float stepL = lvlMove ? (to - from) / static_cast<float>(n) : 0.0f;
+    const float spL = panMove ? (tgtPanL - curPanL) / static_cast<float>(limit) : 0.0f;
+    const float spR = panMove ? (tgtPanR - curPanR) / static_cast<float>(limit) : 0.0f;
+    float g = from, pL = curPanL, pR = curPanR;
+    PFrames i = 0;
+    for (; i < limit; ++i) {
+        g += stepL; pL += spL; pR += spR;
+        dstL[i] += src[i] * (g * pL);
+        dstR[i] += src[i] * (g * pR);
+    }
+    if (panMove) {
+        curPanL = tgtPanL; curPanR = tgtPanR;
+        for (; i < n; ++i) {
+            g += stepL;
+            dstL[i] += src[i] * (g * tgtPanL);
+            dstR[i] += src[i] * (g * tgtPanR);
+        }
+    } else {
+        for (; i < n; ++i) {
+            g += stepL;
+            dstL[i] += src[i] * (g * curPanL);
+            dstR[i] += src[i] * (g * curPanR);
+        }
     }
 }
 
@@ -237,11 +261,16 @@ void runStrip(StripNodeState& s,
             if (t.destMono[b]) {
                 addRamped(t.destL[b], s.mono, n, s.curSend[k], target);
             } else {
-                // Стерео-назначение: панорама ПОСЫЛА.
+                // Стерео-назначение: панорама ПОСЫЛА (Ardour pan-law + сглаживание).
                 const float pan  = t.destPan[b];
-                const float ang  = (pan + 1.0f) * 0.25f * kPi;
+                constexpr float kScale = -0.831783138f;
+                const float pos = (pan + 1.0f) * 0.5f;
+                auto law = [](float x) { return x * (kScale * x + 1.0f - kScale); };
+                if (!s.curSendPanInit) { s.curSendPanL[k] = law(1.0f - pos); s.curSendPanR[k] = law(pos); }
                 addRampedPan(t.destL[b], t.destR[b], s.mono, n,
-                             s.curSend[k], target, std::cos(ang), std::sin(ang));
+                             s.curSend[k], target,
+                             s.curSendPanL[k], s.curSendPanR[k],
+                             law(1.0f - pos), law(pos));
             }
         } else {
             if (t.destMono[b]) {
@@ -303,24 +332,56 @@ void runStrip(StripNodeState& s,
         if (peak > 1.0f) s.clip.store(1, std::memory_order_relaxed);
     }
 
-    // --- 10. Main: панорама КАНАЛА (мастер/шина всегда стерео) --------
+// --- 10. Main: панорама КАНАЛА (мастер/шина всегда стерео) --------
+    // Алгоритм Ardour (Panner1in2out): pan-law −3 dB + интерполяция ≤64
+    // сэмплов + фиксация. pan-law: scale = 2 - 4*10^(-3/20) = -0.8318.
+    // Центр (pan=0) даёт уровень −3 dB, а не 0 dB — как во всех консолях.
     if (t.mainL && s.mainOn.load(std::memory_order_relaxed)) {
         const float pan = s.pan.load(std::memory_order_relaxed);
-        const float ang = (pan + 1.0f) * 0.25f * kPi;
-        const float panL = std::cos(ang) * postMute;
-        const float panR = std::sin(ang) * postMute;
+        const PFrames limit = n < 64 ? n : 64;
+        // Ardour pan-law: x в [0,1], coeff = x*(scale*x + 1 - scale)
+        constexpr float kScale = -0.831783138f;
+        const float panPos = (pan + 1.0f) * 0.5f;  // -1..+1 → 0..1
+        const float panLpos = 1.0f - panPos;
+        auto law = [](float x) { return x * (kScale * x + 1.0f - kScale); };
+        float tgtL, tgtR;
         if (!stereo) {
-            for (PFrames i = 0; i < n; ++i) {
-                t.mainL[i] += s.postMono[i] * panL;
-                if (t.mainR) t.mainR[i] += s.postMono[i] * panR;
-            }
+            tgtL = law(panLpos) * postMute;
+            tgtR = law(panPos) * postMute;
         } else {
-            // Стерео-канал: панорама — это balance (ослабляем противоположный).
-            const float bl = (pan > 0.0f) ? (1.0f - pan) : 1.0f;
-            const float br = (pan < 0.0f) ? (1.0f + pan) : 1.0f;
-            for (PFrames i = 0; i < n; ++i) {
-                t.mainL[i] += s.postL[i] * bl * postMute;
-                if (t.mainR) t.mainR[i] += s.postR[i] * br * postMute;
+            // Стерео-канал: balance (ослабляем противоположный).
+            tgtL = ((pan > 0.0f) ? (1.0f - pan) : 1.0f) * postMute;
+            tgtR = ((pan < 0.0f) ? (1.0f + pan) : 1.0f) * postMute;
+        }
+
+        const float* srcL = stereo ? s.postL : s.postMono;
+        const float* srcR = stereo ? s.postR : s.postMono;
+
+        if (std::fabs(tgtL - s.curMainPanL) > 0.002f ||
+            std::fabs(tgtR - s.curMainPanR) > 0.002f) {
+            const float stepL = (tgtL - s.curMainPanL) / static_cast<float>(limit);
+            const float stepR = (tgtR - s.curMainPanR) / static_cast<float>(limit);
+            float pL = s.curMainPanL, pR = s.curMainPanR;
+            PFrames i = 0;
+            for (; i < limit; ++i) {
+                pL += stepL; pR += stepR;
+                t.mainL[i] += srcL[i] * pL;
+                if (t.mainR) t.mainR[i] += srcR[i] * pR;
+            }
+            for (; i < n; ++i) {
+                t.mainL[i] += srcL[i] * tgtL;
+                if (t.mainR) t.mainR[i] += srcR[i] * tgtR;
+            }
+            s.curMainPanL = tgtL;
+            s.curMainPanR = tgtR;
+        } else {
+            s.curMainPanL = tgtL;
+            s.curMainPanR = tgtR;
+            if (tgtL != 0.0f || tgtR != 0.0f) {
+                for (PFrames i = 0; i < n; ++i) {
+                    t.mainL[i] += srcL[i] * tgtL;
+                    if (t.mainR) t.mainR[i] += srcR[i] * tgtR;
+                }
             }
         }
     }
@@ -337,9 +398,14 @@ void runStrip(StripNodeState& s,
                 addRamped(t.destL[b], s.postMono, n, s.curSend[k], target);
             } else {
                 const float pan = t.destPan[b];
-                const float ang = (pan + 1.0f) * 0.25f * kPi;
+                constexpr float kScale = -0.831783138f;
+                const float pos = (pan + 1.0f) * 0.5f;
+                auto law = [](float x) { return x * (kScale * x + 1.0f - kScale); };
+                if (!s.curSendPanInit) { s.curSendPanL[k] = law(1.0f - pos); s.curSendPanR[k] = law(pos); }
                 addRampedPan(t.destL[b], t.destR[b], s.postMono, n,
-                             s.curSend[k], target, std::cos(ang), std::sin(ang));
+                             s.curSend[k], target,
+                             s.curSendPanL[k], s.curSendPanR[k],
+                             law(1.0f - pos), law(pos));
             }
         } else {
             if (t.destMono[b]) {
@@ -357,6 +423,8 @@ void runStrip(StripNodeState& s,
         }
         s.curSend[k] = target;
     }
+
+    s.curSendPanInit = true;
 }
 
 void freeStrip(StripNodeState& s) noexcept {

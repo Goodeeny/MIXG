@@ -122,7 +122,12 @@ struct StripNodeState {
     float curGainL = 1.0f;    // сглаживание фейдера между блоками
     float curGainR = 1.0f;
     float curMute  = 1.0f;
+    float curMainPanL = 0.70710678f; // сглаживание панорамы канала→main (равномощн.)
+    float curMainPanR = 0.70710678f; // центр моно: cos/sin 45° (pan=0)
     float curSend[kMaxSends]{};   // сглаживание уровней посылов
+    float curSendPanL[kMaxSends]{}; // сглаживание pan посыла (L) в стерео-назначение
+    float curSendPanR[kMaxSends]{}; // сглаживание pan посыла (R)
+    bool  curSendPanInit = false;   // первая инициализация (без рампа)
 
     // Буфер ключа для чужих сайдчейнов (моно, блок кадров). Заполняется
     // после PDC — сигнал уже выровнен по фазе со всеми ветками.

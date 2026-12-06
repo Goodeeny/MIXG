@@ -331,24 +331,26 @@ select.sel option{background:#22252d;color:var(--txt)}
   color:#04222e;box-shadow:0 0 10px rgba(79,195,247,.35)}
 
 /* ==========================================================================
-   РЕЖИМ EDIT
+   РЕЖИМ EDIT — три колонки по референсу Mix1.svg:
+   [левый стрип выбранного] [центр: вкладки + панель + селектор] [мастер]
    ========================================================================== */
-.edit-screen{display:flex;flex-direction:column;height:100%;min-height:0}
-.edit-tabs{display:flex;gap:3px;padding:0 16px;border-bottom:1px solid var(--edge);
-  overflow-x:auto;flex:0 0 auto}
-.edit-tab{font:600 11.5px 'Segoe UI';letter-spacing:1px;color:var(--faint);
-  padding:10px 15px;border:0;border-bottom:2px solid transparent;background:transparent;
-  cursor:pointer;text-transform:uppercase;white-space:nowrap;user-select:none}
+.edit-screen{display:flex;flex-direction:row;height:100%;min-height:0;align-items:stretch;gap:2px}
+.edit-col-left,.edit-col-right{flex:0 0 auto;display:flex;flex-direction:column;
+  padding-top:calc(var(--u)*0.6)}
+.edit-col-center{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;min-height:0}
+.edit-col-left .edit-strip,.edit-col-right .edit-strip{flex:0 0 auto;transform-origin:top left}
+.edit-tabs{display:flex;gap:0;flex:0 0 auto;border-bottom:1px solid var(--edge)}
+.edit-tab{flex:1 1 0;min-width:0;font:600 calc(var(--u)*0.46) 'Segoe UI';letter-spacing:.06em;
+  color:var(--faint);padding:calc(var(--u)*0.55) 0;border:0;border-right:1px solid var(--edgeLo);
+  background:var(--edgeLo);cursor:pointer;text-transform:uppercase;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis;user-select:none}
 .edit-tab:hover{color:var(--dim)}
-.edit-tab.active{color:var(--info);border-bottom-color:var(--info);
-  background:linear-gradient(180deg,transparent,rgba(79,195,247,.07))}
+.edit-tab.active{color:var(--txt);background:var(--panel2)}
+.edit-pane{flex:1 1 auto;min-height:0;overflow:auto;background:var(--panel);padding:calc(var(--u)*0.6)}
 
-.edit-body{flex:1;min-height:0;display:flex;gap:24px;padding:18px 20px;overflow:auto;
-  align-items:flex-start}
-.edit-strip{flex:0 0 auto;transform-origin:top left}
-.edit-pane{flex:1;min-width:0;max-width:760px;background:linear-gradient(180deg,#1d2027,#171a20);
-  border:1px solid var(--edge);border-radius:10px;padding:18px;
-  box-shadow:0 8px 24px rgba(0,0,0,.35)}
+/* Селектор каналов/шин/AUX/FX — внизу центральной колонки, скроллится */
+.edit-ribbon{flex:0 0 auto;display:flex;gap:2px;padding:calc(var(--u)*0.3) 0;overflow-x:auto;
+  border-top:1px solid var(--edge);background:var(--bg);scrollbar-width:thin}
 
 /* CFG */
 .cfg-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px 22px}
@@ -404,8 +406,6 @@ select.sel option{background:#22252d;color:var(--txt)}
 .slot-menu-item:hover{background:rgba(79,195,247,.12)}
 
 /* лента каналов снизу */
-.edit-ribbon{flex:0 0 auto;display:flex;gap:6px;padding:10px 16px;overflow-x:auto;
-  border-top:1px solid var(--edge);background:rgba(0,0,0,.18)}
 .edit-mini{display:flex;flex-direction:column;gap:6px;min-width:92px;padding:8px 10px;
   border-radius:8px;cursor:pointer;border:1px solid var(--edge);
   background:linear-gradient(180deg,#1e2128,#171a1f)}

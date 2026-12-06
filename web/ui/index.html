@@ -28,6 +28,9 @@
   /* Тело (10/12): лента 10/12 ширины + мастер 1/12 + панель 1/12. */
   .mix-body{grid-row:3;min-height:0;display:grid;
        grid-template-columns:10fr 1.5fr 1fr;gap:0} 
+  /* В не-MIX режимах (EDIT/AUX/FX/ROUTING) — одна колонка на всю ширину. */
+  .mix-body.fullwidth{grid-template-columns:1fr}
+  .mix-body.fullwidth .strip-lane{grid-column:1}
   .brand{font:700 calc(var(--u)*0.62) 'Segoe UI';letter-spacing:.16em;color:var(--dim);margin-right:calc(var(--u)*0.4)}
   .modes{display:flex;gap:calc(var(--u)*0.16)}
   .mode{font:700 var(--fs) 'Segoe UI';letter-spacing:.06em;height:calc(var(--u)*1.25);padding:0 calc(var(--u)*0.7);
@@ -536,6 +539,15 @@ function render() {
 
   deck.innerHTML = '';
   deck.style.padding = '';
+  // Мастер-колонка и боковая панель — только для MIX. В других режимах
+  // очищаем, иначе остаётся «второй мастер» от прошлого MIX-рендера.
+  const _mc = document.getElementById('masterCol');
+  const _sp = document.getElementById('sidePanel');
+  if (_mc && currentMode !== 'mix') _mc.innerHTML = '';
+  if (_sp && currentMode !== 'mix') _sp.innerHTML = '';
+  // В не-MIX режимах лента занимает всю ширину (нет мастер-колонки/панели).
+  const _mb = document.querySelector('.mix-body');
+  if (_mb) _mb.classList.toggle('fullwidth', currentMode !== 'mix');
   const screen = screenFor(currentMode);
 
   if (!session.ready) {
@@ -906,9 +918,8 @@ async function addEntity(zoneKind) {
 // В EDIT редактируются каналы, сабгруппы, AUX и FX — у всех есть слоты.
 // Мастер пока не включён: у него другая модель параметров.
 const EDIT_SOURCES = () => [
-  ...session.strips, ...session.buses, ...session.auxes, ...session.fx,
-  ...(session.master ? [session.master] : [])
-];
+  ...session.strips, ...session.buses, ...session.auxes, ...session.fx
+];  // мастер — отдельная правая колонка EDIT, не в полосе выбора
 
 /* Тип сущности для /api/slot/* — определяется по принадлежности к списку. */
 function kindOf(item) {
@@ -939,7 +950,7 @@ function renderEdit(screen) {
   const ed = renderEditScreen({
     screen,
     templateScreen: mixScreen,
-    session: { kind: activeZone, items },
+    session: { kind: activeZone, items, master: session.master },
     activeIndex: editIndex,
     onSelectIndex: i => {
       editIndex = i;

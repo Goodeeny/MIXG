@@ -589,6 +589,39 @@ export function renderEditScreen({
   // Тип сущности для CFG: канал/сабгруппа/AUX/FX определяет набор полей.
   const itemKind = cfgKindOf ? cfgKindOf(item) : 'strip';
 
+  // ---- каркас: [левый стрип] [центр: вкладки+панель+селектор] [мастер] ----
+  const leftCol = el('div', 'edit-col-left');
+  const center  = el('div', 'edit-col-center');
+  const rightCol = el('div', 'edit-col-right');
+  // Хелпер сборки живого ctx для стрипа (канал слева / мастер справа).
+  const makeCtx = (it, zk) => ({
+    scope: 'template',
+    zone: zk,
+    color: it.color,
+    title: () => it.name,
+    titleColor: () => it.color,
+    value: (p) => p === 'pan' ? (it.pan ?? 0) : it.value,
+    set: (p, v) => {
+      if (p === 'pan') it.pan = v;
+      else if (p === 'faderDb') it.value = v;
+      onEditParam?.(it, p, v);
+    },
+    state: (p) => zk === 'master'
+      ? (p === 'mute' ? !!it.emergency : p === 'limiter' ? (it.limiter ?? 0) > 0 : false)
+      : !!it[p],
+    toggle: (p, on) => {
+      if (zk === 'master') {
+        if (p === 'limiter') { it.limiter = on ? -1 : 0; onEditParam?.(it, 'limiter', it.limiter); return; }
+        it.emergency = on; onEditParam?.(it, 'emergency', on ? 1 : 0); return;
+      }
+      it[p] = on;
+      onEditParam?.(it, p, on ? 1 : 0);
+    },
+    level:   () => meterOf?.(it, 'mono') ?? 0,
+    levelL:  () => meterOf?.(it, 'L') ?? 0,
+    levelR:  () => meterOf?.(it, 'R') ?? 0
+  });
+
   // ---- вкладки ----
   const tabs = el('div', 'edit-tabs');
   // У мастера нет слотов (в модели их нет) — только CFG.
@@ -615,38 +648,21 @@ export function renderEditScreen({
     tabs.appendChild(t);
   });
 
-  // ---- тело: большой стрип + контент вкладки ----
-  const body = el('div', 'edit-body');
-
-  const bigWrap = el('div', 'edit-strip');
-  // Шаблон полосы берём из MIX-экрана (если передан): EDIT показывает
-  // ТУ ЖЕ полосу, что и MIX, а не свою копию. Иначе правки формы в EDIT
-  // уходили в отдельный шаблон и MIX их не видел.
+  // ---- ЛЕВЫЙ стрип: выбранный объект (как в MIX) ----
   const tpl = templateFor(templateScreen || screen, kind);
-  // Большой стрип полностью живой: фейдер, панорама, mute/solo меняют звук
-  // так же, как в MIX. Раньше здесь были пустые set/toggle — элементы
-  // двигались на вид, а в движок ничего не уходило.
-  const ctx = {
-    scope: 'template',
-    zone: itemKind === 'strip' ? 'channels' : itemKind,
-    color: item.color,
-    title: () => item.name,
-    titleColor: () => item.color,
-    value: (p) => p === 'pan' ? (item.pan ?? 0) : item.value,
-    set: (p, v) => {
-      if (p === 'pan') item.pan = v;
-      else if (p === 'faderDb') item.value = v;
-      onEditParam?.(item, p, v);
-    },
-    state: (p) => !!item[p],
-    toggle: (p, on) => {
-      item[p] = on;
-      onEditParam?.(item, p, on ? 1 : 0);
-    },
-    level: () => meterOf?.(item) ?? 0
-  };
-  bigWrap.appendChild(renderStrip(screen, tpl, ctx));
-  body.appendChild(bigWrap);
+  const leftStrip = el('div', 'edit-strip');
+  leftStrip.appendChild(renderStrip(screen, tpl,
+    makeCtx(item, itemKind === 'strip' ? 'channels' : kind === 'subgroup' ? 'subgroup' : kind)));
+  leftCol.appendChild(leftStrip);
+
+  // ---- ПРАВЫЙ стрип: мастер ----
+  const masterItem = session.master;
+  if (masterItem) {
+    const mtpl = templateFor(templateScreen || screen, 'master');
+    const rightStrip = el('div', 'edit-strip');
+    rightStrip.appendChild(renderStrip(screen, mtpl, makeCtx(masterItem, 'master')));
+    rightCol.appendChild(rightStrip);
+  }
 
   // содержимое выбранной вкладки
   const pane = el('div', 'edit-pane');
@@ -711,10 +727,10 @@ export function renderEditScreen({
       }
     }
   }
-  body.appendChild(pane);
-  root.append(tabs, body);
+  // Сборка центральной колонки: вкладки сверху, панель, селектор снизу.
+  center.append(tabs, pane);
 
-  // ---- лента остальных каналов/шин ----
+  // ---- лента выбора каналов/шин/AUX/FX (скроллится) ----
   const strip = el('div', 'edit-ribbon');
   items.forEach((it, i) => {
     const mini = el('div', 'edit-mini' + (i === activeIndex ? ' on' : ''));
@@ -732,7 +748,8 @@ export function renderEditScreen({
     add.addEventListener('click', onAddChannel);
     strip.appendChild(add);
   }
-  root.appendChild(strip);
+  center.appendChild(strip);
+  root.append(leftCol, center, rightCol);
   return root;
 }
 

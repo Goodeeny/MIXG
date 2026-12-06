@@ -163,7 +163,7 @@ void initDefaultModel(EngineModel& m) {
         s.active.store(1);
         s.physInput.store(i);
         s.faderDb.value.store(0.0f);
-        s.pan.value.store(i == 0 ? -0.5f : 0.5f);
+        s.pan.value.store(0.0f);          // центр — сцена стартует «по нулям»
         s.mainSend.store(1);
         s.slotCount.store(0);
     }

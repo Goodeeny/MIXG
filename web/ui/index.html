@@ -465,9 +465,7 @@ function applyMeters() {
       const b = masterColEl.querySelector('.' + barCls);
       if (b) b.style.height = (fracTo(db, lo, hi) * 100).toFixed(1) + '%';
     };
-    set('mt-k', 'mt-k-bar', mm.kmeterDb, -60, 20);
     set('mt-lufs-m', 'mt-m-bar', mm.lufsM, -40, 0);
-    set('mt-lufs-s', 'mt-s-bar', mm.lufsS, -40, 0);
     set('mt-lufs-i', 'mt-i-bar', mm.lufsI, -40, 0);
     // TP — только число + LED клипа (без столбика: дублировал бы стерео-пик).
     const tpv = masterColEl.querySelector('.mt-tp');
@@ -826,14 +824,12 @@ function renderMix(screen) {
     (z.kind === 'master' ? masterCol : stage).appendChild(wrap);
   }
 
-  // Мастер: вертикальные бары K/M/S/I рядом с метром; TP — только LED клипа
-  // (высота true-peak дублирует стерео-пик L/R, поэтому без своего столбика).
+  // Мастер: вертикальные бары M/I (LUFS momentary + integrated) рядом с метром;
+  // TP — только LED клипа (высота дублирует стерео-пик). K и S убраны.
   if (masterCol.querySelector('[data-zone="master"]')) {
     const rows = [
-      ['K',  'mt-k',  'mt-k-bar', false],
-      ['M',  'mt-lufs-m', 'mt-m-bar', false],
-      ['S',  'mt-lufs-s', 'mt-s-bar', false],
-      ['I',  'mt-lufs-i', 'mt-i-bar', false]
+      ['M',  'mt-lufs-m', 'mt-m-bar'],
+      ['I',  'mt-lufs-i', 'mt-i-bar']
     ];
     let html = '';
     for (const [lbl, valCls, barCls] of rows) {

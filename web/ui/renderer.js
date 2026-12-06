@@ -688,16 +688,23 @@ export function renderStrip(screen, template, ctx) {
       minY = Math.min(minY, y);   maxY = Math.max(maxY, y + h);
     }
     const m = MARGIN * gX;
+    const grpW = (maxX - minX) * gX - 2 * m;
+    const grpH = (maxY - minY) * gY - 2 * m;
     const grp = el('div', 'strip-group');
     grp.style.cssText = `position:absolute;left:${minX*gX + m}px;top:${minY*gY + m}px;`
-      + `width:${(maxX-minX)*gX - 2*m}px;height:${(maxY-minY)*gY - 2*m}px;`;
+      + `width:${grpW}px;height:${grpH}px;overflow:hidden;`;
     for (const { b, y, h } of bodyItems) {
       const node = renderBlock(screen, b, ctx);
-      // Позиция и ширина — относительно контейнера группы.
-      node.style.left = (b.x*gX - (minX*gX + m)) + 'px';
-      node.style.width = (b.w*gX) + 'px';
-      node.style.top  = (y*gY - (minY*gY + m)) + 'px';
-      node.style.height = (h*gY) + 'px';
+      // Все тело-блоки делят один вертикальный диапазон → умещаются в группу:
+      // top=0, высота = высоте группы (с учётом margin). Ширина — своя,
+      // прижат к 0 правым к сжатию.
+      let left = b.x*gX - (minX*gX + m);
+      let width = b.w*gX;
+      if (left + width > grpW) width = Math.max(1, grpW - left);
+      node.style.left = left + 'px';
+      node.style.width = width + 'px';
+      node.style.top = '0px';
+      node.style.height = grpH + 'px';
       grp.appendChild(node);
     }
     strip.appendChild(grp);

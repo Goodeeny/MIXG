@@ -84,10 +84,9 @@ body{background:radial-gradient(1400px 700px at 25% -15%, #1f2229 0%, var(--bg) 
 /* Перебиваем .block > *{flex:1 1 auto}: метру ширину задаёт --meter-w, не flex. */
 .block > .ch-meter{flex:0 0 var(--meter-w,26%)}
 /* Метр на всю ширину блока (в канальной полосе): цветной бар слева от фейдера. */
-.block > .ch-meter.fill{flex:1 1 auto;width:100%;border-radius:calc(var(--u)*0.3);
-  background:linear-gradient(90deg,#14181f,#1c222b 50%,#12161c)}
-.block > .ch-meter.fill > .ch-meter-bar{left:calc(var(--u)*0.18);right:calc(var(--u)*0.18);
-  bottom:calc(var(--u)*0.18);top:calc(var(--u)*0.18);border-radius:calc(var(--u)*0.2)}
+.block > .ch-meter.fill{flex:1 1 auto;width:100%;border-radius:calc(var(--u)*0.12);
+  margin:0;background:#0b0d11;box-shadow:inset 0 0 0 1px #000}
+.block > .ch-meter.fill > .ch-meter-bar{left:1px;right:1px;bottom:1px;top:1px;border-radius:calc(var(--u)*0.08)}
 /* Пик-холд: тонкая яркая линия на максимуме за 200 мс (держется 5 с). */
 .ch-meter-peak{position:absolute;left:0;right:0;height:2px;background:#fff;
   box-shadow:0 0 4px #fff,0 0 8px color-mix(in srgb,var(--ok) 60%,transparent);
@@ -154,6 +153,16 @@ body{background:radial-gradient(1400px 700px at 25% -15%, #1f2229 0%, var(--bg) 
 .fader-cap.neutral::after{background:radial-gradient(circle at 36% 30%, #eef2f6, #aeb6c0 58%, #6d757f);
   box-shadow:0 0 0 2px rgba(0,0,0,.5), 0 2px 5px rgba(0,0,0,.7),
              inset 0 2px 3px rgba(255,255,255,.45)}
+/* Плашка-ручка фейдера (референс Mix1.svg): широкая горизонтальная пластина,
+   ездит по тонкому вертикальному треку. */
+.fader-cap.plate{left:0;margin-left:0;border-radius:calc(var(--u)*0.22);
+  background:linear-gradient(180deg,#8f969f 0%,#6b727b 45%,#3d434b 100%);
+  box-shadow:0 2px 5px rgba(0,0,0,.7), inset 0 1px 1px rgba(255,255,255,.35),
+             inset 0 -2px 4px rgba(0,0,0,.5)}
+.fader-cap.plate::after{display:none}
+/* Линия-насечка по центру пластины */
+.fader-cap.plate{background-image:linear-gradient(180deg,#8f969f 0%,#6b727b 45%,#3d434b 100%)}
+.fader-fill-wrap.plate-track .fader-track{left:50%}
 
 /* ---- ЛИНИЯ ПАНОРАМЫ (тонкий горизонтальный слайдер) ---- */
 .pan-line{position:relative;width:100%;height:100%;display:flex;align-items:center;

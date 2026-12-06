@@ -152,7 +152,8 @@ function renderFader(b, value, onChange) {
   // Нейтральный фейдер: ручка/заливка — серые, не в цвет канала. Так метр
   // (цветной, слева) и фейдер (нейтральный, справа) визуально не путаются.
   const neutral = !!b.props?.neutral;
-  const cap = el('div', 'fader-cap' + (neutral ? ' neutral' : ''));
+  const plate = !!b.props?.plate;   // широкая прямоугольная ручка (референс)
+  const cap = el('div', 'fader-cap' + (neutral ? ' neutral' : '') + (plate ? ' plate' : ''));
   const track = el('div', 'fader-track');
   const fill = el('div', 'fader-fill' + (neutral ? ' neutral' : ''));
   const zero = el('div', 'fader-zero' + (neutral ? ' neutral' : ''));
@@ -163,14 +164,22 @@ function renderFader(b, value, onChange) {
   let v = value ?? b.props.def ?? 0;
 
   const layout = () => {
-    const H = f.clientHeight || 200, pad = 10, capH = Math.min(52, H * 0.2);
+    const H = f.clientHeight || 200, pad = 10;
+    // Плашка (референс) — горизонтальный прямоугольник: высота ~1.8u,
+    // ширина = ширина блока. Круглая ручка — квадрат со стороной ~2.2u.
+    const capH = plate ? Math.min(48, H * 0.09) : Math.min(52, H * 0.2);
     const usable = H - 2 * pad;
-    // Fader law (Ardour): положение из dB, а не линейно.
     const pos = faderDbToPos(v);
     const frac = 1 - pos;           // 0 сверху (макс) … 1 снизу (тишина)
     const y = pad + frac * usable;
-    cap.style.width = cap.style.height = capH + 'px';
-    cap.style.marginLeft = (-capH / 2) + 'px';
+    if (plate) {
+      cap.style.width = '100%';
+      cap.style.height = capH + 'px';
+      cap.style.marginLeft = '0';
+    } else {
+      cap.style.width = cap.style.height = capH + 'px';
+      cap.style.marginLeft = (-capH / 2) + 'px';
+    }
     cap.style.top = (y - capH / 2) + 'px';
     fill.style.top = (y + capH / 2 - 2) + 'px';
     fill.style.bottom = (pad - 2) + 'px';

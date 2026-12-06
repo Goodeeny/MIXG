@@ -112,12 +112,12 @@ body{background:radial-gradient(1400px 700px at 25% -15%, #1f2229 0%, var(--bg) 
 
 /* ---- ФЕЙДЕР (СЕТКА: заполняет блок, а не фиксированные 340px) ---- */
 .fader-fill-wrap{position:relative;width:100%;height:100%;--fc:var(--a1)}
-.fader-track{position:absolute;left:50%;top:0;bottom:0;width:calc(var(--u)*0.7);margin-left:calc(var(--u)*-0.35);
-  border-radius:calc(var(--u)*0.35);
+.fader-track{position:absolute;left:50%;top:0;bottom:0;width:calc(var(--u)*0.35);margin-left:calc(var(--u)*-0.175);
+  border-radius:calc(var(--u)*0.175);
   background:linear-gradient(90deg,#050608,#101319 45%,#0b0d11 55%,#050608);
   box-shadow:inset 0 0 0 1px #000, inset 2px 0 4px rgba(0,0,0,.9),
              inset -2px 0 4px rgba(0,0,0,.9), 0 1px 0 rgba(255,255,255,.05)}
-.fader-fill{position:absolute;left:50%;width:calc(var(--u)*0.46);margin-left:calc(var(--u)*-0.23);border-radius:calc(var(--u)*0.23);
+.fader-fill{position:absolute;left:50%;width:calc(var(--u)*0.23);margin-left:calc(var(--u)*-0.115);border-radius:calc(var(--u)*0.115);
   background:linear-gradient(180deg,
     color-mix(in srgb, var(--fc) 78%, #fff) 0%,
     var(--fc) 18%,

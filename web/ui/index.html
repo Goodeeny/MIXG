@@ -843,16 +843,24 @@ function renderMix(screen) {
     const bars = document.createElement('div');
     bars.className = 'master-bars';
     bars.innerHTML = html;
-    // Встраиваем бары ВНУТРЬ strip мастера, выравниваем по вертикали с метром.
+    // Встраиваем бары ВНУТРЬ strip мастера, выравниваем по метру.
     const stripEl = masterCol.querySelector('[data-zone="master"]');
-    const meterEl = stripEl && stripEl.querySelector('.ch-meter');
-    if (stripEl && meterEl) {
+    if (stripEl) {
       stripEl.appendChild(bars);
-      const u = M.getU();
-      // Справа от правого стерео-метра (метры заканчиваются ~2.1u).
-      bars.style.left = (2.15 * u) + 'px';
-      bars.style.top = meterEl.offsetTop + 'px';
-      bars.style.height = meterEl.offsetHeight + 'px';
+      // Позицию считаем ЧЕРЕЗ rects относительно strip (offsetTop давал 0:
+      // .ch-meter лежит в .block, а не в strip). Отложенно — после раскладки.
+      const place = () => {
+        const meters = stripEl.querySelectorAll('.ch-meter');
+        if (!meters.length) return;
+        const sr = stripEl.getBoundingClientRect();
+        // Сразу справа от правого (R) метра — M/I стоят рядом с метрами.
+        const lastR = meters[meters.length - 1].getBoundingClientRect();
+        bars.style.left = (lastR.right - sr.left + 1) + 'px';
+        bars.style.top  = (lastR.top - sr.top) + 'px';
+        bars.style.height = lastR.height + 'px';
+      };
+      requestAnimationFrame(place);
+      window.addEventListener('resize', place);
     }
   }
 

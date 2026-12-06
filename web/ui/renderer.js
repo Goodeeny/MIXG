@@ -564,7 +564,9 @@ export function renderZone(screen, zone, items, template, makeCtx, opts = {}) {
     }
     if (opts.onOpen) {
       s.addEventListener('dblclick', e => {
-        if (e.target.closest('.resize-handle, input, canvas')) return;
+        // Паннер сам обрабатывает dblclick (сброс в центр) — не мешаем.
+        // Прочие canvas (кнобы) и остальное — открывают EDIT.
+        if (e.target.closest('.resize-handle, input, .panner-knob')) return;
         opts.onOpen(ref, item, zone.kind);
       });
     }

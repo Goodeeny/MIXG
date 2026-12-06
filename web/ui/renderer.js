@@ -370,15 +370,15 @@ function renderPanner(b, value, onChange) {
   const isFlat = () => theme() === 'lmx' || theme() === 'live';
   // Весь кноб рисуется на canvas: L [диск с насечкой] R и буква C сверху.
   const draw = () => {
-    const W = 120, H = 84;            // канвас шире диска — есть место L/R и C
+    const W = 120, H = 100;            // есть место C сверху и L/R по 45° снизу
     const dpr = Math.max(1, devicePixelRatio || 1);
     cv.width = W * dpr; cv.height = H * dpr;
     cv.style.width = W + 'px'; cv.style.height = H + 'px';
     const g = cv.getContext('2d');
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, W, H);
-    const cx = W / 2, cy = H / 2 + 6, R = 28;   // диск ниже центра — место под C
-    const a0 = Math.PI * 0.75, a1 = Math.PI * 2.25;
+    const cx = W / 2, cy = H / 2 - 4, R = 28;   // немного выше центра — место под L/R снизу
+    const a0 = Math.PI * 0.75, a1 = Math.PI * 2.25;   // 135° / 405° (=45°) — крайние положения
     const ang = a0 + (a1 - a0) * ((pan + 1) / 2), mid = (a0 + a1) / 2;
     const accent = getComputedColor(b.color);
 
@@ -386,9 +386,11 @@ function renderPanner(b, value, onChange) {
     g.font = '600 13px "Segoe UI",Roboto,sans-serif';
     g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillStyle = isFlat() ? '#ffffff' : '#a4a4a4';
-    g.fillText('L', cx - R - 14, cy);
-    g.fillText('R', cx + R + 14, cy);
-    g.fillStyle = isFlat() ? '#ffffff' : '#a4a4a4';
+    // L/R — на тех же крайних углах шкалы (a0=135°, a1=405°), снаружи диска.
+    const rl = R + 13;
+    g.fillText('L', cx + Math.cos(a0) * rl, cy + Math.sin(a0) * rl);
+    g.fillText('R', cx + Math.cos(a1) * rl, cy + Math.sin(a1) * rl);
+    // C — сверху по центру.
     g.fillText('C', cx, cy - R - 12);
 
     if (isFlat()) {

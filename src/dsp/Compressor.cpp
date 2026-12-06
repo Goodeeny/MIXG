@@ -79,6 +79,7 @@ struct State {
     float cThr = 0.f, cRatio = 0.f, cKneeDb = -1.f;
     bool  valid = false;
     float linStart = 0.f;   // амплитуда входа на пороге — быстрый skip ниже
+    float relThresh = 0.f;  // LSP release-threshold: ниже него спад идёт tauAttack (быстрый recovery)
 
     // Огибающая.
     float env  = 0.f;
@@ -139,6 +140,14 @@ inline void refreshDerived(State& c) {
     if (!c.valid || c.holdMs != c.cHold) {
         c.cHold = c.holdMs;
         c.holdSamples = static_cast<int>(c.holdMs * 0.001f * static_cast<float>(c.sampleRate));
+    }
+
+    // Release-threshold (LSP): ниже этого уровня огибающая восстанавливается
+    // attack-коэффициентом — снимает «залипание» хвоста, которое на шуме
+    // читается как pumping. Берём его на ~24 dB ниже порога сжатия.
+    {
+        const float rt = std::pow(10.f, std::max(-120.f, c.threshDb - 24.f) * 0.05f);
+        c.relThresh = rt;
     }
 
     // Кривая (downward).
@@ -267,6 +276,7 @@ void process(void* st, float* L, float* R, PFrames frames, const ScParams& sc) {
     int   hold  = c.holdCounter;
     const int holdLen = c.holdSamples;
     const float linStart = c.linStart;
+    const float relThresh = c.relThresh;
 
     // --- Быстрый путь: весь блок ниже порога (только без sidechain) ---
     // Тогда GR = 1 для всех сэмплов: не нужны ни log, ни exp, ни curve.
@@ -275,19 +285,36 @@ void process(void* st, float* L, float* R, PFrames frames, const ScParams& sc) {
     // Со sidechain фильтр-ключ имеет состояние, которое нельзя прокрутить
     // «на пробу» — поэтому там быстрый путь не применяем (см. ниже).
     if (!useSc) {
+        // Детектор — стерео-линкованный пик max(|L|,|R|). Для равных каналов
+        // это |L|; для разбаланса/противофазы — честный пик, а не mid-sum
+        // (L+R)/2, который занижал уровень и «ел» антифазный сигнал.
         float blockMax = 0.f;
         for (int i = 0; i < n; ++i) {
-            const float s = std::fabs((L[i] + R[i]) * 0.5f);
+            const float al = std::fabs(L[i]);
+            const float ar = std::fabs(R[i]);
+            const float s = al > ar ? al : ar;
             if (s > blockMax) blockMax = s;
         }
-        const float maxLevel = rms ? std::sqrt(blockMax) : blockMax;
-        if (maxLevel <= linStart) {
+        // В RMS-режиме огибающая живёт в домене мощности — сравниваем квадраты.
+        const float maxLevel = blockMax;
+        // Быстрый путь только когда текущая огибающая ещё ниже порога:
+        // зажатый ранее (на громком звуке) env обязан до-отпускаться.
+        // (RMS-огибающая в домене мощности, linStart — амплитуда, поэтому
+        // сравнивать env напрямую нельзя: ниже уже проверено, что блок тихий.)
+        if (maxLevel <= linStart && (!rms || e <= linStart * linStart)) {
             for (int i = 0; i < n; ++i) {
-                float s = std::fabs((L[i] + R[i]) * 0.5f);
+                const float al = std::fabs(L[i]);
+                const float ar = std::fabs(R[i]);
+                float s = al > ar ? al : ar;
                 if (rms) s *= s;
                 const float d2 = s - e;
                 if (d2 < 0.0f) {
-                    if (hold > 0) --hold; else { e += tauR * d2; peak = e; }
+                    if (hold > 0) --hold;
+                    else {
+                        // LSP: ниже release-threshold — быстрый recovery по tauAttack.
+                        e += ((e > relThresh) ? tauR : tauA) * d2;
+                        peak = e;
+                    }
                 } else {
                     e += tauA * d2;
                     if (e >= peak) { peak = e; hold = holdLen; }
@@ -320,7 +347,10 @@ void process(void* st, float* L, float* R, PFrames frames, const ScParams& sc) {
             }
             s = std::fabs(k);
         } else {
-            s = std::fabs((L[i] + R[i]) * 0.5f);
+            // Стерео-линкованный пик (LSP/Calf), не mid-sum.
+            const float al = std::fabs(L[i]);
+            const float ar = std::fabs(R[i]);
+            s = al > ar ? al : ar;
         }
         if (rms) s *= s;   // RMS-детектор работает по мощности
 
@@ -330,7 +360,8 @@ void process(void* st, float* L, float* R, PFrames frames, const ScParams& sc) {
             if (hold > 0) {
                 --hold;
             } else {
-                e += tauR * d;
+                // LSP: выше release-threshold — tauRelease, ниже — tauAttack.
+                e += ((e > relThresh) ? tauR : tauA) * d;
                 peak = e;
             }
         } else {

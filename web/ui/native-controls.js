@@ -60,19 +60,40 @@ export function makeKnob({ min, max, value, label = '', unit = '', log = false,
     const cx = size / 2, cy = size / 2, R = size / 2 - 4;
     const a0 = Math.PI * 0.75, a1 = Math.PI * 2.25;
     const f = Math.max(0, Math.min(1, toFrac(v)));
-    const ang = a0 + (a1 - a0) * f, mid = (a0 + a1) / 2;
-    g.beginPath(); g.arc(cx, cy, R, a0, a1);
-    g.strokeStyle = '#14161b'; g.lineWidth = 4; g.lineCap = 'round'; g.stroke();
-    g.beginPath(); g.arc(cx, cy, R, Math.min(mid, ang), Math.max(mid, ang));
-    g.strokeStyle = getComputedStyle(document.documentElement)
-      .getPropertyValue('--a2').trim() || '#4fc3f7';
-    g.lineWidth = 4; g.stroke();
-    const body = g.createRadialGradient(cx - R * .3, cy - R * .35, 1, cx, cy, R * .75);
-    body.addColorStop(0, '#3c4250'); body.addColorStop(.5, '#242731'); body.addColorStop(1, '#13151a');
-    g.beginPath(); g.arc(cx, cy, R - 7, 0, 7); g.fillStyle = body; g.fill();
-    const ix = cx + Math.cos(ang) * (R - 14), iy = cy + Math.sin(ang) * (R - 14);
-    g.beginPath(); g.moveTo(cx, cy); g.lineTo(ix, iy);
-    g.strokeStyle = '#dfe6ee'; g.lineWidth = 2; g.stroke();
+    const ang = a0 + (a1 - a0) * f;
+    const cs = getComputedStyle(document.documentElement);
+    const flat = ['live', 'lmx'].includes(document.documentElement.getAttribute('data-theme'));
+    const disc = cs.getPropertyValue('--faint').trim() || '#5b606a';
+    const ring = cs.getPropertyValue('--dim').trim() || '#8b909a';
+    const accent = cs.getPropertyValue('--a2').trim() || '#4fc3f7';
+    if (flat) {
+      // Плоский диск как у панорамы.
+      g.beginPath(); g.arc(cx, cy, R, 0, 7);
+      g.fillStyle = disc; g.fill();
+      g.strokeStyle = ring; g.lineWidth = 2.5; g.stroke();
+      // Дуга значения — ОТ НАЧАЛА (a0) ДО ТЕКУЩЕГО (ang) по часовой.
+      g.beginPath(); g.arc(cx, cy, R - 3, a0, ang);
+      g.strokeStyle = accent; g.lineWidth = 3; g.lineCap = 'round'; g.stroke();
+      // Насечка-указатель.
+      g.beginPath();
+      g.moveTo(cx + Math.cos(ang) * (R * 0.26), cy + Math.sin(ang) * (R * 0.26));
+      g.lineTo(cx + Math.cos(ang) * (R * 0.78), cy + Math.sin(ang) * (R * 0.78));
+      g.strokeStyle = ring; g.lineWidth = 2.5; g.lineCap = 'round'; g.stroke();
+    } else {
+      // Объёмный диск (стандарт).
+      g.beginPath(); g.arc(cx, cy, R, 0, 7);
+      const gr = g.createRadialGradient(cx - R * .3, cy - R * .35, 1, cx, cy, R);
+      gr.addColorStop(0, '#9a9fa6'); gr.addColorStop(.55, '#6f757d'); gr.addColorStop(1, '#4a4f56');
+      g.fillStyle = gr; g.fill();
+      g.strokeStyle = 'rgba(0,0,0,.55)'; g.lineWidth = 1.5; g.stroke();
+      // Дуга значения от начала до текущего.
+      g.beginPath(); g.arc(cx, cy, R - 3, a0, ang);
+      g.strokeStyle = accent; g.lineWidth = 3.5; g.lineCap = 'round'; g.stroke();
+      g.beginPath();
+      g.moveTo(cx + Math.cos(ang) * (R * 0.30), cy + Math.sin(ang) * (R * 0.30));
+      g.lineTo(cx + Math.cos(ang) * (R * 0.82), cy + Math.sin(ang) * (R * 0.82));
+      g.strokeStyle = '#afafaf'; g.lineWidth = 2.8; g.lineCap = 'round'; g.stroke();
+    }
     valEl.textContent = fmt(v);
   };
 

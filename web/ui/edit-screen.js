@@ -297,7 +297,7 @@ function renderGenerator(slot, { onParam, onBypass } = {}) {
 
   // Уровень — КНОБ 0..100% (в движок уходит 0..1).
   const levelKnob = (idx, def) => makeKnob({
-    min: 0, max: 100, value: Math.round(val(idx, def) * 100), label: 'уров.', unit: '%', size: 44,
+    min: 0, max: 100, value: Math.round(val(idx, def) * 100), label: 'уров.', unit: "%", size: 60,
     onChange: (v) => setP(idx, v / 100)
   });
 
@@ -313,7 +313,7 @@ function renderGenerator(slot, { onParam, onBypass } = {}) {
   // Кноб частоты (синус).
   const freqKnob = (idx, def) => {
     const k = makeKnob({
-      min: 20, max: 20000, value: val(idx, def), label: 'Hz', log: true, size: 44,
+      min: 20, max: 20000, value: val(idx, def), label: "Hz", log: true, size: 60,
       onChange: (v) => setP(idx, v)
     });
     return k;

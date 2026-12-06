@@ -15,23 +15,23 @@
    Панель/имя #414141, SOLO #ab9c37, MUTE #d6460c, клип #e40000,
    метр: уровень #2d7f83, пик #05ee00, ручка фейдера #7b7b7b/#a4a4a4. */
 html[data-theme="live"]{
-  --bg:#2e2e2e; --panel:#414141; --panel2:#4a4a4a; --raised:#4a4a4a;
-  --edge:#5a5a5a; --edgeHi:#a4a4a4; --edgeLo:#2e2e2e;
-  --txt:#d0d0d0; --dim:#a4a4a4; --faint:#7b7b7b;
+  --bg:#14161a; --panel:#1c1e24; --panel2:#23262e; --raised:#2b2f38;
+  --edge:#33373f; --edgeHi:#414755; --edgeLo:#0c0e11;
+  --txt:#d8dbe2; --dim:#8b909a; --faint:#5b606a;
   --ok:#05ee00; --warn:#ab9c37; --danger:#e40000; --info:#2d7f83;
   /* все акценты плоские — без радуги по каналам */
   --a1:#ab9c37; --a2:#ab9c37; --a3:#ab9c37; --a4:#ab9c37;
   --a5:#ab9c37; --a6:#ab9c37; --a7:#ab9c37; --a8:#ab9c37;
 }
 html[data-theme="live"] body{background:var(--bg)}
-html[data-theme="live"] .top{background:#414141}
-html[data-theme="live"] .subtop{background:#414141}
-/* Полоса — плоская панель #414141, между стрипами зазор 2px (фон виден) */
+html[data-theme="live"] .top{background:var(--panel)}
+html[data-theme="live"] .subtop{background:var(--panel)}
+/* Полоса — панель --panel, между стрипами зазор 2px (фон виден) */
 html[data-theme="live"] .deck .zone,
 html[data-theme="live"] .stage .zone{ gap:2px }
 html[data-theme="live"] .deck .strip,
 html[data-theme="live"] .stage .strip{
-  background:#414141; border:none; border-radius:0; box-shadow:none;
+  background:var(--panel); border:none; border-radius:0; box-shadow:none;
 }
 /* SOLO/MUTE — сплошные цвета референса (OFF — тёмные базовые) */
 html[data-theme="live"] .mute-btn{
@@ -49,44 +49,41 @@ html[data-theme="live"] .solo-btn.on{
 /* LED — квадрат #e40000 */
 html[data-theme="live"] .clip-led{background:#000; border:none; box-shadow:none; border-radius:0}
 html[data-theme="live"] .clip-led.on{background:#e40000; box-shadow:none}
-/* Имя — плашка #414141, текст #7b7b7b с обводкой #a4a4a4 */
+/* Имя — плашка --panel, текст --dim */
 html[data-theme="live"] .ch-name{
-  background:#414141; border:none; box-shadow:none; color:#7b7b7b;
-  text-shadow:0 0 1px #a4a4a4;
+  background:var(--panel2); border:none; box-shadow:none; color:var(--dim);
+  text-shadow:none;
 }
-html[data-theme="live"] .divider{background:#000; box-shadow:none; width:2px}
-/* Метр — фон чёрный, уровень teal + пик зелёный */
-html[data-theme="live"] .ch-meter{background:#000; border-radius:0; box-shadow:none}
+html[data-theme="live"] .divider{background:var(--bg); box-shadow:none; width:2px}
+/* Метр — фон --edgeLo, уровень зелёный */
+html[data-theme="live"] .ch-meter{background:var(--edgeLo); border-radius:0; box-shadow:none}
 html[data-theme="live"] .ch-meter-bar{
   background:#05ee00; box-shadow:none; border-radius:0;
 }
 html[data-theme="live"] .ch-meter-peak{box-shadow:none; background:#fff}
-/* Фейдер: трек #000, ручка #7b7b7b обводка #a4a4a4 */
-html[data-theme="live"] .fader-track{background:#000; box-shadow:none; border:none}
+/* Фейдер: трек --edgeLo, ручка --dim обводка --edgeHi */
+html[data-theme="live"] .fader-track{background:var(--edgeLo); box-shadow:none; border:none}
 html[data-theme="live"] .fader-fill,
-html[data-theme="live"] .fader-fill.neutral{background:#7b7b7b; box-shadow:none}
+html[data-theme="live"] .fader-fill.neutral{background:var(--dim); box-shadow:none}
 html[data-theme="live"] .fader-zero,
-html[data-theme="live"] .fader-zero.neutral{background:#a4a4a4; box-shadow:none}
+html[data-theme="live"] .fader-zero.neutral{background:var(--edgeHi); box-shadow:none}
 html[data-theme="live"] .fader-cap,
-html[data-theme="live"] .fader-cap.neutral{background:#7b7b7b; box-shadow:none}
-html[data-theme="live"] .fader-cap.neutral::after{background:#7b7b7b; box-shadow:none}
+html[data-theme="live"] .fader-cap.neutral{background:var(--dim); box-shadow:none}
+html[data-theme="live"] .fader-cap.neutral::after{background:var(--dim); box-shadow:none}
 html[data-theme="live"] .fader-cap.plate{
-  background:#7b7b7b; box-shadow:none; outline:2px solid #a4a4a4; outline-offset:0;
+  background:var(--dim); box-shadow:none; outline:2px solid var(--edgeHi); outline-offset:0;
 }
 html[data-theme="live"] .deck .strip.selected .fader-cap{
-  box-shadow:none; outline:2px solid #a4a4a4;
+  box-shadow:none; outline:2px solid var(--edgeHi);
 }
 html[data-theme="live"] .deck .strip.selected .fader-fill{filter:none}
 html[data-theme="live"] .deck .strip.selected .fader-cap::after{animation:none}
 /* Кноб панорамы — плоский серый диск с обводкой */
 html[data-theme="live"] .panner-knob{filter:none}
-/* Подписи C/L/R — белые */
-html[data-theme="live"] .pan-c,
-html[data-theme="live"] .pan-lr{color:#fff}
 /* Прочее — плоско */
-html[data-theme="live"] .toast div{background:#414141; box-shadow:none; border:1px solid #5a5a5a}
-html[data-theme="live"] .zone-label{color:#a4a4a4}
-html[data-theme="live"] .mode.active{background:#5a5a5a; color:#fff; box-shadow:none}
+html[data-theme="live"] .toast div{background:var(--panel); box-shadow:none; border:1px solid var(--edge)}
+html[data-theme="live"] .zone-label{color:var(--dim)}
+html[data-theme="live"] .mode.active{background:var(--raised); color:#fff; box-shadow:none}
 
 /* ---------- ТЕМА lmx: плоская, минимальная ---------- */
 

@@ -385,7 +385,8 @@ function renderPanner(b, value, onChange) {
     // Подписи L / R / C — прямо на canvas.
     g.font = '600 13px "Segoe UI",Roboto,sans-serif';
     g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillStyle = isFlat() ? '#ffffff' : '#a4a4a4';
+    const labelCol = isFlat() ? '#ffffff' : '#a4a4a4';
+    g.fillStyle = labelCol;
     // L/R — на тех же крайних углах шкалы (a0=135°, a1=405°), снаружи диска.
     const rl = R + 13;
     g.fillText('L', cx + Math.cos(a0) * rl, cy + Math.sin(a0) * rl);
@@ -394,14 +395,16 @@ function renderPanner(b, value, onChange) {
     g.fillText('C', cx, cy - R - 12);
 
     if (isFlat()) {
-      // ПЛОСКИЙ кноб: сплошной диск #6e6e6e, обводка #afafaf, насечка того же цвета.
+      // ПЛОСКИЙ кноб: диск --dim, обводка и насечка --edgeHi (из темы).
+      const discCol = getComputedColor('--faint') || '#5b606a';
+      const ringCol = getComputedColor('--dim') || '#8b909a';
       g.beginPath(); g.arc(cx, cy, R, 0, 7);
-      g.fillStyle = '#6e6e6e'; g.fill();
-      g.strokeStyle = '#afafaf'; g.lineWidth = 3; g.stroke();
+      g.fillStyle = discCol; g.fill();
+      g.strokeStyle = ringCol; g.lineWidth = 3; g.stroke();
       g.beginPath();
       g.moveTo(cx + Math.cos(ang) * (R * .28), cy + Math.sin(ang) * (R * .28));
       g.lineTo(cx + Math.cos(ang) * (R * .82), cy + Math.sin(ang) * (R * .82));
-      g.strokeStyle = '#afafaf'; g.lineWidth = 3; g.lineCap = 'round'; g.stroke();
+      g.strokeStyle = ringCol; g.lineWidth = 3; g.lineCap = 'round'; g.stroke();
       return;
     }
 

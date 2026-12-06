@@ -28,7 +28,7 @@
 /* Версия КОДОВЫХ шаблонов. Повышайте при изменении геометрии шаблонов
    (channel/subgroup/aux/fx/master): сохранённые сессии со старой версией
    получат новые шаблоны из кода, а пользовательские зоны/правки сохранятся. */
-export const TEMPLATES_REV = 9;
+export const TEMPLATES_REV = 10;
 export const BLOCK_KINDS = {
   knob:   { label: 'Кноб',      component: 'knob',   minW: 2, minH: 4 },
   fader:  { label: 'Фейдер',    component: 'fader',  minW: 2, minH: 8 },
@@ -347,109 +347,111 @@ function stripHeadAndBody(withPan = true, stereoMeter = false) {
   return { blocks: out, bodyTop: bodyY };
 }
 
-/** Шаблон КАНАЛА (новая компоновка):
- *   y0..3  — тонкая ЛИНИЯ панорамы (без кноба)
- *   y3     — клип-LED (слева) + SOLO (справа), одна строка
- *   y4..   — тело: МЕТР (цветной, слева) + ФЕЙДЕР (нейтральный, справа), тянется
- *   хвост  — MUTE (offset 2) + имя крупно снизу (offset 0, h=2)
+/** Шаблон КАНАЛА (по референсу Mix1.svg):
+ *   y0..4  — панорама-КНОБ
+ *   y4     — SOLO (по центру)
+ *   y5     — клип-LED (слева, над метром)
+ *   y6..   — тело: МЕТР (слева) + ФЕЙДЕР (нейтральный, справа), тянется
+ *   хвост  — MUTE (по центру) + имя крупно снизу
  */
 export function channelTemplate() {
   const out = [
-    makeBlock('panner', { x: 0, y: 0, w: 6, h: 2, props: { line: true },
+    makeBlock('panner', { x: 0, y: 0, w: 6, h: 4,
                           bind: { target: 'channel', param: 'pan' } }),
-    makeBlock('led',   { x: 0, y: 2, w: 1, h: 1, bind: { target: 'channel', param: 'clip' } }),
-    makeBlock('button', { x: 3, y: 2, w: 3, h: 1,
-      props: { text: 'S', style: 'solo' },
+    makeBlock('button', { x: 1, y: 4, w: 4, h: 1,
+      props: { text: 'SOLO', style: 'solo' },
       bind: { target: 'channel', param: 'solo' } }),
-    makeBlock('meter', { x: 0, y: 3, w: 2, h: 12, props: { body: true, fill: true },
+    makeBlock('led', { x: 0, y: 5, w: 1, h: 1, bind: { target: 'channel', param: 'clip' } }),
+    makeBlock('meter', { x: 0, y: 6, w: 2, h: 12, props: { body: true, fill: true },
                          bind: { target: 'channel', param: 'meter' } }),
-    makeBlock('fader', { x: 3, y: 3, w: 3, h: 12, props: { body: true, neutral: true },
+    makeBlock('fader', { x: 3, y: 6, w: 3, h: 12, props: { body: true, neutral: true },
                          bind: { target: 'channel', param: 'faderDb' } }),
-    // Хвост снизу: MUTE и имя.
-    makeBlock('button', { x: 0, y: 0, w: 6, h: 1, offset: 2, anchor: 'bottom',
-      props: { text: 'M', style: 'mute' },
+    // Хвост снизу: MUTE (по центру) и имя.
+    makeBlock('button', { x: 1, y: 0, w: 4, h: 1, offset: 2, anchor: 'bottom',
+      props: { text: 'MUTE', style: 'mute' },
       bind: { target: 'channel', param: 'mute' } }),
     makeBlock('name', { x: 0, y: 0, w: 6, h: 2, offset: 0, anchor: 'bottom' })
   ];
   return makeStripTemplate(out, { w: 6, h: STRIP_ROWS });
 }
 
-/** Шаблон САБГРУППЫ (как канал, но стерео-метр): панорама-линия, LED+S,
- *  стерео-метр (L/R), нейтральный фейдер, MUTE+имя снизу. */
+/** Шаблон САБГРУППЫ (по референсу): кноб, SOLO центр, LED слева,
+ *  стерео-метр (L/R), нейтральный фейдер, MUTE центр + имя. */
 export function subgroupTemplate() {
   const out = [
-    makeBlock('panner', { x: 0, y: 0, w: 6, h: 2, props: { line: true },
+    makeBlock('panner', { x: 0, y: 0, w: 6, h: 4,
                           bind: { target: 'bus', param: 'pan' } }),
-    makeBlock('led',   { x: 0, y: 2, w: 1, h: 1, bind: { target: 'bus', param: 'clip' } }),
-    makeBlock('button', { x: 3, y: 2, w: 3, h: 1,
-      props: { text: 'S', style: 'solo' }, bind: { target: 'bus', param: 'solo' } }),
-    makeBlock('meter', { x: 0, y: 3, w: 1, h: 12, props: { chan: 'L', body: true, fill: true },
+    makeBlock('button', { x: 1, y: 4, w: 4, h: 1,
+      props: { text: 'SOLO', style: 'solo' }, bind: { target: 'bus', param: 'solo' } }),
+    makeBlock('led', { x: 0, y: 5, w: 1, h: 1, bind: { target: 'bus', param: 'clip' } }),
+    makeBlock('meter', { x: 0, y: 6, w: 1, h: 12, props: { chan: 'L', body: true, fill: true },
                          bind: { target: 'bus', param: 'meter' } }),
-    makeBlock('meter', { x: 1, y: 3, w: 1, h: 12, props: { chan: 'R', body: true, fill: true },
+    makeBlock('meter', { x: 1, y: 6, w: 1, h: 12, props: { chan: 'R', body: true, fill: true },
                          bind: { target: 'bus', param: 'meter' } }),
-    makeBlock('fader', { x: 2, y: 3, w: 4, h: 12, props: { body: true, neutral: true },
+    makeBlock('fader', { x: 2, y: 6, w: 4, h: 12, props: { body: true, neutral: true },
                          bind: { target: 'bus', param: 'faderDb' } }),
-    makeBlock('button', { x: 0, y: 0, w: 6, h: 1, offset: 2, anchor: 'bottom',
-      props: { text: 'M', style: 'mute' }, bind: { target: 'bus', param: 'mute' } }),
+    makeBlock('button', { x: 1, y: 0, w: 4, h: 1, offset: 2, anchor: 'bottom',
+      props: { text: 'MUTE', style: 'mute' }, bind: { target: 'bus', param: 'mute' } }),
     makeBlock('name', { x: 0, y: 0, w: 6, h: 2, offset: 0, anchor: 'bottom' })
   ];
   return makeStripTemplate(out, { w: 6, h: STRIP_ROWS });
 }
 
-/** Шаблон AUX (стерео-метр): панорама-линия, LED, L/R-метр, нейтральный фейдер, MUTE+имя. */
+/** Шаблон AUX (по референсу, стерео-метр): кноб, LED слева, L/R-метр, нейтральный фейдер, MUTE центр + имя. */
 export function auxTemplate() {
   const out = [
-    makeBlock('panner', { x: 0, y: 0, w: 6, h: 2, props: { line: true },
+    makeBlock('panner', { x: 0, y: 0, w: 6, h: 4,
                           bind: { target: 'aux', param: 'pan' } }),
-    makeBlock('led', { x: 0, y: 2, w: 1, h: 1, bind: { target: 'aux', param: 'clip' } }),
-    makeBlock('meter', { x: 0, y: 3, w: 1, h: 12, props: { chan: 'L', body: true, fill: true },
+    makeBlock('led', { x: 0, y: 5, w: 1, h: 1, bind: { target: 'aux', param: 'clip' } }),
+    makeBlock('meter', { x: 0, y: 6, w: 1, h: 12, props: { chan: 'L', body: true, fill: true },
                          bind: { target: 'aux', param: 'meter' } }),
-    makeBlock('meter', { x: 1, y: 3, w: 1, h: 12, props: { chan: 'R', body: true, fill: true },
+    makeBlock('meter', { x: 1, y: 6, w: 1, h: 12, props: { chan: 'R', body: true, fill: true },
                          bind: { target: 'aux', param: 'meter' } }),
-    makeBlock('fader', { x: 2, y: 3, w: 4, h: 12, props: { body: true, neutral: true },
+    makeBlock('fader', { x: 2, y: 6, w: 4, h: 12, props: { body: true, neutral: true },
                          bind: { target: 'aux', param: 'faderDb' } }),
-    makeBlock('button', { x: 0, y: 0, w: 6, h: 1, offset: 2, anchor: 'bottom',
-                          props: { text: 'M', style: 'mute' },
+    makeBlock('button', { x: 1, y: 0, w: 4, h: 1, offset: 2, anchor: 'bottom',
+                          props: { text: 'MUTE', style: 'mute' },
                           bind: { target: 'aux', param: 'mute' } }),
     makeBlock('name', { x: 0, y: 0, w: 6, h: 2, offset: 0, anchor: 'bottom' })
   ];
   return makeStripTemplate(out, { w: 6, h: STRIP_ROWS });
 }
 
-/** Шаблон FX (моно-метр): панорама-линия, LED+S, моно-метр, нейтральный фейдер, MUTE+имя. */
+/** Шаблон FX (по референсу, моно-метр): кноб, SOLO центр, LED слева, моно-метр, нейтральный фейдер, MUTE центр + имя. */
 export function fxTemplate() {
   const out = [
-    makeBlock('panner', { x: 0, y: 0, w: 6, h: 2, props: { line: true },
+    makeBlock('panner', { x: 0, y: 0, w: 6, h: 4,
                           bind: { target: 'fx', param: 'pan' } }),
-    makeBlock('led',   { x: 0, y: 2, w: 1, h: 1, bind: { target: 'fx', param: 'clip' } }),
-    makeBlock('button', { x: 3, y: 2, w: 3, h: 1,
-      props: { text: 'S', style: 'solo' }, bind: { target: 'fx', param: 'solo' } }),
-    makeBlock('meter', { x: 0, y: 3, w: 2, h: 12, props: { body: true, fill: true },
+    makeBlock('button', { x: 1, y: 4, w: 4, h: 1,
+      props: { text: 'SOLO', style: 'solo' }, bind: { target: 'fx', param: 'solo' } }),
+    makeBlock('led', { x: 0, y: 5, w: 1, h: 1, bind: { target: 'fx', param: 'clip' } }),
+    makeBlock('meter', { x: 0, y: 6, w: 2, h: 12, props: { body: true, fill: true },
                          bind: { target: 'fx', param: 'meter' } }),
-    makeBlock('fader', { x: 3, y: 3, w: 3, h: 12, props: { body: true, neutral: true },
+    makeBlock('fader', { x: 3, y: 6, w: 3, h: 12, props: { body: true, neutral: true },
                          bind: { target: 'fx', param: 'faderDb' } }),
-    makeBlock('button', { x: 0, y: 0, w: 6, h: 1, offset: 2, anchor: 'bottom',
-                          props: { text: 'M', style: 'mute' },
+    makeBlock('button', { x: 1, y: 0, w: 4, h: 1, offset: 2, anchor: 'bottom',
+                          props: { text: 'MUTE', style: 'mute' },
                           bind: { target: 'fx', param: 'mute' } }),
     makeBlock('name', { x: 0, y: 0, w: 6, h: 2, offset: 0, anchor: 'bottom' })
   ];
   return makeStripTemplate(out, { w: 6, h: STRIP_ROWS });
 }
 
-/** Шаблон МАСТЕРА (5u — чтобы рядом встали LUFS-бары): стерео-метр, MUTE сверху, LIMIT снизу. */
+/** Шаблон МАСТЕРА (5u — рядом LUFS-бары, по референсу): кноб, MUTE центр сверху,
+ *  стерео-метр, нейтральный фейдер, LIMIT + имя снизу. */
 export function masterTemplate() {
   const W = 5;
   const out = [
-    makeBlock('panner', { x: 0, y: 0, w: W, h: 2, props: { line: true },
+    makeBlock('panner', { x: 0, y: 0, w: W, h: 4,
                           bind: { target: 'master', param: 'pan' } }),
-    makeBlock('led',   { x: 0, y: 2, w: 1, h: 1, bind: { target: 'master', param: 'clip' } }),
-    makeBlock('button', { x: 2, y: 2, w: 3, h: 1,
-      props: { text: 'M', style: 'mute' }, bind: { target: 'master', param: 'mute' } }),
-    makeBlock('meter', { x: 0, y: 3, w: 1, h: 12, props: { chan: 'L', body: true, fill: true },
+    makeBlock('button', { x: 1, y: 4, w: 3, h: 1,
+      props: { text: 'MUTE', style: 'mute' }, bind: { target: 'master', param: 'mute' } }),
+    makeBlock('led', { x: 0, y: 5, w: 1, h: 1, bind: { target: 'master', param: 'clip' } }),
+    makeBlock('meter', { x: 0, y: 6, w: 1, h: 12, props: { chan: 'L', body: true, fill: true },
                          bind: { target: 'master', param: 'meter' } }),
-    makeBlock('meter', { x: 1, y: 3, w: 1, h: 12, props: { chan: 'R', body: true, fill: true },
+    makeBlock('meter', { x: 1, y: 6, w: 1, h: 12, props: { chan: 'R', body: true, fill: true },
                          bind: { target: 'master', param: 'meter' } }),
-    makeBlock('fader', { x: 2, y: 3, w: 3, h: 12, props: { body: true, neutral: true },
+    makeBlock('fader', { x: 2, y: 6, w: 3, h: 12, props: { body: true, neutral: true },
                          bind: { target: 'master', param: 'faderDb' } }),
     makeBlock('button', { x: 0, y: 0, w: W, h: 1, offset: 2, anchor: 'bottom',
       props: { text: 'LIMIT', style: 'solo' }, bind: { target: 'master', param: 'limiter' } }),

@@ -1,124 +1,147 @@
 /* ==========================================================================
-   MIX.G — UI нативного AmpForge (гитарная цепочка), раскладка 1:1 с headless.
+   MIX.G — UI нативного AmpForge (гитарная цепочка), 1:1 с headless.
 
-   三-зонный интерфейс как в AmpForge (tools/clap-web-demo/web), но внутри
-   div слота:
+   Раскладка внутри div слота:
+     ┌────────────┬────────────────────────────────┐
+     │ УТИЛИТЫ    │  ПЕДАЛБОРД (цепочка, скролл)     │  ← on-педали
+     │ Input(+метр)│  [Gate][Amp][Delay]…            │    drag&drop → *_position
+     │ Tuner      ├────────────────────────────────┤
+     │ ─────────  │  РЕДАКТОР выбранной педали       │  ← bypass + ручки
+     │ ПЕДАЛИ     │  [Drive][Bass][Mid]…            │
+     │ (19 шт)    │                                  │
+     └────────────┴────────────────────────────────┘
 
-     ┌────────────┬──────────────────────────────┐
-     │ ПАЛИТРА    │  ПЕДАЛБОРД (цепочка)          │  ← on-педали, гориз. скролл,
-     │ (список    │  [Gate][Amp][Delay]…          │    drag&drop со стрелкой
-     │  всех      ├──────────────────────────────┤
-     │  педалей   │  РЕДАКТОР выбранной педали    │  ← ручки + On/Off
-     │  +On/Off)  │  [Drive][Bass][Mid]…          │
-     └────────────┴──────────────────────────────┘
+   Модель — нативное ядро mixg::dsp::ampforge. Порядок завязан на реальный
+   DSP: у каждой педали есть *_position, ядро сортирует секции по нему.
+   Поэтому drag&drop переставляет реальный порядок обработки сигнала.
 
-   Модель — нативное ядро mixg::dsp::ampforge. У ядра нет отдельных
-   position-параметров (порядок обработки фиксирован в DSP), поэтому:
-     * «педаль на доске»  == её *_on = 1 (как в headless);
-     * порядок на доске   — КЛИЕНТСКИЙ (хранится в localStorage на слот),
-       drag&drop меняет визуальный порядок цепочки.
-   Значения/переключатели идут в ядро через /api/slot/param (индексы =
-   ampparam из AmpForge.h).
+   Все скроллы — только мышью/свайпом (без видимых полос).
    ========================================================================== */
 
 import { el, makeKnob, startSlotMeters, canvasDpr } from './native-controls.js';
 
-/* Секции = педали. Цвета/заголовки — из ui_schema AmpForge (visual parity).
-   p — индекс параметра в ядре ampforge. onParam = null у Input (нет on/off). */
-const SECTIONS = [
-  { id: 'input', title: 'Input', color: '#96a5b9', onParam: null,
-    knobs: [{ p: 0, label: 'Gain', min: -24, max: 24, def: 0, unit: 'dB' }] },
-  { id: 'gate', title: 'Gate', color: '#f7b14f', onParam: 1,
+/* 19 педалей + on/bypass/position индексы (совпадают с AmpForge.h). */
+const PEDALS = [
+  { id: 'gate', title: 'Gate', color: '#f7b14f', on: 0, bypass: 51, pos: 1,
     knobs: [
       { p: 2, label: 'Threshold', min: -80, max: 0, def: -50, unit: 'dB' },
-      { p: 4, label: 'Attack', min: 0.5, max: 50, def: 5, unit: 'ms', log: true },
-      { p: 5, label: 'Release', min: 10, max: 1000, def: 150, unit: 'ms', log: true },
-      { p: 3, label: 'Range', min: 0, max: 80, def: 40, unit: 'dB' },
-    ] },
-  { id: 'comp', title: 'Compressor', color: '#4fd0f7', onParam: 6,
+      { p: 3, label: 'Attack', min: 0.5, max: 50, def: 5, unit: 'ms', log: true },
+      { p: 4, label: 'Release', min: 10, max: 1000, def: 150, unit: 'ms', log: true },
+      { p: 71, label: 'Range', min: 0, max: 80, def: 40, unit: 'dB' } ] },
+  { id: 'comp', title: 'Compressor', color: '#4fd0f7', on: 5, bypass: 52, pos: 6,
     knobs: [
       { p: 7, label: 'Threshold', min: -60, max: 0, def: -18, unit: 'dB' },
       { p: 8, label: 'Ratio', min: 1, max: 20, def: 4, unit: ':1' },
       { p: 9, label: 'Attack', min: 0.5, max: 100, def: 10, unit: 'ms', log: true },
       { p: 10, label: 'Release', min: 10, max: 1000, def: 100, unit: 'ms', log: true },
-      { p: 11, label: 'Makeup', min: 0, max: 24, def: 0, unit: 'dB' },
-    ] },
-  { id: 'distortion', title: 'Distortion', color: '#f7824f', onParam: 12,
+      { p: 11, label: 'Makeup', min: 0, max: 24, def: 0, unit: 'dB' } ] },
+  { id: 'wah', title: 'Wah', color: '#c04ff7', on: 12, bypass: 53, pos: 13,
     knobs: [
-      { p: 13, label: 'Drive', min: 1, max: 30, def: 4, unit: 'x' },
-      { p: 14, label: 'Tone', min: 0.05, max: 1, def: 0.5 },
-      { p: 15, label: 'Level', min: -24, max: 12, def: 0, unit: 'dB' },
-    ] },
-  { id: 'amp', title: 'Amp', color: '#f74f4f', onParam: 16,
+      { p: 14, label: 'Pedal', min: 0, max: 1, def: 0.5 },
+      { p: 15, label: 'Resonance', min: 0.5, max: 10, def: 3, unit: 'Q' } ] },
+  { id: 'screamer', title: 'Screamer', color: '#f74f6b', on: 16, bypass: 54, pos: 17,
     knobs: [
-      { p: 17, label: 'Drive', min: 0, max: 36, def: 0, unit: 'dB' },
-      { p: 18, label: 'Bass', min: -12, max: 12, def: 0, unit: 'dB' },
-      { p: 19, label: 'Mid', min: -12, max: 12, def: 0, unit: 'dB' },
-      { p: 20, label: 'Treble', min: -12, max: 12, def: 0, unit: 'dB' },
-      { p: 21, label: 'Volume', min: -24, max: 12, def: 0, unit: 'dB' },
-      { p: 22, label: 'Presence', min: 0, max: 12, def: 0, unit: 'dB' },
-    ] },
-  { id: 'chorus', title: 'Chorus', color: '#4f8ef7', onParam: 23,
+      { p: 18, label: 'Drive', min: 1, max: 20, def: 1, unit: 'x' },
+      { p: 19, label: 'Tone', min: 0.05, max: 1, def: 0.5 },
+      { p: 20, label: 'Level', min: -24, max: 12, def: 0, unit: 'dB' } ] },
+  { id: 'distortion', title: 'Distortion', color: '#f7824f', on: 60, bypass: 65, pos: 61,
     knobs: [
-      { p: 24, label: 'Rate', min: 0.05, max: 5, def: 1, unit: 'Hz', log: true },
-      { p: 25, label: 'Depth', min: 0.5, max: 20, def: 5, unit: 'ms' },
-      { p: 26, label: 'Mix', min: 0, max: 1, def: 0.5 },
-    ] },
-  { id: 'delay', title: 'Delay', color: '#5ac0f7', onParam: 27,
+      { p: 62, label: 'Drive', min: 1, max: 30, def: 4, unit: 'x' },
+      { p: 63, label: 'Tone', min: 0.05, max: 1, def: 0.5 },
+      { p: 64, label: 'Level', min: -24, max: 12, def: 0, unit: 'dB' } ] },
+  { id: 'nam', title: 'NAM', color: '#5ae08c', on: 78, bypass: 83, pos: 79,
     knobs: [
-      { p: 28, label: 'Time', min: 10, max: 1500, def: 300, unit: 'ms', log: true },
-      { p: 29, label: 'Feedback', min: 0, max: 0.95, def: 0.3 },
-      { p: 30, label: 'Mix', min: 0, max: 1, def: 0.3 },
-    ] },
-  { id: 'reverb', title: 'Reverb', color: '#6f7fe0', onParam: 31,
+      { p: 80, label: 'Input Trim', min: -24, max: 24, def: 0, unit: 'dB' },
+      { p: 81, label: 'Output', min: -24, max: 12, def: 0, unit: 'dB' },
+      { p: 82, label: 'Mix', min: 0, max: 1, def: 1 } ] },
+  { id: 'amp', title: 'Amp', color: '#f74f4f', on: 84, bypass: 85, pos: 21,
     knobs: [
-      { p: 32, label: 'Room Size', min: 0, max: 1, def: 0.5 },
-      { p: 33, label: 'Damping', min: 0, max: 1, def: 0.5 },
-      { p: 34, label: 'Mix', min: 0, max: 1, def: 0.3 },
-    ] },
+      { p: 22, label: 'Drive', min: 0, max: 36, def: 0, unit: 'dB' },
+      { p: 23, label: 'Bass', min: -12, max: 12, def: 0, unit: 'dB' },
+      { p: 24, label: 'Mid', min: -12, max: 12, def: 0, unit: 'dB' },
+      { p: 25, label: 'Treble', min: -12, max: 12, def: 0, unit: 'dB' },
+      { p: 26, label: 'Volume', min: -24, max: 12, def: 0, unit: 'dB' },
+      { p: 107, label: 'Presence', min: 0, max: 12, def: 0, unit: 'dB' } ] },
+  { id: 'cabinet', title: 'Cabinet', color: '#b58b5a', on: 66, bypass: 70, pos: 67,
+    knobs: [
+      { p: 68, label: 'Mix', min: 0, max: 1, def: 1 },
+      { p: 69, label: 'Level', min: -24, max: 12, def: 0, unit: 'dB' } ] },
+  { id: 'eq', title: 'EQ', color: '#8ea2ff', on: 98, bypass: 106, pos: 99,
+    knobs: [
+      { p: 100, label: 'Low Freq', min: 40, max: 500, def: 100, unit: 'Hz', log: true },
+      { p: 101, label: 'Low Gain', min: -15, max: 15, def: 0, unit: 'dB' },
+      { p: 102, label: 'Mid Freq', min: 200, max: 5000, def: 800, unit: 'Hz', log: true },
+      { p: 103, label: 'Mid Gain', min: -15, max: 15, def: 0, unit: 'dB' },
+      { p: 104, label: 'High Freq', min: 1000, max: 12000, def: 3000, unit: 'Hz', log: true },
+      { p: 105, label: 'High Gain', min: -15, max: 15, def: 0, unit: 'dB' } ] },
+  { id: 'deesser', title: 'De-esser', color: '#4ff7c0', on: 92, bypass: 97, pos: 93,
+    knobs: [
+      { p: 94, label: 'Frequency', min: 1000, max: 16000, def: 6000, unit: 'Hz', log: true },
+      { p: 95, label: 'Threshold', min: -60, max: 0, def: -30, unit: 'dB' },
+      { p: 96, label: 'Reduction', min: 0, max: 24, def: 12, unit: 'dB' } ] },
+  { id: 'autotune', title: 'Autotune', color: '#e08cff', on: 86, bypass: 91, pos: 87,
+    knobs: [
+      { p: 88, label: 'Key', min: 0, max: 11, def: 0, step: 1 },
+      { p: 89, label: 'Scale', min: 0, max: 2, def: 0, step: 1 },
+      { p: 90, label: 'Speed', min: 0, max: 1, def: 0.5 } ] },
+  { id: 'harmonizer', title: 'Harmonizer', color: '#7ae0ff', on: 114, bypass: 118, pos: 115,
+    knobs: [
+      { p: 116, label: 'Interval', min: -12, max: 12, def: 7, step: 1, unit: 'st' },
+      { p: 117, label: 'Mix', min: 0, max: 1, def: 0.4 } ] },
+  { id: 'doubler', title: 'Doubler', color: '#a0c04f', on: 108, bypass: 113, pos: 109,
+    knobs: [
+      { p: 110, label: 'Delay', min: 5, max: 50, def: 20, unit: 'ms' },
+      { p: 111, label: 'Depth', min: 0, max: 15, def: 4, unit: 'ms' },
+      { p: 112, label: 'Mix', min: 0, max: 1, def: 0.4 } ] },
+  { id: 'chorus', title: 'Chorus', color: '#4f8ef7', on: 27, bypass: 55, pos: 28,
+    knobs: [
+      { p: 29, label: 'Rate', min: 0.05, max: 5, def: 1, unit: 'Hz', log: true },
+      { p: 30, label: 'Depth', min: 0.5, max: 20, def: 5, unit: 'ms' },
+      { p: 31, label: 'Mix', min: 0, max: 1, def: 0.5 } ] },
+  { id: 'phaser', title: 'Phaser', color: '#8f4ff7', on: 32, bypass: 56, pos: 33,
+    knobs: [
+      { p: 34, label: 'Rate', min: 0.05, max: 5, def: 0.5, unit: 'Hz', log: true },
+      { p: 35, label: 'Depth', min: 0, max: 1, def: 0.7 },
+      { p: 36, label: 'Mix', min: 0, max: 1, def: 0.5 } ] },
+  { id: 'tremolo', title: 'Tremolo', color: '#4ff7e8', on: 37, bypass: 57, pos: 38,
+    knobs: [
+      { p: 39, label: 'Rate', min: 0.5, max: 15, def: 5, unit: 'Hz', log: true },
+      { p: 40, label: 'Depth', min: 0, max: 1, def: 0.5 } ] },
+  { id: 'exciter', title: 'Exciter', color: '#f7d24f', on: 119, bypass: 123, pos: 120,
+    knobs: [
+      { p: 121, label: 'Frequency', min: 1500, max: 14000, def: 6000, unit: 'Hz', log: true },
+      { p: 122, label: 'Amount', min: 0, max: 1, def: 0.3 } ] },
+  { id: 'delay', title: 'Delay', color: '#5ac0f7', on: 41, bypass: 58, pos: 42,
+    knobs: [
+      { p: 43, label: 'Time', min: 10, max: 1500, def: 300, unit: 'ms', log: true },
+      { p: 44, label: 'Feedback', min: 0, max: 0.95, def: 0.3 },
+      { p: 45, label: 'Mix', min: 0, max: 1, def: 0.3 } ] },
+  { id: 'reverb', title: 'Reverb', color: '#6f7fe0', on: 46, bypass: 59, pos: 47,
+    knobs: [
+      { p: 48, label: 'Room Size', min: 0, max: 1, def: 0.5 },
+      { p: 49, label: 'Damping', min: 0, max: 1, def: 0.5 },
+      { p: 50, label: 'Mix', min: 0, max: 1, def: 0.3 } ] },
 ];
+const pedById = Object.fromEntries(PEDALS.map(p => [p.id, p]));
 
-const secById = Object.fromEntries(SECTIONS.map(s => [s.id, s]));
-
-/* Порядок доски — клиентский, на слот (ядро обрабатывает фикс. порядок). */
-const ORDER_KEY = 'mixg.ampforge.order.v1';
-function loadOrders() {
-  try { return JSON.parse(localStorage.getItem(ORDER_KEY) || '{}'); } catch { return {}; }
-}
-function saveOrders(o) {
-  try { localStorage.setItem(ORDER_KEY, JSON.stringify(o)); } catch { /* ignore */ }
-}
-function slotKey(kind, ch, slot) { return `${kind}:${ch}:${slot}`; }
-
-/* Короткое имя педали для чипа (как shortLabel/initials в headless). */
 function shortLabel(title) {
-  const t = (title || '').trim();
-  if (!t) return '?';
-  const words = t.split(/[\s\-_/]+/).filter(Boolean);
-  if (words.length > 1) return words.map(w => w[0]).join('').toUpperCase().slice(0, 4);
+  const t = (title || '').trim(); if (!t) return '?';
+  const w = t.split(/[\s\-_/]+/).filter(Boolean);
+  if (w.length > 1) return w.map(x => x[0]).join('').toUpperCase().slice(0, 4);
   return t.length <= 4 ? t.toUpperCase() : t.slice(0, 4).toUpperCase();
 }
 function initials(title) {
-  const words = (title || '').trim().split(/[\s\-_/]+/).filter(Boolean);
-  if (words.length > 1) return words.map(w => w[0]).join('').toUpperCase();
-  return words.length ? words[0].slice(0, 2).toUpperCase() : '?';
+  const w = (title || '').trim().split(/[\s\-_/]+/).filter(Boolean);
+  if (w.length > 1) return w.map(x => x[0]).join('').toUpperCase();
+  return w.length ? w[0].slice(0, 2).toUpperCase() : '?';
 }
 
 export function renderAmpForge({ params, setParam, onBypass, bypass, kind, ch, slotIdx, host }) {
-  const val = (i, def) => {
-    const p = params[i];
-    return p && Number.isFinite(p.value) ? p.value : def;
-  };
+  const val = (i, def) => { const p = params[i]; return p && Number.isFinite(p.value) ? p.value : def; };
   const prm = (i) => params[i] || {};
   const setP = (i, v) => { setParam(i, v); if (params[i]) params[i].value = v; };
-  const isOn = (sec) => sec.onParam == null ? true : val(sec.onParam, 0) >= 0.5;
-
-  const orders = loadOrders();
-  const key = slotKey(kind, ch, slotIdx);
-  // Порядок: сохраняем только id-ы известных секций; отсутствующие дополняем.
-  let order = (orders[key] || []).filter(id => secById[id]);
-  for (const s of SECTIONS) if (s.onParam != null && !order.includes(s.id)) order.push(s.id);
-  const persist = () => { orders[key] = order; saveOrders(orders); };
+  const isOn = (ped) => val(ped.on, 0) >= 0.5;
+  const isBypassed = (ped) => val(ped.bypass, 0) >= 0.5;
 
   let selectedId = null;
 
@@ -128,6 +151,8 @@ export function renderAmpForge({ params, setParam, onBypass, bypass, kind, ch, s
   head.append(el('span', 'slot-name', 'AmpForge'), el('span', 'slot-tag', 'нативный'));
   const grReadout = el('span', 'af-gr', 'GR 0.0 dB');
   head.append(grReadout);
+  const presetBar = el('div', 'af-presetbar');
+  head.append(presetBar);
   const bypassBtn = el('button', 'slot-bypass' + (bypass ? ' on' : ''), 'BYPASS');
   bypassBtn.addEventListener('click', () => onBypass?.(!bypass));
   head.append(bypassBtn);
@@ -138,54 +163,74 @@ export function renderAmpForge({ params, setParam, onBypass, bypass, kind, ch, s
   const rightCol = el('div', 'af-right');
   const board = el('section', 'af-board');
   const editor = el('div', 'af-editor');
-
-  palette.append(el('h3', null, 'Педали'));
   rightCol.append(board, editor);
   app.append(palette, rightCol);
   card.append(app);
 
-  /* ---------- палитра ---------- */
+  /* ---------- утилиты (Input + Tuner) ---------- */
+  const utilWrap = el('div', 'af-utils');
+  palette.append(utilWrap);
+  // Input: gain knob + уровень входа (meter 1).
+  const inputItem = el('div', 'af-util-inp');
+  const gainKnob = makeKnob({
+    min: -24, max: 24, value: val(72, 0), label: 'Gain', unit: 'dB', size: 42,
+    onChange: (v) => setP(72, v),
+  });
+  const inMeterCv = el('canvas', 'af-inmeter');
+  const inLabel = el('div', 'af-inlabel', 'Input');
+  inputItem.append(inLabel, inMeterCv, gainKnob);
+  utilWrap.append(inputItem);
+  // Tuner: частота (meter 3) + нота.
+  const tunerItem = el('div', 'af-util-tun');
+  const tunerCv = el('canvas', 'af-tunercv');
+  const tunerNote = el('div', 'af-tunnote', '—');
+  const tunerOn = el('button', 'af-onbtn', 'OFF');
+  tunerOn.title = 'Тюнер вкл/выкл';
+  tunerOn.addEventListener('click', () => {
+    const nv = val(76, 0) >= 0.5 ? 0 : 1; setP(76, nv);
+    tunerOn.textContent = nv ? 'ON' : 'OFF'; tunerOn.classList.toggle('on', !!nv);
+  });
+  tunerOn.textContent = val(76, 0) >= 0.5 ? 'ON' : 'OFF';
+  tunerOn.classList.toggle('on', val(76, 0) >= 0.5);
+  const tunerHead = el('div', 'af-tuntop');
+  tunerHead.append(el('span', 'af-inlabel', 'Tuner'), tunerOn);
+  tunerItem.append(tunerHead, tunerCv, tunerNote);
+  utilWrap.append(tunerItem);
+
+  /* ---------- палитра педалей ---------- */
+  const pTitle = el('h3', null, 'Педали');
+  palette.append(pTitle);
+  const pals = {};
   function buildPalette() {
-    palette.querySelectorAll('.af-pitem').forEach(n => n.remove());
-    for (const sec of SECTIONS) {
-      const it = el('div', 'af-pitem' + (isOn(sec) ? ' on' : (sec.onParam != null ? ' offboard' : '')));
-      it.dataset.id = sec.id;
-      const sw = el('span', 'af-sw'); sw.style.background = sec.color;
-      it.append(sw, el('span', 'af-pname', sec.title));
-      if (sec.onParam != null) {
-        const btn = el('button', 'af-onbtn' + (isOn(sec) ? ' on' : ''), isOn(sec) ? 'ON' : 'OFF');
-        btn.title = 'Включить/выключить педаль';
-        btn.addEventListener('click', (e) => {
-          e.stopPropagation();
-          togglePedal(sec.id);
-        });
-        it.append(btn);
-      } else {
-        it.append(el('span', 'af-util', 'util'));
-      }
-      it.addEventListener('click', () => { selectedId = sec.id; renderEditor(); refreshBoard(); });
+    for (const ped of PEDALS) {
+      const it = el('div', 'af-pitem');
+      const sw = el('span', 'af-sw'); sw.style.background = ped.color;
+      const btn = el('button', 'af-onbtn', '');
+      btn.title = 'Вкл/выкл педаль (добавить/убрать с доски)';
+      btn.addEventListener('click', (e) => { e.stopPropagation(); togglePedal(ped.id); });
+      it.append(sw, el('span', 'af-pname', ped.title), btn);
+      it.addEventListener('click', () => { selectedId = ped.id; renderEditor(); refreshBoard(); });
       palette.append(it);
+      pals[ped.id] = { item: it, btn };
     }
   }
 
-  /* ---------- доска (цепочка) ---------- */
-  const onBoard = () => order.filter(id => { const s = secById[id]; return s && isOn(s); });
+  /* ---------- педалборд ---------- */
+  const onBoard = () => PEDALS.filter(p => isOn(p))
+    .slice().sort((a, b) => val(a.pos, 0) - val(b.pos, 0));
 
-  function makeChip(id) {
-    const sec = secById[id];
-    const chip = el('div', 'af-chip' + (selectedId === id ? ' sel' : ''));
-    chip.dataset.id = id;
-    chip.style.backgroundColor = sec.color;
+  function makeChip(ped) {
+    const chip = el('div', 'af-chip' + (selectedId === ped.id ? ' sel' : '') + (isBypassed(ped) ? ' bypassed' : ''));
+    chip.dataset.id = ped.id;
+    chip.style.backgroundColor = ped.color;
     const nm = el('div', 'af-chip-nm');
-    const t = el('span', 'af-chip-t', shortLabel(sec.title));
-    const pos = el('span', 'af-chip-pos');
-    nm.append(t, pos);
-    chip.append(nm);
-    chip.append(el('span', 'af-chip-led'));
-    chip.title = sec.title;
+    const t = el('span', 'af-chip-t', shortLabel(ped.title));
+    nm.append(t, el('span', 'af-chip-pos', ''));
+    chip.append(nm, el('span', 'af-chip-led'));
+    chip.title = ped.title;
     requestAnimationFrame(() => {
       if (t.scrollWidth > t.clientWidth + 1 && !t.classList.contains('compact')) {
-        t.textContent = initials(sec.title); t.classList.add('compact');
+        t.textContent = initials(ped.title); t.classList.add('compact');
       }
     });
     return chip;
@@ -194,73 +239,85 @@ export function renderAmpForge({ params, setParam, onBypass, bypass, kind, ch, s
   function refreshBoard() {
     board.innerHTML = '';
     const on = onBoard();
-    if (!on.length) {
-      board.append(el('div', 'af-emptyhint', 'Нет включённых педалей. Включите педаль слева (ON).'));
-    } else {
-      on.forEach(id => board.append(makeChip(id)));
-    }
-    // порядковый номер на чипе
+    if (!on.length) board.append(el('div', 'af-emptyhint', 'Нет включённых педалей. Включите слева (ON).'));
+    else on.forEach(p => board.append(makeChip(p)));
     board.querySelectorAll('.af-chip').forEach((c, i) => {
       const pos = c.querySelector('.af-chip-pos'); if (pos) pos.textContent = String(i);
     });
-    // палитра отражает on/off
-    palette.querySelectorAll('.af-pitem').forEach(it => {
-      const sec = secById[it.dataset.id]; if (!sec || sec.onParam == null) return;
-      const on = isOn(sec);
-      it.classList.toggle('on', on);
-      it.classList.toggle('offboard', !on);
-      const btn = it.querySelector('.af-onbtn');
-      if (btn) { btn.textContent = on ? 'ON' : 'OFF'; btn.classList.toggle('on', on); }
+    for (const ped of PEDALS) {
+      const on2 = isOn(ped);
+      const pal = pals[ped.id];
+      pal.item.classList.toggle('on', on2);
+      pal.item.classList.toggle('offboard', !on2);
+      pal.btn.textContent = on2 ? 'ON' : 'OFF';
+      pal.btn.classList.toggle('on', on2);
+    }
+  }
+
+  // Пересчёт position-параметров по порядку ON-педалей: 0,1,2,…
+  function applyPositions() {
+    const on = onBoard();
+    on.forEach((ped, i) => {
+      if (Math.round(val(ped.pos, 0)) !== i) setP(ped.pos, i);
     });
   }
 
   function turnOn(id) {
-    const sec = secById[id]; if (!sec || sec.onParam == null) return;
-    setP(sec.onParam, 1);
-    if (!order.includes(id)) order.push(id);
-    persist(); refreshBoard(); if (selectedId === id) renderEditor();
+    const ped = pedById[id]; if (!ped) return;
+    const others = PEDALS.filter(p => p.id !== id && isOn(p));
+    let next = 0; for (const o of others) next = Math.max(next, Math.round(val(o.pos, 0)) + 1);
+    setP(ped.on, 1); setP(ped.pos, next);
+    applyPositions(); refreshBoard(); if (selectedId === id) renderEditor();
   }
   function turnOff(id) {
-    const sec = secById[id]; if (!sec || sec.onParam == null) return;
-    setP(sec.onParam, 0);
+    const ped = pedById[id]; if (!ped) return;
+    setP(ped.on, 0); applyPositions();
     refreshBoard(); if (selectedId === id) renderEditor();
   }
-  function togglePedal(id) { isOn(secById[id]) ? turnOff(id) : turnOn(id); }
+  function togglePedal(id) { isOn(pedById[id]) ? turnOff(id) : turnOn(id); }
 
-  function reorderTo(movedId, targetId, before) {
-    const from = order.indexOf(movedId), to = order.indexOf(targetId);
-    if (from < 0 || to < 0) return;
+  // Перестановка: вставить moved перед/после target (по позиции указателя).
+  function reorder(movedId, targetId, before) {
+    const order = onBoard().map(p => p.id);
+    const from = order.indexOf(movedId); if (from < 0) return;
     order.splice(from, 1);
-    let at = order.indexOf(targetId);
-    if (before !== true) at += 1;
+    let at = order.indexOf(targetId); if (at < 0) at = order.length;
+    if (!before) at += 1;
     order.splice(at, 0, movedId);
-    persist(); refreshBoard();
+    // Записываем новые позиции по порядку.
+    order.forEach((id, i) => { const ped = pedById[id]; if (ped) setP(ped.pos, i); });
+    refreshBoard();
   }
 
-  /* ---------- редактор выбранной педали ---------- */
+  /* ---------- редактор ---------- */
   function renderEditor() {
     editor.innerHTML = '';
-    if (!selectedId || !secById[selectedId]) {
+    if (!selectedId || !pedById[selectedId]) {
       editor.append(el('div', 'af-emptyhint', 'Нажмите на педаль на доске (или в списке), чтобы её отредактировать.'));
       return;
     }
-    const sec = secById[selectedId];
-    const on = isOn(sec);
+    const ped = pedById[selectedId];
+    const on = isOn(ped);
     const eh = el('div', 'af-ehead');
-    const badge = el('span', 'af-badge', sec.title);
-    badge.style.background = sec.color;
+    const badge = el('span', 'af-badge', ped.title); badge.style.background = ped.color;
     eh.append(badge);
-    if (sec.onParam != null) {
-      const tog = el('label', 'af-toggle' + (on ? ' on' : ''));
-      tog.append(el('span', 'af-toggle-led'), el('span', 'af-toggle-cap', on ? 'On' : 'Off'));
-      tog.addEventListener('click', (e) => { e.preventDefault(); togglePedal(sec.id); });
-      eh.append(tog);
-    }
+    // Bypass-тумблер.
+    const bp = isBypassed(ped);
+    const bpTog = el('label', 'af-toggle' + (bp ? ' on' : ''));
+    bpTog.append(el('span', 'af-toggle-led'), el('span', 'af-toggle-cap', 'Bypass'));
+    bpTog.addEventListener('click', (e) => {
+      e.preventDefault(); setP(ped.bypass, bp ? 0 : 1); renderEditor(); refreshBoard();
+    });
+    eh.append(bpTog);
+    // On/Off.
+    const onTog = el('label', 'af-toggle' + (on ? ' on' : ''));
+    onTog.append(el('span', 'af-toggle-led'), el('span', 'af-toggle-cap', on ? 'On' : 'Off'));
+    onTog.addEventListener('click', (e) => { e.preventDefault(); togglePedal(ped.id); });
+    eh.append(onTog);
     editor.append(eh);
 
-    const wrap = el('div', 'af-eknobs');
-    if (sec.onParam != null && !on) { wrap.classList.add('off'); }
-    for (const kn of sec.knobs) {
+    const wrap = el('div', 'af-eknobs' + (on ? '' : ' off'));
+    for (const kn of ped.knobs) {
       const p = prm(kn.p);
       const k = makeKnob({
         min: p.min ?? kn.min, max: p.max ?? kn.max,
@@ -268,15 +325,14 @@ export function renderAmpForge({ params, setParam, onBypass, bypass, kind, ch, s
         log: kn.log || !!(p.log && p.min > 0), size: 52,
         onChange: (v) => setP(kn.p, v),
       });
+      if (kn.step) k.setStep?.(kn.step);
       wrap.append(k);
     }
     editor.append(wrap);
   }
 
-  /* ---------- drag&drop по доске (pointer), маркер-стрелка ---------- */
-  let drag = null;
-  const DRAG_THRESHOLD = 4;
-  let marker = null;
+  /* ---------- drag&drop по доске (pointer) ---------- */
+  let drag = null; const DRAG_THRESHOLD = 4; let marker = null;
   function ensureMarker() {
     if (marker) return marker;
     marker = el('div', 'af-dropmarker');
@@ -288,12 +344,27 @@ export function renderAmpForge({ params, setParam, onBypass, bypass, kind, ch, s
   function updateMarker(gap) {
     const m = ensureMarker();
     if (!gap) { m.style.display = 'none'; return; }
-    const r = gap.r, w = 16;
-    const x = gap.before ? r.left - 5 : r.right + 5;
+    const r = gap.r, w = 16, x = gap.before ? r.left - 5 : r.right + 5;
     m.style.display = 'flex';
     m.style.left = (x - w / 2) + 'px';
     m.style.top = (r.top - 16) + 'px';
     m.style.height = (r.height + 28) + 'px';
+  }
+
+  // Найти чип под кликом и сторону (before/after) по половине чипа.
+  function gapAt(cx, cy, exclude) {
+    let gap = null;
+    for (const o of board.querySelectorAll('.af-chip')) {
+      if (o === exclude) continue;
+      const r = o.getBoundingClientRect();
+      const dy = Math.max(0, r.top - cy, cy - (r.top + r.height));
+      const before = cx <= (r.left + r.width / 2);
+      // score: ищем чип, в чью горизонтальную полосу попал указатель.
+      const dx = cx < r.left ? r.left - cx : (cx > r.right ? cx - r.right : 0);
+      const score = dx + dy * 2;
+      if (!gap || score < gap.score) gap = { o, r, before, score };
+    }
+    return gap;
   }
 
   board.addEventListener('pointerdown', (e) => {
@@ -301,14 +372,11 @@ export function renderAmpForge({ params, setParam, onBypass, bypass, kind, ch, s
     if (!chip) return;
     drag = { id: chip.dataset.id, chip, active: false, pid: e.pointerId,
              x0: e.clientX, y0: e.clientY, moves: 0, target: null, before: null };
-    // setPointerCapture может бросить (нет активного указателя — синтетика/край);
-    // без capture drag всё равно работает через pointermove на board.
     try { chip.setPointerCapture?.(e.pointerId); } catch { /* ignore */ }
   });
 
   board.addEventListener('pointermove', (e) => {
-    const d = drag;
-    if (!d || e.pointerId !== d.pid) return;
+    const d = drag; if (!d || e.pointerId !== d.pid) return;
     d.moves++;
     if (!d.active) {
       if (Math.abs(e.clientX - d.x0) + Math.abs(e.clientY - d.y0) < DRAG_THRESHOLD) return;
@@ -321,18 +389,7 @@ export function renderAmpForge({ params, setParam, onBypass, bypass, kind, ch, s
       d.chip.classList.add('dragging');
     }
     d.chip.style.transform = `translate(${e.clientX - d.x0}px,${e.clientY - d.y0}px)`;
-    // ближайший «зазор» по клику мыши/пальца
-    const cx = e.clientX, cy = e.clientY;
-    const others = [...board.querySelectorAll('.af-chip')].filter(c => c !== d.chip);
-    let gap = null;
-    for (const o of others) {
-      const r = o.getBoundingClientRect();
-      const dy = Math.max(0, r.top - cy, cy - (r.top + r.height));
-      const toLeft = Math.abs(cx - r.left), toRight = Math.abs(cx - r.right);
-      const before = toLeft <= toRight;
-      const score = (before ? toLeft : toRight) + dy * 2;
-      if (!gap || score < gap.score) gap = { o, r, before, score };
-    }
+    const gap = gapAt(e.clientX, e.clientY, d.chip);
     d.target = gap ? gap.o.dataset.id : null;
     d.before = gap ? gap.before : null;
     updateMarker(gap);
@@ -340,13 +397,13 @@ export function renderAmpForge({ params, setParam, onBypass, bypass, kind, ch, s
 
   function endDrag(e) {
     const d = drag; if (!d || (e && e.pointerId !== d.pid)) return;
-    drag = null;
-    hideMarker();
+    drag = null; hideMarker();
     const cancelled = e && e.type === 'pointercancel';
-    for (const p of ['position', 'left', 'top', 'width', 'height', 'margin', 'transform', 'zIndex']) d.chip.style[p] = '';
+    for (const p of ['position','left','top','width','height','margin','transform','zIndex'])
+      d.chip.style[p] = '';
     d.chip.classList.remove('dragging');
     if (!cancelled && d.active && d.target && d.target !== d.id) {
-      reorderTo(d.id, d.target, d.before);
+      reorder(d.id, d.target, d.before);
     } else if (!cancelled && d.moves < 3) {
       selectedId = d.id; renderEditor(); refreshBoard();
     }
@@ -354,15 +411,127 @@ export function renderAmpForge({ params, setParam, onBypass, bypass, kind, ch, s
   board.addEventListener('pointerup', endDrag);
   board.addEventListener('pointercancel', endDrag);
 
-  /* ---------- метры (GR компрессора) ---------- */
+  /* ---------- пресеты (локально: сохранить/загрузить/экспорт/импорт) ---------- */
+  const PRESET_KEY = (k, c, s) => `mixg.ampforge.preset.${k}:${c}:${s}`;
+  const snapshot = () => {
+    const o = {};
+    for (const ped of PEDALS) {
+      o[ped.id] = { on: val(ped.on, 0), bypass: val(ped.bypass, 0), pos: val(ped.pos, 0), knobs: {} };
+      for (const kn of ped.knobs) o[ped.id].knobs[kn.p] = val(kn.p, kn.def);
+    }
+    o.inputGain = val(72, 0);
+    return o;
+  };
+  const applySnapshot = (snap) => {
+    if (!snap) return;
+    if (Number.isFinite(snap.inputGain)) setP(72, snap.inputGain);
+    for (const ped of PEDALS) {
+      const s = snap[ped.id]; if (!s) continue;
+      setP(ped.on, s.on ? 1 : 0); setP(ped.bypass, s.bypass ? 1 : 0); setP(ped.pos, s.pos);
+      for (const kn of ped.knobs) if (Number.isFinite(s.knobs?.[kn.p])) setP(kn.p, s.knobs[kn.p]);
+    }
+    refreshBoard(); renderEditor(); refreshUtils();
+  };
+  const savePreset = () => {
+    const name = prompt('Имя пресета:', 'Preset');
+    if (!name) return;
+    localStorage.setItem(PRESET_KEY(kind, ch, slotIdx) + ':' + name, JSON.stringify(snapshot()));
+    flash('Сохранено «' + name + '»');
+  };
+  const loadPreset = () => {
+    const names = listPresets();
+    if (!names.length) { flash('Нет сохранённых пресетов'); return; }
+    const name = prompt('Загрузить пресет:\n' + names.join(', '), names[0]);
+    if (!name) return;
+    const raw = localStorage.getItem(PRESET_KEY(kind, ch, slotIdx) + ':' + name);
+    if (!raw) { flash('Не найден'); return; }
+    try { applySnapshot(JSON.parse(raw)); flash('Загружено «' + name + '»'); } catch { flash('Ошибка'); }
+  };
+  const listPresets = () => {
+    const pre = PRESET_KEY(kind, ch, slotIdx) + ':';
+    const out = [];
+    for (let i = 0; i < localStorage.length; ++i) {
+      const k2 = localStorage.key(i);
+      if (k2 && k2.startsWith(pre)) out.push(k2.slice(pre.length));
+    }
+    return out;
+  };
+  const exportPreset = () => {
+    const data = JSON.stringify(snapshot(), null, 2);
+    const blob = new Blob([data], { type: 'application/json' });
+    const a = el('a'); a.href = URL.createObjectURL(blob); a.download = 'ampforge.json';
+    a.click(); URL.revokeObjectURL(a.href); flash('Экспорт');
+  };
+  const importPreset = () => {
+    const inp = el('input'); inp.type = 'file'; inp.accept = '.json,application/json';
+    inp.onchange = () => {
+      const f = inp.files && inp.files[0]; if (!f) return;
+      const rd = new FileReader();
+      rd.onload = () => { try { applySnapshot(JSON.parse(rd.result)); flash('Импорт'); } catch { flash('Ошибка файла'); } };
+      rd.readAsText(f);
+    };
+    inp.click();
+  };
+  const mkBtn = (label, fn) => { const b = el('button', 'af-pbtn', label); b.addEventListener('click', fn); return b; };
+  presetBar.append(
+    mkBtn('Save', savePreset), mkBtn('Load', loadPreset),
+    mkBtn('Export', exportPreset), mkBtn('Import', importPreset)
+  );
+
+  /* ---------- индикатор входа + тюнер (метры) ---------- */
+  let visIn = 0, tunerHz = 0;
+  function refreshUtils() {
+    // перерисовать scale на индикаторе входа (значение не меняется)
+  }
+  function drawInput() {
+    const { w, h, ctx } = canvasDpr(inMeterCv);
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = '#0a0a0f'; ctx.fillRect(0, 0, w, h);
+    const frac = Math.max(0, Math.min(1, visIn));
+    const bh = (h - 4) * frac;
+    const grd = ctx.createLinearGradient(0, h, 0, 0);
+    grd.addColorStop(0, '#3ddc84'); grd.addColorStop(0.7, '#ffd54f'); grd.addColorStop(1, '#ff5252');
+    ctx.fillStyle = grd; ctx.fillRect(2, h - 2 - bh, w - 4, bh);
+    ctx.strokeStyle = '#2a2a36'; ctx.strokeRect(1.5, 1.5, w - 3, h - 3);
+  }
+  function drawTuner() {
+    const { w, h, ctx } = canvasDpr(tunerCv);
+    ctx.clearRect(0, 0, w, h);
+    ctx.strokeStyle = '#2c3346'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(8, h - 4); ctx.lineTo(w - 8, h - 4); ctx.stroke();
+    if (tunerHz > 20) {
+      const names = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+      const midi = Math.round(69 + 12 * Math.log2(tunerHz / 440));
+      const cents = Math.round(1200 * Math.log2(tunerHz / (440 * Math.pow(2, (midi - 69) / 12))));
+      const note = names[((midi % 12) + 12) % 12] + (Math.floor(midi / 12) - 1);
+      tunerNote.textContent = note + ' ' + (cents >= 0 ? '+' : '') + cents + '¢';
+      const cm = Math.max(-50, Math.min(50, cents));
+      const x = w / 2 + (w / 2 - 10) * cm / 50;
+      ctx.fillStyle = Math.abs(cm) < 5 ? '#3ddc84' : '#ffd54f';
+      ctx.beginPath(); ctx.moveTo(x, h - 10); ctx.lineTo(x - 4, h - 1); ctx.lineTo(x + 4, h - 1); ctx.closePath(); ctx.fill();
+    } else {
+      tunerNote.textContent = '—';
+    }
+  }
+
   const stopMeters = startSlotMeters(kind, ch, slotIdx, host || card, (meters) => {
     grReadout.textContent = `GR ${(meters?.[0] ?? 0).toFixed(1)} dB`;
+    const inLvl = meters?.[1] ?? 0;      // input level 0..1
+    visIn += (inLvl - visIn) * 0.5;
+    tunerHz = meters?.[3] ?? 0;          // tuner Hz
+    drawInput(); drawTuner();
   });
 
   /* ---------- первый рендер ---------- */
   buildPalette();
   refreshBoard();
   renderEditor();
+  drawInput(); drawTuner();
+
+  function flash(msg) {
+    const t = el('span', 'af-flash', msg);
+    head.append(t); setTimeout(() => t.remove(), 2200);
+  }
 
   const origRemove = card.remove.bind(card);
   card.remove = () => {

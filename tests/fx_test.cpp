@@ -213,6 +213,37 @@ int main() {
         CHECK(maxGr > 3.f, "ampforge compressor must reduce gain on loud input");
     }
 
+    // Position-сортировка: порядок секций по *_position меняет звук.
+    // Gain-стадия (amp volume -24 dB) до vs после booster (dist drive).
+    {
+        auto runOrder = [&](float ampPos, float distPos) {
+            std::vector<float> v(ampparam::kNumParams, 0.f);
+            // input_gain=0 dB, amp on, dist on
+            v[ampparam::kAmpOn] = 1.f;  v[ampparam::kAmpDrive] = 0.f;
+            v[ampparam::kAmpVolume] = -24.f;   // сильно глушит
+            v[ampparam::kDistOn] = 1.f; v[ampparam::kDistDrive] = 8.f;
+            v[ampparam::kDistLevel] = 0.f;
+            v[ampparam::kAmpPosition] = ampPos;
+            v[ampparam::kDistPosition] = distPos;
+            Harness h(ampForgeDesc()); h.set(v.data());
+            std::vector<float> L(kBlock), R(kBlock);
+            float peak = 0;
+            for (int b = 0; b < 40; ++b) {
+                for (int i = 0; i < kBlock; ++i) { L[i] = R[i] = 0.5f*std::sin(2.0f*3.14159265f*200.f*(b*kBlock+i)/sr); }
+                ScParams sc{}; h.d.process(h.st.data(), L.data(), R.data(), kBlock, sc);
+                for (float x : L) peak = std::max(peak, std::fabs(x));
+            }
+            return peak;
+        };
+        // amp перед dist: amp глушит → dist усиливает ТИХИЙ сигнал (малый выход).
+        // dist перед amp: dist насыщает → amp глушит уже громкий (другой уровень).
+        const float ampFirst = runOrder(0.f, 1.f);
+        const float distFirst = runOrder(1.f, 0.f);
+        std::printf("ampforge position: ampFirst peak=%.4f distFirst peak=%.4f\n", ampFirst, distFirst);
+        CHECK(std::fabs(ampFirst - distFirst) > 0.02f,
+              "position order must change the processing result");
+    }
+
     if (failures == 0) std::printf("FX (reverb/delayfx/ampforge): all tests passed\n");
     else std::printf("FX: %d failures\n", failures);
     return failures ? 1 : 0;

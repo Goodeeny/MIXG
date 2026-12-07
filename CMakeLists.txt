@@ -124,6 +124,68 @@ if(MIXG_LSP_DSP)
         COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:mixg-lsp> "${_plugin_out}/"
         COMMENT "Копирую mixg-lsp.so в ${_plugin_out}")
 endif()
+
+# ---------- Внешний модуль Dragonfly Reverb (mixg-dragonfly.so) ----------
+# Нативное ядро Hall Reverb на встроенных исходниках freeverb (Teru
+# Kamogashira, GPL-2+) из Dragonfly Reverb (GPL-3+, порт DSP.cpp).
+# Sources склонированы в extern/dragonfly-reverb (см. tools/fetch_dragonfly.sh).
+set(_df "${CMAKE_CURRENT_SOURCE_DIR}/extern/dragonfly-reverb")
+if(EXISTS "${_df}/common/freeverb/earlyref.cpp")
+    set(_dfv "${_df}/common/freeverb")
+    add_library(mixg-dragonfly MODULE
+        plugins/dragonfly/DragonflyModule.cpp
+        src/dsp/DragonflyHall.cpp
+        ${_dfv}/allpass.cpp
+        ${_dfv}/biquad.cpp
+        ${_dfv}/comb.cpp
+        ${_dfv}/delay.cpp
+        ${_dfv}/delayline.cpp
+        ${_dfv}/earlyref.cpp
+        ${_dfv}/efilter.cpp
+        ${_dfv}/nrev.cpp
+        ${_dfv}/nrevb.cpp
+        ${_dfv}/progenitor.cpp
+        ${_dfv}/progenitor2.cpp
+        ${_dfv}/revbase.cpp
+        ${_dfv}/slot.cpp
+        ${_dfv}/strev.cpp
+        ${_dfv}/utils.cpp
+        ${_dfv}/zrev.cpp
+        ${_dfv}/zrev2.cpp
+    )
+    target_include_directories(mixg-dragonfly PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
+        ${_df}/common)
+    # freeverb использует C++ (искл./RTTI не запрещаем). LIBFV3_FLOAT — тип
+    # float (как в Makefile Dragonfly). Устаревшие throw(std::bad_alloc)
+    # в headers вычищены (см. tools/fetch_dragonfly.sh / патч), чтобы шло
+    # на C++17.
+    target_compile_definitions(mixg-dragonfly PRIVATE LIBFV3_FLOAT)
+    target_compile_options(mixg-dragonfly PRIVATE -O3 -Wall -Wno-unused-parameter -fpermissive)
+    set_target_properties(mixg-dragonfly PROPERTIES PREFIX "" OUTPUT_NAME "mixg-dragonfly")
+    set(_plugin_out2 "${CMAKE_BINARY_DIR}/plugins")
+    add_custom_command(TARGET mixg-dragonfly POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${_plugin_out2}"
+        COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:mixg-dragonfly> "${_plugin_out2}/"
+        COMMENT "Копирую mixg-dragonfly.so в ${_plugin_out2}")
+    message(STATUS "MIX.G: Dragonfly Reverb включён")
+
+    # Тест ядра Hall: импульс → есть реверб-хвост, стабильно (не тишина/NaN).
+    add_executable(mixg_dfhall_test tests/dragonfly_hall_test.cpp src/dsp/DragonflyHall.cpp
+        ${_dfv}/allpass.cpp ${_dfv}/biquad.cpp ${_dfv}/comb.cpp ${_dfv}/delay.cpp
+        ${_dfv}/delayline.cpp ${_dfv}/earlyref.cpp ${_dfv}/efilter.cpp ${_dfv}/nrev.cpp
+        ${_dfv}/nrevb.cpp ${_dfv}/progenitor.cpp ${_dfv}/progenitor2.cpp ${_dfv}/revbase.cpp
+        ${_dfv}/slot.cpp ${_dfv}/strev.cpp ${_dfv}/utils.cpp ${_dfv}/zrev.cpp ${_dfv}/zrev2.cpp)
+    target_link_libraries(mixg_dfhall_test PRIVATE mixg_rt pthread)
+    target_include_directories(mixg_dfhall_test PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src ${CMAKE_CURRENT_SOURCE_DIR}/include ${_df}/common)
+    target_compile_definitions(mixg_dfhall_test PRIVATE LIBFV3_FLOAT)
+    target_compile_options(mixg_dfhall_test PRIVATE -O2 -fpermissive)
+    add_test(NAME mixg_dfhall_test COMMAND mixg_dfhall_test)
+else()
+    message(STATUS "MIX.G: Dragonfly Reverb пропущен (нет extern/dragonfly-reverb; sh tools/fetch_dragonfly.sh)")
+endif()
 target_compile_options(mixg_rt PRIVATE
     -fno-exceptions
     -fno-rtti
@@ -155,6 +217,9 @@ target_compile_options(mixg PRIVATE -Wall -Wextra -Wno-unused-parameter)
 # со старым KernelDesc и модуль с новым (иначе n_plots/desc читаются мимо).
 if(TARGET mixg-lsp)
     add_dependencies(mixg mixg-lsp)
+endif()
+if(TARGET mixg-dragonfly)
+    add_dependencies(mixg mixg-dragonfly)
 endif()
 # Явная зависимость ИСХОДНИКОВ движка от заголовка ABI: при его изменении
 # (смена layout KernelDesc/ParamDesc → бамп ABI) гарантированно пересобираем

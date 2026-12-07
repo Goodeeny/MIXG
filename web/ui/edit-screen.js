@@ -21,6 +21,7 @@ import { renderAmpForge } from './native-ampforge.js';
 import { renderLsp } from './native-lsp.js';
 import { renderLspEq } from './native-lspeq.js';
 import { renderLspGraphicEq } from './native-lspgeq.js';
+import { renderDragonfly } from './native-dragonfly.js';
 import { makeKnob } from './native-controls.js';
 
 const el = (tag, cls, html) => {
@@ -829,6 +830,22 @@ export function renderEditScreen({
               onBypass: onSlotToggleBypass ? on => onSlotToggleBypass(slotIdx, on) : null,
               bypass: !!slot.bypass, kind: kindCode, ch: item.id, slotIdx, host: holder,
               label: labels[slot.type] || 'LSP', type: slot.type }));
+          })
+          .catch(() => { holder.innerHTML = ''; holder.appendChild(simpleNative()); });
+      } else if (slot.type === 'dfhall') {
+        const holder = el('div', 'native-wrap');
+        holder.appendChild(el('div', 'clap-loading', 'Загрузка параметров…'));
+        pane.appendChild(holder);
+        const setParam = (idx, v) => onSlotParam?.(item, slotIdx, idx, v);
+        Promise.resolve(clapParamLoader ? clapParamLoader(item, slotIdx, itemKind) : [])
+          .then((list) => {
+            if (!holder.isConnected) return;
+            holder.innerHTML = '';
+            const params = (list || []).map(p => ({ ...p, value: p.value ?? p.def }));
+            holder.appendChild(renderDragonfly({ params, setParam,
+              onBypass: onSlotToggleBypass ? on => onSlotToggleBypass(slotIdx, on) : null,
+              bypass: !!slot.bypass, kind: itemKind, ch: item.id, slotIdx, host: holder,
+              label: 'Dragonfly Reverb' }));
           })
           .catch(() => { holder.innerHTML = ''; holder.appendChild(simpleNative()); });
       } else if (slot.type === 'eq8' || slot.type === 'gate' || slot.type === 'ampforge') {

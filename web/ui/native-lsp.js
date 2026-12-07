@@ -39,16 +39,22 @@ export function renderLsp({ params, setParam, onBypass, bypass, kind, ch, slotId
   head.append(brand, name, tag, bypassBtn);
   card.append(head);
 
-  // Основная зона: график слева + GR-метр справа.
+  // Основная зона: слева — график (transfer) + огибающая, справа — GR-метр.
   const main = el('div', 'lsp-main');
+  const leftCol = el('div', 'lsp-leftcol');
   const plotBox = el('div', 'lsp-plot');
   const plotCv = el('canvas', 'lsp-plot-cv');
   plotBox.append(plotCv);
+  // Панель огибающей (capture): история env/GR ядра.
+  const envBox = el('div', 'lsp-env');
+  const envCv = el('canvas', 'lsp-env-cv');
+  envBox.append(el('div', 'lsp-env-cap', 'ENV'), envCv);
+  leftCol.append(plotBox, envBox);
   const meterBox = el('div', 'lsp-meter');
   const meterCv = el('canvas', 'lsp-meter-cv');
   const meterVal = el('div', 'lsp-meter-val', '0.0 dB');
   meterBox.append(el('div', 'lsp-meter-cap', 'GR'), meterCv, meterVal);
-  main.append(plotBox, meterBox);
+  main.append(leftCol, meterBox);
   card.append(main);
 
   // Сетка ручек.
@@ -117,6 +123,27 @@ export function renderLsp({ params, setParam, onBypass, bypass, kind, ch, slotId
     meterVal.textContent = gr.toFixed(1) + ' dB';
   };
 
+  // ---- Огибающая (capture): история env/GR ядра ----
+  let envData = [];
+  const drawEnv = () => {
+    const { w, h, ctx } = canvasDpr(envCv);
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = '#0b0d12'; ctx.fillRect(0, 0, w, h);
+    // Шкала dB: −60..+6 (env), сетка по 12 дБ.
+    const top = 6, bot = -60;
+    const Y = db => h - ((Math.max(bot, Math.min(top, db)) - bot) / (top - bot)) * h;
+    ctx.strokeStyle = '#151a22'; ctx.lineWidth = 1;
+    for (let db = bot; db <= top; db += 12) { const y = Y(db); ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
+    if (!envData.length) return;
+    const n = envData.length;
+    const X = i => (i / (n - 1)) * w;
+    ctx.beginPath();
+    envData.forEach((d, i) => { const px = X(i), py = Y(d); i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); });
+    ctx.strokeStyle = '#3ddc84'; ctx.lineWidth = 1.6; ctx.stroke();
+    ctx.lineTo(w, h); ctx.lineTo(0, h); ctx.closePath();
+    ctx.fillStyle = 'rgba(61,220,132,0.10)'; ctx.fill();
+  };
+
   // Загрузка описаний графиков (один раз), затем данных — поллинг.
   const loadPlots = async () => {
     try {
@@ -133,7 +160,7 @@ export function renderLsp({ params, setParam, onBypass, bypass, kind, ch, slotId
     } catch { drawPlot(); }
   };
 
-  let alive = true, tPlot = 0, tMeter = 0, wasConnected = false;
+  let alive = true, tPlot = 0, tMeter = 0, tEnv = 0, wasConnected = false;
   const pollMeter = async () => {
     if (!alive) return;
     if (card.isConnected) wasConnected = true;
@@ -145,6 +172,16 @@ export function renderLsp({ params, setParam, onBypass, bypass, kind, ch, slotId
       drawMeter();
     } catch { /* ignore */ }
     if (alive) tMeter = setTimeout(pollMeter, 90);
+  };
+  const pollEnv = async () => {
+    if (!alive) return;
+    if (card.isConnected) wasConnected = true;
+    else if (wasConnected) { alive = false; return; }
+    try {
+      const r = await api.slotCapture(kind, ch, slotIdx, 512);
+      if (r?.data?.length) { envData = r.data; drawEnv(); }
+    } catch { /* нет capture — гейт без огибающей */ }
+    if (alive) tEnv = setTimeout(pollEnv, 120);
   };
   const refreshPlot = async () => {
     if (!alive) return;
@@ -161,10 +198,12 @@ export function renderLsp({ params, setParam, onBypass, bypass, kind, ch, slotId
 
   loadPlots();
   drawMeter();
+  drawEnv();
   tMeter = setTimeout(pollMeter, 30);
-  tPlot = setTimeout(refreshPlot, 30);
+  tEnv   = setTimeout(pollEnv, 30);
+  tPlot  = setTimeout(refreshPlot, 30);
 
   const origRemove = card.remove.bind(card);
-  card.remove = () => { alive = false; clearTimeout(tMeter); clearTimeout(tPlot); origRemove(); };
+  card.remove = () => { alive = false; clearTimeout(tMeter); clearTimeout(tEnv); clearTimeout(tPlot); origRemove(); };
   return card;
 }

@@ -745,10 +745,17 @@ body.gesturing .props-panel{pointer-events:none;opacity:.85}
 .lsp-card .lsp-brand{font:800 12px 'Segoe UI';letter-spacing:.04em;color:var(--a2);
   padding:2px 8px;border:1px solid var(--edge);border-radius:6px;background:var(--panel2)}
 .lsp-main{display:grid;grid-template-columns:1fr 56px;gap:10px;align-items:stretch;
-  height:clamp(160px,34vh,280px)}
-.lsp-plot{position:relative;min-height:0;background:#0b0d12;border:1px solid var(--edge);
+  height:clamp(180px,40vh,340px);overflow:hidden}
+.lsp-main > *{min-height:0;min-width:0}
+.lsp-leftcol{display:flex;flex-direction:column;gap:6px;min-width:0;min-height:0;height:100%;overflow:hidden}
+.lsp-plot{position:relative;flex:1 1 auto;min-height:0;background:#0b0d12;border:1px solid var(--edge);
   border-radius:8px;overflow:hidden}
 .lsp-plot-cv{display:block;width:100%;height:100%}
+.lsp-env{position:relative;flex:0 0 34%;min-height:0;max-height:120px;background:#0b0d12;border:1px solid var(--edge);
+  border-radius:8px;overflow:hidden;padding:0}
+.lsp-env-cv{display:block;width:100%;height:100%}
+.lsp-env-cap{position:absolute;top:2px;left:5px;z-index:1;font:700 9px 'Segoe UI';
+  letter-spacing:.08em;color:var(--faint);pointer-events:none}
 .lsp-meter{display:flex;flex-direction:column;align-items:center;gap:4px}
 .lsp-meter-cap{font:700 9px 'Segoe UI';letter-spacing:.08em;color:var(--faint)}
 .lsp-meter-cv{width:100%;flex:1 1 auto;min-height:0;border-radius:4px}

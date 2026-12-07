@@ -44,6 +44,10 @@ struct State {
     float* env  = nullptr;
     int    cap  = 0;
 
+    // История огибающей (dB) для capture/графика в UI (ring).
+    float hist[512] = {0};
+    int   histPos = 0;
+
     float meterGr = 0, meterEnv = -120, meterOpen = 0;
 };
 
@@ -71,16 +75,30 @@ bool init(void* st, int sr) {
 }
 
 void pushSettings(State& s) {
-    using GP = ::lsp::dspu::Gate;
-    (void)sizeof(GP);
-    // Кривые в линейной амплитуде (LSP внутренне — линейно).
-    const float thrLin  = dbLin(s.thrDb);
-    const float hystLin = dbLin(s.hystThrDb);
-    s.gate->set_open_threshold(thrLin);
-    s.gate->set_close_threshold(hystLin);
-    // зона: доля от порога (fZone), LSP ждёт коэффициент 0..1
-    s.gate->set_open_zone(std::clamp(dbLin(s.zoneDb), 0.0001f, 1.0f));
-    s.gate->set_close_zone(std::clamp(dbLin(s.hystZoneDb), 0.0001f, 1.0f));
+    // ВАЖНО (защита от livelock внутри LSP Gate::process): процесс разбивает
+    // поток по пересечению knee-порогов двух кривых (open-кривая 0, close-кривая 1).
+    // Если e одновременно > curve0.end(=openThr) и < curve1.start(=closeThr*closeZone),
+    // внутренний while не продвигает curr_i и переключает кривые туда-обратно —
+    // бесконечный цикл (RT-поток вешается на 100% CPU). Инвариант, исключающий
+    // перекрытие: closeThr*closeZone <= openThr (гейт закрывается НИЖЕ, чем
+    // открывается). Обеспечиваем его здесь — иначе ядро опасно для лайва.
+    const float thrDb     = s.thrDb;                          // open threshold
+    const float openZone  = std::clamp(dbLin(s.zoneDb),     0.0001f, 1.0f);
+    float       closeZone = std::clamp(dbLin(s.hystZoneDb), 0.0001f, 1.0f);
+    // close threshold не должен превышать open threshold.
+    float hystDb = std::min(s.hystThrDb, thrDb);
+    const float openLin  = dbLin(thrDb);
+    float       closeLin = dbLin(hystDb);
+    // Гарантируем closeLin*closeZone <= openLin (пересечение пусто).
+    // Если closeLin*closeZone > openLin — уменьшаем closeZone (сжимаем knee).
+    if (closeLin * closeZone > openLin && closeLin > 0.f) {
+        closeZone = std::max(0.0001f, openLin / closeLin * 0.999f);
+    }
+
+    s.gate->set_open_threshold(openLin);
+    s.gate->set_close_threshold(closeLin);
+    s.gate->set_open_zone(openZone);
+    s.gate->set_close_zone(closeZone);
     // reduction — линейный gain <=1 (подавление)
     s.gate->set_reduction(dbLin(s.reductionDb));
     s.gate->set_timings(normMs(s.attackN), normMs(s.releaseN));
@@ -134,18 +152,26 @@ void process(void* st, float* L, float* R, PFrames frames, const ScParams& sc) {
         const float m = (sc.active && sc.buffer ? sc.buffer[i] * sc.keyGain : (L[i] + R[i]) * 0.5f) * inGain;
         s.env[i] = m;
     }
-    // LSP Gate: gain на каждый сэмпл по ключу, плюс огибающая.
+    // LSP Gate: gain на каждый сэмпл по ключу, плюс огибающая (env).
     s.gate->process(s.gain, s.env, s.env, n);
 
-    float minG = 1.f;
+    float minG = 1.f, maxEnv = 0.f;
+    bool anyOpen = false;
     for (int i = 0; i < n; ++i) {
         const float g = s.gain[i];
         if (g < minG) minG = g;
+        if (s.env[i] > maxEnv) maxEnv = s.env[i];
+        if (g > 0.9f) anyOpen = true;          // >-0.9 dB — гейт открыт
         const float wet = g * mk;
         L[i] = (L[i] * inGain) * dg + (L[i] * inGain) * wet * won;
         R[i] = (R[i] * inGain) * dg + (R[i] * inGain) * wet * won;
     }
-    s.meterGr = linDb(std::max(minG, 1e-6f));
+    s.meterGr   = linDb(std::max(minG, 1e-6f));
+    s.meterEnv  = linDb(std::max(maxEnv, 1e-6f));   // dB огибающей входа
+    s.meterOpen = anyOpen ? 1.f : 0.f;
+    // Записываем пик огибающей блока в ring-историю (для capture в UI).
+    s.hist[s.histPos] = s.meterEnv;
+    s.histPos = (s.histPos + 1) & 511;
 }
 
 int latency(const void*) { return 0; }
@@ -161,33 +187,25 @@ float meter(const void* st, int idx) {
 }
 
 // График 0 — кривая переноса гейта (вход dB → выход dB).
-// Идеальная аппроксимация: ниже порога — подавление reductionDb; в окне
-// [thr, thr+zone] — плавный переход; выше — прозрачно (0 dB).
+// Используем РЕАЛЬНУЮ кривую Gate::curve() (как LSP UI): curve(inLin)
+// возвращает выходной уровень (линейно). Строим по лог-сетке -60..0 dB.
 bool plot(const void* st, int idx, float* out, int count) {
-    const auto& s = *static_cast<const State*>(st);
-    if (idx != 0 || count <= 0) return false;
-    const float thr = s.thrDb;
-    const float zone = std::max(0.01f, s.zoneDb);           // ширина перехода, дБ
-    const float red = s.reductionDb;                         // <=0
+    auto& s = *const_cast<State*>(static_cast<const State*>(st));
+    if (!s.gate || idx != 0 || count <= 0) return false;
     for (int i = 0; i < count; ++i) {
         const float inDb = -60.f + 60.f * (static_cast<float>(i) / (count - 1));
-        float gainDb;
-        if (inDb <= thr)               gainDb = red;
-        else if (inDb >= thr + zone)   gainDb = 0.f;
-        else                           gainDb = red * (1.f - (inDb - thr) / zone);
-        out[i] = inDb + gainDb;
+        const float inLin = std::pow(10.f, inDb * 0.05f);
+        const float c = s.gate->curve(inLin, false);   // выход (линейно)
+        out[i] = linDb(std::max(c, 1e-6f));
     }
     return true;
 }
 
-// Снимок огибающей (env, dB) — для живого графика входа гейта.
+// Снимок истории огибающей (dB) — для живого графика входа гейта.
 int capture(const void* st, float* out, int max) {
     const auto& s = *static_cast<const State*>(st);
-    const int n = std::min(max, s.cap > 0 ? s.cap : 0);
-    for (int i = 0; i < n; ++i) {
-        // env хранится в линейной амплитуде — переводим в dB.
-        out[i] = linDb(std::max(s.env[i], 1e-12f));
-    }
+    const int n = std::min(max, 512);
+    for (int i = 0; i < n; ++i) out[i] = s.hist[(s.histPos + i) & 511];
     return n;
 }
 

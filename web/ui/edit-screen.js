@@ -20,6 +20,7 @@ import { renderGate } from './native-gate.js';
 import { renderAmpForge } from './native-ampforge.js';
 import { renderLsp } from './native-lsp.js';
 import { renderLspEq } from './native-lspeq.js';
+import { renderLspGraphicEq } from './native-lspgeq.js';
 import { makeKnob } from './native-controls.js';
 
 const el = (tag, cls, html) => {
@@ -820,8 +821,10 @@ export function renderEditScreen({
             if (!holder.isConnected) return;
             holder.innerHTML = '';
             const params = (list || []).map(p => ({ ...p, value: p.value ?? p.def }));
-            const labels = { lspgate: 'LSP Gate', lspcomp: 'LSP Compressor', lsplimiter: 'LSP Limiter', lspeq16: 'LSP Parametric EQ' };
-            const render = slot.type === 'lspeq16' ? renderLspEq : renderLsp;
+            const labels = { lspgate: 'LSP Gate', lspcomp: 'LSP Compressor', lsplimiter: 'LSP Limiter', lspeq16: 'LSP Parametric EQ', lspgeq32: 'LSP Graphic EQ' };
+            const render = slot.type === 'lspeq16' ? renderLspEq
+                         : slot.type === 'lspgeq32' ? renderLspGraphicEq
+                         : renderLsp;
             holder.appendChild(render({ params, setParam,
               onBypass: onSlotToggleBypass ? on => onSlotToggleBypass(slotIdx, on) : null,
               bypass: !!slot.bypass, kind: kindCode, ch: item.id, slotIdx, host: holder,

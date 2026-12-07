@@ -9,6 +9,7 @@
 #include "dsp/LspComp.h"
 #include "dsp/LspLimiter.h"
 #include "dsp/LspEq.h"
+#include "dsp/LspGraphicEq.h"
 
 #include <vector>
 
@@ -21,6 +22,7 @@ const std::vector<const mixg::KernelDesc*>& collect() {
         if (auto* d = mixg::dsp::lspCompDesc())    v.push_back(d);
         if (auto* d = mixg::dsp::lspLimiterDesc()) v.push_back(d);
         if (auto* d = mixg::dsp::lspEqDesc())      v.push_back(d);
+        if (auto* d = mixg::dsp::lspGraphicEqDesc()) v.push_back(d);
         return v;
     }();
     return list;

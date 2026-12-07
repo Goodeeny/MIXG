@@ -788,3 +788,15 @@ body.gesturing .props-panel{pointer-events:none;opacity:.85}
 .lsp-eq-type{font:600 11px 'Segoe UI';color:var(--txt);background:var(--raised);
   border:1px solid var(--edgeHi);border-radius:5px;padding:3px 4px;max-width:78px;outline:none}
 .lsp-eq-type option{background:var(--panel);color:var(--txt)}
+
+/* ---- LSP Graphic EQ x32: 32 вертикальных ползунка под АЧХ ---- */
+.lsp-geq-sliders{display:flex;gap:2px;align-items:flex-end;width:100%;max-width:560px;
+  height:clamp(120px,22vh,180px);padding:6px;background:var(--panel2);
+  border:1px solid var(--edge);border-radius:8px;overflow:hidden}
+.lsp-geq-col{flex:1 1 0;display:flex;flex-direction:column;align-items:center;gap:3px;min-width:0;height:100%}
+.lsp-geq-track{position:relative;flex:1 1 auto;width:100%;max-width:14px;background:#0b0d12;
+  border:1px solid var(--edge);border-radius:3px;cursor:ns-resize;touch-action:none}
+.lsp-geq-fill{position:absolute;left:1px;right:1px;background:rgba(79,195,247,0.55)}
+.lsp-geq-thumb{position:absolute;left:-2px;right:-2px;height:5px;border-radius:2px;
+  background:var(--txt);box-shadow:0 0 4px rgba(0,0,0,.6)}
+.lsp-geq-cap{font:600 8px ui-monospace,monospace;color:var(--faint);white-space:nowrap}

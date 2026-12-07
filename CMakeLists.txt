@@ -103,6 +103,7 @@ if(MIXG_LSP_DSP)
         src/dsp/LspComp.cpp
         src/dsp/LspLimiter.cpp
         src/dsp/LspEq.cpp
+        src/dsp/LspGraphicEq.cpp
     )
     target_include_directories(mixg-lsp PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/src

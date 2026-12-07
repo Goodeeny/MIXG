@@ -196,6 +196,44 @@ if(EXISTS "${_df}/common/freeverb/earlyref.cpp")
 else()
     message(STATUS "MIX.G: Dragonfly Reverb пропущен (нет extern/dragonfly-reverb; sh tools/fetch_dragonfly.sh)")
 endif()
+
+# ---------- Внешний модуль Calf (mixg-calf.so) ----------
+# Нативные ядра Chorus (multichorus) и Phaser (simple_phaser) на реальном
+# DSP Calf Studio Gear (LGPL-2.1+). Только header-only DSP-классы, без GUI.
+# Sources склонированы в extern/calf (см. tools/fetch_calf.sh).
+set(_calf "${CMAKE_CURRENT_SOURCE_DIR}/extern/calf/src")
+if(EXISTS "${_calf}/calf/multichorus.h")
+    add_library(mixg-calf MODULE
+        plugins/calf/CalfModule.cpp
+        src/dsp/CalfChorus.cpp
+        src/dsp/CalfPhaser.cpp)
+    target_include_directories(mixg-calf PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/plugins/calf
+        ${_calf})
+    target_compile_definitions(mixg-calf PRIVATE MIXG_HAVE_CALF_DSP=1)
+    # Calf — старый C++ (не exception-safe местами), -fpermissive как для Dragonfly.
+    target_compile_options(mixg-calf PRIVATE -O3 -Wall -Wno-unused-parameter -fpermissive -Wno-error)
+    set_target_properties(mixg-calf PROPERTIES PREFIX "" OUTPUT_NAME "mixg-calf")
+    set(_plugin_out3 "${CMAKE_BINARY_DIR}/plugins")
+    add_custom_command(TARGET mixg-calf POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${_plugin_out3}"
+        COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:mixg-calf> "${_plugin_out3}/"
+        COMMENT "Копирую mixg-calf.so в ${_plugin_out3}")
+
+    add_executable(mixg_calf_test tests/calf_chorus_phaser_test.cpp
+        src/dsp/CalfChorus.cpp src/dsp/CalfPhaser.cpp)
+    target_link_libraries(mixg_calf_test PRIVATE mixg_rt pthread)
+    target_include_directories(mixg_calf_test PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src ${CMAKE_CURRENT_SOURCE_DIR}/include ${CMAKE_CURRENT_SOURCE_DIR}/plugins/calf ${_calf})
+    target_compile_definitions(mixg_calf_test PRIVATE MIXG_HAVE_CALF_DSP=1)
+    target_compile_options(mixg_calf_test PRIVATE -O2 -fpermissive -Wno-error)
+    add_test(NAME mixg_calf_test COMMAND mixg_calf_test)
+    message(STATUS "MIX.G: Calf Chorus/Phaser включён")
+else()
+    message(STATUS "MIX.G: Calf пропущен (нет extern/calf; sh tools/fetch_calf.sh)")
+endif()
 target_compile_options(mixg_rt PRIVATE
     -fno-exceptions
     -fno-rtti
@@ -230,6 +268,9 @@ if(TARGET mixg-lsp)
 endif()
 if(TARGET mixg-dragonfly)
     add_dependencies(mixg mixg-dragonfly)
+endif()
+if(TARGET mixg-calf)
+    add_dependencies(mixg mixg-calf)
 endif()
 # Явная зависимость ИСХОДНИКОВ движка от заголовка ABI: при его изменении
 # (смена layout KernelDesc/ParamDesc → бамп ABI) гарантированно пересобираем

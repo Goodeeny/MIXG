@@ -85,6 +85,8 @@ const char* humanNameFor(const char* type) {
     if (!std::strcmp(type, "dfroom"))     return "Dragonfly Room Reverb";
     if (!std::strcmp(type, "dfearly"))    return "Dragonfly Early Reflections";
     if (!std::strcmp(type, "dfplate"))    return "Dragonfly Plate Reverb";
+    if (!std::strcmp(type, "calfchorus")) return "Calf Chorus";
+    if (!std::strcmp(type, "calfphaser")) return "Calf Phaser";
     return type;
 }
 

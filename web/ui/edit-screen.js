@@ -811,8 +811,9 @@ export function renderEditScreen({
           onParam: onSlotParam ? (idx, v) => onSlotParam(item, slotIdx, idx, v) : null,
           onBypass: onSlotToggleBypass ? on => onSlotToggleBypass(slotIdx, on) : null
         }));
-      } else if (slot.type.startsWith('lsp')) {
-        // LSP-ядра (Gate/Comp/Limiter/EQ/…): общий экран с графиком и GR-метром.
+      } else if (slot.type.startsWith('lsp') || slot.type.startsWith('calf')) {
+        // LSP/Calf-ядра (Gate/Comp/Limiter/EQ/Chorus/Phaser/…): общий экран с
+        // ручками по реальным параметрам, графиком и (у LSP) GR-метром.
         const holder = el('div', 'native-wrap');
         holder.appendChild(el('div', 'clap-loading', 'Загрузка параметров…'));
         pane.appendChild(holder);
@@ -823,7 +824,7 @@ export function renderEditScreen({
             if (!holder.isConnected) return;
             holder.innerHTML = '';
             const params = (list || []).map(p => ({ ...p, value: p.value ?? p.def }));
-            const labels = { lspgate: 'LSP Gate', lspcomp: 'LSP Compressor', lsplimiter: 'LSP Limiter', lspeq16: 'LSP Parametric EQ', lspgeq32: 'LSP Graphic EQ', lspmbcomp: 'LSP Multiband Comp', lspdeesser: 'LSP De-esser' };
+            const labels = { lspgate: 'LSP Gate', lspcomp: 'LSP Compressor', lsplimiter: 'LSP Limiter', lspeq16: 'LSP Parametric EQ', lspgeq32: 'LSP Graphic EQ', lspmbcomp: 'LSP Multiband Comp', lspdeesser: 'LSP De-esser', calfchorus: 'Calf Chorus', calfphaser: 'Calf Phaser' };
             const render = slot.type === 'lspeq16' ? renderLspEq
                          : slot.type === 'lspgeq32' ? renderLspGraphicEq
                          : slot.type === 'lspmbcomp' ? renderLspMb

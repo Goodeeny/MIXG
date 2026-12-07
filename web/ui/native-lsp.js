@@ -41,7 +41,7 @@ export function renderLsp({ params, setParam, onBypass, bypass, kind, ch, slotId
   const card = el('div', 'slot-card lsp-card' + (bypass ? ' bypassed' : ''));
   // Шапка: бренд-место + имя + bypass.
   const head = el('div', 'slot-head');
-  const brand = el('span', 'lsp-brand', '◈ LSP');
+  const brand = el('span', 'lsp-brand', type.startsWith('calf') ? '◈ Calf' : '◈ LSP');
   const name = el('span', 'slot-name', label);
   const tag = el('span', 'slot-tag', 'нативный');
   const bypassBtn = el('button', 'slot-bypass' + (bypass ? ' on' : ''), 'BYPASS');

@@ -693,8 +693,12 @@ void AlsaEngine::threadMain() {
         // Выход пишется без ожидания (буфер выхода). На XR18 in/out — один
         // USB-клок, период совпадает; ждать выход раньше входа — двойное ожидание.
         snd_pcm_t* waitOn = capt_ ? capt_ : play_;
+        int64_t waitedUs = 0;
         if (waitOn) {
+            const auto tWait0 = clk::now();
             const snd_pcm_sframes_t wr = waitAndCheckI(waitOn);
+            waitedUs = std::chrono::duration_cast<std::chrono::microseconds>(
+                           clk::now() - tWait0).count();
             if (wr < 0) {
                 const int e = static_cast<int>(wr);
                 if (isFatalDeviceError(e) || recoverDevice(e) < 0) lostNow = true;
@@ -843,6 +847,25 @@ void AlsaEngine::threadMain() {
             const double budget = 1.0e6 * static_cast<double>(cfg_.period) /
                                   static_cast<double>(cfg_.rate);
             stats_.dspLoadPct = 100.0 * stats_.avgProcUs / std::max(1.0, budget);
+        }
+
+        // --- Пейсинг-предохранитель (анти busy-loop) — ТОЛЬКО для «не таймящих».
+        // На реальной карте snd_pcm_wait спит почти весь период (waitedUs≈period).
+        // У dummy/null wait возвращается мгновенно (waitedUs≈0) — тогда без
+        // сна RT-поток SCHED_FIFO крутится в busy-loop и выжигает ядро.
+        // ВАЖНО: на настоящей карте сон НЕ добавляем вообще (иначе лишний сон
+        // в duplex-цикле рассинхронизирует in/out → XR18 уходит в XRUN и
+        // recover «Device or resource busy»). Порог: ждали меньше 1/4 периода
+        // = «не таймящий» драйвер.
+        if (!lostNow) {
+            const int64_t periodUs = static_cast<int64_t>(1e6 * cfg_.period / cfg_.rate);
+            if (waitedUs < periodUs / 4) {
+                const int64_t spentUs = std::chrono::duration_cast<std::chrono::microseconds>(
+                    clk::now() - tRead0).count();
+                const int64_t remainUs = periodUs - spentUs;
+                if (remainUs > 0)
+                    std::this_thread::sleep_for(std::chrono::microseconds(remainUs));
+            }
         }
 
         if (lostNow) markLost();

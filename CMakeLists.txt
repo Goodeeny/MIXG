@@ -35,7 +35,6 @@ add_library(mixg_rt STATIC
     src/dsp/Delay.cpp
     src/dsp/DelayFx.cpp
     src/dsp/Reverb.cpp
-    src/dsp/AmpForge.cpp
     src/dsp/Generator.cpp
     src/plan/Plan.cpp
     src/plan/StripRun.cpp
@@ -55,6 +54,7 @@ add_library(mixg_rt STATIC
 )
 target_include_directories(mixg_rt
     PUBLIC  ${CMAKE_CURRENT_SOURCE_DIR}/src
+            ${CMAKE_CURRENT_SOURCE_DIR}/include
     PRIVATE ${PIPEWIRE_INCLUDE_DIRS}
             ${ALSA_INCLUDE_DIRS}
             ${CMAKE_CURRENT_SOURCE_DIR}/extern/clap/include
@@ -91,6 +91,148 @@ if(MIXG_LSP_DSP)
     target_link_libraries(mixg_rt PUBLIC
         "${_lspu_lib}" sndfile expat)
     message(STATUS "MIXG: LSP DSP включён (${_lspu_lib})")
+
+    # ---------- Внешний модуль LSP-плагинов (mixg-lsp.so) ----------
+    # Нативные ядра Gate/Compressor/Limiter на реальном lsp-dsp-units.
+    # Загружается движком через ABI (include/mixg_plugin.h) наравне со
+    # встроенными. Без -fno-rtti/-fno-exceptions: LSP может использовать
+    # RTTI/исключения внутри своей библиотеки.
+    add_library(mixg-lsp MODULE
+        plugins/lsp/LspModule.cpp
+        src/dsp/LspGate.cpp
+        src/dsp/LspComp.cpp
+        src/dsp/LspLimiter.cpp
+        src/dsp/LspEq.cpp
+        src/dsp/LspGraphicEq.cpp
+        src/dsp/LspMbComp.cpp
+        src/dsp/LspDeEsser.cpp
+    )
+    target_include_directories(mixg-lsp PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
+        "${_lspu}/modules/lsp-common-lib/include"
+        "${_lspu}/modules/lsp-dsp-lib/include"
+        "${_lspu}/include")
+    target_compile_definitions(mixg-lsp PRIVATE MIXG_HAVE_LSP_DSP=1)
+    target_compile_options(mixg-lsp PRIVATE -O3 -Wall -Wno-unused-parameter)
+    # PIE/visibility: экспорт C-функций — default видимость (см. LspModule.cpp).
+    set_target_properties(mixg-lsp PROPERTIES PREFIX "" OUTPUT_NAME "mixg-lsp")
+    target_link_libraries(mixg-lsp PRIVATE "${_lspu_lib}" sndfile expat)
+
+    # Копируем модуль в build/plugins/ (рядом с бинарём ищем его в рантайме).
+    set(_plugin_out "${CMAKE_BINARY_DIR}/plugins")
+    add_custom_command(TARGET mixg-lsp POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${_plugin_out}"
+        COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:mixg-lsp> "${_plugin_out}/"
+        COMMENT "Копирую mixg-lsp.so в ${_plugin_out}")
+endif()
+
+# ---------- Внешний модуль Dragonfly Reverb (mixg-dragonfly.so) ----------
+# Нативное ядро Hall Reverb на встроенных исходниках freeverb (Teru
+# Kamogashira, GPL-2+) из Dragonfly Reverb (GPL-3+, порт DSP.cpp).
+# Sources склонированы в extern/dragonfly-reverb (см. tools/fetch_dragonfly.sh).
+set(_df "${CMAKE_CURRENT_SOURCE_DIR}/extern/dragonfly-reverb")
+if(EXISTS "${_df}/common/freeverb/earlyref.cpp")
+    set(_dfv "${_df}/common/freeverb")
+    add_library(mixg-dragonfly MODULE
+        plugins/dragonfly/DragonflyModule.cpp
+        src/dsp/DragonflyHall.cpp
+        src/dsp/DragonflyRoom.cpp
+        src/dsp/DragonflyEarly.cpp
+        src/dsp/DragonflyPlate.cpp
+        plugins/dragonfly/plate/DSP.cpp
+        ${_dfv}/allpass.cpp
+        ${_dfv}/biquad.cpp
+        ${_dfv}/comb.cpp
+        ${_dfv}/delay.cpp
+        ${_dfv}/delayline.cpp
+        ${_dfv}/earlyref.cpp
+        ${_dfv}/efilter.cpp
+        ${_dfv}/nrev.cpp
+        ${_dfv}/nrevb.cpp
+        ${_dfv}/progenitor.cpp
+        ${_dfv}/progenitor2.cpp
+        ${_dfv}/revbase.cpp
+        ${_dfv}/slot.cpp
+        ${_dfv}/strev.cpp
+        ${_dfv}/utils.cpp
+        ${_dfv}/zrev.cpp
+        ${_dfv}/zrev2.cpp
+    )
+    target_include_directories(mixg-dragonfly PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/plugins/dragonfly/plate
+        ${_df}/common)
+    # freeverb использует C++ (искл./RTTI не запрещаем). LIBFV3_FLOAT — тип
+    # float (как в Makefile Dragonfly). Устаревшие throw(std::bad_alloc)
+    # в headers вычищены (см. tools/fetch_dragonfly.sh / патч), чтобы шло
+    # на C++17.
+    target_compile_definitions(mixg-dragonfly PRIVATE LIBFV3_FLOAT)
+    target_compile_options(mixg-dragonfly PRIVATE -O3 -Wall -Wno-unused-parameter -fpermissive)
+    set_target_properties(mixg-dragonfly PROPERTIES PREFIX "" OUTPUT_NAME "mixg-dragonfly")
+    set(_plugin_out2 "${CMAKE_BINARY_DIR}/plugins")
+    add_custom_command(TARGET mixg-dragonfly POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${_plugin_out2}"
+        COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:mixg-dragonfly> "${_plugin_out2}/"
+        COMMENT "Копирую mixg-dragonfly.so в ${_plugin_out2}")
+    message(STATUS "MIX.G: Dragonfly Reverb включён")
+
+    # Тест ядра Hall: импульс → есть реверб-хвост, стабильно (не тишина/NaN).
+    add_executable(mixg_dfhall_test tests/dragonfly_hall_test.cpp src/dsp/DragonflyHall.cpp
+        src/dsp/DragonflyRoom.cpp src/dsp/DragonflyEarly.cpp src/dsp/DragonflyPlate.cpp
+        plugins/dragonfly/plate/DSP.cpp
+        ${_dfv}/allpass.cpp ${_dfv}/biquad.cpp ${_dfv}/comb.cpp ${_dfv}/delay.cpp
+        ${_dfv}/delayline.cpp ${_dfv}/earlyref.cpp ${_dfv}/efilter.cpp ${_dfv}/nrev.cpp
+        ${_dfv}/nrevb.cpp ${_dfv}/progenitor.cpp ${_dfv}/progenitor2.cpp ${_dfv}/revbase.cpp
+        ${_dfv}/slot.cpp ${_dfv}/strev.cpp ${_dfv}/utils.cpp ${_dfv}/zrev.cpp ${_dfv}/zrev2.cpp)
+    target_link_libraries(mixg_dfhall_test PRIVATE mixg_rt pthread)
+    target_include_directories(mixg_dfhall_test PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src ${CMAKE_CURRENT_SOURCE_DIR}/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/plugins/dragonfly/plate ${_df}/common)
+    target_compile_definitions(mixg_dfhall_test PRIVATE LIBFV3_FLOAT)
+    target_compile_options(mixg_dfhall_test PRIVATE -O2 -fpermissive)
+    add_test(NAME mixg_dfhall_test COMMAND mixg_dfhall_test)
+else()
+    message(STATUS "MIX.G: Dragonfly Reverb пропущен (нет extern/dragonfly-reverb; sh tools/fetch_dragonfly.sh)")
+endif()
+
+# ---------- Внешний модуль Calf (mixg-calf.so) ----------
+# Нативные ядра Chorus (multichorus) и Phaser (simple_phaser) на реальном
+# DSP Calf Studio Gear (LGPL-2.1+). Только header-only DSP-классы, без GUI.
+# Sources склонированы в extern/calf (см. tools/fetch_calf.sh).
+set(_calf "${CMAKE_CURRENT_SOURCE_DIR}/extern/calf/src")
+if(EXISTS "${_calf}/calf/multichorus.h")
+    add_library(mixg-calf MODULE
+        plugins/calf/CalfModule.cpp
+        src/dsp/CalfChorus.cpp
+        src/dsp/CalfPhaser.cpp)
+    target_include_directories(mixg-calf PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/plugins/calf
+        ${_calf})
+    target_compile_definitions(mixg-calf PRIVATE MIXG_HAVE_CALF_DSP=1)
+    # Calf — старый C++ (не exception-safe местами), -fpermissive как для Dragonfly.
+    target_compile_options(mixg-calf PRIVATE -O3 -Wall -Wno-unused-parameter -fpermissive -Wno-error)
+    set_target_properties(mixg-calf PROPERTIES PREFIX "" OUTPUT_NAME "mixg-calf")
+    set(_plugin_out3 "${CMAKE_BINARY_DIR}/plugins")
+    add_custom_command(TARGET mixg-calf POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${_plugin_out3}"
+        COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:mixg-calf> "${_plugin_out3}/"
+        COMMENT "Копирую mixg-calf.so в ${_plugin_out3}")
+
+    add_executable(mixg_calf_test tests/calf_chorus_phaser_test.cpp
+        src/dsp/CalfChorus.cpp src/dsp/CalfPhaser.cpp)
+    target_link_libraries(mixg_calf_test PRIVATE mixg_rt pthread)
+    target_include_directories(mixg_calf_test PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src ${CMAKE_CURRENT_SOURCE_DIR}/include ${CMAKE_CURRENT_SOURCE_DIR}/plugins/calf ${_calf})
+    target_compile_definitions(mixg_calf_test PRIVATE MIXG_HAVE_CALF_DSP=1)
+    target_compile_options(mixg_calf_test PRIVATE -O2 -fpermissive -Wno-error)
+    add_test(NAME mixg_calf_test COMMAND mixg_calf_test)
+    message(STATUS "MIX.G: Calf Chorus/Phaser включён")
+else()
+    message(STATUS "MIX.G: Calf пропущен (нет extern/calf; sh tools/fetch_calf.sh)")
 endif()
 target_compile_options(mixg_rt PRIVATE
     -fno-exceptions
@@ -107,6 +249,12 @@ add_executable(mixg
     src/control/SessionStore.cpp
     src/control/EntityOps.cpp
     src/net/Api.cpp
+    src/net/ApiSession.cpp
+    src/net/ApiClapState.cpp
+    src/net/ApiPlugins.cpp
+    src/net/ApiEngine.cpp
+    src/net/ApiMixer.cpp
+    src/net/ApiFrames.cpp
 )
 target_include_directories(mixg PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src
@@ -118,6 +266,28 @@ target_include_directories(mixg PRIVATE
 )
 target_link_libraries(mixg PRIVATE mixg_rt pthread)
 target_compile_options(mixg PRIVATE -Wall -Wextra -Wno-unused-parameter)
+# Движок и внешние модули делят ABI KernelDesc (include/mixg_plugin.h).
+# Собираем модуль вместе с движком, чтобы нельзя было получить движок
+# со старым KernelDesc и модуль с новым (иначе n_plots/desc читаются мимо).
+if(TARGET mixg-lsp)
+    add_dependencies(mixg mixg-lsp)
+endif()
+if(TARGET mixg-dragonfly)
+    add_dependencies(mixg mixg-dragonfly)
+endif()
+if(TARGET mixg-calf)
+    add_dependencies(mixg mixg-calf)
+endif()
+# Явная зависимость ИСХОДНИКОВ движка от заголовка ABI: при его изменении
+# (смена layout KernelDesc/ParamDesc → бамп ABI) гарантированно пересобираем
+# движок, а не только модуль. Иначе возможен стихийный ABI-разсинхрон
+# (симптом: плагин есть, но без аудио — параметры читаются по неверным
+# смещениям).
+set_property(SOURCE src/main.cpp src/control/Session.cpp src/control/SessionStore.cpp
+                    src/control/EntityOps.cpp src/net/Api.cpp src/net/ApiSession.cpp src/net/ApiClapState.cpp src/net/ApiPlugins.cpp src/net/ApiEngine.cpp src/net/ApiMixer.cpp src/net/ApiFrames.cpp
+             APPEND PROPERTY OBJECT_DEPENDS
+             "${CMAKE_CURRENT_SOURCE_DIR}/include/mixg_plugin.h"
+             "${CMAKE_CURRENT_SOURCE_DIR}/src/dsp/Kernel.h")
 
 # ---------- Утилиты ----------
 # siggen/alsa_probe зависели от ALSA-движка: на PipeWire-ветке не собираются.
@@ -168,6 +338,12 @@ add_executable(mixg_session_test
     src/control/SessionStore.cpp
     src/control/EntityOps.cpp
     src/net/Api.cpp
+    src/net/ApiSession.cpp
+    src/net/ApiClapState.cpp
+    src/net/ApiPlugins.cpp
+    src/net/ApiEngine.cpp
+    src/net/ApiMixer.cpp
+    src/net/ApiFrames.cpp
 )
 target_link_libraries(mixg_session_test PRIVATE mixg_rt pthread)
 target_include_directories(mixg_session_test PRIVATE
@@ -185,6 +361,12 @@ add_executable(mixg_cfgmodel_test
     src/control/SessionStore.cpp
     src/control/EntityOps.cpp
     src/net/Api.cpp
+    src/net/ApiSession.cpp
+    src/net/ApiClapState.cpp
+    src/net/ApiPlugins.cpp
+    src/net/ApiEngine.cpp
+    src/net/ApiMixer.cpp
+    src/net/ApiFrames.cpp
 )
 target_link_libraries(mixg_cfgmodel_test PRIVATE mixg_rt pthread)
 target_include_directories(mixg_cfgmodel_test PRIVATE
@@ -203,6 +385,12 @@ add_executable(mixg_entityops_test
     src/control/SessionStore.cpp
     src/control/EntityOps.cpp
     src/net/Api.cpp
+    src/net/ApiSession.cpp
+    src/net/ApiClapState.cpp
+    src/net/ApiPlugins.cpp
+    src/net/ApiEngine.cpp
+    src/net/ApiMixer.cpp
+    src/net/ApiFrames.cpp
 )
 target_link_libraries(mixg_entityops_test PRIVATE mixg_rt pthread)
 target_include_directories(mixg_entityops_test PRIVATE
@@ -214,8 +402,107 @@ target_include_directories(mixg_entityops_test PRIVATE
 target_compile_options(mixg_entityops_test PRIVATE -O2 -Wall -Wextra -Wno-unused-parameter)
 add_test(NAME mixg_entityops_test COMMAND mixg_entityops_test)
 
+# ---------- Тест LSP Parametric EQ (только когда LSP DSP собран) ----------
+# Кернел LspEq.cpp не входит в mixg_rt (он в модуле mixg-lsp.so), поэтому
+# компилируем его прямо в тест и линкуем статический lsp-dsp-units.
+if(MIXG_LSP_DSP)
+    add_executable(mixg_lsp_eq_test tests/lsp_eq_test.cpp src/dsp/LspEq.cpp)
+    target_link_libraries(mixg_lsp_eq_test PRIVATE mixg_rt pthread)
+    target_include_directories(mixg_lsp_eq_test PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
+        "${_lspu}/modules/lsp-common-lib/include"
+        "${_lspu}/modules/lsp-dsp-lib/include"
+        "${_lspu}/include")
+    target_compile_definitions(mixg_lsp_eq_test PRIVATE MIXG_HAVE_LSP_DSP=1)
+    target_compile_options(mixg_lsp_eq_test PRIVATE -O2)
+    add_test(NAME mixg_lsp_eq_test COMMAND mixg_lsp_eq_test)
+
+    # Graphic EQ x32: проходит ли сигнал через ядро (не тишина).
+    add_executable(mixg_lsp_geq_test tests/lsp_geq_test.cpp src/dsp/LspGraphicEq.cpp)
+    target_link_libraries(mixg_lsp_geq_test PRIVATE mixg_rt pthread)
+    target_include_directories(mixg_lsp_geq_test PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
+        "${_lspu}/modules/lsp-common-lib/include"
+        "${_lspu}/modules/lsp-dsp-lib/include"
+        "${_lspu}/include")
+    target_compile_definitions(mixg_lsp_geq_test PRIVATE MIXG_HAVE_LSP_DSP=1)
+    target_compile_options(mixg_lsp_geq_test PRIVATE -O2)
+    add_test(NAME mixg_lsp_geq_test COMMAND mixg_lsp_geq_test)
+
+    # mono-путь не должен применять EQ дважд (регрессия нестабильности 20Гц).
+    add_executable(mixg_lsp_geq_mono_test tests/lsp_geq_mono_test.cpp src/dsp/LspGraphicEq.cpp)
+    target_link_libraries(mixg_lsp_geq_mono_test PRIVATE mixg_rt pthread)
+    target_include_directories(mixg_lsp_geq_mono_test PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
+        "${_lspu}/modules/lsp-common-lib/include"
+        "${_lspu}/modules/lsp-dsp-lib/include"
+        "${_lspu}/include")
+    target_compile_definitions(mixg_lsp_geq_mono_test PRIVATE MIXG_HAVE_LSP_DSP=1)
+    target_compile_options(mixg_lsp_geq_mono_test PRIVATE -O2)
+    add_test(NAME mixg_lsp_geq_mono_test COMMAND mixg_lsp_geq_mono_test)
+
+    # mono-путь Gate/Comp/Limiter: gain не применяется дважды.
+    add_executable(mixg_lsp_mono_test tests/lsp_mono_test.cpp
+        src/dsp/LspComp.cpp src/dsp/LspGate.cpp src/dsp/LspLimiter.cpp)
+    target_link_libraries(mixg_lsp_mono_test PRIVATE mixg_rt pthread)
+    target_include_directories(mixg_lsp_mono_test PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
+        "${_lspu}/modules/lsp-common-lib/include"
+        "${_lspu}/modules/lsp-dsp-lib/include"
+        "${_lspu}/include")
+    target_compile_definitions(mixg_lsp_mono_test PRIVATE MIXG_HAVE_LSP_DSP=1)
+    target_compile_options(mixg_lsp_mono_test PRIVATE -O2)
+    add_test(NAME mixg_lsp_mono_test COMMAND mixg_lsp_mono_test)
+
+    # Multiband Compressor: сигнал проходит, полосы сжимают, без NaN.
+    add_executable(mixg_lsp_mbcomp_test tests/lsp_mbcomp_test.cpp src/dsp/LspMbComp.cpp)
+    target_link_libraries(mixg_lsp_mbcomp_test PRIVATE mixg_rt pthread)
+    target_include_directories(mixg_lsp_mbcomp_test PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src ${CMAKE_CURRENT_SOURCE_DIR}/include
+        "${_lspu}/modules/lsp-common-lib/include" "${_lspu}/modules/lsp-dsp-lib/include" "${_lspu}/include")
+    target_compile_definitions(mixg_lsp_mbcomp_test PRIVATE MIXG_HAVE_LSP_DSP=1)
+    target_compile_options(mixg_lsp_mbcomp_test PRIVATE -O2)
+    add_test(NAME mixg_lsp_mbcomp_test COMMAND mixg_lsp_mbcomp_test)
+
+    # De-esser: ВЧ подавляется, НЧ проходит.
+    add_executable(mixg_lsp_deesser_test tests/lsp_deesser_test.cpp src/dsp/LspDeEsser.cpp)
+    target_link_libraries(mixg_lsp_deesser_test PRIVATE mixg_rt pthread)
+    target_include_directories(mixg_lsp_deesser_test PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src ${CMAKE_CURRENT_SOURCE_DIR}/include
+        "${_lspu}/modules/lsp-common-lib/include" "${_lspu}/modules/lsp-dsp-lib/include" "${_lspu}/include")
+    target_compile_definitions(mixg_lsp_deesser_test PRIVATE MIXG_HAVE_LSP_DSP=1)
+    target_compile_options(mixg_lsp_deesser_test PRIVATE -O2)
+    add_test(NAME mixg_lsp_deesser_test COMMAND mixg_lsp_deesser_test)
+
+    # Регрессия зависания LSP Gate (livelock при перевёрнутых порогах).
+    add_executable(mixg_lsp_gate_hang_test tests/lsp_gate_hang_test.cpp src/dsp/LspGate.cpp)
+    target_link_libraries(mixg_lsp_gate_hang_test PRIVATE mixg_rt pthread)
+    target_include_directories(mixg_lsp_gate_hang_test PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
+        "${_lspu}/modules/lsp-common-lib/include"
+        "${_lspu}/modules/lsp-dsp-lib/include"
+        "${_lspu}/include")
+    target_compile_definitions(mixg_lsp_gate_hang_test PRIVATE MIXG_HAVE_LSP_DSP=1)
+    target_compile_options(mixg_lsp_gate_hang_test PRIVATE -O2)
+    add_test(NAME mixg_lsp_gate_hang_test COMMAND mixg_lsp_gate_hang_test)
+    set_tests_properties(mixg_lsp_gate_hang_test PROPERTIES TIMEOUT 30)
+endif()
+
 # UI-модули должны парситься. Ошибка в одном .js даёт пустой экран, который
 # внешне неотличим от упавшего сервера — проверяем headless-браузером.
 add_test(NAME mixg_ui_check
          COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui_check.sh)
 set_tests_properties(mixg_ui_check PROPERTIES TIMEOUT 180)
+
+# Smoke-тест HTTP API: поднимает движок на null-I/O на свободном порту и
+# дёргает ключевые эндпоинты (status/plugins/state/slot add+params+param+meters,
+# негативный 400, xruns=0). Ловит регрессии роутов.
+add_test(NAME mixg_api_smoke
+         COMMAND ${CMAKE_COMMAND} -E env MIXG_ENGINE=$<TARGET_FILE:mixg>
+                 python3 ${CMAKE_CURRENT_SOURCE_DIR}/tests/api_smoke.py)
+set_tests_properties(mixg_api_smoke PROPERTIES TIMEOUT 60)

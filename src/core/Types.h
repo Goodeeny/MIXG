@@ -26,7 +26,7 @@ constexpr int kMaxSends      = kMaxBuses + kMaxAuxes + kMaxFx;   // один с�
 constexpr int kMaxMatrixSrc  = 2 + kMaxBuses;   // master L/R + сабгруппы
 constexpr int kMaxDevIn      = 128;
 constexpr int kMaxDevOut     = 128;
-constexpr int kMaxKernelParams = 64;            // верхний предел параметров ядра
+constexpr int kMaxKernelParams = 160;           // верхний предел параметров ядра (AmpForge = 129)
 constexpr int kMaxScSources   = 1;              // сайдчейн на слот: один источник
 
 // Домены сайдчейна: ключ и приёмник обязаны быть в одном домене.

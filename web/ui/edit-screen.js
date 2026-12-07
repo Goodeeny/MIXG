@@ -17,6 +17,13 @@ import { renderStrip, renderBlock, drawKnob } from './renderer.js';
 import { templateFor } from './layout-model.js';
 import { renderEq8 } from './native-eq8.js';
 import { renderGate } from './native-gate.js';
+import { renderAmpForge } from './native-ampforge.js';
+import { renderLsp } from './native-lsp.js';
+import { renderLspEq } from './native-lspeq.js';
+import { renderLspGraphicEq } from './native-lspgeq.js';
+import { renderLspMb } from './native-lspmb.js';
+import { renderCalf } from './native-calf.js';
+import { renderDragonfly, renderDragonflyGeneric } from './native-dragonfly.js';
 import { makeKnob } from './native-controls.js';
 
 const el = (tag, cls, html) => {
@@ -766,12 +773,29 @@ export function renderEditScreen({
         () => onSlotPick && onSlotPick(slotIdx),
         () => onSlotSkip && onSlotSkip(slotIdx)));
     } else if (slot.type.startsWith('clap:')) {
-      pane.appendChild(clapPluginCard(item, slotIdx, itemKind, {
-        onParam: onSlotParam ? (i, v) => onSlotParam(item, slotIdx, i, v) : null,
-        onBypass: onSlotToggleBypass ? on => onSlotToggleBypass(slotIdx, on) : null,
-        bypass: !!slot.bypass,
-        fetchParams: clapParamLoader
-      }));
+      // AmpForge (реальный CLAP-плагин): свой pedalboard-UI вместо списка.
+      if (slot.type.includes('com.ampforge.headless') && clapParamLoader) {
+        const holder = el('div', 'native-wrap');
+        holder.appendChild(el('div', 'clap-loading', 'Загрузка параметров…'));
+        pane.appendChild(holder);
+        const kindCode = itemKind;
+        const setParam = (idx, v) => onSlotParam?.(item, slotIdx, idx, v);
+        Promise.resolve(clapParamLoader(item, slotIdx, kindCode)).then((list) => {
+          if (!holder.isConnected) return;
+          holder.innerHTML = '';
+          const card = renderAmpForge({ params: list || [], setParam,
+            onBypass: onSlotToggleBypass ? on => onSlotToggleBypass(slotIdx, on) : null,
+            bypass: !!slot.bypass, kind: kindCode, ch: item.id, slotIdx, host: holder });
+          holder.appendChild(card);
+        }).catch(() => { holder.innerHTML = ''; });
+      } else {
+        pane.appendChild(clapPluginCard(item, slotIdx, itemKind, {
+          onParam: onSlotParam ? (i, v) => onSlotParam(item, slotIdx, i, v) : null,
+          onBypass: onSlotToggleBypass ? on => onSlotToggleBypass(slotIdx, on) : null,
+          bypass: !!slot.bypass,
+          fetchParams: clapParamLoader
+        }));
+      }
     } else {
       // Нативные ядра: EQ8 и Gate — полноценные UI (как в livemixer),
       // на УНИВЕРСАЛЬНОМ протоколе: params через /api/slot/params, метры
@@ -788,7 +812,55 @@ export function renderEditScreen({
           onParam: onSlotParam ? (idx, v) => onSlotParam(item, slotIdx, idx, v) : null,
           onBypass: onSlotToggleBypass ? on => onSlotToggleBypass(slotIdx, on) : null
         }));
-      } else if (slot.type === 'eq8' || slot.type === 'gate') {
+      } else if (slot.type.startsWith('lsp') || slot.type.startsWith('calf')) {
+        // LSP/Calf-ядра (Gate/Comp/Limiter/EQ/Chorus/Phaser/…): общий экран с
+        // ручками по реальным параметрам, графиком и (у LSP) GR-метром.
+        const holder = el('div', 'native-wrap');
+        holder.appendChild(el('div', 'clap-loading', 'Загрузка параметров…'));
+        pane.appendChild(holder);
+        const kindCode = itemKind;
+        const setParam = (idx, v) => onSlotParam?.(item, slotIdx, idx, v);
+        Promise.resolve(clapParamLoader ? clapParamLoader(item, slotIdx, kindCode) : [])
+          .then((list) => {
+            if (!holder.isConnected) return;
+            holder.innerHTML = '';
+            const params = (list || []).map(p => ({ ...p, value: p.value ?? p.def }));
+            const labels = { lspgate: 'LSP Gate', lspcomp: 'LSP Compressor', lsplimiter: 'LSP Limiter', lspeq16: 'LSP Parametric EQ', lspgeq32: 'LSP Graphic EQ', lspmbcomp: 'LSP Multiband Comp', lspdeesser: 'LSP De-esser', calfchorus: 'Calf Chorus', calfphaser: 'Calf Phaser' };
+            const render = slot.type === 'lspeq16' ? renderLspEq
+                         : slot.type === 'lspgeq32' ? renderLspGraphicEq
+                         : slot.type === 'lspmbcomp' ? renderLspMb
+                         : slot.type.startsWith('calf') ? renderCalf
+                         : renderLsp;
+            holder.appendChild(render({ params, setParam,
+              onBypass: onSlotToggleBypass ? on => onSlotToggleBypass(slotIdx, on) : null,
+              bypass: !!slot.bypass, kind: kindCode, ch: item.id, slotIdx, host: holder,
+              label: labels[slot.type] || 'LSP', type: slot.type }));
+            // Сайдчейн-источник для детекторных LSP-ядер (комп, MB-комп).
+            if (scSources && onSidechain && (slot.type === 'lspcomp' || slot.type === 'lspmbcomp')) {
+              const scp = sidechainPane({ slot, kind: kindCode, itemId: item.id, slotIdx, sources: scSources, onSc: onSidechain });
+              if (scp) holder.appendChild(scp);
+            }
+          })
+          .catch(() => { holder.innerHTML = ''; holder.appendChild(simpleNative()); });
+      } else if (slot.type === 'dfhall' || slot.type === 'dfroom' || slot.type === 'dfearly' || slot.type === 'dfplate') {
+        const holder = el('div', 'native-wrap');
+        holder.appendChild(el('div', 'clap-loading', 'Загрузка параметров…'));
+        pane.appendChild(holder);
+        const setParam = (idx, v) => onSlotParam?.(item, slotIdx, idx, v);
+        const dfLabels = { dfhall: 'Dragonfly Hall Reverb', dfroom: 'Dragonfly Room Reverb',
+                           dfearly: 'Dragonfly Early Reflections', dfplate: 'Dragonfly Plate Reverb' };
+        const bypassArg = onSlotToggleBypass ? on => onSlotToggleBypass(slotIdx, on) : null;
+        Promise.resolve(clapParamLoader ? clapParamLoader(item, slotIdx, itemKind) : [])
+          .then((list) => {
+            if (!holder.isConnected) return;
+            holder.innerHTML = '';
+            const params = (list || []).map(p => ({ ...p, value: p.value ?? p.def }));
+            const common = { params, setParam, onBypass: bypassArg, bypass: !!slot.bypass,
+                             kind: itemKind, ch: item.id, slotIdx, host: holder, label: dfLabels[slot.type] };
+            holder.appendChild(slot.type === 'dfhall' ? renderDragonfly(common) : renderDragonflyGeneric(common));
+          })
+          .catch(() => { holder.innerHTML = ''; holder.appendChild(simpleNative()); });
+      } else if (slot.type === 'eq8' || slot.type === 'gate' || slot.type === 'ampforge') {
         const holder = el('div', 'native-wrap');
         holder.appendChild(el('div', 'clap-loading', 'Загрузка параметров…'));
         pane.appendChild(holder);
@@ -799,16 +871,21 @@ export function renderEditScreen({
             if (!holder.isConnected) return;
             holder.innerHTML = '';
             const params = (list || []).map(p => ({ ...p, value: p.value ?? p.def }));
-            const card = slot.type === 'eq8'
-              ? renderEq8({ params, setParam, onBypass: onSlotToggleBypass
-                  ? on => onSlotToggleBypass(slotIdx, on) : null,
-                  bypass: !!slot.bypass, kind: kindCode, ch: item.id, slotIdx, host: holder })
-              : renderGate({ params, setParam, onBypass: onSlotToggleBypass
-                  ? on => onSlotToggleBypass(slotIdx, on) : null,
+            const bypassArg = onSlotToggleBypass ? on => onSlotToggleBypass(slotIdx, on) : null;
+            let card;
+            if (slot.type === 'eq8') {
+              card = renderEq8({ params, setParam, onBypass: bypassArg,
                   bypass: !!slot.bypass, kind: kindCode, ch: item.id, slotIdx, host: holder });
+            } else if (slot.type === 'ampforge') {
+              card = renderAmpForge({ params, setParam, onBypass: bypassArg,
+                  bypass: !!slot.bypass, kind: kindCode, ch: item.id, slotIdx, host: holder });
+            } else {
+              card = renderGate({ params, setParam, onBypass: bypassArg,
+                  bypass: !!slot.bypass, kind: kindCode, ch: item.id, slotIdx, host: holder });
+            }
             holder.appendChild(card);
-            // Сайдчейн — для детекторных ядер (gate/comp/динамика EQ).
-            if (scSources && onSidechain && (slot.type === 'gate' || slot.type === 'comp' || slot.type === 'eq8')) {
+            // Сайдчейн — для детекторных ядер (gate/comp/динамика EQ/MB-комп).
+            if (scSources && onSidechain && (slot.type === 'gate' || slot.type === 'comp' || slot.type === 'eq8' || slot.type === 'lspcomp' || slot.type === 'lspmbcomp')) {
               const scp = sidechainPane({ slot, kind: kindCode, itemId: item.id, slotIdx, sources: scSources, onSc: onSidechain });
               if (scp) holder.appendChild(scp);
             }
@@ -841,6 +918,24 @@ export function renderEditScreen({
     strip.appendChild(add);
   }
   center.appendChild(strip);
+
+  // ---- плашка-подсказка параметра (внизу справа над лентой) ----
+  // Кноб при наведении/перетаскивании шлёт глобальное событие 'mixg-hint';
+  // здесь показываем описание параметра (что регулирует). Живёт в центре
+  // (position:absolute), чтобы не сдвигать раскладку.
+  const hint = el('div', 'edit-hint');
+  hint.setAttribute('aria-live', 'polite');
+  center.appendChild(hint);
+  const onHint = (e) => {
+    const text = e?.detail?.text || '';
+    if (text) { hint.textContent = text; hint.classList.add('on'); }
+    else { hint.classList.remove('on'); }
+  };
+  document.addEventListener('mixg-hint', onHint);
+  // Снимаем слушатель, когда экран перемонтируется (карточка отвязана).
+  const origRemove = root.remove.bind(root);
+  root.remove = () => { document.removeEventListener('mixg-hint', onHint); origRemove(); };
+
   root.append(leftCol, center, rightCol);
   return root;
 }

@@ -223,6 +223,7 @@ import { showSettings } from './settings.js';
 import { showSubgroups } from './subgroups.js';
 import { renderRouting } from './routing-screen.js';
 import { api, startMeterPolling } from './api-client.js';
+import { subscribeMeterFrames } from './meter-frames.js';
 
 /* ==========================================================================
    Состояние приложения
@@ -1493,7 +1494,23 @@ const METER_HZ_KEY = 'mixg.meterHz';
 let meterHz = Math.max(5, Math.min(20, Number(localStorage.getItem(METER_HZ_KEY)) || 20));
 const meterInterval = () => Math.round(1000 / meterHz);
 
-startMeterPolling(m => { meters = m; applyMeters(); }, meterInterval);
+// Метры: сначала SSE-push (бинарный кадр, без round-trip на каждый тик —
+// стабильно на Wi-Fi). Если EventSource нет/не поднялся — fallback на JSON-poll.
+let _meterPollStop = null;
+function startMeters() {
+  if (typeof EventSource !== 'undefined') {
+    const stop = subscribeMeterFrames(`/api/frames?hz=${meterHz}`,
+      (f) => { meters = f; applyMeters(); },
+      () => {});
+    if (stop) {
+      _meterPollStop = stop;
+      // EventSource переподключается сам; poll-фолбэк не нужен.
+      return;
+    }
+  }
+  startMeterPolling(m => { meters = m; applyMeters(); }, meterInterval);
+}
+startMeters();
 setInterval(pollStatus, 1000);
 
 /* ==========================================================================

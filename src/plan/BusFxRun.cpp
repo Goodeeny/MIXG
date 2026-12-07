@@ -32,6 +32,8 @@ void runChain(ChainNode* chain, int count, float* L, float* R, PFrames n) noexce
         }
 
         node.desc->process(node.state, L, R, n, sc);
+        sanitizeBlock(L, n);
+        if (R != L) sanitizeBlock(R, n);
         // Метры ядра → атомики узла (для живых графиков EQ/Gate).
         if (node.desc->meter) {
             const int mn = node.desc->n_meters;
@@ -70,6 +72,7 @@ void runChainMono(ChainNode* chain, int count, float* buf, PFrames n) noexcept {
         } else {
             node.desc->process(node.state, buf, buf, n, sc);
         }
+        sanitizeBlock(buf, n);
         if (node.desc->meter) {
             const int mn = node.desc->n_meters;
             const int upTo = mn < ChainNode::kMaxMeters ? mn : ChainNode::kMaxMeters;

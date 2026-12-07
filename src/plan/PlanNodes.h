@@ -29,6 +29,12 @@ struct ChainNode {
     // liveParams[i].value, НЕ как float подряд (была бы грязь из stamp).
     const Param*              liveParams = nullptr;
     int                       liveN    = 0;
+    // RT-кэш последних штампов: set() вызывается только при реальном
+    // изменении параметра. Без этого desc->set() (а внутри LSP —
+    // update_settings/перестройка коэффициентов) вызывался КАЖДЫЙ блок,
+    // что у Gate приводило к зависанию в Gate::process.
+    uint32_t                  liveStamp[kMaxKernelParams] = {0};
+    bool                      liveDirty = true;   // первый блок — применить
 
     int latencySamples = 0;
 
@@ -61,10 +67,21 @@ struct ChainNode {
 // во ВСЕХ путях обработки цепочки (стрип, шина, aux, fx).
 inline void applyNodeLiveParams(ChainNode& node) noexcept {
     if (!node.liveParams || node.liveN <= 0 || !node.desc || !node.desc->set) return;
-    float v[kMaxKernelParams];
     const int np = node.liveN < static_cast<int>(node.desc->n_params)
                        ? node.liveN : static_cast<int>(node.desc->n_params);
-    for (int i = 0; i < np; ++i) v[i] = node.liveParams[i].value.load(std::memory_order_relaxed);
+    // Быстрая проверка: изменился ли хоть один штамп.
+    bool changed = node.liveDirty;
+    for (int i = 0; i < np; ++i) {
+        const uint32_t s = node.liveParams[i].stamp.load(std::memory_order_relaxed);
+        if (s != node.liveStamp[i]) { changed = true; }
+    }
+    if (!changed) return;
+    float v[kMaxKernelParams];
+    for (int i = 0; i < np; ++i) {
+        v[i] = node.liveParams[i].value.load(std::memory_order_relaxed);
+        node.liveStamp[i] = node.liveParams[i].stamp.load(std::memory_order_relaxed);
+    }
+    node.liveDirty = false;
     node.desc->set(node.state, v, false);
 }
 

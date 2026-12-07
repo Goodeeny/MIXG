@@ -35,11 +35,27 @@ struct ParamDesc {
     uint8_t     kind;     // 0 = travel (непрерывный), 1 = choice
     uint8_t     log;      // 1 = логарифмическая шкала (для UI)
     const char* unit;
+    // Человеческое описание для подсказки в UI (что делает/регулирует).
+    // nullptr — подсказка не задана (UI покажет имя+диапазон).
+    const char* desc = nullptr;
 };
 
 struct MeterDesc {
     const char* name;
     const char* unit;
+};
+
+// Описание динамического графика ядра для UI.
+//   kind 0 — frequency response (АЧХ): out[] = дБ по лог-частоте [freqMin..freqMax]
+//   kind 1 — transfer curve: out[] = выход(дБ) от входа(дБ) [dBMin..dBMax]
+//   kind 2 — envelope/gain over time: out[] = значения [0..1] (свежие)
+//   kind 3 — spectrum: out[] = дБ (бина от ядра, если есть свой FFT)
+struct PlotDesc {
+    const char* name;       // "Response", "Transfer", "Envelope"
+    uint8_t     kind;       // см. выше
+    float       arg0;       // freqMin(Hz) / dBMin / 0
+    float       arg1;       // freqMax(Hz) / dBMax / 1
+    uint16_t    points;     // сколько значений отдать
 };
 
 struct KernelDesc {
@@ -68,8 +84,18 @@ struct KernelDesc {
     float (*meter) (const void* state, int idx);
     // destroy: освободить ресурсы, выделенные init (буферы задержки и т.п.).
     // nullptr — init не выделяет память. Вызывается control-потоком.
-    // ПОСЛЕДНЕЕ поле: позиционные инициализаторы ядер задают его в конце.
     void (*destroy)(void* state);
+
+    // ---- Динамические данные для UI (опционально; nullptr = нет) ----
+    // Число графиков и их описания (АЧХ/transfer/envelope/spectrum).
+    uint16_t         n_plots;
+    const PlotDesc*  plots;
+    // Заполнить график idx значениями (points штук) в out[]. Возвращает true.
+    // Вызывается из control/UI-потока; не трогает аудио-состояние (кроме чтения).
+    bool (*plot)   (const void* state, int idx, float* out, int count);
+    // Снимок сырого буфера ядра (волна/спектр). out — до max сэмплов.
+    // Возвращает число заполненных. nullptr — нет снапшота.
+    int  (*capture)(const void* state, float* out, int max);
 };
 
 // Один экземпляр ядра в плане: дескриптор + принадлежащее планy состояние.

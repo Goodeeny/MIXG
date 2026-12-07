@@ -409,4 +409,81 @@ bool Instance::loadState(const std::vector<uint8_t>& data) {
     return stateExt_->load(plugin_, &stream);
 }
 
+// --- DPF state: адресные ключи (например, пути IR/NAM у AmpForge) ---
+// Формат потока DPF-CLAP: "__dpf_state_begin__\0 key\0 value\0 ...
+// __dpf_state_end__\0 __dpf_parameters_begin__ ... \xfe".
+// getStateKey — сохранить состояние и вытащить значение ключа;
+// setStateKey — пройти весь поток, заменив значение ключа (или добавив пару
+// перед __dpf_state_end__), затем загрузить обратно.
+namespace {
+constexpr const char* kStateBegin = "__dpf_state_begin__";
+constexpr const char* kStateEnd   = "__dpf_state_end__";
+}
+
+std::string Instance::getStateKey(const std::string& key) const {
+    const std::vector<uint8_t> raw = saveState();
+    if (raw.empty()) return {};
+    const char* buf = reinterpret_cast<const char*>(raw.data());
+    const size_t len = raw.size();
+    size_t i = 0;
+    // Найти begin.
+    size_t begin = std::string::npos;
+    for (; i + std::strlen(kStateBegin) <= len; ++i) {
+        if (std::strncmp(buf + i, kStateBegin, std::strlen(kStateBegin)) == 0) {
+            begin = i + std::strlen(kStateBegin) + 1; break;
+        }
+    }
+    if (begin == std::string::npos) return {};
+    // Пары key\0value\0 до __dpf_state_end__.
+    i = begin;
+    while (i < len) {
+        if (std::strncmp(buf + i, kStateEnd, std::strlen(kStateEnd)) == 0) break;
+        const char* k = buf + i; const size_t klen = std::strlen(k);
+        i += klen + 1;
+        if (i >= len) break;
+        const char* v = buf + i; const size_t vlen = std::strlen(v);
+        i += vlen + 1;
+        if (key == k) return std::string(v, vlen);
+    }
+    return {};
+}
+
+bool Instance::setStateKey(const std::string& key, const std::string& value) {
+    const std::vector<uint8_t> raw = saveState();
+    if (raw.empty()) return false;
+    const std::string in(reinterpret_cast<const char*>(raw.data()), raw.size());
+
+    std::string out;
+    size_t i = 0;
+    bool replaced = false;
+    const size_t len = in.size();
+    while (i < len) {
+        const char* p = in.data() + i;
+        const size_t seg = std::strlen(p);
+        // Копируем сегмент + \0.
+        if (!replaced && key == p && seg == key.size()) {
+            // Следующий сегмент — значение: заменим.
+            out.append(key); out.push_back('\0');
+            out.append(value); out.push_back('\0');
+            i += seg + 1;
+            // пропустить старое значение
+            if (i < len) { const size_t vseg = std::strlen(in.data() + i); i += vseg + 1; }
+            replaced = true;
+            continue;
+        }
+        if (!replaced && std::strncmp(p, kStateEnd, std::strlen(kStateEnd)) == 0) {
+            // Вставляем новую пару перед __dpf_state_end__.
+            out.append(key); out.push_back('\0');
+            out.append(value); out.push_back('\0');
+            replaced = true;
+        }
+        out.append(p, seg); out.push_back('\0');
+        i += seg + 1;
+    }
+    if (!replaced) return false;
+    std::vector<uint8_t> data(out.begin(), out.end());
+    if (data.empty() || data.back() != 0xFE) data.push_back(0xFE);
+    return loadState(data);
+}
+
 } // namespace mixg::clap

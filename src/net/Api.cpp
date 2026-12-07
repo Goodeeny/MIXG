@@ -8,6 +8,8 @@
 #include "plan/KernelRegistry.h"
 #include "plan/PlanMatrix.h"
 #include "net/SlotSnapshot.h"
+#include "net/ApiSession.h"
+#include "net/ApiClapState.h"
 
 #include <httplib.h>
 #include <nlohmann/json.hpp>
@@ -1100,109 +1102,8 @@ bool Api::start(const std::string& bindAddr, int port, std::string& err) {
         res.set_content(j.dump(), "application/json");
     });
 
-    // --- Сессии: сохранение и загрузка раскладки ---
-    // GET  /api/session/list — список с метаданными (дата, размер).
-svr->Get("/api/session/list", [](const httplib::Request&, httplib::Response& res) {
-        const std::string dir = SessionStore::defaultDir();
-        json items = json::array();
-        std::error_code ec;
-        for (const auto& name : SessionStore::list(dir)) {
-            json it = { { "name", name } };
-            const std::string path = dir + "/" + name + ".json";
-            if (auto sz = std::filesystem::file_size(path, ec); !ec) it["size"] = sz;
-            // Время изменения — чтобы в списке было видно, что свежее.
-            // Пересчёт file_time -> system_clock разницей «сейчас», без
-            // clock_cast (есть не во всех GCC).
-            if (auto t = std::filesystem::last_write_time(path, ec); !ec) {
-                const auto nowFile = std::filesystem::file_time_type::clock::now();
-                const auto nowSys  = std::chrono::system_clock::now();
-                const auto delta   = nowSys.time_since_epoch() - nowFile.time_since_epoch();
-                const auto secs = std::chrono::duration_cast<std::chrono::seconds>(
-                                      t.time_since_epoch() + delta).count();
-                it["modified"] = secs;
-            }
-            items.push_back(std::move(it));
-        }
-        json j = { { "dir", dir }, { "sessions", SessionStore::list(dir) },
-                   { "items", items } };
-        res.set_content(j.dump(), "application/json");
-    });
-
-    // DELETE /api/session/remove?name=live-01 — удалить сессию с диска.
-svr->Delete("/api/session/remove", [](const httplib::Request& req, httplib::Response& res) {
-        const std::string name = req.has_param("name") ? req.get_param_value("name") : "";
-        if (name.empty()) { res.status = 400; return; }
-        const std::string base = SessionStore::defaultDir() + "/" + name;
-        std::error_code ec;
-        const bool a = std::filesystem::remove(base + ".json", ec);
-        std::filesystem::remove(base + ".json.bak", ec);
-        if (!a) {
-            res.status = 404;
-            json e = { { "ok", false }, { "error", "no such session" } };
-            res.set_content(e.dump(), "application/json");
-            return;
-        }
-        res.set_content(R"({"ok":true})", "application/json");
-    });
-
-    // POST /api/session/save {"name":"live-01","layout":{...}}
-    svr->Post("/api/session/save", [this](const httplib::Request& req, httplib::Response& res) {
-        try {
-            const auto j = json::parse(req.body);
-            const std::string name = j.value("name", "default");
-            const std::string dir  = SessionStore::defaultDir();
-            std::error_code ec;
-            std::filesystem::create_directories(dir, ec);
-            std::string err;
-            SessionStore store(session_);
-            const std::string path = dir + "/" + name + ".json";
-            if (!store.save(path, err, j.contains("layout") ? &j["layout"] : nullptr)) {
-                res.status = 400;
-                json e = { { "ok", false }, { "error", err } };
-                res.set_content(e.dump(), "application/json");
-                return;
-            }
-            json r = { { "ok", true }, { "path", path } };
-            res.set_content(r.dump(), "application/json");
-        } catch (const std::exception&) { res.status = 400; }
-    });
-
-    // GET /api/session/layout?name=live-01 — только раскладка UI.
-    svr->Get("/api/session/layout", [this](const httplib::Request& req, httplib::Response& res) {
-        const std::string name = req.has_param("name") ? req.get_param_value("name") : "";
-        if (name.empty()) { res.status = 400; return; }
-        const std::string path = SessionStore::defaultDir() + "/" + name + ".json";
-        std::string err;
-        SessionStore store(session_);
-        json layout;
-        if (!store.readLayout(path, layout, err)) {
-            res.status = 404;
-            json e = { { "ok", false }, { "error", err } };
-            res.set_content(e.dump(), "application/json");
-            return;
-        }
-        json r = { { "ok", true }, { "layout", layout } };
-        res.set_content(r.dump(), "application/json");
-    });
-
-    // POST /api/session/load {"name":"live-01"}
-    svr->Post("/api/session/load", [this](const httplib::Request& req, httplib::Response& res) {
-        try {
-            const auto j = json::parse(req.body);
-            const std::string name = j.value("name", "");
-            if (name.empty()) { res.status = 400; return; }
-            const std::string path = SessionStore::defaultDir() + "/" + name + ".json";
-            std::string err;
-            SessionStore store(session_);
-            if (!store.load(path, err)) {
-                res.status = 400;
-                json e = { { "ok", false }, { "error", err } };
-                res.set_content(e.dump(), "application/json");
-                return;
-            }
-            res.set_content(R"({"ok":true})", "application/json");
-        } catch (const std::exception&) { res.status = 400; }
-    });
+    // --- Сессии: сохранение и загрузка раскладки — см. ApiSession.cpp ---
+    api::registerSessionRoutes(svr, session_);
 
     // POST /api/slot/add_plugin {"ch":0,"kind":"strip","plugin":{"path":"...","id":"..."}}
     // В слот кладётся CLAP-плагин; тип слота "clap:<path>:<id>".
@@ -1425,100 +1326,8 @@ svr->Delete("/api/session/remove", [](const httplib::Request& req, httplib::Resp
         res.set_header("Cache-Control", "no-store");
         res.set_content(json{ { "ok", true }, { "data", data } }.dump(), "application/json");
     });
-    // GET  ?kind&ch&slot&key      → {ok,value} (пусто если нет)
-    // POST {kind,ch,slot,key,value} → записать ключ (AmpForge грузит WAV/NAM)
-    auto findClapInstance = [this](const std::string& kind, int ch, int slot) -> clap::Instance* {
-        const Plan* p = session_.plan();
-        if (!p) return nullptr;
-        const ChainNode* node = nullptr; int count = 0;
-        if (kind == "strip" && ch < (int)p->strips.size()) { node = p->strips[ch].chain; count = p->strips[ch].chainCount; }
-        else if (kind == "bus" && ch < (int)p->buses.size()) { node = p->buses[ch].chain; count = p->buses[ch].chainCount; }
-        else if (kind == "aux" && ch < (int)p->auxes.size()) { node = p->auxes[ch].chain; count = p->auxes[ch].chainCount; }
-        else if (kind == "fx" && ch < (int)p->fx.size()) { node = p->fx[ch].chain; count = p->fx[ch].chainCount; }
-        else if (kind == "master") { node = p->master.chain; count = p->master.chainCount; }
-        if (!node || slot < 0 || slot >= count) return nullptr;
-        return clap::instanceOf(node[slot].state);
-    };
-    svr->Get("/api/slot/state", [this, findClapInstance](const httplib::Request& req, httplib::Response& res) {
-        const std::string kind = req.has_param("kind") ? req.get_param_value("kind") : "strip";
-        const int ch = req.has_param("ch") ? std::stoi(req.get_param_value("ch")) : -1;
-        const int slot = req.has_param("slot") ? std::stoi(req.get_param_value("slot")) : -1;
-        const std::string key = req.has_param("key") ? req.get_param_value("key") : "";
-        json r = { { "ok", true }, { "value", "" } };
-        if (clap::Instance* inst = findClapInstance(kind, ch, slot)) {
-            if (!key.empty()) r["value"] = inst->getStateKey(key);
-        } else {
-            r["ok"] = false; r["error"] = "not a clap slot";
-        }
-        res.set_content(r.dump(), "application/json");
-    });
-    svr->Post("/api/slot/state", [this, findClapInstance](const httplib::Request& req, httplib::Response& res) {
-        try {
-            auto j = json::parse(req.body);
-            const std::string kind = j.value("kind", "strip");
-            const int ch = j.value("ch", -1);
-            const int slot = j.value("slot", -1);
-            const std::string key = j.value("key", "");
-            const std::string value = j.value("value", "");
-            clap::Instance* inst = findClapInstance(kind, ch, slot);
-            if (!inst || key.empty()) {
-                res.status = 400;
-                res.set_content(R"({"ok":false,"error":"bad slot/key"})", "application/json");
-                return;
-            }
-            const bool ok = inst->setStateKey(key, value);
-            json r = { { "ok", ok } };
-            res.set_content(r.dump(), "application/json");
-        } catch (...) {
-            res.status = 400;
-            res.set_content(R"({"ok":false})", "application/json");
-        }
-    });
-
-    // POST /api/slot/state/upload — тело = байты файла, ?ext=.wav|.nam&name=…
-    // Сохраняет файл в ~/.local/share/mixg/uploads и возвращает серверный путь
-    // (браузер не знает абсолютный путь локального файла — поэтому раньше
-    // грузим на сервер, затем UI пишет этот путь в state-ключ плагина).
-    svr->Post("/api/slot/state/upload", [](const httplib::Request& req, httplib::Response& res) {
-        try {
-            const std::string ext = req.has_param("ext") ? req.get_param_value("ext") : ".bin";
-            std::string name = req.has_param("name") ? req.get_param_value("name") : "upload";
-            // безобидная нормализация имени
-            for (auto& ch2 : name) if (ch2 == '/' || ch2 == '\\' || ch2 == ':') ch2 = '_';
-            if (name.empty()) name = "upload";
-            const char* home = std::getenv("HOME");
-            std::string dir = std::string(home ? home : ".") + "/.local/share/mixg/uploads";
-            std::error_code ec;
-            std::filesystem::create_directories(dir, ec);
-            const std::string path = dir + "/" + name + (ext.empty() || ext[0] == '.' ? ext : "." + ext);
-            std::ofstream f(path, std::ios::binary | std::ios::trunc);
-            if (!f) { res.status = 500; res.set_content(R"({"ok":false,"error":"write"})", "application/json"); return; }
-            f.write(req.body.data(), static_cast<std::streamsize>(req.body.size()));
-            f.close();
-            json r = { { "ok", true }, { "path", path } };
-            res.set_content(r.dump(), "application/json");
-        } catch (...) {
-            res.status = 400; res.set_content(R"({"ok":false})", "application/json");
-        }
-    });
-
-    // GET /api/slot/outputs?kind&ch&slot — живые значения output-параметров
-    // CLAP-плагина (read-only: input_level, cpu, tuner). Для AmpForge.
-    svr->Get("/api/slot/outputs", [this, findClapInstance](const httplib::Request& req, httplib::Response& res) {
-        const std::string kind = req.has_param("kind") ? req.get_param_value("kind") : "strip";
-        const int ch = req.has_param("ch") ? std::stoi(req.get_param_value("ch")) : -1;
-        const int slot = req.has_param("slot") ? std::stoi(req.get_param_value("slot")) : -1;
-        json out = json::object();
-        if (clap::Instance* inst = findClapInstance(kind, ch, slot)) {
-            for (const auto& p : inst->params()) {
-                if (p.flags & (1u << 3))          // CLAP_PARAM_IS_READONLY (output)
-                    out[std::to_string(p.id)] = inst->getParam(p.id);
-            }
-        }
-        json r = { { "ok", true }, { "outputs", out } };
-        res.set_header("Cache-Control", "no-store");
-        res.set_content(r.dump(), "application/json");
-    });
+    // --- CLAP state/files слота — см. ApiClapState.cpp ---
+    api::registerClapStateRoutes(svr, session_);
     // Отдаёт только метры и клипы — лёгкий ответ без всего состояния.
     svr->Get("/api/meters", [this](const httplib::Request&, httplib::Response& res) {
         const Plan* p = session_.plan();

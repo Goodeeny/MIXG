@@ -77,6 +77,14 @@ const char* humanNameFor(const char* type) {
     if (!std::strcmp(type, "lspgate"))    return "LSP Gate";
     if (!std::strcmp(type, "lspcomp"))    return "LSP Compressor";
     if (!std::strcmp(type, "lsplimiter")) return "LSP Limiter";
+    if (!std::strcmp(type, "lspeq16"))    return "LSP Parametric EQ";
+    if (!std::strcmp(type, "lspgeq32"))   return "LSP Graphic EQ";
+    if (!std::strcmp(type, "lspmbcomp"))  return "LSP Multiband Comp";
+    if (!std::strcmp(type, "lspdeesser")) return "LSP De-esser";
+    if (!std::strcmp(type, "dfhall"))     return "Dragonfly Hall Reverb";
+    if (!std::strcmp(type, "dfroom"))     return "Dragonfly Room Reverb";
+    if (!std::strcmp(type, "dfearly"))    return "Dragonfly Early Reflections";
+    if (!std::strcmp(type, "dfplate"))    return "Dragonfly Plate Reverb";
     return type;
 }
 

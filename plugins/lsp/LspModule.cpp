@@ -11,6 +11,7 @@
 #include "dsp/LspEq.h"
 #include "dsp/LspGraphicEq.h"
 #include "dsp/LspMbComp.h"
+#include "dsp/LspDeEsser.h"
 
 #include <vector>
 
@@ -25,6 +26,7 @@ const std::vector<const mixg::KernelDesc*>& collect() {
         if (auto* d = mixg::dsp::lspEqDesc())      v.push_back(d);
         if (auto* d = mixg::dsp::lspGraphicEqDesc()) v.push_back(d);
         if (auto* d = mixg::dsp::lspMbCompDesc())  v.push_back(d);
+        if (auto* d = mixg::dsp::lspDeEsserDesc()) v.push_back(d);
         return v;
     }();
     return list;

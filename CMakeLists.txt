@@ -105,6 +105,7 @@ if(MIXG_LSP_DSP)
         src/dsp/LspEq.cpp
         src/dsp/LspGraphicEq.cpp
         src/dsp/LspMbComp.cpp
+        src/dsp/LspDeEsser.cpp
     )
     target_include_directories(mixg-lsp PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/src
@@ -401,6 +402,16 @@ if(MIXG_LSP_DSP)
     target_compile_definitions(mixg_lsp_mbcomp_test PRIVATE MIXG_HAVE_LSP_DSP=1)
     target_compile_options(mixg_lsp_mbcomp_test PRIVATE -O2)
     add_test(NAME mixg_lsp_mbcomp_test COMMAND mixg_lsp_mbcomp_test)
+
+    # De-esser: ВЧ подавляется, НЧ проходит.
+    add_executable(mixg_lsp_deesser_test tests/lsp_deesser_test.cpp src/dsp/LspDeEsser.cpp)
+    target_link_libraries(mixg_lsp_deesser_test PRIVATE mixg_rt pthread)
+    target_include_directories(mixg_lsp_deesser_test PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src ${CMAKE_CURRENT_SOURCE_DIR}/include
+        "${_lspu}/modules/lsp-common-lib/include" "${_lspu}/modules/lsp-dsp-lib/include" "${_lspu}/include")
+    target_compile_definitions(mixg_lsp_deesser_test PRIVATE MIXG_HAVE_LSP_DSP=1)
+    target_compile_options(mixg_lsp_deesser_test PRIVATE -O2)
+    add_test(NAME mixg_lsp_deesser_test COMMAND mixg_lsp_deesser_test)
 
     # Регрессия зависания LSP Gate (livelock при перевёрнутых порогах).
     add_executable(mixg_lsp_gate_hang_test tests/lsp_gate_hang_test.cpp src/dsp/LspGate.cpp)

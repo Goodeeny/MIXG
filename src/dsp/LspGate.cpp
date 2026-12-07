@@ -163,8 +163,9 @@ void process(void* st, float* L, float* R, PFrames frames, const ScParams& sc) {
         if (s.env[i] > maxEnv) maxEnv = s.env[i];
         if (g > 0.9f) anyOpen = true;          // >-0.9 dB — гейт открыт
         const float wet = g * mk;
-        L[i] = (L[i] * inGain) * dg + (L[i] * inGain) * wet * won;
-        R[i] = (R[i] * inGain) * dg + (R[i] * inGain) * wet * won;
+        const float lIn = L[i] * inGain, rIn = R[i] * inGain;   // читаем ДО записи
+        L[i] = lIn * dg + lIn * wet * won;
+        if (R != L) R[i] = rIn * dg + rIn * wet * won;          // mono: без дубля
     }
     s.meterGr   = linDb(std::max(minG, 1e-6f));
     s.meterEnv  = linDb(std::max(maxEnv, 1e-6f));   // dB огибающей входа

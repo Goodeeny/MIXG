@@ -7,7 +7,7 @@
    Гейн-параметры — первые 32 (indices 0..31); глобальные — далее.
    ========================================================================== */
 
-import { el, canvasDpr } from './native-controls.js';
+import { el, canvasDpr, startSpectrum } from './native-controls.js';
 import { api } from './api-client.js';
 
 const BANDS = 32;
@@ -106,6 +106,7 @@ export function renderLspGraphicEq({ params, setParam, onBypass, bypass, kind, c
 
   // ---- АЧХ ----
   let plotData = [];
+  let rta = null;    // { db:[…], low_hz, high_hz } — живой спектр ПОСЛЕ слота
   const drawPlot = () => {
     const { w, h, ctx } = canvasDpr(plotCv);
     ctx.clearRect(0, 0, w, h);
@@ -115,7 +116,27 @@ export function renderLspGraphicEq({ params, setParam, onBypass, bypass, kind, c
     ctx.strokeStyle = '#1a1f29'; ctx.lineWidth = 1;
     for (let db = -24; db <= 24; db += 6) { const y = Y(db); ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
     [30, 100, 300, 1000, 3000, 10000].forEach(f => { const x = freqToX(f, w); ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); });
-    ctx.strokeStyle = '#2c3546'; ctx.beginPath(); ctx.moveTo(0, Y(0)); ctx.lineTo(w, Y(0)); ctx.stroke();
+
+    // --- RTA (спектр после слота) — заливка ПОД АЧХ ---
+    if (rta && rta.db && rta.db.length) {
+      const n = rta.db.length;
+      const lo = rta.low_hz || 20, hi = rta.high_hz || 20000;
+      const lgLo = Math.log(lo), lgHi = Math.log(hi);
+      const sTop = 6, sBot = -108;              // шкала спектра, дБ
+      const Ys = db => h - Math.max(0, Math.min(1, (db - sBot) / (sTop - sBot))) * h;
+      ctx.beginPath(); ctx.moveTo(0, h);
+      for (let i = 0; i < n; ++i) {
+        const f = Math.exp(lgLo + (i / (n - 1)) * (lgHi - lgLo));
+        ctx.lineTo(freqToX(f, w), Ys(rta.db[i]));
+      }
+      ctx.lineTo(w, h); ctx.closePath();
+      const gr = ctx.createLinearGradient(0, 0, 0, h);
+      gr.addColorStop(0, 'rgba(120,200,255,0.28)'); gr.addColorStop(1, 'rgba(120,200,255,0.02)');
+      ctx.fillStyle = gr; ctx.fill();
+      ctx.strokeStyle = 'rgba(150,215,255,0.65)'; ctx.lineWidth = 1; ctx.stroke();
+    }
+
+    ctx.strokeStyle = '#2c3546'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(0, Y(0)); ctx.lineTo(w, Y(0)); ctx.stroke();
     ctx.fillStyle = '#5b606a'; ctx.font = '9px ui-monospace,monospace'; ctx.textAlign = 'center';
     [100, 1000, 10000].forEach(f => { const x = freqToX(f, w); ctx.fillText(f >= 1000 ? (f / 1000) + 'k' : String(f), x, h - 3); });
     if (!plotData.length) return;
@@ -146,7 +167,14 @@ export function renderLspGraphicEq({ params, setParam, onBypass, bypass, kind, c
   tPlot = setTimeout(refreshPlot, 30);
   drawPlot();
 
+  // RTA: живой спектр ПОСЛЕ этого эквалайзера (тап слота) / мастер-выход.
+  const rtaTarget = (kind === 'master') ? null : { kind, ch, slot: slotIdx };
+  const stopRta = startSpectrum(card, (s) => { rta = s; drawPlot(); }, 66, rtaTarget);
+
   const origRemove = card.remove.bind(card);
-  card.remove = () => { alive = false; clearTimeout(tPlot); clearTimeout(kickTimer); origRemove(); };
+  card.remove = () => { alive = false; clearTimeout(tPlot); clearTimeout(kickTimer);
+    stopRta && stopRta();
+    if (kind !== 'master') { try { api.spectrumTap(kind, -1, -1); } catch { /* движок выключен */ } }
+    origRemove(); };
   return card;
 }

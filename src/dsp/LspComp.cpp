@@ -124,8 +124,9 @@ void process(void* st, float* L, float* R, PFrames frames, const ScParams& sc) {
         const float g = s.gain[i];
         if (g < minG) minG = g;
         const float w = g * mk;
-        L[i] = (L[i]*inGain)*dry + (L[i]*inGain)*w*wet;
-        R[i] = (R[i]*inGain)*dry + (R[i]*inGain)*w*wet;
+        const float lIn = L[i] * inGain, rIn = R[i] * inGain;   // читаем ДО записи
+        L[i] = lIn * dry + lIn * w * wet;
+        if (R != L) R[i] = rIn * dry + rIn * w * wet;           // mono: R==L, не дублируем
     }
     s.meterGr = linDb(std::max(minG, 1e-6f));
     // История GR для UI-графика.

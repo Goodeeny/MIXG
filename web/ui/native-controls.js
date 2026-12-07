@@ -143,17 +143,20 @@ export function makeKnob({ min, max, value, label = '', unit = '', log = false,
    cb(meters[]) вызывается ~15 раз/с. Возвращает stop().
    Останавливается сам, когда host отвязан от DOM. */
 export function startSlotMeters(kind, ch, slot, host, cb, intervalMs = 66) {
-  let alive = true, timer = null;
+  let alive = true, timer = null, wasConnected = false;
   const tick = async () => {
     if (!alive) return;
-    if (host && !host.isConnected) { alive = false; return; }
+    if (host) {
+      if (host.isConnected) wasConnected = true;
+      else if (wasConnected) { alive = false; return; }
+    }
     try {
       const r = await api.slotMeters(kind, ch, slot);
       if (alive && r?.meters) cb(r.meters);
     } catch { /* движок выключен — пропускаем кадр */ }
     if (alive) timer = setTimeout(tick, intervalMs);
   };
-  tick();
+  timer = setTimeout(tick, 30);
   return () => { alive = false; clearTimeout(timer); };
 }
 
@@ -163,14 +166,19 @@ export function startSlotMeters(kind, ch, slot, host, cb, intervalMs = 66) {
 
    Возвращает функцию остановки. cb({db, low, high}). */
 export function startSpectrum(host, cb, intervalMs = 66, target = null) {
-  let alive = true, timer = null;
+  let alive = true, timer = null, wasConnected = false;
   // target: {kind, ch, slot} — тап после слота; null — мастер.
   const qs = target
     ? `scope=eq&kind=${encodeURIComponent(target.kind)}&ch=${target.ch}&slot=${target.slot}`
     : 'scope=master';
   const tick = async () => {
     if (!alive) return;
-    if (host && !host.isConnected) { alive = false; return; }
+    // Первый тик может быть ДО вставки в DOM (isConnected=false) — не умираем
+    // сразу; считаем мёртвым только если хост БЫЛ в DOM и исчез.
+    if (host) {
+      if (host.isConnected) wasConnected = true;
+      else if (wasConnected) { alive = false; return; }
+    }
     try {
       const r = await api.spectrumAt(qs);
       if (alive && r?.ok && Array.isArray(r.db)) {
@@ -179,7 +187,8 @@ export function startSpectrum(host, cb, intervalMs = 66, target = null) {
     } catch { /* анализатор не готов / движок выключен */ }
     if (alive) timer = setTimeout(tick, Math.max(66, intervalMs));
   };
-  tick();
+  // первый тик — после текущего кадра (когда хост уже в DOM)
+  timer = setTimeout(tick, 30);
   return () => { alive = false; clearTimeout(timer); };
 }
 

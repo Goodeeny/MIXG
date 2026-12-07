@@ -134,16 +134,20 @@ void process(void* st, float* L, float* R, PFrames frames, const ScParams& scp) 
     for (int i = 0; i < n; ++i) {
         const float g = s.gain[i];
         if (g < minG) minG = g;
-        // Задерживаем аудио на lookahead и применяем gain.
-        float l = L[i] * inGain, r = R[i] * inGain;
+        // Читаем оба канала ДО записи; mono (R==L) — один буфер.
+        float l = L[i] * inGain;
+        float r = l;
+        const bool stereo = (R != L);
+        if (stereo) r = R[i] * inGain;
+        // Задерживаем аудио на lookahead.
         if (look > 0) {
             const float dl = s.dL.read(look);
-            const float dr = s.dR.read(look);
-            s.dL.push(l); s.dR.push(r);
-            l = dl; r = dr;
+            s.dL.push(l);
+            l = dl;
+            if (stereo) { const float dr = s.dR.read(look); s.dR.push(r); r = dr; }
         }
         L[i] = l * g * outGain;
-        R[i] = r * g * outGain;
+        if (stereo) R[i] = r * g * outGain;
     }
     s.meterGr = linDb(std::max(minG, 1e-6f));
     s.hist[s.histPos] = s.meterGr;

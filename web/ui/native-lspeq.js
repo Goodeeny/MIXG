@@ -9,7 +9,7 @@
      * Выключенные полосы (type=Off) визуально приглушены.
    ========================================================================== */
 
-import { el, makeKnob, canvasDpr } from './native-controls.js';
+import { el, makeKnob, canvasDpr, startSpectrum } from './native-controls.js';
 import { api } from './api-client.js';
 
 // Порядок должен совпадать с mapType() в LspEq.cpp.
@@ -94,6 +94,7 @@ export function renderLspEq({ params, setParam, onBypass, bypass, kind, ch, slot
 
   // ---- АЧХ ----
   let plotData = [];
+  let rta = null;   // живой спектр после слота
   const drawPlot = () => {
     const { w, h, ctx } = canvasDpr(plotCv);
     ctx.clearRect(0, 0, w, h);
@@ -110,6 +111,26 @@ export function renderLspEq({ params, setParam, onBypass, bypass, kind, ch, slot
     [30, 100, 300, 1000, 3000, 10000].forEach(f => {
       const x = freqToX(f, w); ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
     });
+
+    // --- RTA: спектр после слота, заливка под АЧХ ---
+    if (rta && rta.db && rta.db.length) {
+      const rn = rta.db.length;
+      const lo = rta.low_hz || 20, hi = rta.high_hz || 20000;
+      const lgLo = Math.log(lo), lgHi = Math.log(hi);
+      const sTop = 6, sBot = -108;
+      const Ys = db => h - Math.max(0, Math.min(1, (db - sBot) / (sTop - sBot))) * h;
+      ctx.beginPath(); ctx.moveTo(0, h);
+      for (let i = 0; i < rn; ++i) {
+        const f = Math.exp(lgLo + (i / (rn - 1)) * (lgHi - lgLo));
+        ctx.lineTo(freqToX(f, w), Ys(rta.db[i]));
+      }
+      ctx.lineTo(w, h); ctx.closePath();
+      const gr = ctx.createLinearGradient(0, 0, 0, h);
+      gr.addColorStop(0, 'rgba(120,200,255,0.26)'); gr.addColorStop(1, 'rgba(120,200,255,0.02)');
+      ctx.fillStyle = gr; ctx.fill();
+      ctx.strokeStyle = 'rgba(150,215,255,0.6)'; ctx.lineWidth = 1; ctx.stroke();
+    }
+
     // Нулевая линия ярче.
     ctx.strokeStyle = '#2c3546'; ctx.beginPath();
     ctx.moveTo(0, Y(0)); ctx.lineTo(w, Y(0)); ctx.stroke();
@@ -159,7 +180,14 @@ export function renderLspEq({ params, setParam, onBypass, bypass, kind, ch, slot
   tPlot = setTimeout(refreshPlot, 30);
   drawPlot();
 
+  // RTA: живой спектр ПОСЛЕ этого эквалайзера (тап слота) / мастер-выход.
+  const rtaTarget = (kind === 'master') ? null : { kind, ch, slot: slotIdx };
+  const stopRta = startSpectrum(card, (s) => { rta = s; drawPlot(); }, 66, rtaTarget);
+
   const origRemove = card.remove.bind(card);
-  card.remove = () => { alive = false; clearTimeout(tPlot); clearTimeout(plotKickTimer); origRemove(); };
+  card.remove = () => { alive = false; clearTimeout(tPlot); clearTimeout(plotKickTimer);
+    stopRta && stopRta();
+    if (kind !== 'master') { try { api.spectrumTap(kind, -1, -1); } catch { /* движок выключен */ } }
+    origRemove(); };
   return card;
 }

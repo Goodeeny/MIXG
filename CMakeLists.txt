@@ -304,6 +304,20 @@ if(MIXG_LSP_DSP)
     target_compile_options(mixg_lsp_geq_mono_test PRIVATE -O2)
     add_test(NAME mixg_lsp_geq_mono_test COMMAND mixg_lsp_geq_mono_test)
 
+    # mono-путь Gate/Comp/Limiter: gain не применяется дважды.
+    add_executable(mixg_lsp_mono_test tests/lsp_mono_test.cpp
+        src/dsp/LspComp.cpp src/dsp/LspGate.cpp src/dsp/LspLimiter.cpp)
+    target_link_libraries(mixg_lsp_mono_test PRIVATE mixg_rt pthread)
+    target_include_directories(mixg_lsp_mono_test PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
+        "${_lspu}/modules/lsp-common-lib/include"
+        "${_lspu}/modules/lsp-dsp-lib/include"
+        "${_lspu}/include")
+    target_compile_definitions(mixg_lsp_mono_test PRIVATE MIXG_HAVE_LSP_DSP=1)
+    target_compile_options(mixg_lsp_mono_test PRIVATE -O2)
+    add_test(NAME mixg_lsp_mono_test COMMAND mixg_lsp_mono_test)
+
     # Регрессия зависания LSP Gate (livelock при перевёрнутых порогах).
     add_executable(mixg_lsp_gate_hang_test tests/lsp_gate_hang_test.cpp src/dsp/LspGate.cpp)
     target_link_libraries(mixg_lsp_gate_hang_test PRIVATE mixg_rt pthread)

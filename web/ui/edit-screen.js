@@ -767,12 +767,29 @@ export function renderEditScreen({
         () => onSlotPick && onSlotPick(slotIdx),
         () => onSlotSkip && onSlotSkip(slotIdx)));
     } else if (slot.type.startsWith('clap:')) {
-      pane.appendChild(clapPluginCard(item, slotIdx, itemKind, {
-        onParam: onSlotParam ? (i, v) => onSlotParam(item, slotIdx, i, v) : null,
-        onBypass: onSlotToggleBypass ? on => onSlotToggleBypass(slotIdx, on) : null,
-        bypass: !!slot.bypass,
-        fetchParams: clapParamLoader
-      }));
+      // AmpForge (реальный CLAP-плагин): свой pedalboard-UI вместо списка.
+      if (slot.type.includes('com.ampforge.headless') && clapParamLoader) {
+        const holder = el('div', 'native-wrap');
+        holder.appendChild(el('div', 'clap-loading', 'Загрузка параметров…'));
+        pane.appendChild(holder);
+        const kindCode = itemKind;
+        const setParam = (idx, v) => onSlotParam?.(item, slotIdx, idx, v);
+        Promise.resolve(clapParamLoader(item, slotIdx, kindCode)).then((list) => {
+          if (!holder.isConnected) return;
+          holder.innerHTML = '';
+          const card = renderAmpForge({ params: list || [], setParam,
+            onBypass: onSlotToggleBypass ? on => onSlotToggleBypass(slotIdx, on) : null,
+            bypass: !!slot.bypass, kind: kindCode, ch: item.id, slotIdx, host: holder });
+          holder.appendChild(card);
+        }).catch(() => { holder.innerHTML = ''; });
+      } else {
+        pane.appendChild(clapPluginCard(item, slotIdx, itemKind, {
+          onParam: onSlotParam ? (i, v) => onSlotParam(item, slotIdx, i, v) : null,
+          onBypass: onSlotToggleBypass ? on => onSlotToggleBypass(slotIdx, on) : null,
+          bypass: !!slot.bypass,
+          fetchParams: clapParamLoader
+        }));
+      }
     } else {
       // Нативные ядра: EQ8 и Gate — полноценные UI (как в livemixer),
       // на УНИВЕРСАЛЬНОМ протоколе: params через /api/slot/params, метры

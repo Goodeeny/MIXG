@@ -137,9 +137,15 @@ function initials(title) {
 }
 
 export function renderAmpForge({ params, setParam, onBypass, bypass, kind, ch, slotIdx, host }) {
-  const val = (i, def) => { const p = params[i]; return p && Number.isFinite(p.value) ? p.value : def; };
-  const prm = (i) => params[i] || {};
-  const setP = (i, v) => { setParam(i, v); if (params[i]) params[i].value = v; };
+  // Параметры CLAP AmpForge: id == номер параметра из схемы (gate_on=0…).
+  // Индексируем по id (а не по позиции массива), т.к. у CLAP index≠id.
+  const byId = {};
+  for (const p of params) byId[p.id] = p;
+  const val = (i, def) => { const p = byId[i]; return p && Number.isFinite(p.value) ? p.value : def; };
+  const prm = (i) => byId[i] || {};
+  // setParam для CLAP принимает index (позицию), конвертируем id→index.
+  const indexOfId = (i) => { const p = byId[i]; return p && Number.isFinite(p.index) ? p.index : i; };
+  const setP = (i, v) => { setParam(indexOfId(i), v); if (byId[i]) byId[i].value = v; };
   const isOn = (ped) => val(ped.on, 0) >= 0.5;
   const isBypassed = (ped) => val(ped.bypass, 0) >= 0.5;
 
@@ -148,7 +154,7 @@ export function renderAmpForge({ params, setParam, onBypass, bypass, kind, ch, s
   /* ---------- каркас ---------- */
   const card = el('div', 'slot-card native ampforge-card' + (bypass ? ' bypassed' : ''));
   const head = el('div', 'slot-head');
-  head.append(el('span', 'slot-name', 'AmpForge'), el('span', 'slot-tag', 'нативный'));
+  head.append(el('span', 'slot-name', 'AmpForge'), el('span', 'slot-tag', 'CLAP'));
   const grReadout = el('span', 'af-gr', 'GR 0.0 dB');
   head.append(grReadout);
   const presetBar = el('div', 'af-presetbar');
@@ -473,9 +479,32 @@ export function renderAmpForge({ params, setParam, onBypass, bypass, kind, ch, s
     inp.click();
   };
   const mkBtn = (label, fn) => { const b = el('button', 'af-pbtn', label); b.addEventListener('click', fn); return b; };
+
+  // Загрузка IR (.wav) / NAM (.nam) — грузим байты на сервер, затем пишем
+  // серверный путь в state-ключ CLAP-плагина (cabinet_ir_path / nam_model_path).
+  const uploadStateFile = (accept, ext, stateKey) => {
+    const inp = el('input'); inp.type = 'file'; inp.accept = accept;
+    inp.onchange = async () => {
+      const f = inp.files && inp.files[0]; if (!f) return;
+      try {
+        const r = await fetch(`/api/slot/state/upload?ext=${encodeURIComponent(ext)}&name=${encodeURIComponent(f.name)}`,
+                              { method: 'POST', body: f }).then(x => x.json());
+        if (!r.ok) { flash('Загрузка не удалась'); return; }
+        const s = await fetch('/api/slot/state', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ kind, ch, slot: slotIdx, key: stateKey, value: r.path }),
+        }).then(x => x.json());
+        flash(s.ok ? (ext.toUpperCase() + ' загружен') : 'Слот не принял файл');
+      } catch { flash('Ошибка загрузки'); }
+    };
+    inp.click();
+  };
+
   presetBar.append(
     mkBtn('Save', savePreset), mkBtn('Load', loadPreset),
-    mkBtn('Export', exportPreset), mkBtn('Import', importPreset)
+    mkBtn('Export', exportPreset), mkBtn('Import', importPreset),
+    mkBtn('IR…', () => uploadStateFile('.wav,audio/wav', '.wav', 'cabinet_ir_path')),
+    mkBtn('NAM…', () => uploadStateFile('.nam', '.nam', 'nam_model_path'))
   );
 
   /* ---------- индикатор входа + тюнер (метры) ---------- */

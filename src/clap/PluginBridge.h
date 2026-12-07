@@ -78,6 +78,13 @@ public:
     std::vector<uint8_t> saveState() const;
     bool loadState(const std::vector<uint8_t>& data);
 
+    // DPF-состояние (CLAP-плагины на DPF): адресное чтение/запись ключа
+    // в потоке state (напр. cabinet_ir_path / nam_model_path у AmpForge).
+    // Возвращает значение ключа (пусто, если нет).
+    std::string getStateKey(const std::string& key) const;
+    // Установить ключ (перезапись существующего значения или добавление).
+    bool setStateKey(const std::string& key, const std::string& value);
+
     uint32_t latencySamples() const noexcept { return latency_; }
     bool     active() const noexcept { return active_; }
 

@@ -69,6 +69,15 @@ export const api = {
   /** Метры ядра слота: [GR, env, open, …] в порядке MeterDesc. */
   slotMeters:    (kind, ch, slot) =>
     j(`/api/slot/meters?kind=${encodeURIComponent(kind)}&ch=${ch}&slot=${slot}`),
+  /** Описания динамических графиков ядра (АЧХ/transfer/envelope). */
+  slotPlots:     (kind, ch, slot) =>
+    j(`/api/slot/plots?kind=${encodeURIComponent(kind)}&ch=${ch}&slot=${slot}`),
+  /** Данные графика index (points значений). */
+  slotPlot:      (kind, ch, slot, index, points = 256) =>
+    j(`/api/slot/plot?kind=${encodeURIComponent(kind)}&ch=${ch}&slot=${slot}&index=${index}&points=${points}`),
+  /** Сырой снимок ядра (волна/огибающая). */
+  slotCapture:   (kind, ch, slot, max = 1024) =>
+    j(`/api/slot/capture?kind=${encodeURIComponent(kind)}&ch=${ch}&slot=${slot}&max=${max}`),
   slotAddPlugin: (ch, path, id, kind = 'strip') =>
     post('/api/slot/add_plugin', { ch, kind, plugin: { path, id } }),
   /** Сайдчейн слота: {ch,kind,slot,enabled,source,key_mode,key_freq,key_q,gain_db}. */

@@ -18,6 +18,7 @@ import { templateFor } from './layout-model.js';
 import { renderEq8 } from './native-eq8.js';
 import { renderGate } from './native-gate.js';
 import { renderAmpForge } from './native-ampforge.js';
+import { renderLsp } from './native-lsp.js';
 import { makeKnob } from './native-controls.js';
 
 const el = (tag, cls, html) => {
@@ -806,6 +807,25 @@ export function renderEditScreen({
           onParam: onSlotParam ? (idx, v) => onSlotParam(item, slotIdx, idx, v) : null,
           onBypass: onSlotToggleBypass ? on => onSlotToggleBypass(slotIdx, on) : null
         }));
+      } else if (slot.type.startsWith('lsp')) {
+        // LSP-ядра (Gate/Comp/Limiter/EQ/…): общий экран с графиком и GR-метром.
+        const holder = el('div', 'native-wrap');
+        holder.appendChild(el('div', 'clap-loading', 'Загрузка параметров…'));
+        pane.appendChild(holder);
+        const kindCode = itemKind;
+        const setParam = (idx, v) => onSlotParam?.(item, slotIdx, idx, v);
+        Promise.resolve(clapParamLoader ? clapParamLoader(item, slotIdx, kindCode) : [])
+          .then((list) => {
+            if (!holder.isConnected) return;
+            holder.innerHTML = '';
+            const params = (list || []).map(p => ({ ...p, value: p.value ?? p.def }));
+            const labels = { lspgate: 'LSP Gate', lspcomp: 'LSP Compressor', lsplimiter: 'LSP Limiter' };
+            holder.appendChild(renderLsp({ params, setParam,
+              onBypass: onSlotToggleBypass ? on => onSlotToggleBypass(slotIdx, on) : null,
+              bypass: !!slot.bypass, kind: kindCode, ch: item.id, slotIdx, host: holder,
+              label: labels[slot.type] || 'LSP', type: slot.type }));
+          })
+          .catch(() => { holder.innerHTML = ''; holder.appendChild(simpleNative()); });
       } else if (slot.type === 'eq8' || slot.type === 'gate' || slot.type === 'ampforge') {
         const holder = el('div', 'native-wrap');
         holder.appendChild(el('div', 'clap-loading', 'Загрузка параметров…'));

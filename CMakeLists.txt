@@ -30,9 +30,6 @@ add_library(mixg_rt STATIC
     src/alsa/AlsaEngine.cpp
     src/dsp/EQ8.cpp
     src/dsp/LspDsp.cpp
-    src/dsp/LspGate.cpp
-    src/dsp/LspComp.cpp
-    src/dsp/LspLimiter.cpp
     src/dsp/Gate.cpp
     src/dsp/Compressor.cpp
     src/dsp/Delay.cpp
@@ -57,6 +54,7 @@ add_library(mixg_rt STATIC
 )
 target_include_directories(mixg_rt
     PUBLIC  ${CMAKE_CURRENT_SOURCE_DIR}/src
+            ${CMAKE_CURRENT_SOURCE_DIR}/include
     PRIVATE ${PIPEWIRE_INCLUDE_DIRS}
             ${ALSA_INCLUDE_DIRS}
             ${CMAKE_CURRENT_SOURCE_DIR}/extern/clap/include
@@ -93,6 +91,36 @@ if(MIXG_LSP_DSP)
     target_link_libraries(mixg_rt PUBLIC
         "${_lspu_lib}" sndfile expat)
     message(STATUS "MIXG: LSP DSP включён (${_lspu_lib})")
+
+    # ---------- Внешний модуль LSP-плагинов (mixg-lsp.so) ----------
+    # Нативные ядра Gate/Compressor/Limiter на реальном lsp-dsp-units.
+    # Загружается движком через ABI (include/mixg_plugin.h) наравне со
+    # встроенными. Без -fno-rtti/-fno-exceptions: LSP может использовать
+    # RTTI/исключения внутри своей библиотеки.
+    add_library(mixg-lsp MODULE
+        plugins/lsp/LspModule.cpp
+        src/dsp/LspGate.cpp
+        src/dsp/LspComp.cpp
+        src/dsp/LspLimiter.cpp
+    )
+    target_include_directories(mixg-lsp PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
+        "${_lspu}/modules/lsp-common-lib/include"
+        "${_lspu}/modules/lsp-dsp-lib/include"
+        "${_lspu}/include")
+    target_compile_definitions(mixg-lsp PRIVATE MIXG_HAVE_LSP_DSP=1)
+    target_compile_options(mixg-lsp PRIVATE -O3 -Wall -Wno-unused-parameter)
+    # PIE/visibility: экспорт C-функций — default видимость (см. LspModule.cpp).
+    set_target_properties(mixg-lsp PROPERTIES PREFIX "" OUTPUT_NAME "mixg-lsp")
+    target_link_libraries(mixg-lsp PRIVATE "${_lspu_lib}" sndfile expat)
+
+    # Копируем модуль в build/plugins/ (рядом с бинарём ищем его в рантайме).
+    set(_plugin_out "${CMAKE_BINARY_DIR}/plugins")
+    add_custom_command(TARGET mixg-lsp POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${_plugin_out}"
+        COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:mixg-lsp> "${_plugin_out}/"
+        COMMENT "Копирую mixg-lsp.so в ${_plugin_out}")
 endif()
 target_compile_options(mixg_rt PRIVATE
     -fno-exceptions

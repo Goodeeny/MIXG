@@ -8,14 +8,19 @@
 #include "dsp/Gate.h"
 #include "dsp/Generator.h"
 #include "dsp/Reverb.h"
-#include "dsp/LspGate.h"
-#include "dsp/LspComp.h"
-#include "dsp/LspLimiter.h"
 
 #include <algorithm>
+#include <cstdio>
 #include <cstring>
+#include <filesystem>
+#include <mutex>
 #include <new>
 #include <string>
+#include <vector>
+#include <dlfcn.h>
+#include <unistd.h>
+
+#include "mixg_plugin.h"
 
 namespace mixg {
 
@@ -66,6 +71,60 @@ const NativeEntry kNative[] = {
 // Выравнивание состояния под 16 байт — SSE-friendly.
 constexpr size_t kStateAlign = 16;
 
+// Человеческое имя ядра из модуля по его типу.
+const char* humanNameFor(const char* type) {
+    if (!type) return "Plugin";
+    if (!std::strcmp(type, "lspgate"))    return "LSP Gate";
+    if (!std::strcmp(type, "lspcomp"))    return "LSP Compressor";
+    if (!std::strcmp(type, "lsplimiter")) return "LSP Limiter";
+    return type;
+}
+
+// ---- Внешние модули плагинов (plugins/*.so через ABI) ----
+struct ModuleEntry { void* handle; std::vector<const KernelDesc*> descs; };
+std::vector<ModuleEntry>& modules() { static std::vector<ModuleEntry> m; return m; }
+std::once_flag g_moduleOnce;
+
+void loadModulesOnce() {
+    namespace fs = std::filesystem;
+    // Ищем каталог plugins/ рядом с бинарём и в текущей директории.
+    std::vector<fs::path> dirs;
+    std::error_code ec;
+    char exe[4096];
+    const ssize_t n = ::readlink("/proc/self/exe", exe, sizeof(exe) - 1);
+    if (n > 0) {
+        exe[n] = '\0';
+        fs::path p(exe);
+        dirs.push_back(p.parent_path() / "plugins");
+        dirs.push_back(p.parent_path().parent_path() / "plugins");
+    }
+    dirs.push_back("plugins");
+
+    for (const auto& dir : dirs) {
+        if (!fs::is_directory(dir, ec)) continue;
+        for (const auto& ent : fs::directory_iterator(dir, ec)) {
+            if (ec) break;
+            const auto& path = ent.path();
+            if (path.extension() != ".so") continue;
+            void* h = ::dlopen(path.c_str(), RTLD_NOW | RTLD_LOCAL);
+            if (!h) continue;
+            auto abiFn = reinterpret_cast<uint32_t (*)()>(
+                ::dlsym(h, "mixg_plugin_abi"));
+            auto listFn = reinterpret_cast<const KernelDesc* const* (*)(uint32_t*)>(
+                ::dlsym(h, "mixg_plugins"));
+            if (!abiFn || !listFn || abiFn() != MIXG_PLUGIN_ABI_VERSION) {
+                ::dlclose(h); continue;
+            }
+            uint32_t cnt = 0;
+            const KernelDesc* const* list = listFn(&cnt);
+            ModuleEntry me; me.handle = h;
+            for (uint32_t i = 0; i < cnt && list; ++i) if (list[i]) me.descs.push_back(list[i]);
+            if (!me.descs.empty()) modules().push_back(std::move(me));
+            else ::dlclose(h);
+        }
+    }
+}
+
 } // namespace
 
 bool isClapSlotType(const char* type) noexcept {
@@ -79,10 +138,11 @@ const KernelDesc* findNativeKernel(const char* type) noexcept {
     for (const auto& e : kNative) {
         if (std::strcmp(type, e.type) == 0) return &e.desc();
     }
-    // LSP-ядра: дескриптор может быть nullptr (сборка без LSP) — проверяем.
-    if (std::strcmp(type, "lspgate") == 0) return dsp::lspGateDesc();
-    if (std::strcmp(type, "lspcomp") == 0) return dsp::lspCompDesc();
-    if (std::strcmp(type, "lsplimiter") == 0) return dsp::lspLimiterDesc();
+    // Внешние модули (plugins/*.so): Gate/Comp/Limiter/EQ/... из mixg-lsp.so.
+    std::call_once(g_moduleOnce, &loadModulesOnce);
+    for (const auto& mod : modules())
+        for (const KernelDesc* d : mod.descs)
+            if (d && d->type && std::strcmp(type, d->type) == 0) return d;
     return nullptr;
 }
 
@@ -190,13 +250,14 @@ const std::vector<NativeInfo>& nativeKernelCatalog() {
             { "delayfx", "Delay FX", static_cast<int>(dsp::delayFxDesc().n_params) },
             { "reverb",  "Reverb",  static_cast<int>(dsp::reverbDesc().n_params) },
         };
-        // LSP-ядра — только если LSP доступен в сборке.
-        if (const KernelDesc* g = dsp::lspGateDesc())
-            c.push_back({ "lspgate", "LSP Gate", static_cast<int>(g->n_params) });
-        if (const KernelDesc* c2 = dsp::lspCompDesc())
-            c.push_back({ "lspcomp", "LSP Compressor", static_cast<int>(c2->n_params) });
-        if (const KernelDesc* c3 = dsp::lspLimiterDesc())
-            c.push_back({ "lsplimiter", "LSP Limiter", static_cast<int>(c3->n_params) });
+        // Внешние модули (mixg-lsp.so и др.): ядра с человеческим именем по type.
+        std::call_once(g_moduleOnce, &loadModulesOnce);
+        for (const auto& mod : modules()) {
+            for (const KernelDesc* d : mod.descs) {
+                if (!d || !d->type) continue;
+                c.push_back({ d->type, humanNameFor(d->type), static_cast<int>(d->n_params) });
+            }
+        }
         c.push_back({ "gen",   "Generator", static_cast<int>(dsp::genDesc().n_params) });
         return c;
     }();

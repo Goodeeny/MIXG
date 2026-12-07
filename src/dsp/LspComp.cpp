@@ -32,6 +32,12 @@ struct State {
     float* env  = nullptr;
     int    cap  = 0;
     float meterGr = 0, meterEnv = -120;
+
+    // История GR (для capture/огибающей в UI).
+    float hist[512] = {0};
+    int   histPos = 0;
+    float curveIn[512] = {0};
+    float curveOut[512] = {0};
 };
 
 void pushSettings(State& s) {
@@ -122,6 +128,34 @@ void process(void* st, float* L, float* R, PFrames frames, const ScParams& sc) {
         R[i] = (R[i]*inGain)*dry + (R[i]*inGain)*w*wet;
     }
     s.meterGr = linDb(std::max(minG, 1e-6f));
+    // История GR для UI-графика.
+    s.hist[s.histPos] = s.meterGr;
+    s.histPos = (s.histPos + 1) & 511;
+}
+
+// График 0 — кривая переноса (transfer): вход dB -> выход dB.
+bool plot(const void* st, int idx, float* out, int count) {
+    auto& s = *const_cast<State*>(static_cast<const State*>(st));
+    if (!s.comp || idx != 0 || count <= 0) return false;
+    // Входные точки: -60..0 dB (равномерно по дБ).
+    for (int i = 0; i < count; ++i) {
+        const float inDb = -60.f + 60.f * (static_cast<float>(i) / (count - 1));
+        const float inLin = std::pow(10.f, inDb * 0.05f);
+        const float g = s.comp->curve(inLin);          // линейный gain на этой точке
+        out[i] = inDb + linDb(std::max(g, 1e-6f));     // выход dB
+    }
+    return true;
+}
+
+// Снимок истории GR (для огибающей/волны в UI).
+int capture(const void* st, float* out, int max) {
+    const auto& s = *static_cast<const State*>(st);
+    const int n = std::min(max, 512);
+    for (int i = 0; i < n; ++i) {
+        const int idx = (s.histPos + i) & 511;
+        out[i] = s.hist[idx];
+    }
+    return n;
 }
 
 int latency(const void*) { return 0; }
@@ -149,9 +183,11 @@ const ParamDesc kParams[kNumParams] = {
     { "wet", -80.f, 20.f, 0.f, 0, 0, "dB" },
 };
 const MeterDesc kMeters[2] = { { "gain_reduction", "dB" }, { "envelope", "dB" } };
+const PlotDesc kPlots[1] = { { "Transfer", 1 /*transfer*/, -60.f, 0.f, 256 } };
 const KernelDesc kDesc = {
     "lspcomp", kNumParams, 2, static_cast<uint32_t>(sizeof(State)),
     kParams, kMeters, &init, &reset, &set, &process, &processMono, &latency, &meter, &destroy,
+    1, kPlots, &plot, &capture,
 };
 
 } // namespace

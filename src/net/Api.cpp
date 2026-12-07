@@ -1389,7 +1389,75 @@ svr->Delete("/api/session/remove", [](const httplib::Request& req, httplib::Resp
         res.set_content(r.dump(), "application/json");
     });
 
-    // GET/POST /api/slot/state — DPF-state ключи CLAP-слота (IR/NAM/preset пути).
+    // Найти узел цепочки слота (control-поток) для динамических графиков.
+    auto slotNode = [this](const std::string& kind, int ch, int slot) -> const ChainNode* {
+        const Plan* p = session_.plan();
+        if (!p) return nullptr;
+        const ChainNode* node = nullptr; int count = 0;
+        if (kind == "strip" && ch < (int)p->strips.size()) { node = p->strips[ch].chain; count = p->strips[ch].chainCount; }
+        else if (kind == "bus" && ch < (int)p->buses.size()) { node = p->buses[ch].chain; count = p->buses[ch].chainCount; }
+        else if (kind == "aux" && ch < (int)p->auxes.size()) { node = p->auxes[ch].chain; count = p->auxes[ch].chainCount; }
+        else if (kind == "fx" && ch < (int)p->fx.size()) { node = p->fx[ch].chain; count = p->fx[ch].chainCount; }
+        else if (kind == "master") { node = p->master.chain; count = p->master.chainCount; }
+        if (!node || slot < 0 || slot >= count) return nullptr;
+        return &node[slot];
+    };
+    // GET /api/slot/plots?kind&ch&slot — описания динамических графиков ядра.
+    svr->Get("/api/slot/plots", [this, slotNode](const httplib::Request& req, httplib::Response& res) {
+        const std::string kind = req.has_param("kind") ? req.get_param_value("kind") : "strip";
+        const int ch = req.has_param("ch") ? std::stoi(req.get_param_value("ch")) : -1;
+        const int slot = req.has_param("slot") ? std::stoi(req.get_param_value("slot")) : -1;
+        json list = json::array();
+        if (const ChainNode* nd = slotNode(kind, ch, slot)) {
+            if (nd->desc && nd->desc->plots) {
+                for (int i = 0; i < nd->desc->n_plots; ++i) {
+                    const PlotDesc& pd = nd->desc->plots[i];
+                    list.push_back({ { "index", i }, { "name", pd.name ? pd.name : "Plot" },
+                                     { "kind", (int)pd.kind }, { "arg0", pd.arg0 }, { "arg1", pd.arg1 },
+                                     { "points", (int)pd.points } });
+                }
+            }
+        }
+        res.set_header("Cache-Control", "no-store");
+        res.set_content(json{ { "ok", true }, { "plots", list } }.dump(), "application/json");
+    });
+    // GET /api/slot/plot?kind&ch&slot&index&points — данные одного графика.
+    svr->Get("/api/slot/plot", [this, slotNode](const httplib::Request& req, httplib::Response& res) {
+        const std::string kind = req.has_param("kind") ? req.get_param_value("kind") : "strip";
+        const int ch = req.has_param("ch") ? std::stoi(req.get_param_value("ch")) : -1;
+        const int slot = req.has_param("slot") ? std::stoi(req.get_param_value("slot")) : -1;
+        const int index = req.has_param("index") ? std::stoi(req.get_param_value("index")) : 0;
+        int points = req.has_param("points") ? std::stoi(req.get_param_value("points")) : 256;
+        points = std::max(2, std::min(points, 2048));
+        json data = json::array();
+        if (const ChainNode* nd = slotNode(kind, ch, slot)) {
+            if (nd->desc && nd->desc->plot && nd->state && index < nd->desc->n_plots) {
+                std::vector<float> buf(static_cast<size_t>(points), 0.f);
+                if (nd->desc->plot(nd->state, index, buf.data(), points))
+                    for (float v : buf) data.push_back(v);
+            }
+        }
+        res.set_header("Cache-Control", "no-store");
+        res.set_content(json{ { "ok", true }, { "data", data } }.dump(), "application/json");
+    });
+    // GET /api/slot/capture?kind&ch&slot&max — сырой снимок (волна/огибающая).
+    svr->Get("/api/slot/capture", [this, slotNode](const httplib::Request& req, httplib::Response& res) {
+        const std::string kind = req.has_param("kind") ? req.get_param_value("kind") : "strip";
+        const int ch = req.has_param("ch") ? std::stoi(req.get_param_value("ch")) : -1;
+        const int slot = req.has_param("slot") ? std::stoi(req.get_param_value("slot")) : -1;
+        int maxN = req.has_param("max") ? std::stoi(req.get_param_value("max")) : 1024;
+        maxN = std::max(2, std::min(maxN, 8192));
+        json data = json::array();
+        if (const ChainNode* nd = slotNode(kind, ch, slot)) {
+            if (nd->desc && nd->desc->capture && nd->state) {
+                std::vector<float> buf(static_cast<size_t>(maxN), 0.f);
+                const int got = nd->desc->capture(nd->state, buf.data(), maxN);
+                for (int i = 0; i < got; ++i) data.push_back(buf[i]);
+            }
+        }
+        res.set_header("Cache-Control", "no-store");
+        res.set_content(json{ { "ok", true }, { "data", data } }.dump(), "application/json");
+    });
     // GET  ?kind&ch&slot&key      → {ok,value} (пусто если нет)
     // POST {kind,ch,slot,key,value} → записать ключ (AmpForge грузит WAV/NAM)
     auto findClapInstance = [this](const std::string& kind, int ch, int slot) -> clap::Instance* {

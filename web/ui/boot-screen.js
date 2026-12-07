@@ -1,0 +1,179 @@
+/* ==========================================================================
+   MIX.G — стартовый экран (headless-микшер).
+
+   Поток при открытии страницы:
+     1) Логотип MIX.G.
+     2) Сканирование CLAP-плагинов (сервер — в фоне) → прогресс-бар.
+     3) Окно выбора HW-устройства ALSA (только hw:X,Y): выход/вход,
+        частота, буфер → кнопка «Старт».
+     4) По «Старт» открывается общий вид микшера (onReady).
+
+   Если движок уже запущен (например, перезагрузка страницы во время работы) —
+   сразу onReady(), без скана и выбора: сцену не роняем.
+   ========================================================================== */
+
+const PERIODS = [32, 64, 96, 128, 192, 256, 512, 1024];
+const RATES = [44100, 48000, 88200, 96000, 192000];
+
+const el = (tag, cls, html) => {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (html != null) e.innerHTML = html;
+  return e;
+};
+
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+
+/**
+ * @param {object} o
+ *   api            — клиент API (scanPlugins/scanStatus/devices/startEngine/status)
+ *   onReady()      — вызвать, когда можно показывать микшер
+ */
+export async function runBootScreen({ api, onReady }) {
+  // Если движок уже играет НА УСТРОЙСТВЕ — не мешаем: сразу в микшер.
+  // running=true бывает и без устройства («ждём карту»), поэтому смотрим на
+  // device_out: пусто/имя узла PipeWire без реального PCM → показываем boot.
+  try {
+    const st = await api.status();
+    const dev = (st && st.device_out) || '';
+    const playing = st && st.running && dev && !dev.includes('(out)');
+    if (playing) { onReady && onReady(); return; }
+  } catch { /* движок может быть недоступен по началу — продолжаем */ }
+
+  const root = el('div', 'boot');
+  const stage = el('div', 'boot-stage');
+  root.append(stage);
+  document.body.append(root);
+
+  // ---------- Шаг 1: логотип + скан ----------
+  const logo = el('div', 'boot-logo');
+  logo.innerHTML = '<span class="boot-logo-mix">MIX</span><span class="boot-logo-dot">.</span><span class="boot-logo-g">G</span>';
+  const sub = el('div', 'boot-sub', 'headless live mixer');
+  const scanLine = el('div', 'boot-scanlabel', 'Сканирование плагинов…');
+  const barWrap = el('div', 'boot-barwrap');
+  const bar = el('div', 'boot-bar');
+  barWrap.append(bar);
+  const scanCount = el('div', 'boot-scancount', '');
+  stage.append(logo, sub, scanLine, barWrap, scanCount);
+
+  // Запуск фонового скана + опрос прогресса.
+  let plugins = [];
+  try {
+    await api.scanPlugins();
+    for (;;) {
+      const s = await api.scanStatus();
+      const total = Math.max(1, s.total || 0);
+      const done = Math.min(total, s.done || 0);
+      const pct = s.phase === 'done' ? 100 : Math.round(100 * done / total);
+      bar.style.width = pct + '%';
+      scanCount.textContent = `${done} / ${s.total || 0} файлов · найдено ${s.count || 0}`;
+      if (s.phase === 'done') { plugins = s.plugins || []; break; }
+      if (s.phase === 'error') { scanLine.textContent = 'Сканирование: ' + (s.error || 'ошибка'); break; }
+      await sleep(120);
+    }
+    scanLine.textContent = `Плагины: найдено ${plugins.length}`;
+  } catch (e) {
+    // Скан не критичен для запуска звука — идём дальше.
+    scanLine.textContent = 'Сканирование недоступно — продолжаем';
+  }
+  await sleep(200);
+
+  // ---------- Шаг 2: выбор устройства ----------
+  stage.innerHTML = '';
+  const title = el('div', 'boot-logo boot-logo-sm');
+  title.innerHTML = '<span class="boot-logo-mix">MIX</span><span class="boot-logo-dot">.</span><span class="boot-logo-g">G</span>';
+  stage.append(title);
+
+  const panel = el('div', 'boot-panel');
+  const head = el('div', 'boot-panel-title', 'Запуск звука — HW-устройство (ALSA)');
+  panel.append(head);
+
+  // Список HW-устройств.
+  let hw = [];
+  try { ({ hw } = await api.devices()); } catch { hw = []; }
+  hw = Array.isArray(hw) ? hw : [];
+
+  const mkSelect = (label, { allowEmpty, dir } = {}) => {
+    const wrap = el('label', 'boot-field');
+    wrap.append(el('span', 'boot-lbl', label));
+    const sel = el('select', 'boot-select');
+    if (allowEmpty) { const o = el('option', null, '— нет входа (playback only) —'); o.value = ''; sel.append(o); }
+    // dir='out'/'in' — фильтр по направлению (io='both' подходит всегда).
+    const list = dir ? hw.filter(d => d.io === 'both' || d.io === dir) : hw;
+    for (const d of list) {
+      const val = d.hw_num || d.id;
+      const shortId = d.hw_num || d.id;
+      const o = el('option', null, `${shortId} — ${d.name}${d.card ? ' [' + d.card + ']' : ''}`);
+      o.value = val;
+      sel.append(o);
+    }
+    wrap.append(sel);
+    return { wrap, sel };
+  };
+
+  const outSel = mkSelect('Выход', { dir: 'out' });
+  const inSel  = mkSelect('Вход', { allowEmpty: true, dir: 'in' });
+
+  const rateWrap = el('label', 'boot-field');
+  rateWrap.append(el('span', 'boot-lbl', 'Частота, Гц'));
+  const rate = el('select', 'boot-select');
+  RATES.forEach(r => { const o = el('option', null, String(r)); o.value = String(r); if (r === 48000) o.selected = true; rate.append(o); });
+  rateWrap.append(rate);
+
+  const perWrap = el('label', 'boot-field');
+  perWrap.append(el('span', 'boot-lbl', 'Буфер, сэмплов'));
+  const period = el('select', 'boot-select');
+  PERIODS.forEach(p => { const o = el('option', null, String(p)); o.value = String(p); if (p === 64) o.selected = true; period.append(o); });
+  perWrap.append(period);
+
+  const row1 = el('div', 'boot-row'); row1.append(outSel.wrap, inSel.wrap);
+  const row2 = el('div', 'boot-row'); row2.append(rateWrap, perWrap);
+
+  const err = el('div', 'boot-err');
+
+  const actions = el('div', 'boot-actions');
+  const startBtn = el('button', 'boot-start', 'СТАРТ');
+  actions.append(startBtn);
+
+  const hint = el('div', 'boot-hint',
+    'Только hardware (hw:X,Y) — прямой доступ к карте, минимальная задержка. ' +
+    'Вход можно не выбирать (только воспроизведение).');
+
+  if (!hw.length) {
+    err.textContent = 'HW-устройства не найдены. Проверьте, что карта подключена и ALSA видит её (aplay -l).';
+  }
+
+  panel.append(row1, row2, hint, err, actions);
+  stage.append(panel);
+
+  let busy = false;
+  const doStart = async () => {
+    if (busy) return;
+    if (!outSel.sel.value) { err.textContent = 'Выберите выходное устройство'; return; }
+    busy = true;
+    startBtn.textContent = 'Открытие устройства…';
+    startBtn.disabled = true;
+    err.textContent = '';
+    // Число каналов: для hw берём разумный дефолт 18×18 (XR18); правится позже.
+    const cfg = {
+      transport: 'alsa',
+      out_device: outSel.sel.value,
+      in_device: inSel.sel.value || '',
+      rate: Number(rate.value) || 48000,
+      period: Number(period.value) || 64,
+    };
+    try {
+      await api.startEngine(cfg);
+      root.classList.add('boot-hide');
+      setTimeout(() => root.remove(), 260);
+      onReady && onReady();
+    } catch (e) {
+      err.textContent = (e && e.message) || String(e);
+      startBtn.textContent = 'СТАРТ';
+      startBtn.disabled = false;
+      busy = false;
+    }
+  };
+  startBtn.addEventListener('click', doStart);
+  outSel.sel.focus();
+}

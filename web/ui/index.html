@@ -16,17 +16,16 @@
   } catch (e) {}
 </script>
 <style>
-  /* Каркас окна: по вертикали 12 строк (верх 1, служебная 1, тело 10),
-     по горизонтали лента стрипов + Мастер + Панель. */
+  /* Каркас окна: верхняя строка + тело. */
   html,body{margin:0;height:100%;overflow:hidden}
-  body{display:grid;grid-template-rows:1fr 1fr 10fr;overflow:hidden}
+  body{display:grid;grid-template-rows:auto 1fr;overflow:hidden}
 
   .top{grid-row:1;display:flex;align-items:center;gap:calc(var(--u)*0.4);padding:0 calc(var(--u)*0.7);
-       border-bottom:1px solid var(--edge);background:rgba(20,22,26,.86);z-index:10;min-height:0}
+       border-bottom:1px solid var(--edge);background:rgba(20,22,26,.86);z-index:10;min-height:calc(var(--u)*1.9)}
   .subtop{grid-row:2;display:flex;align-items:center;gap:calc(var(--u)*0.4);padding:0 calc(var(--u)*0.55);
        border-bottom:1px solid var(--edgeLo);background:rgba(17,19,23,.9);min-height:0;overflow:hidden}
-  /* Тело (10/12): лента 10/12 ширины + мастер 1/12 + панель 1/12. */
-  .mix-body{grid-row:3;min-height:0;display:grid;
+  /* Тело: лента 10/12 ширины + мастер 1/12 + панель 1/12. */
+  .mix-body{grid-row:2;min-height:0;display:grid;
        grid-template-columns:10fr 1.5fr 1fr;gap:0} 
   /* В не-MIX режимах (EDIT/AUX/FX/ROUTING) — одна колонка на всю ширину. */
   .mix-body.fullwidth{grid-template-columns:1fr}
@@ -146,26 +145,16 @@
 <body>
 
 <div class="top">
-  <span class="brand">MIX.G</span>
-  <select class="theme-select" id="themeSelect" title="Тема оформления">
-    <option value="live">Тема: Live (плоская)</option>
-    <option value="default">Тема: Стандарт</option>
-    <option value="lmx">Тема: LMX (простая)</option>
-  </select>
-  <span class="grow"></span>
-  <!-- Статус: точкой обозначен звук, текстом — частота/нагрузка. -->
-  <span class="stat" id="stat" title="Состояние аудиодвижка">
-    <i class="stat-dot"></i><span id="statText">нет связи</span>
-  </span>
-  <button class="btn-editor" id="editBtn">Редактор</button>
-  <a class="btn-editor" href="./builder.html" target="_blank"
-     title="Конструктор интерфейса (отдельная страница)" style="text-decoration:none;display:inline-flex;align-items:center">Конструктор</a>
-  <button class="btn-editor" id="settingsBtn" title="Настройки (Ctrl+,)">Настройки</button>
-</div>
-
-<!-- Служебная панель: режимы и прочие инструменты. -->
-<div class="subtop">
+  <span class="brand"><span>MIX</span><span class="brand-dot">.</span><span class="brand-g">G</span></span>
+  <!-- Навигация: MIX · CHANNELS · SUBGROUP · FX · AUX · ROUT · SETTINGS -->
   <div class="modes" id="modes"></div>
+  <span class="grow"></span>
+  <!-- Сводка: суммарный уровень + DSP + XRUN -->
+  <div class="top-meter" id="topMeter">
+    <div class="tm-group"><span class="tm-label">LVL</span><div class="tm-bar"><i id="tmLevel"></i></div></div>
+    <div class="tm-group"><span class="tm-label">DSP</span><span class="tm-val" id="tmDsp">—</span></div>
+    <div class="tm-group"><span class="tm-label">XRUN</span><span class="tm-val" id="tmXrun">—</span></div>
+  </div>
 </div>
 
 <!-- Тело: лента (10/12) + мастер (1/12) + панель (1/12). -->
@@ -219,6 +208,7 @@ import { renderEditScreen } from './edit-screen.js';
 import { renderAuxFxScreen } from './auxfx-screen.js';
 import { showPluginPicker } from './plugin-picker.js';
 import { showStartDialog } from './start-dialog.js';
+import { runBootScreen } from './boot-screen.js';
 import { showSettings } from './settings.js';
 import { showSubgroups } from './subgroups.js';
 import { renderRouting } from './routing-screen.js';
@@ -254,11 +244,20 @@ const colorFor = (i) => ACCENT_CYCLE[i % ACCENT_CYCLE.length];
 
 const deck = document.getElementById('deck');
 const modesEl = document.getElementById('modes');
-const editBtn = document.getElementById('editBtn');
-const statEl = document.getElementById('stat');
-// Текст статуса — во вложенный span: сам .stat содержит ещё и цветную точку.
-const statText = document.getElementById('statText');
-const setStat = (text, cls) => { statText.textContent = text; statEl.className = 'stat' + (cls ? ' ' + cls : ''); };
+const tmLevel = document.getElementById('tmLevel');
+const tmDsp = document.getElementById('tmDsp');
+const tmXrun = document.getElementById('tmXrun');
+// Сводка статуса в верхней строке: DSP и XRUN (раньше был единый .stat).
+// setStat сохраняет старый API (text, cls) — разбирает показатели из строки.
+const setStat = (_text, cls) => {
+  const warn = cls === 'warn', bad = cls === 'bad';
+  if (tmDsp) tmDsp.className = 'tm-val' + (bad ? ' bad' : warn ? ' warn' : '');
+  if (tmXrun) tmXrun.className = 'tm-val' + (bad ? ' bad' : warn ? ' warn' : '');
+};
+// Совместимость: старая кнопка «Редактор» (раскладка) больше не в шапке.
+// Оставляем невидимую, чтобы логика редактора (editBtn.classList) работала.
+const editBtn = document.createElement('button');
+editBtn.style.display = 'none'; document.body.append(editBtn);
 
 let editor = null, props = null;
 
@@ -296,44 +295,65 @@ function toast(text, isErr) {
 }
 
 /* ==========================================================================
-   Элементы управления
+   Элементы управления — верхняя навигация с пиктограммами.
+   Порядок как в задаче: MIX · CHANNELS · SUBGROUP · FX · AUX · ROUT · SETTINGS
    ========================================================================== */
-M.MODE_ORDER.forEach(m => {
+const ICONS = {
+  mix:      '<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 11V8M6 11V4M10 11V6M14 11V2"/></svg>',
+  edit:     '<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 5h10M3 8h10M3 11h10"/><circle cx="6" cy="5" r="1.4" fill="currentColor"/><circle cx="10" cy="8" r="1.4" fill="currentColor"/><circle cx="7" cy="11" r="1.4" fill="currentColor"/></svg>',
+  subgroup: '<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="2" width="5" height="5" rx="1"/><rect x="9" y="2" width="5" height="5" rx="1"/><rect x="2" y="9" width="5" height="5" rx="1"/><rect x="9" y="9" width="5" height="5" rx="1"/></svg>',
+  fx:       '<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 8c2-4 4 4 6 0s4-4 6 0"/></svg>',
+  aux:      '<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 13L8 3l5 10" /><path d="M5 9h6"/></svg>',
+  rout:     '<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="3" cy="8" r="1.6"/><circle cx="13" cy="4" r="1.6"/><circle cx="13" cy="12" r="1.6"/><path d="M4.6 8h5l1.8-3M9.6 8l1.8 3"/></svg>',
+  settings: '<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M12.6 3.4l-1.4 1.4M4.8 11.2l-1.4 1.4"/></svg>',
+};
+
+const mkNavBtn = (label, iconKey, title) => {
   const b = document.createElement('button');
-  b.className = 'mode' + (m === currentMode ? ' active' : '');
-  b.textContent = M.MODE_LABELS[m];
+  b.className = 'mode';
+  b.innerHTML = `<span class="mode-ico">${ICONS[iconKey] || ''}</span>${label}`;
+  if (title) b.title = title;
+  return b;
+};
+
+// Режимы-экраны: MIX / CHANNELS(=edit) / FX / AUX.
+M.MODE_ORDER.forEach(m => {
+  const label = m === 'edit' ? 'CHANNELS' : M.MODE_LABELS[m];
+  const icon = m === 'edit' ? 'edit' : m;
+  const b = mkNavBtn(label, icon, m === 'edit' ? 'Каналы: слоты, EQ, настройка' : '');
+  b.classList.toggle('active', m === currentMode);
   b.dataset.mode = m;
   b.addEventListener('click', () => {
     lastMode = currentMode;
     currentMode = m;
+    routingVisible = false;
     editor.screen = editorScreenFor(m);
     render();
   });
   modesEl.appendChild(b);
 
-  // Кнопка «САБГРУППЫ» — между EDIT и AUX: открывает окно управления шинами.
-  // Это действие, а не режим, поэтому не в MODE_ORDER.
   if (m === 'edit') {
-    const sg = document.createElement('button');
-    sg.className = 'mode';
+    const sg = mkNavBtn('SUBGROUP', 'subgroup', 'Сабгруппы (шины) — создание и настройка');
     sg.id = 'subgroupsBtn';
-    sg.textContent = 'SUBGROUP';
-    sg.title = 'Сабгруппы (шины) — создание и настройка';
     sg.addEventListener('click', () => showSubgroupsDialog());
     modesEl.appendChild(sg);
   }
 
-  // ROUTING — после FX: патчинг входов/шин/выходов (как в livemixer).
   if (m === 'fx') {
-    const rb = document.createElement('button');
-    rb.className = 'mode';
+    const rb = mkNavBtn('ROUT', 'rout', 'Патчинг: входы → каналы, каналы → группы/AUX/FX, выходы');
     rb.id = 'routingBtn';
-    rb.textContent = 'ROUTING';
-    rb.title = 'Патчинг: входы → каналы, каналы → группы/AUX/FX, выходы';
     rb.addEventListener('click', () => { routingVisible = !routingVisible; render(); });
     modesEl.appendChild(rb);
   }
 });
+
+// SETTINGS — действие (окно настроек), не режим.
+{
+  const sb = mkNavBtn('SETTINGS', 'settings', 'Настройки (Ctrl+,)');
+  sb.id = 'settingsBtn';
+  sb.addEventListener('click', () => openSettings('show'));
+  modesEl.appendChild(sb);
+}
 
 /* ==========================================================================
    Загрузка состояния с сервера
@@ -473,6 +493,15 @@ function applyMeters() {
     if (tpv) tpv.textContent = fmtDb(mm.truePeakDb ?? -120);
     const tpled = masterColEl.querySelector('.mt-tp-led');
     if (tpled) tpled.classList.toggle('on', !!mm.tpClip);
+  }
+
+  // Верхняя сводка: уровень = максимум по каналам (или мастер), 0…-60 дБ.
+  if (tmLevel) {
+    let top = -120;
+    for (const m of (meters.strips || [])) top = Math.max(top, m.dbL ?? m.db ?? -120, m.dbR ?? -120);
+    if (meters.master) top = Math.max(top, meters.master.db ?? -120);
+    const frac = Math.max(0, Math.min(1, (top + 60) / 60));
+    tmLevel.style.width = (frac * 100).toFixed(1) + '%';
   }
 }
 
@@ -1284,7 +1313,12 @@ let lastCfg = { in: '', out: 'default', rate: 48000, period: 64, inCh: 2, outCh:
 
 async function openSettings(tab = 'show') {
   let devices = [];
-  try { ({ devices } = await api.devices()); } catch { /* движок без устройств */ }
+  try {
+    const r = await api.devices();
+    // Теперь /api/devices отдаёт {devices, hw}. Для окна настроек — только
+    // id HW-устройств (строки).
+    devices = Array.isArray(r?.hw) ? r.hw.map(d => d.id) : (r?.devices || []);
+  } catch { /* движок без устройств */ }
 
   showSettings({
     tab,
@@ -1328,7 +1362,6 @@ async function openSettings(tab = 'show') {
   });
 }
 
-document.getElementById('settingsBtn').addEventListener('click', () => openSettings('show'));
 document.addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && e.key === ',') { e.preventDefault(); openSettings('show'); }
 });
@@ -1470,21 +1503,28 @@ async function pollStatus() {
       period: s.period || lastCfg.period
     };
     if (!s.running) {
-      setStat('остановлен', 'warn'); // точки: warn = жёлтая
+      setStat('остановлен', 'warn');
+      if (tmDsp) tmDsp.textContent = '—';
+      if (tmXrun) tmXrun.textContent = '—';
       running = false;
     } else {
-      setStat(`${s.rate} Гц · блок ${s.period} · ${s.xruns} xrun · ${s.dsp_load_pct.toFixed(1)}%`, s.xruns > 0 ? 'warn' : 'live');
+      if (tmDsp) { tmDsp.textContent = `${s.dsp_load_pct.toFixed(1)}%`;
+        tmDsp.classList.toggle('warn', s.dsp_load_pct > 70);
+        tmDsp.classList.toggle('bad', s.dsp_load_pct > 90); }
+      if (tmXrun) { tmXrun.textContent = String(s.xruns ?? 0);
+        tmXrun.classList.toggle('warn', (s.xruns ?? 0) > 0); }
+      setStat(`${s.rate} Гц · блок ${s.period} · ${s.xruns} xrun · ${s.dsp_load_pct.toFixed(1)}%`,
+        s.xruns > 0 ? 'warn' : 'live');
       running = true;
     }
   } catch (e) {
-    // Показываем ПРИЧИНУ, а не общее «нет связи»: иначе не отличить
-    // «сервер лежит» от «страница открыта не с того адреса» (file:// или
-    // другой порт — тогда fetch не видит API, хотя сервер жив).
+    // Показываем ПРИЧИНУ, а не общее «нет связи».
     const where = location.protocol === 'file:'
       ? 'открыт файл — нужен http://localhost:8080'
       : (e?.message || 'ошибка запроса');
     setStat('нет связи: ' + where, 'bad');
-    statEl.title = `${location.origin}${location.pathname} — ${e?.message || e}`;
+    if (tmDsp) { tmDsp.textContent = '—'; tmDsp.classList.add('bad'); }
+    if (tmXrun) { tmXrun.textContent = '—'; tmXrun.classList.add('bad'); }
   }
 }
 
@@ -1590,6 +1630,14 @@ async function restoreLastSession() {
 
 await restoreLastSession();
 M.applyU();
+
+// Стартовый экран: логотип → скан плагинов → выбор HW → СТАРТ → микшер.
+// Если движок уже запущен — сразу в микшер (см. runBootScreen).
+await runBootScreen({
+  api,
+  onReady: async () => { await refreshState(); render(); }
+});
+
 pollStatus();
 await refreshState();
 </script>

@@ -39,6 +39,9 @@ export const api = {
   spectrumTap: (kind, ch, slot) => post('/api/spectrum/tap', { kind, ch, slot }),
   devices: () => j('/api/devices'),
   plugins: () => j('/api/plugins'),
+  /** Фоновый скан CLAP-плагинов (прогресс — через scanStatus). */
+  scanPlugins: () => post('/api/plugins/scan'),
+  scanStatus:  () => j('/api/plugins/scan/status'),
 
   // in_ch/out_ch — число каналов входа/выхода (4×4 для виртуального стенда).
   startEngine: (cfg) => post('/api/engine/start', cfg),

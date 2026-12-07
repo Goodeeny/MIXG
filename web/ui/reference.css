@@ -877,3 +877,67 @@ body.gesturing .props-panel{pointer-events:none;opacity:.85}
   gap:8px 6px;width:100%;max-width:560px}
 .df-choice{display:flex;flex-direction:column;align-items:center;gap:4px;justify-content:center}
 .df-choice-cap{font:600 9px 'Segoe UI';color:var(--dim);text-align:center}
+
+/* ==========================================================================
+   Стартовый экран (boot): логотип → скан → выбор HW → СТАРТ
+   ========================================================================== */
+.boot{position:fixed;inset:0;z-index:9000;display:flex;align-items:center;justify-content:center;
+  background:radial-gradient(1200px 600px at 50% 30%, #1a1e26 0%, #0c0e11 70%);
+  transition:opacity .25s ease}
+.boot.boot-hide{opacity:0}
+.boot-stage{display:flex;flex-direction:column;align-items:center;gap:18px;width:min(860px,92vw)}
+.boot-logo{font:800 clamp(48px,10vw,120px) 'Segoe UI',sans-serif;letter-spacing:.02em;
+  line-height:1;display:flex;align-items:baseline}
+.boot-logo-sm{font-size:clamp(28px,5vw,52px)}
+.boot-logo-mix{color:#e8ebf0}
+.boot-logo-dot{color:var(--info)}
+.boot-logo-g{color:var(--info)}
+.boot-sub{font:600 15px ui-monospace,monospace;color:var(--faint);letter-spacing:.28em;
+  text-transform:uppercase;margin-top:-6px}
+.boot-scanlabel{font:600 14px 'Segoe UI';color:var(--dim);margin-top:14px}
+.boot-barwrap{width:min(620px,80vw);height:10px;background:#0f1216;border:1px solid var(--edge);
+  border-radius:6px;overflow:hidden}
+.boot-bar{height:100%;width:0;background:linear-gradient(90deg,#2d7f83,#4fc3f7);
+  transition:width .12s linear}
+.boot-scancount{font:600 12px ui-monospace,monospace;color:var(--faint)}
+
+.boot-panel{width:min(760px,92vw);background:var(--panel,#1c1e24);border:1px solid var(--edge);
+  border-radius:14px;padding:22px 24px;display:flex;flex-direction:column;gap:16px;
+  box-shadow:0 24px 60px rgba(0,0,0,.55)}
+.boot-panel-title{font:700 17px 'Segoe UI';color:var(--txt);letter-spacing:.02em}
+.boot-row{display:flex;gap:16px;flex-wrap:wrap}
+.boot-field{display:flex;flex-direction:column;gap:6px;flex:1 1 220px;min-width:200px}
+.boot-lbl{font:600 12px 'Segoe UI';color:var(--faint);text-transform:uppercase;letter-spacing:.05em}
+.boot-select{font:600 15px 'Segoe UI';color:var(--txt);background:#12151a;border:1px solid var(--edge);
+  border-radius:8px;height:44px;padding:0 12px;cursor:pointer;max-width:100%}
+.boot-hint{font:500 12.5px 'Segoe UI';color:var(--faint);line-height:1.4}
+.boot-err{font:600 13px 'Segoe UI';color:#ff9a9a;min-height:0}
+.boot-err:empty{display:none}
+.boot-actions{display:flex;justify-content:flex-end;gap:12px;margin-top:4px}
+.boot-start{font:800 17px 'Segoe UI';letter-spacing:.1em;height:52px;min-width:180px;
+  border-radius:10px;cursor:pointer;color:#04220f;
+  background:linear-gradient(180deg,#3ddc84,#1f9b57);border:1px solid #63e5a0}
+.boot-start:hover{filter:brightness(1.06)}
+.boot-start:disabled{opacity:.6;cursor:default}
+
+/* ==========================================================================
+   Верхняя строка (новое): логотип + навигация + сводка метра/нагрузки
+   ========================================================================== */
+.top .brand{display:flex;align-items:baseline;font:800 calc(var(--u)*0.72) 'Segoe UI';
+  letter-spacing:.01em;color:#e8ebf0;margin-right:calc(var(--u)*0.5);flex:0 0 auto}
+.top .brand .brand-dot,.top .brand .brand-g{color:var(--info)}
+.top .modes{align-items:center;gap:calc(var(--u)*0.1);flex:0 0 auto}
+.top .mode{height:calc(var(--u)*1.35);display:inline-flex;align-items:center;gap:calc(var(--u)*0.18)}
+.top .mode .mode-ico{opacity:.85;display:inline-flex}
+/* Сводка справа: суммарный уровень каналов + DSP + XRUN */
+.top-meter{display:flex;align-items:center;gap:calc(var(--u)*0.4);flex:0 0 auto;
+  font:600 calc(var(--u)*0.44) ui-monospace,monospace;color:var(--faint)}
+.top-meter .tm-group{display:flex;align-items:center;gap:calc(var(--u)*0.2)}
+.top-meter .tm-label{text-transform:uppercase;letter-spacing:.08em;color:var(--faint);font-size:calc(var(--u)*0.38)}
+.top-meter .tm-val{color:var(--dim)}
+.top-meter .tm-val.warn{color:var(--warn)}
+.top-meter .tm-val.bad{color:var(--danger)}
+.tm-bar{width:calc(var(--u)*2.4);height:calc(var(--u)*0.34);background:#0f1216;border:1px solid var(--edge);
+  border-radius:3px;overflow:hidden}
+.tm-bar > i{display:block;height:100%;width:0;background:linear-gradient(90deg,#3ddc84,#ffd23f 70%,#ff6b6b);
+  transition:width .08s linear}

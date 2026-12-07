@@ -8,10 +8,89 @@
 #include <nlohmann/json.hpp>
 
 #include <string>
+#include <vector>
+#include <cstdio>
+
+#if defined(MIXG_HAVE_ALSA)
+#include <alsa/asoundlib.h>
+#endif
 
 using json = nlohmann::json;
 
 namespace mixg::api {
+namespace {
+
+// Перечисление HW-устройств ALSA (только "hw:X,Y" — прямой доступ к карте,
+// без dmix/plug-слоёв: нам нужен эксклюзивный низколатентный путь).
+std::vector<json> listHwDevices() {
+    std::vector<json> out;
+#if defined(MIXG_HAVE_ALSA)
+    // Имена/описания карт из /proc/asound/cards для читаемых подписей.
+    auto cards = json::object();
+    for (int card = 0; card < 32; ++card) {
+        char path[64];
+        std::snprintf(path, sizeof path, "/proc/asound/card%d/id", card);
+        FILE* f = std::fopen(path, "r");
+        if (!f) continue;
+        char id[64] = {0};
+        if (std::fgets(id, sizeof id, f)) {
+            std::string s(id);
+            while (!s.empty() && (s.back() == '\n' || s.back() == ' ')) s.pop_back();
+            cards[std::to_string(card)] = s;
+        }
+        std::fclose(f);
+    }
+
+    void** hints = nullptr;
+    if (snd_device_name_hint(-1, "pcm", &hints) == 0) {
+        for (void** h = hints; h && *h; ++h) {
+            char* name = snd_device_name_get_hint(*h, "NAME");
+            char* desc = snd_device_name_get_hint(*h, "DESC");
+            char* ioid = snd_device_name_get_hint(*h, "IOID");
+            if (name) {
+                std::string n(name);
+                // Только "hw:C,D" — физические устройства карт.
+                if (n.rfind("hw:", 0) == 0) {
+                    std::string io = ioid ? ioid : "";
+                    json dev = { { "id", n }, { "name", desc ? desc : n } };
+                    // IOID: "Input" / "Output" / null (оба).
+                    if (io == "Input")       dev["io"] = "in";
+                    else if (io == "Output") dev["io"] = "out";
+                    else                     dev["io"] = "both";
+                    out.push_back(std::move(dev));
+                }
+            }
+            if (name) std::free(name);
+            if (desc) std::free(desc);
+            if (ioid) std::free(ioid);
+        }
+        snd_device_name_free_hint(hints);
+    }
+    // Карта id + числовой hw:X,Y — для подписи и совместимости с движком.
+    for (auto& d : out) {
+        const std::string id = d["id"];
+        // hw:CARD=X18XR18,DEV=0 -> карта X18XR18, устройство 0
+        const auto cpos = id.find("CARD=");
+        const auto dpos = id.find("DEV=");
+        if (cpos != std::string::npos) {
+            std::string card = id.substr(cpos + 5,
+                (id.find(',', cpos) == std::string::npos ? id.size() : id.find(',', cpos)) - (cpos + 5));
+            if (cards.contains(card)) d["card"] = cards[card];
+            // Найти номер карты по id (сравниваем с /proc/asound/cardN/id).
+            for (auto it = cards.begin(); it != cards.end(); ++it) {
+                if (it.value() == card) {
+                    std::string dev = dpos != std::string::npos ? id.substr(dpos + 4) : "0";
+                    d["hw_num"] = "hw:" + it.key() + "," + dev;
+                    break;
+                }
+            }
+        }
+    }
+#endif
+    return out;
+}
+
+} // namespace
 
 void registerEngineRoutes(httplib::Server* svr, Session& session) {
     // GET /api/status — здоровье движка.
@@ -43,10 +122,10 @@ void registerEngineRoutes(httplib::Server* svr, Session& session) {
         res.set_content(j.dump(), "application/json");
     });
 
-    // GET /api/devices — список устройств (управляются PipeWire).
+    // GET /api/devices — список HW-устройств ALSA (только "hw:X,Y").
     svr->Get("/api/devices", [](const httplib::Request&, httplib::Response& res) {
-        json j = { { "devices", json::array() },
-                   { "note", "devices are managed by PipeWire; use pw-cli / helvum" } };
+        json j = { { "devices", json::array() }, { "hw", listHwDevices() } };
+        res.set_header("Cache-Control", "no-store");
         res.set_content(j.dump(), "application/json");
     });
 

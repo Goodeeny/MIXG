@@ -12,11 +12,31 @@
 #include <algorithm>
 #include <string>
 #include <vector>
+#include <atomic>
+#include <mutex>
+#include <thread>
+#include <set>
+#include <filesystem>
+
+namespace fs = std::filesystem;
 
 using json = nlohmann::json;
 
 namespace mixg::api {
 namespace {
+
+// Состояние фонового сканирования плагинов (для прогресс-бара на старте).
+struct ScanState {
+    std::mutex mtx;
+    std::thread worker;
+    std::atomic<bool> running{false};
+    std::atomic<int>  total{0};
+    std::atomic<int>  done{0};
+    std::string phase = "idle";      // idle|scanning|done|error
+    json        found = json::array();
+    std::string error;
+};
+ScanState& scanState() { static ScanState s; return s; }
 
 // Найти узел цепочки слота (control-поток) для динамических графиков.
 const ChainNode* slotNode(Session& session, const std::string& kind, int ch, int slot) {
@@ -50,6 +70,96 @@ void registerPluginRoutes(httplib::Server* svr, Session& session) {
                                 { "params", k.params } });
         }
         json j = { { "plugins", list }, { "natives", natives } };
+        res.set_content(j.dump(), "application/json");
+    });
+
+    // POST /api/plugins/scan — запустить фоновое сканирование CLAP-плагинов.
+    // UI опрашивает /api/plugins/scan/status для прогресс-бара.
+    svr->Post("/api/plugins/scan", [](const httplib::Request&, httplib::Response& res) {
+        ScanState& st = scanState();
+        if (st.running.load()) {
+            res.set_content(R"({"ok":true,"reason":"already running"})", "application/json");
+            return;
+        }
+        if (st.worker.joinable()) st.worker.join();
+        {
+            std::lock_guard<std::mutex> lk(st.mtx);
+            st.phase = "scanning";
+            st.found = json::array();
+            st.error.clear();
+        }
+        st.done.store(0);
+        st.total.store(0);
+        st.running.store(true);
+        st.worker = std::thread([]() {
+            ScanState& s = scanState();
+            try {
+                // Сначала соберём список .clap-файлов по всем путям —
+                // так total известен и прогресс честный.
+                std::vector<std::string> files;
+                std::error_code ec;
+                for (const std::string& dir : clap::defaultSearchPaths()) {
+                    if (fs::is_regular_file(dir, ec)) {
+                        if (dir.size() > 5 && dir.compare(dir.size() - 5, 5, ".clap") == 0)
+                            files.push_back(dir);
+                        continue;
+                    }
+                    if (!fs::is_directory(dir, ec)) continue;
+                    for (const auto& e : fs::recursive_directory_iterator(dir, ec)) {
+                        if (!e.is_regular_file(ec)) continue;
+                        const std::string f = e.path().string();
+                        if (f.size() > 5 && f.compare(f.size() - 5, 5, ".clap") == 0)
+                            files.push_back(f);
+                    }
+                }
+                s.total.store(static_cast<int>(files.size()));
+                std::set<std::string> seen;
+                for (const std::string& f : files) {
+                    for (const auto& p : clap::scanPath(f)) {
+                        const std::string key = p.id + "|" + p.path;
+                        if (!seen.insert(key).second) continue;
+                        std::lock_guard<std::mutex> lk(s.mtx);
+                        s.found.push_back({ { "kind", "clap" }, { "id", p.id }, { "name", p.name },
+                                            { "vendor", p.vendor }, { "version", p.version },
+                                            { "path", p.path } });
+                    }
+                    s.done.fetch_add(1);
+                }
+                std::lock_guard<std::mutex> lk(s.mtx);
+                s.phase = "done";
+            } catch (const std::exception& e) {
+                std::lock_guard<std::mutex> lk(s.mtx);
+                s.phase = "error";
+                s.error = e.what();
+            }
+            s.running.store(false);
+        });
+        res.set_content(R"({"ok":true})", "application/json");
+    });
+
+    // GET /api/plugins/scan/status — прогресс фонового сканирования.
+    svr->Get("/api/plugins/scan/status", [](const httplib::Request&, httplib::Response& res) {
+        ScanState& s = scanState();
+        std::lock_guard<std::mutex> lk(s.mtx);
+        // Нативные ядра — мгновенно, всегда доступны.
+        json natives = json::array();
+        for (const auto& k : nativeKernelCatalog()) {
+            natives.push_back({ { "kind", "native" }, { "type", k.type },
+                                { "name", k.name }, { "vendor", "MIX.G" },
+                                { "params", k.params } });
+        }
+        json j = {
+            { "ok", true },
+            { "phase", s.phase },
+            { "running", s.running.load() },
+            { "done",   s.done.load() },
+            { "total",  s.total.load() },
+            { "count",  static_cast<int>(s.found.size()) },
+            { "plugins", s.found },
+            { "natives", natives },
+        };
+        if (!s.error.empty()) j["error"] = s.error;
+        res.set_header("Cache-Control", "no-store");
         res.set_content(j.dump(), "application/json");
     });
 

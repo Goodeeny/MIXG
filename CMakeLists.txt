@@ -31,6 +31,7 @@ add_library(mixg_rt STATIC
     src/dsp/EQ8.cpp
     src/dsp/LspDsp.cpp
     src/dsp/LspGate.cpp
+    src/dsp/LspComp.cpp
     src/dsp/Gate.cpp
     src/dsp/Compressor.cpp
     src/dsp/Delay.cpp

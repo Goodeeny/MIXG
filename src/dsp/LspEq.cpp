@@ -161,10 +161,14 @@ void process(void* st, float* L, float* R, PFrames frames, const ScParams&) {
     for (int i = 0; i < n; ++i) s.buf[i] = L[i] * inGain;
     s.eq->process(s.buf, s.buf, static_cast<size_t>(n));
     for (int i = 0; i < n; ++i) L[i] = L[i] * inGain * dry + s.buf[i] * gOut * wet;
-    // R канал: отдельный проход (у Equalizer один внутренний стейт на канал).
-    for (int i = 0; i < n; ++i) s.buf[i] = R[i] * inGain;
-    s.eq->process(s.buf, s.buf, static_cast<size_t>(n));
-    for (int i = 0; i < n; ++i) R[i] = R[i] * inGain * dry + s.buf[i] * gOut * wet;
+    // R канал — ТОЛЬКО если буфер отдельный. В mono (processMono передаёт тот
+    // же буфер как L и R) второй проход обработал бы УЖЕ обработанный сигнал
+    // (двойной фильтр → нестабильность у низа/двойная АЧХ).
+    if (R != L) {
+        for (int i = 0; i < n; ++i) s.buf[i] = R[i] * inGain;
+        s.eq->process(s.buf, s.buf, static_cast<size_t>(n));
+        for (int i = 0; i < n; ++i) R[i] = R[i] * inGain * dry + s.buf[i] * gOut * wet;
+    }
 
     // Meter: пик выхода (для индикации).
     float pk = 0.f;

@@ -118,11 +118,38 @@ void process(void* st, float* L, float* R, PFrames frames, const ScParams&) {
 
     for (int i = 0; i < n; ++i) s.buf[i] = L[i] * inGain;
     s.eq->process(s.buf, s.buf, static_cast<size_t>(n));
+
+    // RT-ЗАЩИТА ОТ НЕСТАБИЛЬНОСТИ IIR: крайне низкая частота (20 Гц) при
+    // высоком Q и большом бусте даёт полюса у/за единичной окружностью —
+    // фильтр численно расходится (1e25→inf→NaN) и надолго глушит канал.
+    // Если видим NaN/Inf или взрывную величину — пропускаем блок и
+    // сбрасываем память фильтров, чтобы плагин восстановился.
+    bool bad = false;
+    for (int i = 0; i < n; ++i) {
+        const float x = s.buf[i];
+        if (!(x == x) || std::fabs(x) > 1e6f) { bad = true; break; }
+    }
+    if (bad) {
+        s.eq->reset();
+        for (int i = 0; i < n; ++i) { L[i] = 0.f; if (R != L) R[i] = 0.f; }
+        s.meters[0] = -120.f;
+        return;
+    }
+
     for (int i = 0; i < n; ++i) L[i] = L[i] * inGain * dry + s.buf[i] * gOut * wet;
 
-    for (int i = 0; i < n; ++i) s.buf[i] = R[i] * inGain;
-    s.eq->process(s.buf, s.buf, static_cast<size_t>(n));
-    for (int i = 0; i < n; ++i) R[i] = R[i] * inGain * dry + s.buf[i] * gOut * wet;
+    // ВАЖНО: при mono-обработке (processMono передаёт один и тот же буфер как
+    // L и R) второй проход обработал бы УЖЕ обработанный сигнал (двойной
+    // фильтр = +6дБ/окт лишнего и нестабильность у 20 Гц). Поэтому R гоним
+    // ТОЛЬКО если это отдельный буфер.
+    if (R != L) {
+        for (int i = 0; i < n; ++i) s.buf[i] = R[i] * inGain;
+        s.eq->process(s.buf, s.buf, static_cast<size_t>(n));
+        bool badR = false;
+        for (int i = 0; i < n; ++i) { const float x = s.buf[i]; if (!(x == x) || std::fabs(x) > 1e6f) { badR = true; break; } }
+        if (badR) { s.eq->reset(); for (int i = 0; i < n; ++i) R[i] = 0.f; s.meters[0] = -120.f; return; }
+        for (int i = 0; i < n; ++i) R[i] = R[i] * inGain * dry + s.buf[i] * gOut * wet;
+    }
 
     float pk = 0.f;
     for (int i = 0; i < n; ++i) pk = std::max(pk, std::max(std::fabs(L[i]), std::fabs(R[i])));

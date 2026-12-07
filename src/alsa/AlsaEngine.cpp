@@ -688,13 +688,17 @@ void AlsaEngine::threadMain() {
         // Точка пробуждения — до единого wait. Нужна для честного замера
         // полного блокирующего времени (wake→write), а не только DSP.
         const auto tRead0 = clk::now();
+        int64_t waitedUs = 0;
 
         // Одно ожидание: ждём ВХОД (capture) — источник данных такта.
         // Выход пишется без ожидания (буфер выхода). На XR18 in/out — один
         // USB-клок, период совпадает; ждать выход раньше входа — двойное ожидание.
         snd_pcm_t* waitOn = capt_ ? capt_ : play_;
         if (waitOn) {
+            const auto tWait0 = clk::now();
             const snd_pcm_sframes_t wr = waitAndCheckI(waitOn);
+            waitedUs = std::chrono::duration_cast<std::chrono::microseconds>(
+                           clk::now() - tWait0).count();
             if (wr < 0) {
                 const int e = static_cast<int>(wr);
                 if (isFatalDeviceError(e) || recoverDevice(e) < 0) lostNow = true;
@@ -843,6 +847,25 @@ void AlsaEngine::threadMain() {
             const double budget = 1.0e6 * static_cast<double>(cfg_.period) /
                                   static_cast<double>(cfg_.rate);
             stats_.dspLoadPct = 100.0 * stats_.avgProcUs / std::max(1.0, budget);
+        }
+
+        // --- Пейсинг-предохранитель (анти busy-loop) ---
+        // На настоящем устройстве snd_pcm_wait спит почти весь период. Но у
+        // «не таймящего» драйвера (dummy/null) wait может вернуться мгновенно —
+        // тогда RT-поток SCHED_FIFO крутится в busy-loop и выжигает ядро
+        // (это и вешало систему). Если суммарно проработали заметно меньше
+        // номинального периода — досыпаем разницу до него.
+        {
+            const int64_t periodUs = static_cast<int64_t>(1e6 * cfg_.period / cfg_.rate);
+            const int64_t spentUs = std::chrono::duration_cast<std::chrono::microseconds>(
+                clk::now() - tRead0).count();
+            const int64_t remainUs = periodUs - spentUs;
+            if (remainUs > 0) {
+                // Всегда выравниваем к периоду: это не мешает настоящему
+                // драйверу (там remainUs ~0), но исключает busy-loop.
+                std::this_thread::sleep_for(std::chrono::microseconds(remainUs));
+            }
+            (void)waitedUs;
         }
 
         if (lostNow) markLost();

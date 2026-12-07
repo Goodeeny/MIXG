@@ -35,6 +35,9 @@ struct ParamDesc {
     uint8_t     kind;     // 0 = travel (непрерывный), 1 = choice
     uint8_t     log;      // 1 = логарифмическая шкала (для UI)
     const char* unit;
+    // Человеческое описание для подсказки в UI (что делает/регулирует).
+    // nullptr — подсказка не задана (UI покажет имя+диапазон).
+    const char* desc = nullptr;
 };
 
 struct MeterDesc {

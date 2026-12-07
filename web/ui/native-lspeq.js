@@ -72,14 +72,18 @@ export function renderLspEq({ params, setParam, onBypass, bypass, kind, ch, slot
       row.classList.toggle('off', Number(sel.value) === 0);
     });
 
-    const mk = (field, size = 40) => makeKnob({
-      min: params[idx(b, field)]?.min ?? 0, max: params[idx(b, field)]?.max ?? 1,
-      value: val(idx(b, field)),
-      label: field === FIELD.FREQ ? 'Freq' : field === FIELD.GAIN ? 'Gain' : 'Q',
-      unit: field === FIELD.FREQ ? 'Hz' : field === FIELD.GAIN ? 'dB' : '',
-      log: field !== FIELD.GAIN, size,
-      onChange: (v) => setP(idx(b, field), v),
-    });
+    const mk = (field, size = 40) => {
+      const p = params[idx(b, field)];
+      return makeKnob({
+        min: p?.min ?? 0, max: p?.max ?? 1,
+        value: val(idx(b, field)),
+        label: field === FIELD.FREQ ? 'Freq' : field === FIELD.GAIN ? 'Gain' : 'Q',
+        unit: field === FIELD.FREQ ? 'Hz' : field === FIELD.GAIN ? 'dB' : '',
+        log: field !== FIELD.GAIN, size,
+        hint: p?.desc || '',
+        onChange: (v) => setP(idx(b, field), v),
+      });
+    };
     const kFreq = mk(FIELD.FREQ), kGain = mk(FIELD.GAIN), kQ = mk(FIELD.Q);
     row.append(num, sel, kFreq, kGain, kQ);
     row.classList.toggle('off', Number(sel.value) === 0);

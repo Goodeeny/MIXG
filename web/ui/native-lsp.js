@@ -78,6 +78,7 @@ export function renderLsp({ params, setParam, onBypass, bypass, kind, ch, slotId
       min: p.min, max: p.max, value: val(i),
       label: niceName(p.name), unit: p.unit || '',
       log: !!(p.log && p.min > 0), size: 54,
+      hint: p.desc || '',
       onChange: (v) => setP(i, v),
     });
     if (p.kind === 1) k.setStep?.(1);

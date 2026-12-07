@@ -1353,6 +1353,7 @@ svr->Delete("/api/session/remove", [](const httplib::Request& req, httplib::Resp
                                          { "log", pd.log != 0 },
                                          { "unit", pd.unit ? pd.unit : "" },
                                          { "kind", static_cast<int>(pd.kind) },
+                                         { "desc", pd.desc ? pd.desc : "" },
                                          { "value", i < smValues ? sm.values[i].value.load() : pd.def } });
                     }
                 }

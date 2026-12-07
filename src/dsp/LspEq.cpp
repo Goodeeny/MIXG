@@ -223,19 +223,19 @@ const ParamDesc* buildParams() {
             ParamDesc p;
             p.name = names[b * kBandFields + f];
             switch (f) {
-                case BF_TYPE: p.min = 0;   p.max = float(BT_COUNT - 1); p.def = 0;      p.log = 0; p.kind = 1; p.unit = "";    break;
-                case BF_FREQ: p.min = 20;  p.max = 20000;               p.def = 1000;   p.log = 1; p.kind = 0; p.unit = "Hz";  break;
-                case BF_GAIN: p.min = -24; p.max = 24;                  p.def = 0;      p.log = 0; p.kind = 0; p.unit = "dB";  break;
-                default:      p.min = 0.1f;p.max = 100;                 p.def = 0.707f; p.log = 1; p.kind = 0; p.unit = "";    break;
+                case BF_TYPE: p.min = 0;   p.max = float(BT_COUNT - 1); p.def = 0;      p.log = 0; p.kind = 1; p.unit = "";   p.desc = "Тип полосы эквалайзера (Peak/Shelf/.../Off)"; break;
+                case BF_FREQ: p.min = 20;  p.max = 20000;               p.def = 1000;   p.log = 1; p.kind = 0; p.unit = "Hz"; p.desc = "Частота полосы"; break;
+                case BF_GAIN: p.min = -24; p.max = 24;                  p.def = 0;      p.log = 0; p.kind = 0; p.unit = "dB"; p.desc = "Усиление/ослабление полосы"; break;
+                default:      p.min = 0.1f;p.max = 100;                 p.def = 0.707f; p.log = 1; p.kind = 0; p.unit = "";   p.desc = "Добротность Q: ширина полосы (уже при росте)"; break;
             }
             arr[i++] = p;
         }
     }
     ParamDesc pg;
-    pg.name = "input_gain";  pg.min = -80; pg.max = 60;  pg.def = 0;   pg.log = 0; pg.kind = 0; pg.unit = "dB"; arr[i++] = pg;
-    pg.name = "output_gain"; pg.min = -80; pg.max = 60;  pg.def = 0;   pg.log = 0; pg.kind = 0; pg.unit = "dB"; arr[i++] = pg;
-    pg.name = "dry";         pg.min = -80; pg.max = 20;  pg.def = -80; pg.log = 0; pg.kind = 0; pg.unit = "dB"; arr[i++] = pg;
-    pg.name = "wet";         pg.min = -80; pg.max = 20;  pg.def = 0;   pg.log = 0; pg.kind = 0; pg.unit = "dB"; arr[i++] = pg;
+    pg.name = "input_gain";  pg.min = -80; pg.max = 60;  pg.def = 0;   pg.log = 0; pg.kind = 0; pg.unit = "dB"; pg.desc = "Входной гейн эквалайзера"; arr[i++] = pg;
+    pg.name = "output_gain"; pg.min = -80; pg.max = 60;  pg.def = 0;   pg.log = 0; pg.kind = 0; pg.unit = "dB"; pg.desc = "Выходной гейн эквалайзера"; arr[i++] = pg;
+    pg.name = "dry";         pg.min = -80; pg.max = 20;  pg.def = -80; pg.log = 0; pg.kind = 0; pg.unit = "dB"; pg.desc = "Уровень сухого сигнала"; arr[i++] = pg;
+    pg.name = "wet";         pg.min = -80; pg.max = 20;  pg.def = 0;   pg.log = 0; pg.kind = 0; pg.unit = "dB"; pg.desc = "Уровень обработанного сигнала"; arr[i++] = pg;
     built = true;
     return arr;
 }

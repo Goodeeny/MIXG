@@ -192,16 +192,16 @@ int capture(const void* st, float* out, int max) {
 void processMono(void* st, float* buf, PFrames frames, const ScParams& sc) { process(st, buf, buf, frames, sc); }
 
 const ParamDesc kParams[kNumParams] = {
-    { "threshold", -48.f, 0.f, 0.f, 0, 0, "dB" },
-    { "knee", -12.f, 12.f, 0.f, 0, 0, "dB" },
-    { "attack", 0.f, 1000.f, 1.f, 0, 1, "ms" },
-    { "release", 0.f, 5000.f, 100.f, 0, 1, "ms" },
-    { "lookahead", 0.f, 20.f, 0.f, 0, 1, "ms" },
-    { "alr", 0.f, 1.f, 1.f, 1, 0, "" },
-    { "alr_attack", 0.f, 1000.f, 20.f, 0, 1, "ms" },
-    { "alr_release", 0.f, 5000.f, 100.f, 0, 1, "ms" },
-    { "input_gain", -80.f, 60.f, 0.f, 0, 0, "dB" },
-    { "output_gain", -80.f, 60.f, 0.f, 0, 0, "dB" },
+    { "threshold", -48.f, 0.f, 0.f, 0, 0, "dB", "Потолок (ceiling): выше него уровень не выходит" },
+    { "knee", -12.f, 12.f, 0.f, 0, 0, "dB", "Мягкость колена у потолка" },
+    { "attack", 0.f, 1000.f, 1.f, 0, 1, "ms", "Время атаки лимитера (обычно очень мало)" },
+    { "release", 0.f, 5000.f, 100.f, 0, 1, "ms", "Время восстановления после пика" },
+    { "lookahead", 0.f, 20.f, 0.f, 0, 1, "ms", "Упреждение: смотреть вперёд и приглушать до пика" },
+    { "alr", 0.f, 1.f, 1.f, 1, 0, "", "Авто-release (авто-время восстановления)" },
+    { "alr_attack", 0.f, 1000.f, 20.f, 0, 1, "ms", "Атака авто-release" },
+    { "alr_release", 0.f, 5000.f, 100.f, 0, 1, "ms", "Восстановление авто-release" },
+    { "input_gain", -80.f, 60.f, 0.f, 0, 0, "dB", "Входной гейн" },
+    { "output_gain", -80.f, 60.f, 0.f, 0, 0, "dB", "Выходной гейн" },
 };
 const MeterDesc kMeters[1] = { { "gain_reduction", "dB" } };
 const PlotDesc kPlots[1] = { { "Transfer", 1 /*transfer*/, -60.f, 0.f, 256 } };

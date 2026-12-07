@@ -23,7 +23,7 @@ export const el = (tag, cls, html) => {
    opts: { min, max, value, label, unit, log, size, onChange(v) }
    Возвращает DOM-элемент с методами getValue()/setValue(v)/setStep(s). */
 export function makeKnob({ min, max, value, label = '', unit = '', log = false,
-                           size = 64, onChange } = {}) {
+                           size = 64, onChange, hint = '' } = {}) {
   let v = Number.isFinite(value) ? value : min;
   let step = 0;
   const toFrac = (x) => log
@@ -118,6 +118,19 @@ export function makeKnob({ min, max, value, label = '', unit = '', log = false,
     window.addEventListener('pointercancel', onUp);
   });
   cv.addEventListener('dblclick', () => { v = q(fromFrac(0.5)); draw(); onChange?.(v); });
+
+  // Подсказка-описание: наведение/перетаскивание сообщает текст через глобальное
+  // событие 'mixg-hint' (слушает EDIT-экран и показывает плашку внизу справа).
+  // pointerleave/up без drag — скрыть.
+  let hintText = hint || '';
+  const emitHint = (show) => {
+    document.dispatchEvent(new CustomEvent('mixg-hint', { detail: { text: show ? hintText : '' } }));
+  };
+  cv.addEventListener('pointerenter', () => emitHint(true));
+  cv.addEventListener('pointerleave', () => { if (!drag) emitHint(false); });
+  cv.addEventListener('pointerdown', () => emitHint(true));
+  window.addEventListener('pointerup', () => { if (hintText) emitHint(false); });
+  root.setHint = (t) => { hintText = t || ''; };
 
   draw();
   root.getValue = () => v;

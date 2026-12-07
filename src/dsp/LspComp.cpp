@@ -166,21 +166,21 @@ float meter(const void* st, int idx) {
 void processMono(void* st, float* buf, PFrames frames, const ScParams& sc) { process(st, buf, buf, frames, sc); }
 
 const ParamDesc kParams[kNumParams] = {
-    { "attack_threshold", -60.f, 0.f, -12.f, 0, 0, "dB" },
-    { "release_threshold", -80.f, 0.f, -80.f, 0, 0, "dB" },
-    { "attack_time", 0.f, 2000.f, 20.f, 0, 1, "ms" },
-    { "release_time", 0.f, 5000.f, 100.f, 0, 1, "ms" },
-    { "hold_time", 0.f, 1000.f, 0.f, 0, 1, "ms" },
-    { "ratio", 1.f, 100.f, 4.f, 0, 1, ":1" },
-    { "knee", -24.f, 0.f, -6.f, 0, 0, "dB" },
-    { "makeup", -60.f, 60.f, 0.f, 0, 0, "dB" },
-    { "boost_threshold", -120.f, -60.f, -72.f, 0, 0, "dB" },
-    { "boost_amount", -72.f, 72.f, 6.f, 0, 0, "dB" },
-    { "mode", 0.f, 2.f, 0.f, 1, 0, "" },
-    { "input_gain", -80.f, 60.f, 0.f, 0, 0, "dB" },
-    { "output_gain", -80.f, 60.f, 0.f, 0, 0, "dB" },
-    { "dry", -80.f, 20.f, -80.f, 0, 0, "dB" },
-    { "wet", -80.f, 20.f, 0.f, 0, 0, "dB" },
+    { "attack_threshold", -60.f, 0.f, -12.f, 0, 0, "dB", "Порог срабатывания (атака): выше него — компрессия" },
+    { "release_threshold", -80.f, 0.f, -80.f, 0, 0, "dB", "Порог отпускания: ниже него компрессия снимается" },
+    { "attack_time", 0.f, 2000.f, 20.f, 0, 1, "ms", "Время атаки: как быстро срабатывает компрессия" },
+    { "release_time", 0.f, 5000.f, 100.f, 0, 1, "ms", "Время восстановления: как быстро гейн возвращается" },
+    { "hold_time", 0.f, 1000.f, 0.f, 0, 1, "ms", "Удержание состояния после спада сигнала" },
+    { "ratio", 1.f, 100.f, 4.f, 0, 1, ":1", "Степень сжатия: во сколько раз давится превышение порога" },
+    { "knee", -24.f, 0.f, -6.f, 0, 0, "dB", "Мягкость колена у порога (0 — жёсткий излом)" },
+    { "makeup", -60.f, 60.f, 0.f, 0, 0, "dB", "Восстановление громкости после компрессии" },
+    { "boost_threshold", -120.f, -60.f, -72.f, 0, 0, "dB", "Порог буста слабых сигналов" },
+    { "boost_amount", -72.f, 72.f, 6.f, 0, 0, "dB", "Величина буста слабых сигналов" },
+    { "mode", 0.f, 2.f, 0.f, 1, 0, "", "Алгоритм: 0 down, 1 up, 2 booster" },
+    { "input_gain", -80.f, 60.f, 0.f, 0, 0, "dB", "Входной гейн (до детектора)" },
+    { "output_gain", -80.f, 60.f, 0.f, 0, 0, "dB", "Выходной гейн (после обработки)" },
+    { "dry", -80.f, 20.f, -80.f, 0, 0, "dB", "Уровень сухого (необработанного) сигнала" },
+    { "wet", -80.f, 20.f, 0.f, 0, 0, "dB", "Уровень обработанного сигнала" },
 };
 const MeterDesc kMeters[2] = { { "gain_reduction", "dB" }, { "envelope", "dB" } };
 const PlotDesc kPlots[1] = { { "Transfer", 1 /*transfer*/, -60.f, 0.f, 256 } };

@@ -344,7 +344,7 @@ select.sel option{background:#22252d;color:var(--txt)}
 .edit-screen{display:flex;flex-direction:row;height:100%;min-height:0;align-items:stretch;gap:2px}
 .edit-col-left,.edit-col-right{flex:0 0 auto;display:flex;flex-direction:column;
   padding-top:calc(var(--u)*0.6)}
-.edit-col-center{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;min-height:0}
+.edit-col-center{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;min-height:0;position:relative}
 .edit-col-left .edit-strip,.edit-col-right .edit-strip{flex:0 0 auto;transform-origin:top left}
 .edit-tabs{display:flex;gap:0;flex:0 0 auto;border-bottom:1px solid var(--edge)}
 .edit-tab{flex:1 1 0;min-width:0;font:600 calc(var(--u)*0.46) 'Segoe UI';letter-spacing:.06em;
@@ -358,6 +358,15 @@ select.sel option{background:#22252d;color:var(--txt)}
 /* Селектор каналов/шин/AUX/FX — внизу центральной колонки, скроллится */
 .edit-ribbon{flex:0 0 auto;display:flex;gap:2px;padding:calc(var(--u)*0.3) 0;overflow-x:auto;
   border-top:1px solid var(--edge);background:var(--bg);scrollbar-width:thin}
+
+/* Плашка-подсказка параметра: внизу справа над лентой. Показывается при
+   наведении/перетаскивании кноба (событие mixg-hint от native-controls). */
+.edit-hint{position:absolute;right:12px;bottom:calc(var(--u)*3.2 + 8px);max-width:46%;
+  padding:7px 11px;border-radius:8px;background:rgba(28,30,36,0.97);
+  border:1px solid var(--edgeHi);color:var(--txt);font:500 12px/1.35 'Segoe UI';
+  box-shadow:0 6px 20px rgba(0,0,0,.45);pointer-events:none;z-index:30;
+  opacity:0;transform:translateY(6px);transition:opacity .12s ease, transform .12s ease}
+.edit-hint.on{opacity:1;transform:translateY(0)}
 
 /* CFG */
 .cfg-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px 22px}

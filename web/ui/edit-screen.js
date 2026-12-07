@@ -886,6 +886,24 @@ export function renderEditScreen({
     strip.appendChild(add);
   }
   center.appendChild(strip);
+
+  // ---- плашка-подсказка параметра (внизу справа над лентой) ----
+  // Кноб при наведении/перетаскивании шлёт глобальное событие 'mixg-hint';
+  // здесь показываем описание параметра (что регулирует). Живёт в центре
+  // (position:absolute), чтобы не сдвигать раскладку.
+  const hint = el('div', 'edit-hint');
+  hint.setAttribute('aria-live', 'polite');
+  center.appendChild(hint);
+  const onHint = (e) => {
+    const text = e?.detail?.text || '';
+    if (text) { hint.textContent = text; hint.classList.add('on'); }
+    else { hint.classList.remove('on'); }
+  };
+  document.addEventListener('mixg-hint', onHint);
+  // Снимаем слушатель, когда экран перемонтируется (карточка отвязана).
+  const origRemove = root.remove.bind(root);
+  root.remove = () => { document.removeEventListener('mixg-hint', onHint); origRemove(); };
+
   root.append(leftCol, center, rightCol);
   return root;
 }

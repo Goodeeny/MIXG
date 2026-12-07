@@ -148,6 +148,12 @@ target_include_directories(mixg PRIVATE
 )
 target_link_libraries(mixg PRIVATE mixg_rt pthread)
 target_compile_options(mixg PRIVATE -Wall -Wextra -Wno-unused-parameter)
+# Движок и внешние модули делят ABI KernelDesc (include/mixg_plugin.h).
+# Собираем модуль вместе с движком, чтобы нельзя было получить движок
+# со старым KernelDesc и модуль с новым (иначе n_plots читается мимо).
+if(TARGET mixg-lsp)
+    add_dependencies(mixg mixg-lsp)
+endif()
 
 # ---------- Утилиты ----------
 # siggen/alsa_probe зависели от ALSA-движка: на PipeWire-ветке не собираются.

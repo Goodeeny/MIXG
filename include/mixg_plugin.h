@@ -18,7 +18,11 @@
 extern "C" {
 #endif
 
-#define MIXG_PLUGIN_ABI_VERSION 1u
+// ВАЖНО: поднимать при любом изменении layout KernelDesc/ParamDesc/
+// MeterDesc/PlotDesc. Движок отвергает модули с другой версией (dlclose),
+// а не читает поля по неверным смещениям. v2: добавлены n_plots/plots/
+// plot/capture (динамические графики для UI).
+#define MIXG_PLUGIN_ABI_VERSION 2u
 
 typedef uint32_t (*mixg_plugin_abi_fn)(void);
 typedef const mixg::KernelDesc* const* (*mixg_plugins_fn)(uint32_t* count);

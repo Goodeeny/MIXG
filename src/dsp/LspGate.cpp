@@ -160,6 +160,37 @@ float meter(const void* st, int idx) {
     }
 }
 
+// График 0 — кривая переноса гейта (вход dB → выход dB).
+// Идеальная аппроксимация: ниже порога — подавление reductionDb; в окне
+// [thr, thr+zone] — плавный переход; выше — прозрачно (0 dB).
+bool plot(const void* st, int idx, float* out, int count) {
+    const auto& s = *static_cast<const State*>(st);
+    if (idx != 0 || count <= 0) return false;
+    const float thr = s.thrDb;
+    const float zone = std::max(0.01f, s.zoneDb);           // ширина перехода, дБ
+    const float red = s.reductionDb;                         // <=0
+    for (int i = 0; i < count; ++i) {
+        const float inDb = -60.f + 60.f * (static_cast<float>(i) / (count - 1));
+        float gainDb;
+        if (inDb <= thr)               gainDb = red;
+        else if (inDb >= thr + zone)   gainDb = 0.f;
+        else                           gainDb = red * (1.f - (inDb - thr) / zone);
+        out[i] = inDb + gainDb;
+    }
+    return true;
+}
+
+// Снимок огибающей (env, dB) — для живого графика входа гейта.
+int capture(const void* st, float* out, int max) {
+    const auto& s = *static_cast<const State*>(st);
+    const int n = std::min(max, s.cap > 0 ? s.cap : 0);
+    for (int i = 0; i < n; ++i) {
+        // env хранится в линейной амплитуде — переводим в dB.
+        out[i] = linDb(std::max(s.env[i], 1e-12f));
+    }
+    return n;
+}
+
 void processMono(void* st, float* buf, PFrames frames, const ScParams& sc) {
     process(st, buf, buf, frames, sc);
 }
@@ -193,6 +224,7 @@ const MeterDesc kMeters[3] = {
     { "envelope", "dB" },
     { "open", "" },
 };
+const PlotDesc kPlots[1] = { { "Transfer", 1 /*transfer*/, -60.f, 0.f, 256 } };
 
 const KernelDesc kDesc = {
     "lspgate",
@@ -202,6 +234,7 @@ const KernelDesc kDesc = {
     kParams,
     kMeters,
     &init, &reset, &set, &process, &processMono, &latency, &meter, &destroy,
+    1, kPlots, &plot, &capture,
 };
 
 } // namespace

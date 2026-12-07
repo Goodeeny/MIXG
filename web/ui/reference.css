@@ -757,3 +757,18 @@ body.gesturing .props-panel{pointer-events:none;opacity:.85}
   gap:12px 8px;margin-top:4px;max-height:300px;overflow-y:auto;
   scrollbar-width:none;-ms-overflow-style:none}
 .lsp-knobs::-webkit-scrollbar{display:none}
+
+/* ---- LSP Parametric EQ x16: АЧХ + строки полос ---- */
+.lsp-eq-plot{position:relative;height:clamp(140px,26vh,220px);background:#0b0d12;
+  border:1px solid var(--edge);border-radius:8px;overflow:hidden}
+.lsp-eq-plot-cv{display:block;width:100%;height:100%}
+.lsp-eq-bands{display:grid;grid-template-columns:1fr 1fr;gap:6px 10px;
+  max-height:clamp(180px,32vh,300px);overflow-y:auto;scrollbar-width:none;-ms-overflow-style:none}
+.lsp-eq-bands::-webkit-scrollbar{display:none}
+.lsp-eq-band{display:flex;align-items:center;gap:6px;padding:4px 6px;border-radius:6px;
+  background:var(--panel2);border:1px solid var(--edge)}
+.lsp-eq-band.off{opacity:.45}
+.lsp-eq-bn{font:700 11px ui-monospace,monospace;color:var(--faint);width:16px;text-align:center}
+.lsp-eq-type{font:600 11px 'Segoe UI';color:var(--txt);background:var(--raised);
+  border:1px solid var(--edgeHi);border-radius:5px;padding:3px 4px;max-width:78px;outline:none}
+.lsp-eq-type option{background:var(--panel);color:var(--txt)}

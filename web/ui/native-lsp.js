@@ -133,9 +133,11 @@ export function renderLsp({ params, setParam, onBypass, bypass, kind, ch, slotId
     } catch { drawPlot(); }
   };
 
-  let alive = true, tPlot = 0, tMeter = 0;
+  let alive = true, tPlot = 0, tMeter = 0, wasConnected = false;
   const pollMeter = async () => {
-    if (!alive || !card.isConnected) { alive = false; return; }
+    if (!alive) return;
+    if (card.isConnected) wasConnected = true;
+    else if (wasConnected) { alive = false; return; }
     try {
       const r = await api.slotMeters(kind, ch, slotIdx);
       const m = r?.meters || [];
@@ -145,7 +147,9 @@ export function renderLsp({ params, setParam, onBypass, bypass, kind, ch, slotId
     if (alive) tMeter = setTimeout(pollMeter, 90);
   };
   const refreshPlot = async () => {
-    if (!alive || !card.isConnected) { alive = false; return; }
+    if (!alive) return;
+    if (card.isConnected) wasConnected = true;
+    else if (wasConnected) { alive = false; return; }
     if (plotMode) {
       try {
         const d = await api.slotPlot(kind, ch, slotIdx, plotMode.index, plotMode.points || 256);
@@ -157,8 +161,8 @@ export function renderLsp({ params, setParam, onBypass, bypass, kind, ch, slotId
 
   loadPlots();
   drawMeter();
-  pollMeter();
-  refreshPlot();
+  tMeter = setTimeout(pollMeter, 30);
+  tPlot = setTimeout(refreshPlot, 30);
 
   const origRemove = card.remove.bind(card);
   card.remove = () => { alive = false; clearTimeout(tMeter); clearTimeout(tPlot); origRemove(); };

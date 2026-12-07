@@ -102,6 +102,7 @@ if(MIXG_LSP_DSP)
         src/dsp/LspGate.cpp
         src/dsp/LspComp.cpp
         src/dsp/LspLimiter.cpp
+        src/dsp/LspEq.cpp
     )
     target_include_directories(mixg-lsp PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/src
@@ -249,6 +250,23 @@ target_include_directories(mixg_entityops_test PRIVATE
 )
 target_compile_options(mixg_entityops_test PRIVATE -O2 -Wall -Wextra -Wno-unused-parameter)
 add_test(NAME mixg_entityops_test COMMAND mixg_entityops_test)
+
+# ---------- Тест LSP Parametric EQ (только когда LSP DSP собран) ----------
+# Кернел LspEq.cpp не входит в mixg_rt (он в модуле mixg-lsp.so), поэтому
+# компилируем его прямо в тест и линкуем статический lsp-dsp-units.
+if(MIXG_LSP_DSP)
+    add_executable(mixg_lsp_eq_test tests/lsp_eq_test.cpp src/dsp/LspEq.cpp)
+    target_link_libraries(mixg_lsp_eq_test PRIVATE mixg_rt pthread)
+    target_include_directories(mixg_lsp_eq_test PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
+        "${_lspu}/modules/lsp-common-lib/include"
+        "${_lspu}/modules/lsp-dsp-lib/include"
+        "${_lspu}/include")
+    target_compile_definitions(mixg_lsp_eq_test PRIVATE MIXG_HAVE_LSP_DSP=1)
+    target_compile_options(mixg_lsp_eq_test PRIVATE -O2)
+    add_test(NAME mixg_lsp_eq_test COMMAND mixg_lsp_eq_test)
+endif()
 
 # UI-модули должны парситься. Ошибка в одном .js даёт пустой экран, который
 # внешне неотличим от упавшего сервера — проверяем headless-браузером.

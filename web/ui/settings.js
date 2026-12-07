@@ -153,6 +153,7 @@ export function showSettings({ tab = 'show', audio = {}, sessions = {}, meter = 
     err.textContent = '';
     try {
       await audio.onStart?.({
+        transport: 'alsa',
         in_device: inSel.value,
         out_device: outSel.value,
         rate: Number(rate.value) || 48000,

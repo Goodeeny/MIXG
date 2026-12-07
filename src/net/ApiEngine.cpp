@@ -130,8 +130,12 @@ void registerEngineRoutes(httplib::Server* svr, Session& session) {
     });
 
     // POST /api/engine/start — открыть и запустить по параметрам.
+    // Дефолт — ALSA (нативный live-путь). PipeWire только если явно задан
+    // transport:"pipewire". Иначе при отсутствии PipeWire (а он часто не
+    // нужен) получаем "pw_filter_connect failed: Host is down".
     svr->Post("/api/engine/start", [&session](const httplib::Request& req, httplib::Response& res) {
         TransportConfig cfg;
+        cfg.transport = "alsa";
         try {
             auto j = json::parse(req.body);
             if (j.contains("transport"))  cfg.transport  = j["transport"];
@@ -147,6 +151,9 @@ void registerEngineRoutes(httplib::Server* svr, Session& session) {
             res.set_content(R"({"ok":false,"error":"invalid json"})", "application/json");
             return;
         }
+        // Явное HW-устройство (hw:...) — это всегда прямой ALSA.
+        if (cfg.pcmOut.rfind("hw:", 0) == 0 || cfg.pcmIn.rfind("hw:", 0) == 0)
+            cfg.transport = "alsa";
         std::string err;
         if (!session.openDevice(cfg, err)) {
             res.status = 400;

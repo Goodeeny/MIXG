@@ -118,6 +118,7 @@ export function showStartDialog({ devices, current, onStart }) {
     start.textContent = 'Открытие…';
     err.textContent = '';
     const cfg = {
+      transport: 'alsa',
       in_device:  inSel.sel.value,
       out_device: outSel.sel.value,
       rate:  Number(rate.value) || 48000,

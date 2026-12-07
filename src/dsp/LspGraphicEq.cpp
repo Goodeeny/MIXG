@@ -62,6 +62,10 @@ void pushAll(State& s) { for (int b = 0; b < kBands; ++b) pushBand(s, b); }
 
 bool init(void* st, int sr) {
     auto& s = *static_cast<State*>(st);
+    // ВАЖНО: движок даёт сырую память (state_bytes); без placement-new
+    // инициализаторы членов State (=4.3f и т.п.) НЕ выполняются → bandQ=0
+    // → сверхширокая полоса. Конструируем State явно.
+    new (st) State();
     s.sr = sr > 0 ? sr : 48000;
     ::lsp::dsp::init();
     fillFreqs(s);

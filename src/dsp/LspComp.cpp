@@ -54,6 +54,7 @@ void pushSettings(State& s) {
 
 bool init(void* st, int sr) {
     auto& s = *static_cast<State*>(st);
+    new (st) State();   // инициализаторы членов (hist, дефолты) без конструктора не работают
     s.sr = sr > 0 ? sr : 48000;
     ::lsp::dsp::init();
     s.comp = new (std::nothrow) ::lsp::dspu::Compressor();

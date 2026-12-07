@@ -12,7 +12,7 @@
    ручек ниже, светодиод-метр GR сбоку. Логотип-место оставлено (brand).
    ========================================================================== */
 
-import { el, makeKnob, canvasDpr } from './native-controls.js';
+import { el, makeKnob, canvasDpr, KNOB_SIZE } from './native-controls.js';
 import { api } from './api-client.js';
 
 // Красивый короткий заголовок из машинного имени ("attack_threshold" → "Attack Thr").
@@ -77,7 +77,7 @@ export function renderLsp({ params, setParam, onBypass, bypass, kind, ch, slotId
     const k = makeKnob({
       min: p.min, max: p.max, value: val(i),
       label: niceName(p.name), unit: p.unit || '',
-      log: !!(p.log && p.min > 0), size: 54,
+      log: !!(p.log && p.min > 0), size: KNOB_SIZE,
       hint: p.desc || '',
       onChange: (v) => setP(i, v),
     });

@@ -11,7 +11,7 @@
    заголовок/бренд.
    ========================================================================== */
 
-import { el, makeKnob, canvasDpr } from './native-controls.js';
+import { el, makeKnob, canvasDpr, KNOB_SIZE } from './native-controls.js';
 import { api } from './api-client.js';
 
 function freqToX(f, w) {
@@ -78,7 +78,7 @@ export function renderCalf({ params, setParam, onBypass, bypass, kind, ch, slotI
     const k = makeKnob({
       min: p.min, max: p.max, value: val(i),
       label: niceName(p.name), unit: p.unit || '',
-      log: !!(p.log && p.min > 0), size: 52,
+      log: !!(p.log && p.min > 0), size: KNOB_SIZE,
       hint: p.desc || '',
       onChange: (v) => setP(i, v),
     });

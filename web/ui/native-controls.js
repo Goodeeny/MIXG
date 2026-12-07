@@ -24,7 +24,7 @@ export const el = (tag, cls, html) => {
    opts: { min, max, value, label, unit, log, size, onChange(v) }
    Возвращает DOM-элемент с методами getValue()/setValue(v)/setStep(s). */
 export function makeKnob({ min, max, value, label = '', unit = '', log = false,
-                           size = 64, onChange, hint = '', format = null } = {}) {
+                           size = KNOB_SIZE, onChange, hint = '', format = null } = {}) {
   let v = Number.isFinite(value) ? value : min;
   let step = 0;
   const toFrac = (x) => log
@@ -225,4 +225,24 @@ export function canvasDpr(cv) {
 }
 
 export const dB_MIN = -80, dB_MAX = 0;
-export const dbToFrac = (db) => (Math.max(dB_MIN, Math.min(dB_MAX, db)) - dB_MIN) / (dB_MAX - dB_MIN);
+export const dbToFrac = (db) => ((Math.max(dB_MIN, Math.min(dB_MAX, db))) - dB_MIN) / (dB_MAX - dB_MIN);
+
+// Единый размер всех кнобов во всех плагинах (для сенсорного экрана).
+// Меняется в одном месте — все нативные панели становятся одинаковыми.
+export const KNOB_SIZE = 60;
+
+/* ---------- Кэш частоты дискретизации движка ---------- */
+// Для отрисовки форм отдельных полос (RBJ/APO) нужен SR. Берём из
+// /api/status один раз и кэшируем; при недоступности — 48000.
+let _sr = 48000, _srFetched = false;
+export function engineSampleRate() { return _sr; }
+export async function primeSampleRate() {
+  if (_srFetched) return _sr;
+  _srFetched = true;
+  try {
+    const r = await fetch('/api/status');
+    const j = await r.json();
+    if (j && j.rate > 0) _sr = j.rate;
+  } catch { /* оставляем дефолт */ }
+  return _sr;
+}

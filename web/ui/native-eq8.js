@@ -12,7 +12,9 @@
    ========================================================================== */
 
 import { api } from './api-client.js';
-import { el, makeKnob, startSlotMeters, startSpectrum, canvasDpr } from './native-controls.js';
+import { el, makeKnob, startSlotMeters, startSpectrum, canvasDpr, engineSampleRate, KNOB_SIZE } from './native-controls.js';
+import { attachEqGestures } from './eq-gestures.js';
+import { bandMagDb } from './eq-band-curves.js';
 
 // id полей полосы (совпадают с EQ8.h eq8param)
 const B = { FREQ: 0, GAIN: 1, Q: 2, TYPE: 3, ENABLED: 4, ORDER: 5 };
@@ -32,6 +34,10 @@ const DYN_TYPES = [
 ];
 const TYPE_NAME = Object.fromEntries(TYPES);
 const F = { fMin: 20, fMax: 20000, dbMin: -30, dbMax: 30 };
+// Палитра полос (совпадает с LSP EQ): каждая полоса своим цветом.
+const BAND_COLORS = ['#ff5d5d', '#ff9f43', '#ffd93b', '#7ed957', '#3ddc84', '#3ddcba',
+  '#33c9ff', '#4f9bff', '#6f7dff', '#a86bff', '#d86bff', '#ff6bd0',
+  '#ff6ba4', '#ff8a6b', '#c0a080', '#8b909a'];
 
 /* ---------- Коэффициенты и АЧХ (те же RBJ, что в DSP) ---------- */
 function bandCoeffs(type, sr, freq, gainDb, q) {
@@ -81,9 +87,16 @@ function magDb(c, sr, f) {
  *   kind, ch, slotIdx — для метов
  *   host — элемент, по выходу из DOM останавливаем метры
  */
-export function renderEq8({ params, setParam, onBypass, bypass, kind, ch, slotIdx, host }) {
+export function renderEq8({ params, setParam, onBypass, bypass, kind, ch, slotIdx, host,
+                          sc = null, scSources = null, onSidechain = null }) {
   const v = (i) => params[i]?.value ?? 0;
   const prm = (i) => params[i] || { min: 0, max: 1, def: 0, value: 0 };
+  // Первый допустимый источник ключа (не сам канал). -1 — нет вариантов.
+  const pickDefaultSource = () => {
+    if (!scSources || !scSources.length) return -1;
+    for (const s of scSources) if (s.id !== ch) return s.id;
+    return -1;
+  };
   const card = el('div', 'slot-card native eq8' + (bypass ? ' bypassed' : ''));
 
   // --- шапка ---
@@ -123,6 +136,13 @@ export function renderEq8({ params, setParam, onBypass, bypass, kind, ch, slotId
     };
     fire(value);
   };
+
+  // --- инструменты над графиком (RTA on/off) ---
+  const graphBar = el('div', 'eq-graphbar');
+  const rtaBtn = el('button', 'eq-rta-btn on', 'RTA');
+  rtaBtn.title = 'Показать/скрыть живой спектр';
+  graphBar.append(rtaBtn);
+  card.append(graphBar);
 
   // --- график ---
   const graphBox = el('div', 'eq-graph');
@@ -209,7 +229,7 @@ export function renderEq8({ params, setParam, onBypass, bypass, kind, ch, slotId
       ctx.strokeStyle = 'rgba(79,195,247,0.75)'; ctx.lineWidth = 1; ctx.stroke();
     }
 
-    const SR = 48000;
+    const SR = engineSampleRate();
     // АЧХ 8 полос
     const coefs = [];
     for (let b = 0; b < NBANDS; ++b) {
@@ -241,6 +261,7 @@ export function renderEq8({ params, setParam, onBypass, bypass, kind, ch, slotId
       // а в bandCoeffs это 0,1,2,3,4,5 — передаём как есть.
       const dty = v(DYN + D.TYPE)|0;
       const dc = bandCoeffs(dty, SR, df, dg, dq);
+      // Статическая кривая полосы (пунктир).
       ctx.beginPath();
       for (let px = 0; px <= plotW; px += 1) {
         const f = F.fMin * Math.pow(F.fMax / F.fMin, px / plotW);
@@ -249,6 +270,48 @@ export function renderEq8({ params, setParam, onBypass, bypass, kind, ch, slotId
       }
       ctx.strokeStyle = 'rgba(255,213,79,0.9)'; ctx.lineWidth = 1.5;
       ctx.setLineDash([5, 4]); ctx.stroke(); ctx.setLineDash([]);
+
+      // ЖИВАЯ кривая: полоса с gain, уменьшенным на текущий GR.
+      // Это не сдвиг линии, а ПЕРЕСЧЁТ формы полосы (тип + freq + Q) с
+      // эффективным gain = dg + grDb. Для band — бел-кривая с просадкой
+      // ровно по её форме/Q; для shelf/cut — сдвиг соответствующего участка.
+      if (grDb < -0.05) {
+        const dcl = bandCoeffs(dty, SR, df, dg + grDb, dq);
+        ctx.beginPath();
+        for (let px = 0; px <= plotW; ++px) {
+          const f = F.fMin * Math.pow(F.fMax / F.fMin, px / plotW);
+          const y = G.y(magDb(dcl, SR, f));
+          px === 0 ? ctx.moveTo(padL+px, y) : ctx.lineTo(padL+px, y);
+        }
+        ctx.strokeStyle = '#ff6e6e'; ctx.lineWidth = 2.5; ctx.stroke();
+      }
+    }
+
+    // Кривые отдельных фильтров (как в Pro-Q/LSP): тонкая линия формы
+    // каждой включённой полосы в её цвете; выделенная — ярче.
+    {
+      const sr = engineSampleRate();
+      const MAP = [0, 1, 2, 3, 4, 5, 7];   // EQ8 type → curve type (AllPass→7)
+      for (let b = 0; b < NBANDS; ++b) {
+        const base = b * STRIDE;
+        if (v(base + B.ENABLED) === 0) continue;
+        const ty = v(base + B.TYPE) | 0, f = v(base + B.FREQ) || 1000,
+              g = v(base + B.GAIN) || 0, q = v(base + B.Q) || 0.7;
+        const col = BAND_COLORS[b % BAND_COLORS.length];
+        const isSel = sel === b;
+        ctx.beginPath();
+        for (let px = 0; px <= plotW; px += 1) {
+          const fr = F.fMin * Math.pow(F.fMax / F.fMin, px / plotW);
+          const db = bandMagDb(MAP[ty] ?? 0, sr, f, g, q, fr);
+          const y = G.y(db);
+          px === 0 ? ctx.moveTo(padL + px, y) : ctx.lineTo(padL + px, y);
+        }
+        ctx.strokeStyle = col;
+        ctx.globalAlpha = isSel ? 0.95 : 0.40;
+        ctx.lineWidth = isSel ? 2 : 1.2;
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
     }
 
     // точки полос
@@ -262,12 +325,13 @@ export function renderEq8({ params, setParam, onBypass, bypass, kind, ch, slotId
       const px = G.x(f), py = G.y(emDb);
       pts.push({ kind: 'band', b, x: px, y: py, on, f, ty });
       const isSel = sel === b;
-      ctx.beginPath(); ctx.arc(px, py, isSel ? 9 : 7, 0, 7);
-      ctx.fillStyle = on ? (isSel ? '#00ff66' : '#0e3d22') : '#2a2d34'; ctx.fill();
-      ctx.lineWidth = isSel ? 2.5 : 1.5;
-      ctx.strokeStyle = on ? '#00ff66' : '#4a4f58'; ctx.stroke();
-      ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillStyle = on ? (isSel ? '#000' : '#9fe8bf') : '#6b7078';
+      const col = BAND_COLORS[b % BAND_COLORS.length];
+      ctx.beginPath(); ctx.arc(px, py, isSel ? 20 : 17, 0, 7);
+      ctx.fillStyle = on ? (isSel ? col : '#1a1e26') : '#2a2d34'; ctx.fill();
+      ctx.lineWidth = isSel ? 4 : 3;
+      ctx.strokeStyle = on ? col : '#4a4f58'; ctx.stroke();
+      ctx.font = 'bold 16px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = on ? (isSel ? '#000' : col) : '#6b7078';
       ctx.fillText(String(b + 1), px, py + 0.5);
     }
     // динамическая точка «D»
@@ -277,30 +341,84 @@ export function renderEq8({ params, setParam, onBypass, bypass, kind, ch, slotId
       const px = G.x(f), py = G.y(g);
       pts.push({ kind: 'dyn', x: px, y: py, f, g });
       const isSel = sel === 'dyn';
-      ctx.beginPath(); ctx.arc(px, py, isSel ? 10 : 8, 0, 7);
+      ctx.beginPath(); ctx.arc(px, py, isSel ? 22 : 18, 0, 7);
       ctx.fillStyle = on ? (isSel ? '#ffd54f' : '#4a3d10') : '#2a2d34'; ctx.fill();
-      ctx.lineWidth = isSel ? 2.5 : 1.5; ctx.setLineDash([3, 2]);
+      ctx.lineWidth = isSel ? 4 : 3; ctx.setLineDash([3, 2]);
       ctx.strokeStyle = on ? '#ffd54f' : '#4a4f58'; ctx.stroke(); ctx.setLineDash([]);
-      ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.font = 'bold 16px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillStyle = on ? (isSel ? '#000' : '#ffe9a3') : '#6b7078';
       ctx.fillText('D', px, py + 0.5);
+
+      // GR динамической полосы — заполняющаяся вниз полоска от точки D.
+      // grDb ≤ 0 (дБ подавления); высота = |grDb| в координатах графика.
+      if (on && grDb < -0.05) {
+        const yTop = py;                       // начало — уровень точки D
+        const yBot = G.y(g + grDb);            // D опускается на величину GR
+        const bw = 5, bx = px - bw / 2;
+        const bh = Math.max(1, yBot - yTop);
+        const grd = ctx.createLinearGradient(0, yTop, 0, yTop + bh);
+        grd.addColorStop(0, 'rgba(255,110,110,0.85)');
+        grd.addColorStop(1, 'rgba(255,60,60,0.45)');
+        ctx.fillStyle = grd;
+        ctx.fillRect(bx, yTop, bw, bh);
+        // рамка полоски
+        ctx.strokeStyle = 'rgba(255,90,90,0.9)'; ctx.lineWidth = 1;
+        ctx.strokeRect(bx + 0.5, yTop + 0.5, bw - 1, bh - 1);
+        // подпись GR под полоской
+        ctx.fillStyle = '#ffb0b0'; ctx.font = 'bold 9px ui-monospace,monospace';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+        ctx.fillText(grDb.toFixed(1), px, yTop + bh + 2);
+      }
     }
     ctx.textAlign = 'start'; ctx.textBaseline = 'alphabetic';
   };
 
   // --- панель выбранной полосы ---
-  const knobBox = el('div', 'eq-knobs');
   const renderPanel = () => {
     panel.innerHTML = '';
     const isDyn = sel === 'dyn';
     const base = isDyn ? DYN : sel * STRIDE;
 
+    // Состояние сайдчейна этого слота (из slot.sc). Для eq8 сайдчейн
+    // привязан к динамической полосе: включён = dyn_enabled И выбран
+    // источник. Меняется через onSidechain (API /api/slot/sidechain).
+    const scState = {
+      enabled: !!sc?.enabled,
+      source: Number.isFinite(sc?.source) ? sc.source : -1,
+      key_mode: sc?.key_mode ?? 0,
+      key_freq: sc?.key_freq ?? 1000,
+      key_q: sc?.key_q ?? 0.7,
+    };
+    // Послать состояние сайдчейна в движок (структурное → пересборка).
+    const fireSc = (enabled, source) => {
+      if (!onSidechain) return;
+      scState.enabled = enabled; scState.source = enabled ? source : -1;
+      onSidechain({ kind, ch, slot: slotIdx, enabled,
+        source: enabled ? source : -1,
+        key_mode: scState.key_mode, key_freq: scState.key_freq, key_q: scState.key_q });
+    };
+
     const top = el('div', 'eq-panel-top');
     // ON
     const on = el('label', 'eq-chk');
     const onCb = el('input'); onCb.type = 'checkbox';
-    onCb.checked = v(base + (isDyn ? D.ENABLED : B.ENABLED)) !== 0;
-    onCb.addEventListener('change', () => { coalesce(base + (isDyn ? D.ENABLED : B.ENABLED), onCb.checked ? 1 : 0); params[base + (isDyn ? D.ENABLED : B.ENABLED)].value = onCb.checked ? 1 : 0; redraw(); });
+    const dynIdx = base + (isDyn ? D.ENABLED : B.ENABLED);
+    onCb.checked = v(dynIdx) !== 0;
+    onCb.addEventListener('change', () => {
+      const onNow = onCb.checked ? 1 : 0;
+      coalesce(dynIdx, onNow); params[dynIdx].value = onNow; redraw();
+      // Динамическая полоса включена → включаем сайдчейн (если есть источник).
+      if (isDyn && onSidechain) {
+        if (onNow) {
+          const src = (scState.source >= 0) ? scState.source
+                    : (scSources && scSources.length ? pickDefaultSource() : -1);
+          if (src >= 0) fireSc(true, src);
+        } else {
+          fireSc(false, scState.source);
+        }
+        renderPanel();  // перерисовать (enable source/filter поля)
+      }
+    });
     on.append(onCb, document.createTextNode('ON')); top.append(on);
 
     // Тип
@@ -340,82 +458,149 @@ export function renderEq8({ params, setParam, onBypass, bypass, kind, ch, slotId
     }
     panel.append(top);
 
-    // Кнобы Freq/Gain/Q
-    knobBox.innerHTML = '';
-    const mk = (idx, label, opts, noGain) => {
+    // Группа: заголовок + кнобы (сенсор: крупные 60px).
+    const group = (title) => {
+      const g = el('div', 'eq-group');
+      g.append(el('div', 'eq-group-title', title));
+      const row = el('div', 'eq-knobs');
+      g.append(row);
+      return { g, row };
+    };
+    const mkIn = (row, idx, label, noGain) => {
       const p = prm(idx);
       const k = makeKnob({
         min: p.min, max: p.max, value: v(idx), label, unit: p.unit || '',
-        log: !!p.log, size: 56,
+        log: !!p.log, size: KNOB_SIZE,
         onChange: (x) => { coalesce(idx, x); params[idx].value = x; redraw(); }
       });
       if (noGain) { k.style.opacity = '0.35'; k.style.pointerEvents = 'none'; }
-      knobBox.appendChild(k);
+      row.appendChild(k);
       return k;
     };
-    mk(base + (isDyn ? D.FREQ : B.FREQ), 'Freq', {}, false);
-    mk(base + (isDyn ? D.GAIN : B.GAIN), 'Gain', {}, false);
-    mk(base + (isDyn ? D.Q : B.Q), 'Q', {}, false);
+
+    // --- Группа «Полоса» / «Динамическая полоса»: Freq/Gain/Q ---
+    const gBand = group(isDyn ? 'Динамическая полоса' : `Полоса ${(sel|0) + 1}`);
+    mkIn(gBand.row, base + (isDyn ? D.FREQ : B.FREQ), 'Freq');
+    mkIn(gBand.row, base + (isDyn ? D.GAIN : B.GAIN), 'Gain');
+    mkIn(gBand.row, base + (isDyn ? D.Q : B.Q), 'Q');
+    panel.append(gBand.g);
 
     if (isDyn) {
-      // динамика
-      const dyn = el('div', 'eq-dyn');
+      // --- Группа «Динамика»: Thr/Ratio/Atk/Rel/Range/Hold ---
+      const gDyn = group('Динамика');
       [['Thr', D.THR], ['Ratio', D.RATIO], ['Atk', D.ATK], ['Rel', D.REL],
-       ['Range', D.RANGE], ['Hold', D.HOLD]].forEach(([lbl, fld]) => {
-        dyn.appendChild(mk(DYN + fld, lbl, {}, false));
-      });
-      panel.append(dyn);
+       ['Range', D.RANGE], ['Hold', D.HOLD]].forEach(([lbl, fld]) => mkIn(gDyn.row, DYN + fld, lbl));
+      panel.append(gDyn.g);
+
+      // --- Группа «Сайдчейн (ключ)»: источник/фильтр + Freq/Q ---
+      if (kind === 'strip' || kind === 'bus') {
+        const dynOn = v(DYN + D.ENABLED) !== 0;
+        const gSc = group('Сайдчейн (ключ)');
+
+        const srcSel = el('select', 'eq-select');
+        (scSources || []).forEach(s => {
+          if (s.id === ch) return;
+          const o = el('option', null, s.name || `${kind === 'bus' ? 'BUS' : 'CH'} ${s.id + 1}`);
+          o.value = String(s.id);
+          if (s.id === scState.source) o.selected = true;
+          srcSel.appendChild(o);
+        });
+        if (scState.source < 0 && srcSel.options.length) srcSel.selectedIndex = 0;
+        srcSel.disabled = !dynOn;
+
+        const modeSel = el('select', 'eq-select');
+        [['Широкополосный', 0], ['Band-pass', 1], ['Low-pass', 2], ['High-pass', 3]]
+          .forEach(([n, idv]) => { const o = el('option', null, n); o.value = String(idv); if (idv === scState.key_mode) o.selected = true; modeSel.appendChild(o); });
+        modeSel.disabled = !dynOn;
+
+        const fk = makeKnob({ min: 20, max: 20000, value: scState.key_freq, log: true,
+          label: 'KFreq', unit: 'Hz', size: KNOB_SIZE,
+          onChange: (x) => { scState.key_freq = x; if (dynOn && scState.source >= 0) fireSc(true, Number(srcSel.value)); } });
+        const qk = makeKnob({ min: 0.1, max: 10, value: scState.key_q, log: true,
+          label: 'KQ', unit: '', size: KNOB_SIZE,
+          onChange: (x) => { scState.key_q = x; if (dynOn && scState.source >= 0) fireSc(true, Number(srcSel.value)); } });
+        const setKeyKnobs = () => {
+          const dis = !(dynOn && scState.key_mode !== 0);
+          fk.style.opacity = dis ? '0.35' : '1'; fk.style.pointerEvents = dis ? 'none' : '';
+          qk.style.opacity = dis ? '0.35' : '1'; qk.style.pointerEvents = dis ? 'none' : '';
+        };
+        setKeyKnobs();
+
+        srcSel.addEventListener('change', () => {
+          scState.source = Number(srcSel.value);
+          if (dynOn) fireSc(true, scState.source);
+        });
+        modeSel.addEventListener('change', () => {
+          scState.key_mode = Number(modeSel.value);
+          setKeyKnobs();
+          if (dynOn && scState.source >= 0) fireSc(true, Number(srcSel.value));
+        });
+
+        const rowSrc = el('label', 'eq-sc-row');
+        rowSrc.append(el('span', 'eq-sc-lbl', 'Источник'), srcSel);
+        const rowMode = el('label', 'eq-sc-row');
+        rowMode.append(el('span', 'eq-sc-lbl', 'Фильтр'), modeSel);
+        gSc.g.insertBefore(rowSrc, gSc.row);
+        gSc.g.insertBefore(rowMode, gSc.row);
+        gSc.row.append(fk, qk);
+        panel.append(gSc.g);
+      }
     }
-    panel.append(knobBox);
   };
 
-  // --- жесты на графике: выбор/перетаскивание точки ---
-  let drag = null;
-  const onMove = (e) => {
-    if (!drag) return;
-    const r = cv.getBoundingClientRect();
-    const px = e.clientX - r.left, py = e.clientY - r.top;
-    const G = geom(cv.clientWidth, cv.clientHeight);
-    const f = Math.max(F.fMin, Math.min(F.fMax, G.fAt(px)));
-    const isDyn = sel === 'dyn';
-    const base = isDyn ? DYN : sel * STRIDE;
-    const fld = isDyn ? [D.FREQ, D.GAIN] : [B.FREQ, B.GAIN];
-    coalesce(base + fld[0], Math.round(f));
-    params[base + fld[0]].value = Math.round(f);
-    if (!isDyn) {
-      const ty = v(base + B.TYPE)|0;
-      if (ty === 0) {   // Peak — двигаем и усиление
-        const db = Math.max(F.dbMin, Math.min(F.dbMax, G.dbAt(py)));
-        coalesce(base + B.GAIN, Math.round(db * 2) / 2);
-        params[base + B.GAIN].value = Math.round(db * 2) / 2;
+  // --- жесты на графике: выбор / перетаскивание / pinch Q / колесо Q ---
+  // Поля параметров для цели (полоса 0..7 или 'dyn').
+  const targetFields = (id) => {
+    const isDyn = id === 'dyn';
+    const base = isDyn ? DYN : id * STRIDE;
+    const F_ = isDyn ? D : B;
+    return { isDyn, base, F_ };
+  };
+  // Диапазон Q из описания параметра (для pinch/wheel).
+  const qRangeOf = (id) => {
+    if (id == null) return null;
+    const { base, F_ } = targetFields(id);
+    const p = prm(base + F_.Q);
+    const value = v(base + F_.Q) || p.def || 1;
+    return { id, min: p.min ?? 0.05, max: p.max ?? 20, value };
+  };
+  const commit = (idx, value) => { coalesce(idx, value); if (params[idx]) params[idx].value = value; };
+
+  const detachGestures = attachEqGestures(cv, {
+    hit: (px, py, radius) => {
+      let best = null, bestD = (radius || 44) ** 2;
+      for (const p of pts) {
+        const d = (p.x - px) ** 2 + (p.y - py) ** 2;
+        if (d < bestD) { bestD = d; best = p; }
       }
-    } else {
-      const dg = Math.max(F.dbMin, Math.min(F.dbMax, G.dbAt(py)));
-      coalesce(base + D.GAIN, Math.round(dg * 2) / 2);
-      params[base + D.GAIN].value = Math.round(dg * 2) / 2;
-    }
-    redraw();
-  };
-  const onUp = () => {
-    if (!drag) return; drag = null;
-    window.removeEventListener('pointermove', onMove);
-    window.removeEventListener('pointerup', onUp);
-    window.removeEventListener('pointercancel', onUp);
-    renderPanel();
-  };
-  cv.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0 && e.button !== undefined) return;
-    const r = cv.getBoundingClientRect();
-    const px = e.clientX - r.left, py = e.clientY - r.top;
-    let hit = null;
-    for (const p of pts) if (Math.hypot(p.x - px, p.y - py) < 12) { hit = p; break; }
-    if (!hit) return;
-    sel = hit.kind === 'dyn' ? 'dyn' : hit.b;
-    drag = { p: hit };
-    window.addEventListener('pointermove', onMove);
-    window.addEventListener('pointerup', onUp);
-    window.addEventListener('pointercancel', onUp);
-    renderPanel(); redraw();
+      return best ? { id: best.kind === 'dyn' ? 'dyn' : best.b } : null;
+    },
+    onSelect: (id) => { sel = id; renderPanel(); redraw(); },
+    onDrag: (id, px, py) => {
+      const G = geom(cv.clientWidth, cv.clientHeight);
+      const { isDyn, base, F_ } = targetFields(id);
+      const f = Math.max(F.fMin, Math.min(F.fMax, G.fAt(px)));
+      commit(base + F_.FREQ, Math.round(f));
+      // Усиление двигаем для Peak (0), shelf (1/2) и динамики (у неё Peak).
+      // Для shelf точка на графике рисуется на g*0.5 (визуальная середина полки).
+      const ty = v(base + (isDyn ? D.TYPE : B.TYPE)) | 0;
+      const hasGain = isDyn || ty === 0 || ty === 1 || ty === 2;
+      if (hasGain) {
+        let g = G.dbAt(py);
+        if (!isDyn && (ty === 1 || ty === 2)) g *= 2; // инверсия emDb = g*0.5
+        g = Math.max(F.dbMin, Math.min(F.dbMax, g));
+        commit(base + F_.GAIN, Math.round(g * 2) / 2);
+      }
+    },
+    qRange: (id) => qRangeOf(id == null ? sel : id),
+    onQ: (id, q) => {
+      const { base, F_ } = targetFields(id);
+      const r = prm(base + F_.Q);
+      const nq = Math.max(r.min ?? 0.05, Math.min(r.max ?? 20, q));
+      // логарифмический шаг (Q обычно в лог-шкале)
+      commit(base + F_.Q, Math.round(nq * 100) / 100);
+    },
+    onChange: () => redraw(),
   });
 
   renderPanel();
@@ -430,10 +615,35 @@ export function renderEq8({ params, setParam, onBypass, bypass, kind, ch, slotId
   // RTA — сигнал ПОСЛЕ этого эквалайзера (для канала/шины — тап слота).
   // У МАСТЕРА своего тапа нет: показываем мастер-выход (scope=master).
   const rtaTarget = (kind === 'master') ? null : { kind, ch, slot: slotIdx };
-  stopRta = startSpectrum(host || card, (s) => { rta = s; redraw(); }, 66, rtaTarget);
+  let rtaOn = true;
+  const startRta = () => {
+    if (stopRta) return;
+    stopRta = startSpectrum(host || card, (s) => { rta = s; redraw(); }, 66, rtaTarget);
+  };
+  const stopRtaNow = () => {
+    if (stopRta) { stopRta(); stopRta = null; }
+    rta = null;
+    if (kind !== 'master') { try { api.spectrumTap(kind, -1, -1); } catch { /* ignore */ } }
+    redraw();
+  };
+  rtaBtn.addEventListener('click', () => {
+    rtaOn = !rtaOn;
+    rtaBtn.classList.toggle('on', rtaOn);
+    if (rtaOn) startRta(); else stopRtaNow();
+  });
+  startRta();
+
+  // Перерисовка АЧХ/RTA при ресайзе (высота графика адаптивная).
+  let ro = null;
+  if (typeof ResizeObserver !== 'undefined') {
+    ro = new ResizeObserver(() => redraw());
+    ro.observe(graphBox);
+  }
 
   const origRemove = card.remove.bind(card);
   card.remove = () => {
+    detachGestures && detachGestures();
+    ro && ro.disconnect();
     stopMeters && stopMeters();
     stopRta && stopRta();
     // Закрыли эквалайзер — снимаем тап (только для канала/шины).

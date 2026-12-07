@@ -18,7 +18,7 @@
    Все скроллы — только мышью/свайпом (без видимых полос).
    ========================================================================== */
 
-import { el, makeKnob, canvasDpr } from './native-controls.js';
+import { el, makeKnob, canvasDpr, KNOB_SIZE } from './native-controls.js';
 
 /* 19 педалей + on/bypass/position индексы (совпадают с AmpForge.h). */
 const PEDALS = [
@@ -177,7 +177,7 @@ export function renderAmpForge({ params, setParam, onBypass, bypass, kind, ch, s
   // Input: gain knob + уровень входа (meter 1).
   const inputItem = el('div', 'af-util-inp');
   const gainKnob = makeKnob({
-    min: -24, max: 24, value: val(72, 0), label: 'Gain', unit: 'dB', size: 42,
+    min: -24, max: 24, value: val(72, 0), label: 'Gain', unit: 'dB', size: KNOB_SIZE,
     onChange: (v) => setP(72, v),
   });
   const inMeterCv = el('canvas', 'af-inmeter');
@@ -326,7 +326,7 @@ export function renderAmpForge({ params, setParam, onBypass, bypass, kind, ch, s
       const k = makeKnob({
         min: p.min ?? kn.min, max: p.max ?? kn.max,
         value: val(kn.p, kn.def), label: kn.label, unit: p.unit ?? kn.unit ?? '',
-        log: kn.log || !!(p.log && p.min > 0), size: 52,
+        log: kn.log || !!(p.log && p.min > 0), size: KNOB_SIZE,
         onChange: (v) => setP(kn.p, v),
       });
       if (kn.step) k.setStep?.(kn.step);

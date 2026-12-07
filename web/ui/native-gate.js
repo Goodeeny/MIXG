@@ -13,7 +13,7 @@
      meters: [grDb, envDb, open]
    ========================================================================== */
 
-import { el, makeKnob, startSlotMeters, canvasDpr, dB_MIN, dB_MAX, dbToFrac } from './native-controls.js';
+import { el, makeKnob, startSlotMeters, canvasDpr, dB_MIN, dB_MAX, dbToFrac, KNOB_SIZE } from './native-controls.js';
 
 // id параметров (совпадают с Gate.h gateparam)
 const P = { THR: 0, RANGE: 1, ATK: 2, REL: 3, HOLD: 4, ZONE: 5, HYST: 6 };
@@ -74,7 +74,7 @@ export function renderGate({ params, setParam, onBypass, bypass, kind, ch, slotI
     const p = prm(k.id);
     const kn = makeKnob({
       min: p.min, max: p.max, value: v(k.id), label: k.label, unit: k.unit || '',
-      log: !!p.log, size: 52,
+      log: !!p.log, size: KNOB_SIZE,
       onChange: (x) => { setParam(k.id, k.step ? Math.round(x) / k.step * k.step : x); params[k.id].value = x; redraw(); }
     });
     if (k.step) kn.setStep(k.step);

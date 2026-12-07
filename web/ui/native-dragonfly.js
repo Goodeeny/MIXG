@@ -10,7 +10,7 @@
    Форматы значений — как в оригинале (%3.0f m, %2.1f s, ...).
    ========================================================================== */
 
-import { el, makeKnob } from './native-controls.js';
+import { el, makeKnob, KNOB_SIZE } from './native-controls.js';
 
 // Индексы параметров (совпадают с dfhall::Param).
 const P = {
@@ -107,7 +107,7 @@ export function renderDragonfly({ params, setParam, onBypass, bypass, kind, ch, 
     const p = prm(idx);
     const k = makeKnob({
       min: p.min, max: p.max, value: val(idx),
-      label: lbl, unit: '', size: 52,
+      label: lbl, unit: '', size: KNOB_SIZE,
       log: !!(p.log && p.min > 0),
       hint: p.desc || '',
       format: fmt,
@@ -164,7 +164,7 @@ export function renderDragonflyGeneric({ params, setParam, onBypass, bypass, lab
       return;
     }
     grid.append(makeKnob({
-      min: p.min, max: p.max, value: val(i), label: labelTxt, unit: '', size: 52,
+      min: p.min, max: p.max, value: val(i), label: labelTxt, unit: '', size: KNOB_SIZE,
       log: !!(p.log && p.min > 0), hint: p.desc || '', format: fmt,
       onChange: (v) => setP(i, v),
     }));

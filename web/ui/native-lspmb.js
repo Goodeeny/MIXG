@@ -8,7 +8,7 @@
    xover_low=15, xover_high=16, input=17, output=18, dry=19, wet=20.
    ========================================================================== */
 
-import { el, makeKnob, canvasDpr, startSlotMeters } from './native-controls.js';
+import { el, makeKnob, canvasDpr, startSlotMeters, KNOB_SIZE } from './native-controls.js';
 
 const NB = 3;
 const F = { THR: 0, RATIO: 1, ATK: 2, REL: 3, MAKEUP: 4 };
@@ -55,7 +55,7 @@ export function renderLspMb({ params, setParam, onBypass, bypass, kind, ch, slot
       const p = prm(i);
       return makeKnob({
         min: p.min, max: p.max, value: val(i),
-        label: lbl, unit, size: 44,
+        label: lbl, unit, size: KNOB_SIZE,
         log: !!(p.log && p.min > 0),
         hint: p.desc || '',
         format: format || null,
@@ -86,7 +86,7 @@ export function renderLspMb({ params, setParam, onBypass, bypass, kind, ch, slot
   // глобальные (input/output/dry/wet) + crossover
   const globals = el('div', 'lsp-mb-globals');
   const mkG = (i, lbl, unit) => makeKnob({
-    min: prm(i).min, max: prm(i).max, value: val(i), label: lbl, unit, size: 44,
+    min: prm(i).min, max: prm(i).max, value: val(i), label: lbl, unit, size: KNOB_SIZE,
     log: !!(prm(i).log && prm(i).min > 0), hint: prm(i).desc || '',
     onChange: (v) => setP(i, v),
   });

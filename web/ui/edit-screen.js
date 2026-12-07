@@ -24,7 +24,7 @@ import { renderLspGraphicEq } from './native-lspgeq.js';
 import { renderLspMb } from './native-lspmb.js';
 import { renderCalf } from './native-calf.js';
 import { renderDragonfly, renderDragonflyGeneric } from './native-dragonfly.js';
-import { makeKnob } from './native-controls.js';
+import { makeKnob, KNOB_SIZE } from './native-controls.js';
 
 const el = (tag, cls, html) => {
   const e = document.createElement(tag);
@@ -324,7 +324,7 @@ function renderGenerator(slot, { onParam, onBypass } = {}) {
 
   // Уровень — КНОБ 0..100% (в движок уходит 0..1).
   const levelKnob = (idx, def) => makeKnob({
-    min: 0, max: 100, value: Math.round(val(idx, def) * 100), label: 'уров.', unit: "%", size: 60,
+    min: 0, max: 100, value: Math.round(val(idx, def) * 100), label: 'уров.', unit: "%", size: KNOB_SIZE,
     onChange: (v) => setP(idx, v / 100)
   });
 
@@ -340,7 +340,7 @@ function renderGenerator(slot, { onParam, onBypass } = {}) {
   // Кноб частоты (синус).
   const freqKnob = (idx, def) => {
     const k = makeKnob({
-      min: 20, max: 20000, value: val(idx, def), label: "Hz", log: true, size: 60,
+      min: 20, max: 20000, value: val(idx, def), label: "Hz", log: true, size: KNOB_SIZE,
       onChange: (v) => setP(idx, v)
     });
     return k;
@@ -875,7 +875,8 @@ export function renderEditScreen({
             let card;
             if (slot.type === 'eq8') {
               card = renderEq8({ params, setParam, onBypass: bypassArg,
-                  bypass: !!slot.bypass, kind: kindCode, ch: item.id, slotIdx, host: holder });
+                  bypass: !!slot.bypass, kind: kindCode, ch: item.id, slotIdx, host: holder,
+                  sc: slot.sc, scSources, onSidechain });
             } else if (slot.type === 'ampforge') {
               card = renderAmpForge({ params, setParam, onBypass: bypassArg,
                   bypass: !!slot.bypass, kind: kindCode, ch: item.id, slotIdx, host: holder });
@@ -884,8 +885,9 @@ export function renderEditScreen({
                   bypass: !!slot.bypass, kind: kindCode, ch: item.id, slotIdx, host: holder });
             }
             holder.appendChild(card);
-            // Сайдчейн — для детекторных ядер (gate/comp/динамика EQ/MB-комп).
-            if (scSources && onSidechain && (slot.type === 'gate' || slot.type === 'comp' || slot.type === 'eq8' || slot.type === 'lspcomp' || slot.type === 'lspmbcomp')) {
+            // Сайдчейн — для детекторных ядер (gate/comp/MB-комп). У eq8
+            // сайдчейн встроен в панель динамической полосы (см. native-eq8.js).
+            if (scSources && onSidechain && (slot.type === 'gate' || slot.type === 'comp' || slot.type === 'lspcomp' || slot.type === 'lspmbcomp')) {
               const scp = sidechainPane({ slot, kind: kindCode, itemId: item.id, slotIdx, sources: scSources, onSc: onSidechain });
               if (scp) holder.appendChild(scp);
             }

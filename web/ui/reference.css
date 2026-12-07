@@ -554,21 +554,52 @@ body.gesturing .props-panel{pointer-events:none;opacity:.85}
    ========================================================================== */
 .nk{display:flex;flex-direction:column;align-items:center;gap:1px;user-select:none}
 .nk-cv{cursor:ns-resize;touch-action:none;display:block}
-.nk-lbl{font:600 9.5px 'Segoe UI';letter-spacing:.4px;color:var(--faint);text-transform:uppercase}
-.nk-val{font:600 9.5px ui-monospace,monospace;color:var(--dim)}
+.nk-lbl{font:600 11px 'Segoe UI';letter-spacing:.4px;color:var(--faint);text-transform:uppercase}
+.nk-val{font:600 12px ui-monospace,monospace;color:var(--dim)}
+
+/* Единый вид выпадающих списков и чекбоксов во всех нативных плагинах */
+.native-select,select.eq-select,select.slot-select{font:600 14px 'Segoe UI';color:var(--txt);
+  background:#1a1e26;border:1px solid var(--line,#2a3442);border-radius:6px;height:38px;
+  padding:0 10px;min-width:110px}
+.native-chk{display:flex;align-items:center;gap:8px;font:600 14px 'Segoe UI';color:var(--dim);cursor:pointer}
+.native-chk input{width:24px;height:24px}
 
 /* EQ8 */
-.eq-graph{position:relative;height:260px;background:#0a0a0f;border:1px solid var(--edge);
-  border-radius:8px;overflow:hidden}
+.eq-graphbar{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.eq-rta-btn{font:700 12px 'Segoe UI';color:var(--dim);background:#1a1e26;
+  border:1px solid var(--line,#2a3442);border-radius:6px;height:32px;min-width:56px;padding:0 12px;cursor:pointer}
+.eq-rta-btn.on{color:#0b0d12;background:#4fc3f7;border-color:#4fc3f7}
+.eq-graph{position:relative;height:clamp(200px,42vh,500px);background:#0a0a0f;
+  border:1px solid var(--edge);border-radius:8px;overflow:hidden}
 .eq-cv{width:100%;height:100%;display:block}
-.eq-panel{display:flex;flex-direction:column;gap:10px}
-.eq-panel-top{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.eq-panel{display:flex;flex-direction:row;gap:10px;flex-wrap:wrap;overflow:visible}
+.eq-panel-top{display:flex;align-items:center;gap:8px;flex-wrap:nowrap}
 .eq-lbl{font:600 10px 'Segoe UI';color:var(--faint);text-transform:uppercase}
-.eq-select{font:600 11px 'Segoe UI';color:var(--txt);background:#1a1e26;
-  border:1px solid var(--line,#2a3442);border-radius:5px;height:24px;padding:0 6px}
-.eq-chk{display:flex;align-items:center;gap:5px;font:600 11px 'Segoe UI';color:var(--dim);cursor:pointer}
-.eq-knobs{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start}
+/* Сенсорные селекты и кнобы: крупнее */
+.eq-select{font:600 14px 'Segoe UI';color:var(--txt);background:#1a1e26;
+  border:1px solid var(--line,#2a3442);border-radius:6px;height:38px;padding:0 10px;min-width:120px}
+.eq-chk{display:flex;align-items:center;gap:8px;font:600 15px 'Segoe UI';color:var(--dim);cursor:pointer}
+.eq-chk input{width:24px;height:24px}
+.eq-knobs{display:flex;gap:8px;flex-wrap:nowrap;align-items:flex-start}
+/* Группа кнобов по назначению (в одну линию) */
+.eq-group{display:flex;flex-direction:column;gap:6px;padding:8px;flex:0 0 auto;
+  background:var(--panel2,#161a21);border:1px solid var(--edge,#2a3442);border-radius:8px}
+.eq-group-title{font:600 11px 'Segoe UI';color:var(--dim);text-transform:uppercase;
+  letter-spacing:.05em;border-bottom:1px solid var(--line,#2a3442);padding-bottom:6px}
 .eq-dyn{display:flex;gap:10px;flex-wrap:wrap;padding-left:8px;border-left:1px solid var(--line,#2a3442)}
+/* Сайдчейн динамической полосы (внутри панели EQ8) */
+.eq-sc{display:flex;flex-direction:column;gap:6px;margin-top:8px;padding:8px;
+  background:var(--panel2,#161a21);border:1px solid var(--edge,#2a3442);border-radius:8px}
+.eq-sc-title{font:600 11px 'Segoe UI';color:var(--dim);text-transform:uppercase;letter-spacing:.04em}
+.eq-sc-row{display:flex;align-items:center;gap:6px}
+.eq-sc-row .eq-select{min-width:96px;height:32px;font-size:12px}
+.eq-sc-lbl{font:600 11px 'Segoe UI';color:var(--faint);min-width:56px}
+/* Крупный текст кнобов/селектов в EQ8 — читаемость на 10" */
+.eq-panel .nk-lbl{font-size:13px;letter-spacing:.2px}
+.eq-panel .nk-val{font-size:14px}
+.eq-group-title{font-size:13px !important}
+.eq-lbl{font-size:12px !important}
+.eq-sc-knobs{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start;margin-top:2px}
 
 /* Gate */
 .gate-body{display:flex;gap:12px;align-items:stretch;flex-wrap:wrap}
@@ -774,20 +805,17 @@ body.gesturing .props-panel{pointer-events:none;opacity:.85}
   scrollbar-width:none;-ms-overflow-style:none}
 .lsp-knobs::-webkit-scrollbar{display:none}
 
-/* ---- LSP Parametric EQ x16: АЧХ + строки полос ---- */
-.lsp-eq-plot{position:relative;height:clamp(120px,22vh,190px);background:#0b0d12;
-  border:1px solid var(--edge);border-radius:8px;overflow:hidden;width:100%;max-width:560px}
+/* ---- LSP Parametric EQ x16: АЧХ + точки полос + knoбы выделенной ---- */
+.lsp-eq-plot{position:relative;height:clamp(240px,40vh,500px);background:#0b0d12;
+  border:1px solid var(--edge);border-radius:8px;overflow:hidden;width:100%}
 .lsp-eq-plot-cv{display:block;width:100%;height:100%}
-.lsp-eq-bands{display:grid;grid-template-columns:1fr 1fr;gap:6px 10px;
-  max-height:clamp(180px,32vh,300px);overflow-y:auto;scrollbar-width:none;-ms-overflow-style:none}
-.lsp-eq-bands::-webkit-scrollbar{display:none}
-.lsp-eq-band{display:flex;align-items:center;gap:6px;padding:4px 6px;border-radius:6px;
-  background:var(--panel2);border:1px solid var(--edge)}
-.lsp-eq-band.off{opacity:.45}
-.lsp-eq-bn{font:700 11px ui-monospace,monospace;color:var(--faint);width:16px;text-align:center}
-.lsp-eq-type{font:600 11px 'Segoe UI';color:var(--txt);background:var(--raised);
-  border:1px solid var(--edgeHi);border-radius:5px;padding:3px 4px;max-width:78px;outline:none}
-.lsp-eq-type option{background:var(--panel);color:var(--txt)}
+/* лента чипов выбора полосы */
+.lsp-eq-chips{display:flex;gap:6px;flex-wrap:wrap;margin:2px 0}
+.lsp-eq-chip{font:700 14px 'Segoe UI';color:var(--faint);background:var(--raised);
+  border:1px solid var(--edge);border-radius:8px;min-width:40px;height:40px;cursor:pointer;
+  padding:0 6px}
+.lsp-eq-chip.on{color:#bfe6ff;border-color:#2b6f93}
+.lsp-eq-chip.sel{color:#06121b;background:#4fc3f7;border-color:#4fc3f7}
 
 /* ---- LSP Graphic EQ x32: 32 вертикальных ползунка под АЧХ ---- */
 .lsp-geq-sliders{display:flex;gap:2px;align-items:flex-end;width:100%;max-width:560px;

@@ -17,6 +17,7 @@ import { renderStrip, renderBlock, drawKnob } from './renderer.js';
 import { templateFor } from './layout-model.js';
 import { renderEq8 } from './native-eq8.js';
 import { renderGate } from './native-gate.js';
+import { renderAmpForge } from './native-ampforge.js';
 import { makeKnob } from './native-controls.js';
 
 const el = (tag, cls, html) => {
@@ -788,7 +789,7 @@ export function renderEditScreen({
           onParam: onSlotParam ? (idx, v) => onSlotParam(item, slotIdx, idx, v) : null,
           onBypass: onSlotToggleBypass ? on => onSlotToggleBypass(slotIdx, on) : null
         }));
-      } else if (slot.type === 'eq8' || slot.type === 'gate') {
+      } else if (slot.type === 'eq8' || slot.type === 'gate' || slot.type === 'ampforge') {
         const holder = el('div', 'native-wrap');
         holder.appendChild(el('div', 'clap-loading', 'Загрузка параметров…'));
         pane.appendChild(holder);
@@ -799,13 +800,18 @@ export function renderEditScreen({
             if (!holder.isConnected) return;
             holder.innerHTML = '';
             const params = (list || []).map(p => ({ ...p, value: p.value ?? p.def }));
-            const card = slot.type === 'eq8'
-              ? renderEq8({ params, setParam, onBypass: onSlotToggleBypass
-                  ? on => onSlotToggleBypass(slotIdx, on) : null,
-                  bypass: !!slot.bypass, kind: kindCode, ch: item.id, slotIdx, host: holder })
-              : renderGate({ params, setParam, onBypass: onSlotToggleBypass
-                  ? on => onSlotToggleBypass(slotIdx, on) : null,
+            const bypassArg = onSlotToggleBypass ? on => onSlotToggleBypass(slotIdx, on) : null;
+            let card;
+            if (slot.type === 'eq8') {
+              card = renderEq8({ params, setParam, onBypass: bypassArg,
                   bypass: !!slot.bypass, kind: kindCode, ch: item.id, slotIdx, host: holder });
+            } else if (slot.type === 'ampforge') {
+              card = renderAmpForge({ params, setParam, onBypass: bypassArg,
+                  bypass: !!slot.bypass, kind: kindCode, ch: item.id, slotIdx, host: holder });
+            } else {
+              card = renderGate({ params, setParam, onBypass: bypassArg,
+                  bypass: !!slot.bypass, kind: kindCode, ch: item.id, slotIdx, host: holder });
+            }
             holder.appendChild(card);
             // Сайдчейн — для детекторных ядер (gate/comp/динамика EQ).
             if (scSources && onSidechain && (slot.type === 'gate' || slot.type === 'comp' || slot.type === 'eq8')) {

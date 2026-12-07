@@ -644,3 +644,34 @@ body.gesturing .props-panel{pointer-events:none;opacity:.85}
 .gen-level-kn{position:absolute;top:50%;width:14px;height:14px;margin-left:-7px;margin-top:-7px;
   border-radius:50%;background:var(--dim);box-shadow:0 0 0 1px rgba(0,0,0,.5)}
 .gen-level-pct{font:600 11px ui-monospace,monospace;color:var(--dim);width:38px;text-align:right;flex:0 0 auto}
+
+/* --------------------------------------------------------------------------
+   AmpForge (нативный): педалборд в стиле headless-плагина AmpForge.
+   Ряд цветных карточек-секций внутри div слота; цвет карточки задаётся inline
+   из ui_schema AmpForge (visual parity). Кнобы — общий .nk (тема MIX.G).
+   -------------------------------------------------------------------------- */
+.ampforge-card .af-gr{font:600 10px ui-monospace,monospace;color:var(--dim);
+  margin-left:8px}
+.af-board{display:flex;gap:10px;overflow-x:auto;padding:4px 2px 8px;
+  align-items:flex-start;scroll-snap-type:x proximity}
+.af-pedal{flex:0 0 auto;width:auto;min-width:120px;display:flex;flex-direction:column;
+  gap:8px;padding:8px;border-radius:10px;background:var(--panel2);
+  border:1px solid var(--edge);box-shadow:inset 0 0 0 1px rgba(255,255,255,.04),0 2px 6px rgba(0,0,0,.3);
+  scroll-snap-align:start;transition:opacity .12s ease,filter .12s ease}
+.af-pedal.off{opacity:.4;filter:saturate(.5)}
+.af-badge{align-self:flex-start;font:800 11px 'Segoe UI';letter-spacing:.05em;
+  text-transform:uppercase;color:#0b0e14;padding:4px 10px;border-radius:6px;
+  box-shadow:0 1px 3px rgba(0,0,0,.35)}
+.af-knobs{display:flex;flex-wrap:wrap;gap:10px 8px;max-width:210px}
+.af-pedal .nk-cv{cursor:ns-resize}
+/* toggle On/Off в стиле headless .toggle */
+.af-toggle{display:flex;align-items:center;gap:7px;font:600 10px 'Segoe UI';
+  letter-spacing:.4px;text-transform:uppercase;color:var(--dim);cursor:pointer;
+  user-select:none}
+.af-toggle-led{position:relative;width:24px;height:13px;border-radius:7px;
+  background:var(--raised);transition:.12s}
+.af-toggle-led::after{content:'';position:absolute;top:2px;left:2px;width:9px;height:9px;
+  border-radius:50%;background:var(--faint);transition:.12s}
+.af-toggle.on .af-toggle-led{background:#1e4a34}
+.af-toggle.on .af-toggle-led::after{left:13px;background:var(--ok);box-shadow:0 0 6px var(--ok)}
+.af-toggle.on .af-toggle-cap{color:var(--ok)}

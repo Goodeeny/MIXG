@@ -10,6 +10,7 @@
 #include "dsp/Reverb.h"
 #include "dsp/LspGate.h"
 #include "dsp/LspComp.h"
+#include "dsp/LspLimiter.h"
 
 #include <algorithm>
 #include <cstring>
@@ -81,6 +82,7 @@ const KernelDesc* findNativeKernel(const char* type) noexcept {
     // LSP-ядра: дескриптор может быть nullptr (сборка без LSP) — проверяем.
     if (std::strcmp(type, "lspgate") == 0) return dsp::lspGateDesc();
     if (std::strcmp(type, "lspcomp") == 0) return dsp::lspCompDesc();
+    if (std::strcmp(type, "lsplimiter") == 0) return dsp::lspLimiterDesc();
     return nullptr;
 }
 
@@ -193,6 +195,8 @@ const std::vector<NativeInfo>& nativeKernelCatalog() {
             c.push_back({ "lspgate", "LSP Gate", static_cast<int>(g->n_params) });
         if (const KernelDesc* c2 = dsp::lspCompDesc())
             c.push_back({ "lspcomp", "LSP Compressor", static_cast<int>(c2->n_params) });
+        if (const KernelDesc* c3 = dsp::lspLimiterDesc())
+            c.push_back({ "lsplimiter", "LSP Limiter", static_cast<int>(c3->n_params) });
         c.push_back({ "gen",   "Generator", static_cast<int>(dsp::genDesc().n_params) });
         return c;
     }();

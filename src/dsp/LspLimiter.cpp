@@ -44,6 +44,9 @@ struct State {
     Ring dL, dR;
     int lookSamples = 0;
     float meterGr = 0;
+    // История GR для UI-огибающей.
+    float hist[512] = {0};
+    int   histPos = 0;
 };
 
 void pushSettings(State& s) {
@@ -143,6 +146,8 @@ void process(void* st, float* L, float* R, PFrames frames, const ScParams& scp) 
         R[i] = r * g * outGain;
     }
     s.meterGr = linDb(std::max(minG, 1e-6f));
+    s.hist[s.histPos] = s.meterGr;
+    s.histPos = (s.histPos + 1) & 511;
 }
 
 int latency(const void* st) { return static_cast<const State*>(st)->lookSamples; }
@@ -150,6 +155,38 @@ int latency(const void* st) { return static_cast<const State*>(st)->lookSamples;
 float meter(const void* st, int idx) {
     const auto& s = *static_cast<const State*>(st);
     return idx == kMeterGr ? s.meterGr : 0.f;
+}
+
+// График 0 — кривая переноса лимитера (вход dB → выход dB): прозрачно до
+// порога, выше — в потолок; knee сглаживает стык (мягкое колено).
+bool plot(const void* st, int idx, float* out, int count) {
+    const auto& s = *static_cast<const State*>(st);
+    if (idx != 0 || count <= 0) return false;
+    const float thr = s.thrDb;
+    const float kn  = std::max(0.01f, s.kneeDb);            // ширина колена, дБ
+    const float lo  = thr - kn * 0.5f, hi = thr + kn * 0.5f;
+    for (int i = 0; i < count; ++i) {
+        const float inDb = -60.f + 60.f * (static_cast<float>(i) / (count - 1));
+        float outDb;
+        if (inDb <= lo)      outDb = inDb;
+        else if (inDb >= hi) outDb = thr;
+        else {
+            const float t = (inDb - lo) / kn;   // 0..1 в колене
+            const float x = inDb - thr;          // избыток над порогом
+            outDb = inDb - x * t * t;            // плавное подавление до thr
+            outDb = std::min(outDb, thr);
+        }
+        out[i] = outDb;
+    }
+    return true;
+}
+
+// Снимок истории GR.
+int capture(const void* st, float* out, int max) {
+    const auto& s = *static_cast<const State*>(st);
+    const int n = std::min(max, 512);
+    for (int i = 0; i < n; ++i) out[i] = s.hist[(s.histPos + i) & 511];
+    return n;
 }
 
 void processMono(void* st, float* buf, PFrames frames, const ScParams& sc) { process(st, buf, buf, frames, sc); }
@@ -167,9 +204,11 @@ const ParamDesc kParams[kNumParams] = {
     { "output_gain", -80.f, 60.f, 0.f, 0, 0, "dB" },
 };
 const MeterDesc kMeters[1] = { { "gain_reduction", "dB" } };
+const PlotDesc kPlots[1] = { { "Transfer", 1 /*transfer*/, -60.f, 0.f, 256 } };
 const KernelDesc kDesc = {
     "lsplimiter", kNumParams, 1, static_cast<uint32_t>(sizeof(State)),
     kParams, kMeters, &init, &reset, &set, &process, &processMono, &latency, &meter, &destroy,
+    1, kPlots, &plot, &capture,
 };
 
 } // namespace

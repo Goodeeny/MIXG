@@ -101,6 +101,22 @@ inline float peakOf(const float* buf, PFrames n) noexcept {
     return p;
 }
 
+// Защита RT-цепочки от NaN/Inf и «залипающих» денормалов.
+// Быстрый путь — чистый скан (без записей); запись только при обнаружении
+// проблемы. floor — порог денормала (|x| < floor → 0). Возвращает true,
+// если что-то было исправлено (можно логировать/считать счётчик в control).
+inline bool sanitizeBlock(float* buf, PFrames n, float floor = 1e-20f) noexcept {
+    if (!buf || !n) return false;
+    bool fixed = false;
+    for (PFrames i = 0; i < n; ++i) {
+        const float x = buf[i];
+        // std::isfinite(x) == false для NaN и ±Inf.
+        if (!std::isfinite(x)) { buf[i] = 0.0f; fixed = true; }
+        else if (std::fabs(x) < floor) { buf[i] = 0.0f; }  // денормал → 0
+    }
+    return fixed;
+}
+
 inline void mixWithGain(float* dst, const float* src, PFrames n, float g) noexcept {
     mixWithGainSimd(dst, src, n, g);
 }

@@ -116,6 +116,7 @@ void chainMonoTapped(StripNodeState& s, PFrames n) noexcept {
 
         if (node.desc->processMono) node.desc->processMono(node.state, s.mono, n, sc);
         else                        node.desc->process(node.state, s.mono, s.mono, n, sc);
+        sanitizeBlock(s.mono, n);   // NaN/Inf/денормалы → 0 (страховка мика)
 
         if (node.desc->meter) {
             const int mn = node.desc->n_meters;
@@ -156,6 +157,8 @@ void runChainTapped(StripNodeState& s, PFrames n) noexcept {
         }
 
         node.desc->process(node.state, s.preL, s.preR, n, sc);
+        sanitizeBlock(s.preL, n);   // NaN/Inf/денормалы → 0 (страховка мика)
+        if (s.preR != s.preL) sanitizeBlock(s.preR, n);
         if (node.desc->meter) {
             const int mn = node.desc->n_meters;
             const int upTo = mn < ChainNode::kMaxMeters ? mn : ChainNode::kMaxMeters;

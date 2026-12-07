@@ -474,3 +474,11 @@ endif()
 add_test(NAME mixg_ui_check
          COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui_check.sh)
 set_tests_properties(mixg_ui_check PROPERTIES TIMEOUT 180)
+
+# Smoke-тест HTTP API: поднимает движок на null-I/O на свободном порту и
+# дёргает ключевые эндпоинты (status/plugins/state/slot add+params+param+meters,
+# негативный 400, xruns=0). Ловит регрессии роутов.
+add_test(NAME mixg_api_smoke
+         COMMAND ${CMAKE_COMMAND} -E env MIXG_ENGINE=$<TARGET_FILE:mixg>
+                 python3 ${CMAKE_CURRENT_SOURCE_DIR}/tests/api_smoke.py)
+set_tests_properties(mixg_api_smoke PROPERTIES TIMEOUT 60)

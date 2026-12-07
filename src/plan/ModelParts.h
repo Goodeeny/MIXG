@@ -33,6 +33,13 @@ struct SlotModel {
     std::atomic<uint8_t> valueCount{0};
     Param                values[kMaxKernelParams];
 
+    // --- Файловые ресурсы ядра (IR/NAM и т.п.) ---
+    // Хранятся в модели, чтобы переживать пересборку плана и сохраняться
+    // в сессию. PlanBuild перезагружает их в свежее состояние ядра через
+    // desc->loadFile после init.
+    std::string          irPath;   // kind=0 (импульс/IR)
+    std::string          namPath;  // kind=1 (NAM-модель)
+
     // --- Сайдчейн слота ---
     std::atomic<uint8_t> scEnabled{0};
     std::atomic<int>     scSource{-1};        // индекс внутри ДОМЕНА приёмника

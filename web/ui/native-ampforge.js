@@ -136,7 +136,7 @@ function initials(title) {
   return w.length ? w[0].slice(0, 2).toUpperCase() : '?';
 }
 
-export function renderAmpForge({ params, setParam, onBypass, bypass, kind, ch, slotIdx, host }) {
+export function renderAmpForge({ params, setParam, onBypass, bypass, kind, ch, slotIdx, host, type }) {
   // Параметры CLAP AmpForge: id == номер параметра из схемы (gate_on=0…).
   // Индексируем по id (а не по позиции массива), т.к. у CLAP index≠id.
   const byId = {};
@@ -478,9 +478,11 @@ export function renderAmpForge({ params, setParam, onBypass, bypass, kind, ch, s
   };
   const mkBtn = (label, fn) => { const b = el('button', 'af-pbtn', label); b.addEventListener('click', fn); return b; };
 
-  // Загрузка IR (.wav) / NAM (.nam) — грузим байты на сервер, затем пишем
-  // серверный путь в state-ключ CLAP-плагина (cabinet_ir_path / nam_model_path).
-  const uploadStateFile = (accept, ext, stateKey) => {
+  // Загрузка IR (.wav) / NAM (.nam) — грузим байты на сервер, затем либо
+  // пишем state-ключ CLAP-плагина, либо (нативное ядро) вызываем
+  // /api/slot/loadfile.
+  const isNative = (type === 'ampforge');
+  const uploadStateFile = (accept, ext, stateKey, fileKind) => {
     const inp = el('input'); inp.type = 'file'; inp.accept = accept;
     inp.onchange = async () => {
       const f = inp.files && inp.files[0]; if (!f) return;
@@ -488,10 +490,18 @@ export function renderAmpForge({ params, setParam, onBypass, bypass, kind, ch, s
         const r = await fetch(`/api/slot/state/upload?ext=${encodeURIComponent(ext)}&name=${encodeURIComponent(f.name)}`,
                               { method: 'POST', body: f }).then(x => x.json());
         if (!r.ok) { flash('Загрузка не удалась'); return; }
-        const s = await fetch('/api/slot/state', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ kind, ch, slot: slotIdx, key: stateKey, value: r.path }),
-        }).then(x => x.json());
+        let s;
+        if (isNative) {
+          s = await fetch('/api/slot/loadfile', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ kind, ch, slot: slotIdx, file: fileKind, path: r.path }),
+          }).then(x => x.json());
+        } else {
+          s = await fetch('/api/slot/state', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ kind, ch, slot: slotIdx, key: stateKey, value: r.path }),
+          }).then(x => x.json());
+        }
         flash(s.ok ? (ext.toUpperCase() + ' загружен') : 'Слот не принял файл');
       } catch { flash('Ошибка загрузки'); }
     };
@@ -501,8 +511,8 @@ export function renderAmpForge({ params, setParam, onBypass, bypass, kind, ch, s
   presetBar.append(
     mkBtn('Save', savePreset), mkBtn('Load', loadPreset),
     mkBtn('Export', exportPreset), mkBtn('Import', importPreset),
-    mkBtn('IR…', () => uploadStateFile('.wav,audio/wav', '.wav', 'cabinet_ir_path')),
-    mkBtn('NAM…', () => uploadStateFile('.nam', '.nam', 'nam_model_path'))
+    mkBtn('IR…', () => uploadStateFile('.wav,audio/wav', '.wav', 'cabinet_ir_path', 'ir')),
+    mkBtn('NAM…', () => uploadStateFile('.nam', '.nam', 'nam_model_path', 'nam'))
   );
 
   /* ---------- индикатор входа + тюнер (метры) ---------- */

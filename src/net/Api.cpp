@@ -28,6 +28,8 @@ namespace {
 struct SlotSnapshot {
     std::string type;
     std::string pluginId;
+    std::string irPath;
+    std::string namPath;
     uint8_t     bypass = 0;
     uint8_t     valueCount = 0;
     float       values[kMaxKernelParams]{};
@@ -37,6 +39,8 @@ SlotSnapshot snapshotSlot(const SlotModel& src) {
     SlotSnapshot s;
     s.type = src.type;
     s.pluginId = src.pluginId;
+    s.irPath = src.irPath;
+    s.namPath = src.namPath;
     s.bypass = src.bypass.load(std::memory_order_relaxed);
     s.valueCount = src.valueCount.load(std::memory_order_relaxed);
     for (int i = 0; i < s.valueCount; ++i)
@@ -47,6 +51,8 @@ SlotSnapshot snapshotSlot(const SlotModel& src) {
 void restoreSlot(SlotModel& dst, const SlotSnapshot& s) {
     dst.type = s.type;
     dst.pluginId = s.pluginId;
+    dst.irPath = s.irPath;
+    dst.namPath = s.namPath;
     dst.bypass.store(s.bypass, std::memory_order_relaxed);
     for (int i = 0; i < s.valueCount; ++i)
         dst.values[i].value.store(s.values[i], std::memory_order_relaxed);
@@ -577,6 +583,54 @@ bool Api::start(const std::string& bindAddr, int port, std::string& err) {
             session_.applyFastPath();
 
             json r = { { "ok", true }, { "value", clamped } };
+            res.set_content(r.dump(), "application/json");
+        } catch (const std::exception&) { res.status = 400; }
+    });
+
+    // POST /api/slot/loadfile {kind,ch,slot,file:"ir"|"nam",path}
+    // Загружает IR/NAM в нативное ядро (AmpForge). Путь сохраняется в модели
+    // и перезагружается при пересборке плана; пустой path — очистить.
+    svr->Post("/api/slot/loadfile", [this](const httplib::Request& req, httplib::Response& res) {
+        try {
+            auto j = json::parse(req.body);
+            const int ch   = j.value("ch", -1);
+            const int slot = j.value("slot", -1);
+            const std::string kind = j.value("kind", "strip");
+            const std::string file = j.value("file", "");
+            const std::string path = j.value("path", "");
+            if (ch < 0 || slot < 0 || (file != "ir" && file != "nam")) { res.status = 400; return; }
+            auto ref = session_.slotRef(kind, ch);
+            if (!ref.slots || slot >= ref.count->load()) { res.status = 400; return; }
+            SlotModel& sm = (*ref.slots)[slot];
+            const KernelDesc* kd = findNativeKernel(sm.type.c_str());
+            if (!kd || !kd->loadFile) {
+                res.status = 400;
+                res.set_content(R"({"ok":false,"error":"not a file-loading native kernel"})", "application/json");
+                return;
+            }
+            const int fkind = (file == "ir") ? 0 : 1;
+            // Сразу — в живой узел (без ожидания пересборки).
+            bool applied = true;
+            if (!path.empty()) {
+                applied = false;
+                if (Plan* p = session_.planForWrite()) {
+                    ChainNode* node = nullptr; int count = 0;
+                    if (kind == "strip" && ch < (int)p->strips.size()) { node = p->strips[ch].chain; count = p->strips[ch].chainCount; }
+                    else if (kind == "bus" && ch < (int)p->buses.size()) { node = p->buses[ch].chain; count = p->buses[ch].chainCount; }
+                    else if (kind == "aux" && ch < (int)p->auxes.size()) { node = p->auxes[ch].chain; count = p->auxes[ch].chainCount; }
+                    else if (kind == "fx" && ch < (int)p->fx.size()) { node = p->fx[ch].chain; count = p->fx[ch].chainCount; }
+                    else if (kind == "master") { node = p->master.chain; count = p->master.chainCount; }
+                    if (node && slot < count && node[slot].desc && node[slot].desc->loadFile)
+                        applied = node[slot].desc->loadFile(node[slot].state, fkind, path.c_str());
+                }
+                if (!applied) {
+                    res.set_content("{\"ok\":false,\"error\":\"load failed (bad file?)\"}", "application/json");
+                    return;
+                }
+            }
+            // Персистентность: путь в модели (для пересборки и сессии).
+            if (file == "ir") sm.irPath = path; else sm.namPath = path;
+            json r = { { "ok", true }, { "applied", applied } };
             res.set_content(r.dump(), "application/json");
         } catch (const std::exception&) { res.status = 400; }
     });

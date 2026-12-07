@@ -29,6 +29,8 @@ json slotToJson(const SlotModel& s) {
     json j;
     j["type"]   = s.type;
     j["bypass"] = f(s.bypass);
+    if (!s.irPath.empty())  j["ir"]  = s.irPath;
+    if (!s.namPath.empty()) j["nam"] = s.namPath;
     const int n = s.valueCount.load(std::memory_order_relaxed);
     if (n > 0) {
         json vals = json::array();
@@ -59,6 +61,8 @@ json slotsToJson(const ModelArray<SlotModel, kMaxSlots>& slots, int count) {
 void slotFromJson(const json& j, SlotModel& s) {
     s.type   = j.value("type", "");
     s.bypass.store(j.value("bypass", false) ? 1 : 0);
+    s.irPath  = j.value("ir", std::string{});
+    s.namPath = j.value("nam", std::string{});
     int n = 0;
     if (j.contains("values") && j["values"].is_array()) {
         for (const auto& x : j["values"]) {

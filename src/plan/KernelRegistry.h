@@ -49,6 +49,10 @@ struct SlotSpec {
     float        scKeyFreq  = 1000.0f;
     float        scKeyQ     = 0.7f;
     float        scGainDb   = 0.0f;
+
+    // Файловые ресурсы ядра (IR/NAM). nullptr/пусто — нет.
+    const char*  irPath  = nullptr;
+    const char*  namPath = nullptr;
 };
 
 // Заполнить цепочку узлов из описания слотов. Возвращает число созданных.

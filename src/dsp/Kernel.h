@@ -96,6 +96,16 @@ struct KernelDesc {
     // Снимок сырого буфера ядра (волна/спектр). out — до max сэмплов.
     // Возвращает число заполненных. nullptr — нет снапшота.
     int  (*capture)(const void* state, float* out, int max);
+
+    // ---- Загрузка файлов (IR/NAM и т.п.) с control-стороны (опционально) ----
+    // kind — подтип (0 = импульс/IR, 1 = NAM-модель); path — путь (UTF-8).
+    // Вызывается из control/UI-потока, НЕ из RT: ядро само делает hot-swap
+    // (double-buffer + атомарная замена), аудио-поток не блокируется.
+    // true — успех. nullptr — ядро не грузит файлы.
+    bool (*loadFile)(void* state, int kind, const char* path);
+    // Инфо о загруженном файле (архитектура NAM и т.п.) для UI — опционально.
+    // Пишет C-строку в out[len], возвращает её длину.
+    int  (*fileInfo)(const void* state, int kind, char* out, int cap);
 };
 
 // Один экземпляр ядра в плане: дескриптор + принадлежащее планy состояние.

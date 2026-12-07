@@ -284,7 +284,8 @@ bool Session::openDevice(const TransportConfig& cfg, std::string& err) {
 
     // Выходы: устройство может отдать больше каналов, чем есть в модели
     // (XR18 — 18 выходов). Досоздаём выходы под физканалы; master L/R
-    // сажаем на первые два, остальные остаются пустыми для ROUTING.
+    // сажаем на последние два — ТОЛЬКО для НОВЫХ выходов, чтобы не сбрасывать
+    // ручной патчинг в ROUTING при каждом рестарте движка.
     {
         int need = static_cast<int>(cfg.outCh);
         if (need > kMaxOuts) need = kMaxOuts;
@@ -300,17 +301,22 @@ bool Session::openDevice(const TransportConfig& cfg, std::string& err) {
             auto& out = model_.outs[static_cast<size_t>(o)];
             if (out.physOutput.load() < 0 && o < cfg.outCh) out.physOutput.store(o);
         }
-        // Master L/R — на ПОСЛЕДНИЕ два выхода (XR18: OUT17/OUT18).
-        // Для стерео-карты (2 выхода) это и есть OUT1/OUT2. Причина: 18 выходов
-        // XR18 заняты микрофонами/мониторами, а мастер традиционно на последних.
+        // Master L/R:
+        //  - первый старт на реальной карте (было дефолтных 2 выхода, а карта
+        //    дала больше) → переставляем master на ПОСЛЕДНИЕ два (XR18: 17/18);
+        //  - повторный старт с тем же числом выходов (had==need) → НЕ трогаем,
+        //    чтобы сохранить ручной патчинг из ROUTING.
         const int n = model_.outCount.load();
-        if (n >= 2) {
+        if (n >= 2 && had <= 2 && need > had) {
             for (int o = 0; o < n; ++o) {
                 model_.outs[static_cast<size_t>(o)].enabled[0].store(0);
                 model_.outs[static_cast<size_t>(o)].enabled[1].store(0);
             }
             model_.outs[static_cast<size_t>(n - 2)].enabled[0].store(1);  // master L
             model_.outs[static_cast<size_t>(n - 1)].enabled[1].store(1);  // master R
+        } else if (had == 0 && n >= 2) {
+            model_.outs[static_cast<size_t>(n - 2)].enabled[0].store(1);
+            model_.outs[static_cast<size_t>(n - 1)].enabled[1].store(1);
         }
     }
 

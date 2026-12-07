@@ -38,5 +38,38 @@ int main() {
     printf(ok ? "OK: сигнал проходит, полосы сжимают\n" : "FAIL\n");
     d->destroy(st);
     ::operator delete(st, std::align_val_t(16));
-    return ok ? 0 : 1;
+
+    // ---- Сайдчейн: тихий основной сигнал, ГРОМКИЙ ключ -> полосы сжимают ----
+    auto runSc = [&](bool scOn) -> float {
+        void* s2 = ::operator new(d->state_bytes, std::align_val_t(16));
+        std::memset(s2, 0, d->state_bytes);
+        d->init(s2, 48000);
+        float v2[64]; for (int i = 0; i < d->n_params; ++i) v2[i] = d->params[i].def;
+        for (int b = 0; b < 3; ++b) { v2[dsp::lspmbparam::band(b,0)] = -40.f; v2[dsp::lspmbparam::band(b,1)] = 10.f; }
+        v2[dsp::lspmbparam::kSidechain] = scOn ? 1.f : 0.f;
+        d->set(s2, v2, false);
+        static float kk[N];
+        for (int blk = 0; blk < 800; ++blk) {
+            for (int i = 0; i < N; ++i) {
+                const int idx = blk*N+i;
+                // основной — тихий (0.05 * тон 1кГц); ключ — громкий многотон
+                L[i] = R[i] = 0.05f*std::sin(2*M_PI*1000*idx/48000.0);
+                kk[i] = 0.6f*std::sin(2*M_PI*100*idx/48000.0) + 0.6f*std::sin(2*M_PI*1000*idx/48000.0) + 0.6f*std::sin(2*M_PI*8000*idx/48000.0);
+            }
+            ScParams sc{};
+            if (scOn) { sc.active = true; sc.buffer = kk; sc.frames = N; sc.keyGain = 1.f; }
+            d->process(s2, L, R, N, sc);
+        }
+        const float grMid = d->meter(s2, 1);
+        d->destroy(s2);
+        ::operator delete(s2, std::align_val_t(16));
+        return grMid;
+    };
+    const float grOff = runSc(false), grOn = runSc(true);
+    printf("SCMB: grOff(mid)=%.1f grOn(mid)=%.1f dB\n", grOff, grOn);
+    // Выкл: тихий сигнал сжимается слабо; Вкл: громкий ключ — заметно сильнее.
+    // Требуем именно ОТНОСИТЕЛЬНОГО различия (ключ ≫ сигнал).
+    const bool scOk = (grOn < grOff - 8.f);
+    printf(scOk ? "OK: сайдчейн срабатывает по ключу\n" : "FAIL: сайдчейн\n");
+    return (ok && scOk) ? 0 : 1;
 }

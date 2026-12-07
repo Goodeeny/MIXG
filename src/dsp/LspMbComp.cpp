@@ -37,6 +37,11 @@ struct Channel {
 struct State {
     int sr = 48000;
     Channel ch[2];
+    // Сайдчейн: отдельный Crossover для КЛЮЧА (моно) — только детекторы.
+    ::lsp::dspu::Crossover* scXo = nullptr;
+    float*  scKey[kBands] = { nullptr, nullptr, nullptr };  // полосы ключа (текущий блок)
+    size_t  scKeyLen = 0;
+    bool    useSc = false;
 
     float xoverLow = 300.f, xoverHigh = 3000.f;
     float inDb = 0, outDb = 0, dryDb = -80, wetDb = 0;
@@ -58,6 +63,7 @@ void pushBand(Band& b) {
 }
 
 // object = Channel*; subject = State* (scratch gain/env).
+// Детектор берёт env из полосы ключа (если useSc) или из самой полосы.
 void bandHandler(void* object, void* subject, size_t band, const float* data,
                  size_t first, size_t count) {
     auto* ch = static_cast<Channel*>(object);
@@ -68,7 +74,11 @@ void bandHandler(void* object, void* subject, size_t band, const float* data,
     const int n = static_cast<int>(count);
     if (n > s->cap) return;
     float* out = const_cast<float*>(data) + first;
-    for (int i = 0; i < n; ++i) s->env[i] = out[i];
+    if (s->useSc && s->scKey[band] && s->scKeyLen >= static_cast<size_t>(n)) {
+        for (int i = 0; i < n; ++i) s->env[i] = s->scKey[band][i];   // детектор по ключу
+    } else {
+        for (int i = 0; i < n; ++i) s->env[i] = out[i];              // детектор по сигналу
+    }
     b.comp->process(s->gain, s->env, s->env, static_cast<size_t>(n));
     const float mk = dbLin(b.makeupDb);
     float minG = 1.f;
@@ -78,6 +88,18 @@ void bandHandler(void* object, void* subject, size_t band, const float* data,
         out[i] *= g * mk;
     }
     b.meterGr = linDb(std::max(minG, 1e-6f));
+}
+
+// Ключевой Crossover: только копирует полосы в s->scKey (без компрессии).
+void scHandler(void* object, void* subject, size_t band, const float* data,
+               size_t first, size_t count) {
+    auto* s = static_cast<State*>(subject);
+    (void)object;
+    if (!s || band >= kBands || count == 0) return;
+    if (count > static_cast<size_t>(s->cap)) return;
+    const float* src = data + first;
+    for (size_t i = 0; i < count; ++i) s->scKey[band][i] = src[i];
+    if (band == kBands - 1) s->scKeyLen = count;
 }
 
 bool initChannel(State& s, Channel& c) {
@@ -112,6 +134,22 @@ bool init(void* st, int sr) {
     if (!s.gain || !s.env) return false;
     std::memset(s.gain, 0, sizeof(float)*s.cap);
     std::memset(s.env, 0, sizeof(float)*s.cap);
+    // Ключевой Crossover (моно) + буферы полос ключа.
+    for (int b = 0; b < kBands; ++b) {
+        s.scKey[b] = new (std::nothrow) float[s.cap];
+        if (!s.scKey[b]) return false;
+        std::memset(s.scKey[b], 0, sizeof(float)*s.cap);
+    }
+    s.scXo = new (std::nothrow) ::lsp::dspu::Crossover();
+    if (!s.scXo) return false;
+    s.scXo->construct();
+    if (!s.scXo->init(kBands, static_cast<size_t>(s.cap))) return false;
+    s.scXo->set_sample_rate(static_cast<size_t>(s.sr));
+    s.scXo->set_slope(0, 2);
+    s.scXo->set_slope(1, 2);
+    s.scXo->set_frequency(0, s.xoverLow);
+    s.scXo->set_frequency(1, s.xoverHigh);
+    for (int b = 0; b < kBands; ++b) s.scXo->set_handler(static_cast<size_t>(b), &scHandler, nullptr, &s);
     return initChannel(s, s.ch[0]) && initChannel(s, s.ch[1]);
 }
 
@@ -135,12 +173,17 @@ void set(void* st, const float* v, bool) {
     s.outDb = std::clamp(v[kOutputGain], -80.f, 60.f);
     s.dryDb = std::clamp(v[kDry], -80.f, 20.f);
     s.wetDb = std::clamp(v[kWet], -80.f, 20.f);
+    s.useSc = (v[kSidechain] > 0.5f);
 
     if (s.ch[0].xo) {
         for (int c = 0; c < 2; ++c) {
             s.ch[c].xo->set_frequency(0, s.xoverLow);
             s.ch[c].xo->set_frequency(1, s.xoverHigh);
             for (int b = 0; b < kBands; ++b) if (s.ch[c].band[b].comp) pushBand(s.ch[c].band[b]);
+        }
+        if (s.scXo) {
+            s.scXo->set_frequency(0, s.xoverLow);
+            s.scXo->set_frequency(1, s.xoverHigh);
         }
     }
 }
@@ -149,6 +192,8 @@ void destroy(void* st) {
     auto& s = *static_cast<State*>(st);
     delete[] s.gain; s.gain = nullptr;
     delete[] s.env; s.env = nullptr;
+    for (int b = 0; b < kBands; ++b) { delete[] s.scKey[b]; s.scKey[b] = nullptr; }
+    if (s.scXo) { s.scXo->destroy(); delete s.scXo; s.scXo = nullptr; }
     for (int c = 0; c < 2; ++c) {
         if (s.ch[c].xo) { s.ch[c].xo->destroy(); delete s.ch[c].xo; s.ch[c].xo = nullptr; }
         for (int b = 0; b < kBands; ++b)
@@ -166,7 +211,7 @@ void reset(void* st) {
         }
 }
 
-void process(void* st, float* L, float* R, PFrames frames, const ScParams&) {
+void process(void* st, float* L, float* R, PFrames frames, const ScParams& sc) {
     auto& s = *static_cast<State*>(st);
     if (!s.ch[0].xo) return;
     const int n = static_cast<int>(frames);
@@ -176,6 +221,15 @@ void process(void* st, float* L, float* R, PFrames frames, const ScParams&) {
     const float dry    = dbLin(s.dryDb);
     const float wet    = dbLin(s.wetDb);
     const bool stereo  = (R != L);
+
+    // Сайдчейн: разложить КЛЮЧ по тем же полосам (детекторы возьмут его).
+    s.scKeyLen = 0;
+    const bool scActive = s.useSc && sc.active && sc.buffer != nullptr;
+    if (scActive && s.scXo) {
+        thread_local float key[4096];
+        for (int i = 0; i < n; ++i) key[i] = sc.buffer[i] * sc.keyGain;
+        s.scXo->process(key, static_cast<size_t>(n));
+    }
 
     // L → Crossover канала 0 (свой state на канал). temp хранит wet-результат.
     thread_local float tmp[4096];
@@ -236,6 +290,7 @@ const ParamDesc* buildParams() {
     g.name="output_gain"; g.min=-80; g.max=60; g.def=0; g.log=0; g.kind=0; g.unit="dB"; g.desc="Выходной гейн"; arr[i++]=g;
     g.name="dry"; g.min=-80; g.max=20; g.def=-80; g.log=0; g.kind=0; g.unit="dB"; g.desc="Сухой сигнал"; arr[i++]=g;
     g.name="wet"; g.min=-80; g.max=20; g.def=0; g.log=0; g.kind=0; g.unit="dB"; g.desc="Обработанный сигнал"; arr[i++]=g;
+    g.name="sidechain"; g.min=0; g.max=1; g.def=0; g.log=0; g.kind=1; g.unit=""; g.desc="Детектор по внешнему ключу (сайдчейн)"; arr[i++]=g;
     built = true;
     return arr;
 }

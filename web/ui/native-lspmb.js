@@ -13,7 +13,7 @@ import { el, makeKnob, canvasDpr, startSlotMeters } from './native-controls.js';
 const NB = 3;
 const F = { THR: 0, RATIO: 1, ATK: 2, REL: 3, MAKEUP: 4 };
 const band = (b, f) => b * 5 + f;
-const PARAM = { XLR: 15, XHR: 16, IN: 17, OUT: 18, DRY: 19, WET: 20 };
+const PARAM = { XLR: 15, XHR: 16, IN: 17, OUT: 18, DRY: 19, WET: 20, SIDECHAIN: 21 };
 
 const BAND_NAMES = ['Low', 'Mid', 'High'];
 const BAND_COLORS = ['#4fc3f7', '#3ddc84', '#ffd54f'];
@@ -99,6 +99,19 @@ export function renderLspMb({ params, setParam, onBypass, bypass, kind, ch, slot
     mkG(PARAM.WET, 'Wet', 'dB'),
   );
   card.append(globals);
+
+  // Тумблер детектора по внешнему ключу (сайдчейн).
+  const scOn = (val(PARAM.SIDECHAIN) || 0) > 0.5;
+  const scBtn = el('button', 'lsp-sc-toggle' + (scOn ? ' on' : ''), 'SIDECHAIN SC');
+  scBtn.title = 'Детектор по внешнему ключу (выбери источник ниже)';
+  scBtn.addEventListener('click', () => {
+    const on = !(val(PARAM.SIDECHAIN) > 0.5);
+    setP(PARAM.SIDECHAIN, on ? 1 : 0);
+    scBtn.classList.toggle('on', on);
+  });
+  const scRow = el('div', 'lsp-mb-scrow');
+  scRow.append(scBtn);
+  card.append(scRow);
 
   // ---- схема разбиения ----
   const drawSplit = () => {

@@ -26,7 +26,8 @@ constexpr int kInputGain = kNumBandParams + 2;
 constexpr int kOutputGain= kNumBandParams + 3;
 constexpr int kDry       = kNumBandParams + 4;
 constexpr int kWet       = kNumBandParams + 5;
-constexpr int kNumParams = kNumBandParams + 6;
+constexpr int kSidechain = kNumBandParams + 6;   // 0=внутренний дет., 1=внешний (sc)
+constexpr int kNumParams = kNumBandParams + 7;
 
 enum BandField { BF_THR = 0, BF_RATIO = 1, BF_ATK = 2, BF_REL = 3, BF_MAKEUP = 4 };
 

@@ -833,6 +833,11 @@ export function renderEditScreen({
               onBypass: onSlotToggleBypass ? on => onSlotToggleBypass(slotIdx, on) : null,
               bypass: !!slot.bypass, kind: kindCode, ch: item.id, slotIdx, host: holder,
               label: labels[slot.type] || 'LSP', type: slot.type }));
+            // Сайдчейн-источник для детекторных LSP-ядер (комп, MB-комп).
+            if (scSources && onSidechain && (slot.type === 'lspcomp' || slot.type === 'lspmbcomp')) {
+              const scp = sidechainPane({ slot, kind: kindCode, itemId: item.id, slotIdx, sources: scSources, onSc: onSidechain });
+              if (scp) holder.appendChild(scp);
+            }
           })
           .catch(() => { holder.innerHTML = ''; holder.appendChild(simpleNative()); });
       } else if (slot.type === 'dfhall' || slot.type === 'dfroom' || slot.type === 'dfearly' || slot.type === 'dfplate') {
@@ -877,8 +882,8 @@ export function renderEditScreen({
                   bypass: !!slot.bypass, kind: kindCode, ch: item.id, slotIdx, host: holder });
             }
             holder.appendChild(card);
-            // Сайдчейн — для детекторных ядер (gate/comp/динамика EQ).
-            if (scSources && onSidechain && (slot.type === 'gate' || slot.type === 'comp' || slot.type === 'eq8')) {
+            // Сайдчейн — для детекторных ядер (gate/comp/динамика EQ/MB-комп).
+            if (scSources && onSidechain && (slot.type === 'gate' || slot.type === 'comp' || slot.type === 'eq8' || slot.type === 'lspcomp' || slot.type === 'lspmbcomp')) {
               const scp = sidechainPane({ slot, kind: kindCode, itemId: item.id, slotIdx, sources: scSources, onSc: onSidechain });
               if (scp) holder.appendChild(scp);
             }

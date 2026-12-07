@@ -27,7 +27,9 @@ struct State {
 
     float bandGain[kBands] = {0.f};
     float bandFreq[kBands];   // ISO-частоты (заполняются в init)
-    float bandQ = 1.41f;      // ~1/3 октавы у пика
+    float bandQ = 4.3f;      // ~1/3 октавы (ISO). Узкие колоколы, чтобы
+                             // кривая АЧХ повторяла профиль ползунков, а не
+                             // сливалась в бесформенную волну.
 
     float inDb = 0, outDb = 0, dryDb = -80, wetDb = 0;
 

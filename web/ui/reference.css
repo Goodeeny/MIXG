@@ -833,3 +833,9 @@ body.gesturing .props-panel{pointer-events:none;opacity:.85}
 .lsp-mb-grval{font:600 9px ui-monospace,monospace;color:var(--dim)}
 .lsp-mb-globals{display:flex;gap:6px;flex-wrap:wrap;width:100%;max-width:560px;
   padding:6px;background:var(--panel2);border:1px solid var(--edge);border-radius:8px}
+
+/* Generic Dragonfly (Room/Early/Plate) */
+.df-grid-generic{display:grid;grid-template-columns:repeat(auto-fill,minmax(72px,1fr));
+  gap:8px 6px;width:100%;max-width:560px}
+.df-choice{display:flex;flex-direction:column;align-items:center;gap:4px;justify-content:center}
+.df-choice-cap{font:600 9px 'Segoe UI';color:var(--dim);text-align:center}

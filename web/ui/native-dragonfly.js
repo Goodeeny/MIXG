@@ -122,3 +122,53 @@ export function renderDragonfly({ params, setParam, onBypass, bypass, kind, ch, 
 
   return card;
 }
+
+/* Универсальный UI для остальных Dragonfly (Room/Early/Plate): ручки по
+   всем параметрам ядра, в порядке описания (имя/единица/подсказка из
+   /api/slot/params). Параметры с kind=choice и малый диапазон — select. */
+export function renderDragonflyGeneric({ params, setParam, onBypass, bypass, label = 'Dragonfly' }) {
+  const val = (i) => { const p = params[i]; return p && Number.isFinite(p.value) ? p.value : (p?.def ?? 0); };
+  const setP = (i, v) => { setParam(i, v); if (params[i]) params[i].value = v; };
+
+  const card = el('div', 'slot-card df-card' );
+  if (bypass) card.classList.add('bypassed');
+  const head = el('div', 'slot-head');
+  head.append(el('span', 'df-brand', '● Dragonfly'), el('span', 'slot-name', label),
+              el('span', 'slot-tag', 'нативный'));
+  const bypassBtn = el('button', 'slot-bypass' + (bypass ? ' on' : ''), 'BYPASS');
+  bypassBtn.addEventListener('click', () => onBypass?.(!bypass));
+  head.append(bypassBtn);
+  card.append(head);
+
+  const grid = el('div', 'df-grid df-grid-generic');
+  params.forEach((p, i) => {
+    const nm = (p.name || '').toLowerCase();
+    if (nm.includes('visibility') || nm.includes('bypass')) return;
+    const labelTxt = (p.name || '').replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+    const fmt = (x) => {
+      const s = Math.abs(x) >= 100 ? x.toFixed(0) : Math.abs(x) >= 10 ? x.toFixed(1) : x.toFixed(2);
+      return s + (p.unit ? ' ' + p.unit : '');
+    };
+    // выбор из малого числа значений (algorithm/program) — селектором
+    if (p.kind === 1 && (p.max - p.min) <= 8) {
+      const col = el('div', 'df-choice');
+      col.append(el('div', 'df-choice-cap', labelTxt));
+      const sel = el('select', 'lsp-eq-type');
+      for (let k = Math.round(p.min); k <= Math.round(p.max); ++k) {
+        const o = el('option', '', String(k)); o.value = String(k); sel.append(o);
+      }
+      sel.value = String(Math.round(val(i)));
+      sel.addEventListener('change', () => setP(i, Number(sel.value)));
+      col.append(sel);
+      grid.append(col);
+      return;
+    }
+    grid.append(makeKnob({
+      min: p.min, max: p.max, value: val(i), label: labelTxt, unit: '', size: 52,
+      log: !!(p.log && p.min > 0), hint: p.desc || '', format: fmt,
+      onChange: (v) => setP(i, v),
+    }));
+  });
+  card.append(grid);
+  return card;
+}

@@ -22,7 +22,7 @@ import { renderLsp } from './native-lsp.js';
 import { renderLspEq } from './native-lspeq.js';
 import { renderLspGraphicEq } from './native-lspgeq.js';
 import { renderLspMb } from './native-lspmb.js';
-import { renderDragonfly } from './native-dragonfly.js';
+import { renderDragonfly, renderDragonflyGeneric } from './native-dragonfly.js';
 import { makeKnob } from './native-controls.js';
 
 const el = (tag, cls, html) => {
@@ -834,20 +834,22 @@ export function renderEditScreen({
               label: labels[slot.type] || 'LSP', type: slot.type }));
           })
           .catch(() => { holder.innerHTML = ''; holder.appendChild(simpleNative()); });
-      } else if (slot.type === 'dfhall') {
+      } else if (slot.type === 'dfhall' || slot.type === 'dfroom' || slot.type === 'dfearly' || slot.type === 'dfplate') {
         const holder = el('div', 'native-wrap');
         holder.appendChild(el('div', 'clap-loading', 'Загрузка параметров…'));
         pane.appendChild(holder);
         const setParam = (idx, v) => onSlotParam?.(item, slotIdx, idx, v);
+        const dfLabels = { dfhall: 'Dragonfly Hall Reverb', dfroom: 'Dragonfly Room Reverb',
+                           dfearly: 'Dragonfly Early Reflections', dfplate: 'Dragonfly Plate Reverb' };
+        const bypassArg = onSlotToggleBypass ? on => onSlotToggleBypass(slotIdx, on) : null;
         Promise.resolve(clapParamLoader ? clapParamLoader(item, slotIdx, itemKind) : [])
           .then((list) => {
             if (!holder.isConnected) return;
             holder.innerHTML = '';
             const params = (list || []).map(p => ({ ...p, value: p.value ?? p.def }));
-            holder.appendChild(renderDragonfly({ params, setParam,
-              onBypass: onSlotToggleBypass ? on => onSlotToggleBypass(slotIdx, on) : null,
-              bypass: !!slot.bypass, kind: itemKind, ch: item.id, slotIdx, host: holder,
-              label: 'Dragonfly Reverb' }));
+            const common = { params, setParam, onBypass: bypassArg, bypass: !!slot.bypass,
+                             kind: itemKind, ch: item.id, slotIdx, host: holder, label: dfLabels[slot.type] };
+            holder.appendChild(slot.type === 'dfhall' ? renderDragonfly(common) : renderDragonflyGeneric(common));
           })
           .catch(() => { holder.innerHTML = ''; holder.appendChild(simpleNative()); });
       } else if (slot.type === 'eq8' || slot.type === 'gate' || slot.type === 'ampforge') {

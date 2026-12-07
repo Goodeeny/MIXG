@@ -136,6 +136,10 @@ if(EXISTS "${_df}/common/freeverb/earlyref.cpp")
     add_library(mixg-dragonfly MODULE
         plugins/dragonfly/DragonflyModule.cpp
         src/dsp/DragonflyHall.cpp
+        src/dsp/DragonflyRoom.cpp
+        src/dsp/DragonflyEarly.cpp
+        src/dsp/DragonflyPlate.cpp
+        plugins/dragonfly/plate/DSP.cpp
         ${_dfv}/allpass.cpp
         ${_dfv}/biquad.cpp
         ${_dfv}/comb.cpp
@@ -157,6 +161,7 @@ if(EXISTS "${_df}/common/freeverb/earlyref.cpp")
     target_include_directories(mixg-dragonfly PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/src
         ${CMAKE_CURRENT_SOURCE_DIR}/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/plugins/dragonfly/plate
         ${_df}/common)
     # freeverb использует C++ (искл./RTTI не запрещаем). LIBFV3_FLOAT — тип
     # float (как в Makefile Dragonfly). Устаревшие throw(std::bad_alloc)
@@ -174,13 +179,16 @@ if(EXISTS "${_df}/common/freeverb/earlyref.cpp")
 
     # Тест ядра Hall: импульс → есть реверб-хвост, стабильно (не тишина/NaN).
     add_executable(mixg_dfhall_test tests/dragonfly_hall_test.cpp src/dsp/DragonflyHall.cpp
+        src/dsp/DragonflyRoom.cpp src/dsp/DragonflyEarly.cpp src/dsp/DragonflyPlate.cpp
+        plugins/dragonfly/plate/DSP.cpp
         ${_dfv}/allpass.cpp ${_dfv}/biquad.cpp ${_dfv}/comb.cpp ${_dfv}/delay.cpp
         ${_dfv}/delayline.cpp ${_dfv}/earlyref.cpp ${_dfv}/efilter.cpp ${_dfv}/nrev.cpp
         ${_dfv}/nrevb.cpp ${_dfv}/progenitor.cpp ${_dfv}/progenitor2.cpp ${_dfv}/revbase.cpp
         ${_dfv}/slot.cpp ${_dfv}/strev.cpp ${_dfv}/utils.cpp ${_dfv}/zrev.cpp ${_dfv}/zrev2.cpp)
     target_link_libraries(mixg_dfhall_test PRIVATE mixg_rt pthread)
     target_include_directories(mixg_dfhall_test PRIVATE
-        ${CMAKE_CURRENT_SOURCE_DIR}/src ${CMAKE_CURRENT_SOURCE_DIR}/include ${_df}/common)
+        ${CMAKE_CURRENT_SOURCE_DIR}/src ${CMAKE_CURRENT_SOURCE_DIR}/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/plugins/dragonfly/plate ${_df}/common)
     target_compile_definitions(mixg_dfhall_test PRIVATE LIBFV3_FLOAT)
     target_compile_options(mixg_dfhall_test PRIVATE -O2 -fpermissive)
     add_test(NAME mixg_dfhall_test COMMAND mixg_dfhall_test)

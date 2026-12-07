@@ -87,7 +87,6 @@ const char* humanNameFor(const char* type) {
     if (!std::strcmp(type, "dfplate"))    return "Dragonfly Plate Reverb";
     if (!std::strcmp(type, "calfchorus")) return "Calf Chorus";
     if (!std::strcmp(type, "calfphaser")) return "Calf Phaser";
-    if (!std::strcmp(type, "ampforge"))   return "AmpForge";
     return type;
 }
 
@@ -243,12 +242,6 @@ int fillChain(ChainNode* out, int maxNodes, const SlotSpec* slots, int slotCount
         node.liveParams = slots[i].liveParams;
         node.liveN    = slots[i].liveParams
                             ? std::min(slots[i].n_values, static_cast<int>(desc->n_params)) : 0;
-
-        // Файловые ресурсы (IR/NAM) — грузим в свежее состояние (control-нить).
-        if (desc->loadFile) {
-            if (slots[i].irPath  && slots[i].irPath[0])  desc->loadFile(st, 0, slots[i].irPath);
-            if (slots[i].namPath && slots[i].namPath[0]) desc->loadFile(st, 1, slots[i].namPath);
-        }
 
         node.latencySamples = desc->latency(st);
         ++count;

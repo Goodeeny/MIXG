@@ -54,9 +54,6 @@ void collectSlots(const ModelArray<SlotModel, kMaxSlots>& slots, uint8_t count,
         spec.scKeyFreq = paramValue(sm.scKeyFreq);
         spec.scKeyQ    = paramValue(sm.scKeyQ);
         spec.scGainDb  = paramValue(sm.scGainDb);
-        // Файловые ресурсы (IR/NAM) — переживают пересборку.
-        spec.irPath  = sm.irPath.empty()  ? nullptr : sm.irPath.c_str();
-        spec.namPath = sm.namPath.empty() ? nullptr : sm.namPath.c_str();
     }
 }
 

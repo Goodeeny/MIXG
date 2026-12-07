@@ -22,8 +22,7 @@ extern "C" {
 // MeterDesc/PlotDesc. Движок отвергает модули с другой версией (dlclose),
 // а не читает поля по неверным смещениям. v2: n_plots/plots/plot/capture.
 // v3: ParamDesc.desc (подсказка параметра для UI).
-// v4: KernelDesc.loadFile/fileInfo (загрузка IR/NAM с control-стороны).
-#define MIXG_PLUGIN_ABI_VERSION 4u
+#define MIXG_PLUGIN_ABI_VERSION 3u
 
 typedef uint32_t (*mixg_plugin_abi_fn)(void);
 typedef const mixg::KernelDesc* const* (*mixg_plugins_fn)(uint32_t* count);

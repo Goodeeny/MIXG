@@ -785,7 +785,7 @@ export function renderEditScreen({
           holder.innerHTML = '';
           const card = renderAmpForge({ params: list || [], setParam,
             onBypass: onSlotToggleBypass ? on => onSlotToggleBypass(slotIdx, on) : null,
-            bypass: !!slot.bypass, kind: kindCode, ch: item.id, slotIdx, host: holder, type: slot.type });
+            bypass: !!slot.bypass, kind: kindCode, ch: item.id, slotIdx, host: holder });
           holder.appendChild(card);
         }).catch(() => { holder.innerHTML = ''; });
       } else {
@@ -878,7 +878,7 @@ export function renderEditScreen({
                   bypass: !!slot.bypass, kind: kindCode, ch: item.id, slotIdx, host: holder });
             } else if (slot.type === 'ampforge') {
               card = renderAmpForge({ params, setParam, onBypass: bypassArg,
-                  bypass: !!slot.bypass, kind: kindCode, ch: item.id, slotIdx, host: holder, type: slot.type });
+                  bypass: !!slot.bypass, kind: kindCode, ch: item.id, slotIdx, host: holder });
             } else {
               card = renderGate({ params, setParam, onBypass: bypassArg,
                   bypass: !!slot.bypass, kind: kindCode, ch: item.id, slotIdx, host: holder });

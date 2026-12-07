@@ -234,59 +234,6 @@ if(EXISTS "${_calf}/calf/multichorus.h")
 else()
     message(STATUS "MIX.G: Calf пропущен (нет extern/calf; sh tools/fetch_calf.sh)")
 endif()
-
-# ---------- Внешний модуль AmpForge (mixg-ampforge.so) ----------
-# Нативное ядро AmpForge Chain: порт DSP из github.com/Loursy/ampforge
-# (GPL-3.0+) — header-only core/*.hpp (Amp/Cabinet(IR)/NAM + 17 педалей) +
-# NAM (NeuralAmpModelerCore, MIT). NAM-ядро требует C++20 + Eigen + nlohmann.
-# Sources: extern/ampforge/core; NAM — из AmpForge/build/_deps (см. fetch).
-set(_af "${CMAKE_CURRENT_SOURCE_DIR}/extern/ampforge")
-set(_nam "${CMAKE_CURRENT_SOURCE_DIR}/extern/ampforge-nam")
-if(EXISTS "${_af}/core/NamBlock.hpp" AND EXISTS "${_nam}/NAM/get_dsp.h")
-    # NAM-ядро: все .cpp + подкаталоги (само-регистрация архитектур через
-    # file-scope static — нужен OBJECT-lib, чтобы линкер ничего не выкинул).
-    file(GLOB _nam_src_top "${_nam}/NAM/*.cpp")
-    file(GLOB _nam_src_sub "${_nam}/NAM/*/*.cpp")
-    add_library(mixg_nam_core OBJECT ${_nam_src_top} ${_nam_src_sub})
-    set_target_properties(mixg_nam_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
-    target_include_directories(mixg_nam_core PUBLIC
-        "${_nam}" "${_nam}/Dependencies/eigen" "${_nam}/Dependencies/nlohmann")
-    target_compile_definitions(mixg_nam_core PUBLIC NAM_SAMPLE_FLOAT)
-    target_compile_features(mixg_nam_core PUBLIC cxx_std_20)
-    target_compile_options(mixg_nam_core PRIVATE -O3 -w)
-
-    add_library(mixg-ampforge MODULE
-        plugins/ampforge/AmpForgeModule.cpp
-        src/dsp/AmpForgeChain.cpp)
-    target_link_libraries(mixg-ampforge PRIVATE mixg_nam_core)
-    target_include_directories(mixg-ampforge PRIVATE
-        ${CMAKE_CURRENT_SOURCE_DIR}/src
-        ${CMAKE_CURRENT_SOURCE_DIR}/include
-        "${_af}/core"
-        "${_nam}" "${_nam}/Dependencies/eigen" "${_nam}/Dependencies/nlohmann")
-    target_compile_definitions(mixg-ampforge PRIVATE MIXG_HAVE_AMPFORGE=1 NAM_SAMPLE_FLOAT)
-    target_compile_features(mixg-ampforge PRIVATE cxx_std_20)
-    target_compile_options(mixg-ampforge PRIVATE -O3 -Wall -Wno-unused-parameter -Wno-error)
-    set_target_properties(mixg-ampforge PROPERTIES PREFIX "" OUTPUT_NAME "mixg-ampforge")
-    set(_plugin_out4 "${CMAKE_BINARY_DIR}/plugins")
-    add_custom_command(TARGET mixg-ampforge POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E make_directory "${_plugin_out4}"
-        COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:mixg-ampforge> "${_plugin_out4}/"
-        COMMENT "Копирую mixg-ampforge.so в ${_plugin_out4}")
-
-    add_executable(mixg_ampforge_test tests/ampforge_chain_test.cpp src/dsp/AmpForgeChain.cpp)
-    target_link_libraries(mixg_ampforge_test PRIVATE mixg_nam_core mixg_rt pthread)
-    target_include_directories(mixg_ampforge_test PRIVATE
-        ${CMAKE_CURRENT_SOURCE_DIR}/src ${CMAKE_CURRENT_SOURCE_DIR}/include
-        "${_af}/core" "${_nam}" "${_nam}/Dependencies/eigen" "${_nam}/Dependencies/nlohmann")
-    target_compile_definitions(mixg_ampforge_test PRIVATE MIXG_HAVE_AMPFORGE=1 NAM_SAMPLE_FLOAT)
-    target_compile_features(mixg_ampforge_test PRIVATE cxx_std_20)
-    target_compile_options(mixg_ampforge_test PRIVATE -O2 -Wno-error)
-    add_test(NAME mixg_ampforge_test COMMAND mixg_ampforge_test)
-    message(STATUS "MIX.G: AmpForge (NAM+IR) включён")
-else()
-    message(STATUS "MIX.G: AmpForge пропущен (нет extern/ampforge{, -nam}; sh tools/fetch_ampforge.sh)")
-endif()
 target_compile_options(mixg_rt PRIVATE
     -fno-exceptions
     -fno-rtti
@@ -324,9 +271,6 @@ if(TARGET mixg-dragonfly)
 endif()
 if(TARGET mixg-calf)
     add_dependencies(mixg mixg-calf)
-endif()
-if(TARGET mixg-ampforge)
-    add_dependencies(mixg mixg-ampforge)
 endif()
 # Явная зависимость ИСХОДНИКОВ движка от заголовка ABI: при его изменении
 # (смена layout KernelDesc/ParamDesc → бамп ABI) гарантированно пересобираем

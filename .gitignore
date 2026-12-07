@@ -31,3 +31,7 @@ compile_commands.json
 # Только core-dump файлы (иначе 'core' ловит и каталог src/core/)
 core.[0-9]*
 *.log
+# Временные ассеты/скриншоты в tools/ и разово лежащие в корне макеты UI
+/tools/_*.png
+/Mix1.svg
+/UI.html

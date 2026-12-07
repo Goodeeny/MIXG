@@ -26,7 +26,17 @@ export function renderLsp({ params, setParam, onBypass, bypass, kind, ch, slotId
                             label = 'LSP', type = '' }) {
   const prm = (i) => params[i] || { min: 0, max: 1, def: 0, value: 0 };
   const val = (i) => { const p = params[i]; return p && Number.isFinite(p.value) ? p.value : (p?.def ?? 0); };
-  const setP = (i, v) => { setParam(i, v); if (params[i]) params[i].value = v; };
+  // Перерисовка графика при изменении параметра — throttle (~50мс): первый
+  // вызов сразу, затем не чаще раза в 50мс (trailing). Так кривая плавно идёт
+  // за ручкой, а не прыгает раз в полсекунды.
+  let plotKickTimer = 0, plotKickLast = 0;
+  const kickPlot = () => {
+    if (plotKickTimer) return;               // уже запланировано — не плодим
+    const now = performance.now();
+    const wait = Math.max(0, 50 - (now - plotKickLast));
+    plotKickTimer = setTimeout(() => { plotKickTimer = 0; plotKickLast = performance.now(); refreshPlotOnce(); }, wait);
+  };
+  const setP = (i, v) => { setParam(i, v); if (params[i]) params[i].value = v; kickPlot(); };
 
   const card = el('div', 'slot-card lsp-card' + (bypass ? ' bypassed' : ''));
   // Шапка: бренд-место + имя + bypass.
@@ -181,18 +191,21 @@ export function renderLsp({ params, setParam, onBypass, bypass, kind, ch, slotId
       const r = await api.slotCapture(kind, ch, slotIdx, 512);
       if (r?.data?.length) { envData = r.data; drawEnv(); }
     } catch { /* нет capture — гейт без огибающей */ }
-    if (alive) tEnv = setTimeout(pollEnv, 120);
+    if (alive) tEnv = setTimeout(pollEnv, 66);
+  };
+  const refreshPlotOnce = async () => {
+    if (!alive || !plotMode) return;
+    if (!card.isConnected && wasConnected) return;
+    try {
+      const d = await api.slotPlot(kind, ch, slotIdx, plotMode.index, plotMode.points || 256);
+      if (d?.data?.length) { plotData = d.data; drawPlot(); }
+    } catch { /* ignore */ }
   };
   const refreshPlot = async () => {
     if (!alive) return;
     if (card.isConnected) wasConnected = true;
     else if (wasConnected) { alive = false; return; }
-    if (plotMode) {
-      try {
-        const d = await api.slotPlot(kind, ch, slotIdx, plotMode.index, plotMode.points || 256);
-        if (d?.data?.length) { plotData = d.data; drawPlot(); }
-      } catch { /* ignore */ }
-    }
+    await refreshPlotOnce();
     if (alive) tPlot = setTimeout(refreshPlot, 500);
   };
 

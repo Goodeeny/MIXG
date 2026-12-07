@@ -28,7 +28,13 @@ function freqToX(f, w) {
 
 export function renderLspEq({ params, setParam, onBypass, bypass, kind, ch, slotIdx, type, label }) {
   const val = (i) => { const p = params[i]; return p && Number.isFinite(p.value) ? p.value : (p?.def ?? 0); };
-  const setP = (i, v) => { setParam(i, v); if (params[i]) params[i].value = v; };
+  let plotKickTimer = 0, plotKickLast = 0;
+  const kickPlot = () => {
+    if (plotKickTimer) return;
+    const wait = Math.max(0, 50 - (performance.now() - plotKickLast));
+    plotKickTimer = setTimeout(() => { plotKickTimer = 0; plotKickLast = performance.now(); refreshPlotOnce(); }, wait);
+  };
+  const setP = (i, v) => { setParam(i, v); if (params[i]) params[i].value = v; kickPlot(); };
   const idx = (b, f) => b * 4 + f;
 
   const card = el('div', 'slot-card lsp-card lsp-eq' + (bypass ? ' bypassed' : ''));
@@ -129,16 +135,20 @@ export function renderLspEq({ params, setParam, onBypass, bypass, kind, ch, slot
   };
 
   let alive = true, tPlot = 0, wasConnected = false;
+  const refreshPlotOnce = async () => {
+    if (!alive) return;
+    try {
+      const d = await api.slotPlot(kind, ch, slotIdx, 0, 256);
+      if (d?.data?.length) { plotData = d.data; drawPlot(); }
+    } catch { /* ignore */ }
+  };
   const refreshPlot = async () => {
     if (!alive) return;
     // Первый тик может случиться ДО вставки карточки в DOM (isConnected=false).
     // Считаем карточку «мёртвой» только если она была в DOM и потом исчезла.
     if (card.isConnected) wasConnected = true;
     else if (wasConnected) { alive = false; return; }
-    try {
-      const d = await api.slotPlot(kind, ch, slotIdx, 0, 256);
-      if (d?.data?.length) { plotData = d.data; drawPlot(); }
-    } catch { /* ignore */ }
+    await refreshPlotOnce();
     if (alive) tPlot = setTimeout(refreshPlot, 400);
   };
   // Первый запуск — после текущего кадра (когда карточка уже в DOM и есть размеры).
@@ -146,6 +156,6 @@ export function renderLspEq({ params, setParam, onBypass, bypass, kind, ch, slot
   drawPlot();
 
   const origRemove = card.remove.bind(card);
-  card.remove = () => { alive = false; clearTimeout(tPlot); origRemove(); };
+  card.remove = () => { alive = false; clearTimeout(tPlot); clearTimeout(plotKickTimer); origRemove(); };
   return card;
 }

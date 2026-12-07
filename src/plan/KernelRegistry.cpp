@@ -8,6 +8,7 @@
 #include "dsp/Gate.h"
 #include "dsp/Generator.h"
 #include "dsp/Reverb.h"
+#include "dsp/LspGate.h"
 
 #include <algorithm>
 #include <cstring>
@@ -76,6 +77,8 @@ const KernelDesc* findNativeKernel(const char* type) noexcept {
     for (const auto& e : kNative) {
         if (std::strcmp(type, e.type) == 0) return &e.desc();
     }
+    // LSP-ядра: дескриптор может быть nullptr (сборка без LSP) — проверяем.
+    if (std::strcmp(type, "lspgate") == 0) return dsp::lspGateDesc();
     return nullptr;
 }
 
@@ -174,15 +177,21 @@ int fillChain(ChainNode* out, int maxNodes, const SlotSpec* slots, int slotCount
 
 const std::vector<NativeInfo>& nativeKernelCatalog() {
     // Порядок — как в меню выбора плагина: сначала часто используемые обработки.
-    static const std::vector<NativeInfo> catalog = {
-        { "eq8",   "EQ 8",   static_cast<int>(dsp::eq8Desc().n_params) },
-        { "gate",  "Gate",   static_cast<int>(dsp::gateDesc().n_params) },
-        { "comp",  "Comp",   static_cast<int>(dsp::compDesc().n_params) },
-        { "delay", "Delay",  static_cast<int>(dsp::delayDesc().n_params) },
-        { "delayfx", "Delay FX", static_cast<int>(dsp::delayFxDesc().n_params) },
-        { "reverb",  "Reverb",  static_cast<int>(dsp::reverbDesc().n_params) },
-        { "gen",   "Generator", static_cast<int>(dsp::genDesc().n_params) },
-    };
+    static const std::vector<NativeInfo> catalog = [] {
+        std::vector<NativeInfo> c = {
+            { "eq8",   "EQ 8",   static_cast<int>(dsp::eq8Desc().n_params) },
+            { "gate",  "Gate",   static_cast<int>(dsp::gateDesc().n_params) },
+            { "comp",  "Comp",   static_cast<int>(dsp::compDesc().n_params) },
+            { "delay", "Delay",  static_cast<int>(dsp::delayDesc().n_params) },
+            { "delayfx", "Delay FX", static_cast<int>(dsp::delayFxDesc().n_params) },
+            { "reverb",  "Reverb",  static_cast<int>(dsp::reverbDesc().n_params) },
+        };
+        // LSP-ядра — только если LSP доступен в сборке.
+        if (const KernelDesc* g = dsp::lspGateDesc())
+            c.push_back({ "lspgate", "LSP Gate", static_cast<int>(g->n_params) });
+        c.push_back({ "gen",   "Generator", static_cast<int>(dsp::genDesc().n_params) });
+        return c;
+    }();
     return catalog;
 }
 

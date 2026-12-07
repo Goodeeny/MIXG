@@ -30,6 +30,7 @@ add_library(mixg_rt STATIC
     src/alsa/AlsaEngine.cpp
     src/dsp/EQ8.cpp
     src/dsp/LspDsp.cpp
+    src/dsp/LspGate.cpp
     src/dsp/Gate.cpp
     src/dsp/Compressor.cpp
     src/dsp/Delay.cpp

@@ -152,10 +152,20 @@ target_link_libraries(mixg PRIVATE mixg_rt pthread)
 target_compile_options(mixg PRIVATE -Wall -Wextra -Wno-unused-parameter)
 # Движок и внешние модули делят ABI KernelDesc (include/mixg_plugin.h).
 # Собираем модуль вместе с движком, чтобы нельзя было получить движок
-# со старым KernelDesc и модуль с новым (иначе n_plots читается мимо).
+# со старым KernelDesc и модуль с новым (иначе n_plots/desc читаются мимо).
 if(TARGET mixg-lsp)
     add_dependencies(mixg mixg-lsp)
 endif()
+# Явная зависимость ИСХОДНИКОВ движка от заголовка ABI: при его изменении
+# (смена layout KernelDesc/ParamDesc → бамп ABI) гарантированно пересобираем
+# движок, а не только модуль. Иначе возможен стихийный ABI-разсинхрон
+# (симптом: плагин есть, но без аудио — параметры читаются по неверным
+# смещениям).
+set_property(SOURCE src/main.cpp src/control/Session.cpp src/control/SessionStore.cpp
+                    src/control/EntityOps.cpp src/net/Api.cpp
+             APPEND PROPERTY OBJECT_DEPENDS
+             "${CMAKE_CURRENT_SOURCE_DIR}/include/mixg_plugin.h"
+             "${CMAKE_CURRENT_SOURCE_DIR}/src/dsp/Kernel.h")
 
 # ---------- Утилиты ----------
 # siggen/alsa_probe зависели от ALSA-движка: на PipeWire-ветке не собираются.
@@ -267,6 +277,19 @@ if(MIXG_LSP_DSP)
     target_compile_definitions(mixg_lsp_eq_test PRIVATE MIXG_HAVE_LSP_DSP=1)
     target_compile_options(mixg_lsp_eq_test PRIVATE -O2)
     add_test(NAME mixg_lsp_eq_test COMMAND mixg_lsp_eq_test)
+
+    # Graphic EQ x32: проходит ли сигнал через ядро (не тишина).
+    add_executable(mixg_lsp_geq_test tests/lsp_geq_test.cpp src/dsp/LspGraphicEq.cpp)
+    target_link_libraries(mixg_lsp_geq_test PRIVATE mixg_rt pthread)
+    target_include_directories(mixg_lsp_geq_test PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
+        "${_lspu}/modules/lsp-common-lib/include"
+        "${_lspu}/modules/lsp-dsp-lib/include"
+        "${_lspu}/include")
+    target_compile_definitions(mixg_lsp_geq_test PRIVATE MIXG_HAVE_LSP_DSP=1)
+    target_compile_options(mixg_lsp_geq_test PRIVATE -O2)
+    add_test(NAME mixg_lsp_geq_test COMMAND mixg_lsp_geq_test)
 
     # Регрессия зависания LSP Gate (livelock при перевёрнутых порогах).
     add_executable(mixg_lsp_gate_hang_test tests/lsp_gate_hang_test.cpp src/dsp/LspGate.cpp)

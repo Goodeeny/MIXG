@@ -816,3 +816,20 @@ body.gesturing .props-panel{pointer-events:none;opacity:.85}
 .df-slider-cap{font:600 9px 'Segoe UI';color:var(--dim)}
 .df-grid{flex:1 1 auto;display:grid;grid-template-columns:repeat(6,1fr);
   grid-auto-rows:auto;gap:6px 4px;align-content:start;min-width:0}
+
+/* ---- LSP Multiband Compressor: 3 полосы + GR ---- */
+.lsp-mb-split{position:relative;height:44px;background:#0b0d12;border:1px solid var(--edge);
+  border-radius:8px;overflow:hidden;width:100%;max-width:560px}
+.lsp-mb-split-cv{display:block;width:100%;height:100%}
+.lsp-mb-bands{display:flex;gap:10px;width:100%;max-width:560px}
+.lsp-mb-bandcol{flex:1 1 0;display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0;
+  background:var(--panel2);border:1px solid var(--edge);border-radius:8px;padding:6px}
+.lsp-mb-bandtitle{font:700 11px 'Segoe UI';letter-spacing:.05em}
+.lsp-mb-knobs{display:grid;grid-template-columns:repeat(3,auto);gap:4px 4px;justify-content:center}
+.lsp-mb-grcap{font:700 8px 'Segoe UI';color:var(--faint);margin-top:2px}
+.lsp-mb-grmeter{position:relative;width:100%;height:48px;background:#0b0d12;border:1px solid var(--edge);
+  border-radius:3px;overflow:hidden}
+.lsp-mb-grfill{position:absolute;left:0;right:0;top:0;height:0;transition:height .05s linear}
+.lsp-mb-grval{font:600 9px ui-monospace,monospace;color:var(--dim)}
+.lsp-mb-globals{display:flex;gap:6px;flex-wrap:wrap;width:100%;max-width:560px;
+  padding:6px;background:var(--panel2);border:1px solid var(--edge);border-radius:8px}

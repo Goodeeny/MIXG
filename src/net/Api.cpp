@@ -13,6 +13,7 @@
 #include "net/ApiPlugins.h"
 #include "net/ApiEngine.h"
 #include "net/ApiMixer.h"
+#include "net/ApiFrames.h"
 
 #include <httplib.h>
 #include <nlohmann/json.hpp>
@@ -48,6 +49,8 @@ bool Api::start(const std::string& bindAddr, int port, std::string& err) {
     api::registerSessionRoutes(svr, session_);
     // --- CLAP state/files слота — см. ApiClapState.cpp ---
     api::registerClapStateRoutes(svr, session_);
+    // --- Push-потоки метрок/спектра (SSE) — ApiFrames.cpp ---
+    api::registerFrameRoutes(svr, session_);
 
     // Отдаём статику UI. Путь ищем относительно бинарника и CWD:
     //   ./web (запуск из корня репо) и ../web (запуск из build/).

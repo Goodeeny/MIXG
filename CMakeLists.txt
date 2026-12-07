@@ -254,6 +254,7 @@ add_executable(mixg
     src/net/ApiPlugins.cpp
     src/net/ApiEngine.cpp
     src/net/ApiMixer.cpp
+    src/net/ApiFrames.cpp
 )
 target_include_directories(mixg PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src
@@ -283,7 +284,7 @@ endif()
 # (симптом: плагин есть, но без аудио — параметры читаются по неверным
 # смещениям).
 set_property(SOURCE src/main.cpp src/control/Session.cpp src/control/SessionStore.cpp
-                    src/control/EntityOps.cpp src/net/Api.cpp src/net/ApiSession.cpp src/net/ApiClapState.cpp src/net/ApiPlugins.cpp src/net/ApiEngine.cpp src/net/ApiMixer.cpp
+                    src/control/EntityOps.cpp src/net/Api.cpp src/net/ApiSession.cpp src/net/ApiClapState.cpp src/net/ApiPlugins.cpp src/net/ApiEngine.cpp src/net/ApiMixer.cpp src/net/ApiFrames.cpp
              APPEND PROPERTY OBJECT_DEPENDS
              "${CMAKE_CURRENT_SOURCE_DIR}/include/mixg_plugin.h"
              "${CMAKE_CURRENT_SOURCE_DIR}/src/dsp/Kernel.h")
@@ -342,6 +343,7 @@ add_executable(mixg_session_test
     src/net/ApiPlugins.cpp
     src/net/ApiEngine.cpp
     src/net/ApiMixer.cpp
+    src/net/ApiFrames.cpp
 )
 target_link_libraries(mixg_session_test PRIVATE mixg_rt pthread)
 target_include_directories(mixg_session_test PRIVATE
@@ -364,6 +366,7 @@ add_executable(mixg_cfgmodel_test
     src/net/ApiPlugins.cpp
     src/net/ApiEngine.cpp
     src/net/ApiMixer.cpp
+    src/net/ApiFrames.cpp
 )
 target_link_libraries(mixg_cfgmodel_test PRIVATE mixg_rt pthread)
 target_include_directories(mixg_cfgmodel_test PRIVATE
@@ -387,6 +390,7 @@ add_executable(mixg_entityops_test
     src/net/ApiPlugins.cpp
     src/net/ApiEngine.cpp
     src/net/ApiMixer.cpp
+    src/net/ApiFrames.cpp
 )
 target_link_libraries(mixg_entityops_test PRIVATE mixg_rt pthread)
 target_include_directories(mixg_entityops_test PRIVATE

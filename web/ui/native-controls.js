@@ -11,6 +11,7 @@
    ========================================================================== */
 
 import { api } from './api-client.js';
+import { subscribeMeterFrames } from './meter-frames.js';
 
 export const el = (tag, cls, html) => {
   const e = document.createElement(tag);
@@ -168,13 +169,34 @@ export function startSlotMeters(kind, ch, slot, host, cb, intervalMs = 66) {
 export function startSpectrum(host, cb, intervalMs = 66, target = null) {
   let alive = true, timer = null, wasConnected = false;
   // target: {kind, ch, slot} — тап после слота; null — мастер.
+
+  // Предпочитаем SSE-push спектра (бинарный кадр, без round-trip — стабильно
+  // на Wi-Fi). Поток ленивый: открыт только пока экран смотрит спектр.
+  if (typeof EventSource !== 'undefined') {
+    const qs = target
+      ? `kind=${encodeURIComponent(target.kind)}&ch=${target.ch}&slot=${target.slot}`
+      : `kind=master&ch=-1&slot=-1`;
+    const stop = subscribeMeterFrames(
+      `/api/spectrum/stream?${qs}&hz=${Math.max(10, Math.min(30, Math.round(1000 / Math.max(33, intervalMs))))}`,
+      (f) => {
+        if (host) {
+          if (host.isConnected) wasConnected = true;
+          else if (wasConnected) { alive = false; stop && stop(); return; }
+        }
+        if (f && f.spectrum && f.spectrum.length) {
+          cb({ db: Array.from(f.spectrum), low: 20, high: 20000,
+               scope: target ? 'eq' : 'master' });
+        }
+      });
+    if (stop) return () => { alive = false; stop(); };
+  }
+
+  // Fallback: старый JSON-poll (если EventSource нет).
   const qs = target
     ? `scope=eq&kind=${encodeURIComponent(target.kind)}&ch=${target.ch}&slot=${target.slot}`
     : 'scope=master';
   const tick = async () => {
     if (!alive) return;
-    // Первый тик может быть ДО вставки в DOM (isConnected=false) — не умираем
-    // сразу; считаем мёртвым только если хост БЫЛ в DOM и исчез.
     if (host) {
       if (host.isConnected) wasConnected = true;
       else if (wasConnected) { alive = false; return; }
@@ -187,7 +209,6 @@ export function startSpectrum(host, cb, intervalMs = 66, target = null) {
     } catch { /* анализатор не готов / движок выключен */ }
     if (alive) timer = setTimeout(tick, Math.max(66, intervalMs));
   };
-  // первый тик — после текущего кадра (когда хост уже в DOM)
   timer = setTimeout(tick, 30);
   return () => { alive = false; clearTimeout(timer); };
 }

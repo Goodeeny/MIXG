@@ -578,23 +578,42 @@ void AlsaEngine::stop() {
 
 int AlsaEngine::recoverDevice(int err) {
     // -EPIPE: xrun, -ESTRPIPE: suspend, -EBADFD: неверное состояние.
-    // Всё это лечится prepare/resume. ВАЖНО: на plughw+XR18 snd_pcm_recover
-    // после underrun может вернуть EBUSY, не сделав prepare — поэтому при
-    // неудаче явно drop+prepare (это и есть штатная нормализация после xrun).
+    // Всё это лечится prepare/resume.
+    //
+    // ПОДВОДНЫЙ КАМЕНЬ XR18: если закончился ТОЛЬКО playback (underrun), а
+    // capture всё ещё RUNNING, то snd_pcm_prepare(play) на этой карте
+    // возвращает EBUSY («Device or resource busy») — и звук остаётся мёртвым
+    // навсегда (звук 1 с → тишина). Поэтому:
+    //   1) сначала DROP обоих потоков (переводит RUNNING → SETUP), после чего
+    //      prepare уже не конфликтует;
+    //   2) prepare обоих;
+    //   3) capture надо стартовать явно (PREPARED сам не просыпается).
     const bool known = (err == -EPIPE || err == -ESTRPIPE || err == -EBADFD);
     if (!known) return 1;      // не наша ошибка — сигнал «не смогли»
 
+    // Шаг 1: drop обоих — освобождает активный стрим-хэндл от блокировки.
+    if (play_) { snd_pcm_drop(play_); }
+    if (capt_) { snd_pcm_drop(capt_); }
+    // Drop переводит в SETUP, но капли задержки на USB-стекле XR18 ещё нужны,
+    // чтобы ядро отпустило ресурс до prepare.
+    std::this_thread::sleep_for(std::chrono::microseconds(500));
+
     auto fix = [](snd_pcm_t* pcm) -> bool {
         if (!pcm) return true;
-        if (snd_pcm_recover(pcm, -EPIPE, 1) < 0) {
-            snd_pcm_drop(pcm);
-            if (snd_pcm_prepare(pcm) < 0) return false;
-        }
+        if (snd_pcm_prepare(pcm) < 0) return false;
         return true;
     };
+
     bool ok = true;
     if (play_) ok = fix(play_) && ok;
     if (capt_) ok = fix(capt_) && ok;
+
+    // Capture в PREPARED не проснётся сам — запускаем (playback стартует
+    // на первом write). Без этого wait висит вечно.
+    if (ok && capt_) {
+        const int st = snd_pcm_state(capt_);
+        if (st == SND_PCM_STATE_PREPARED) snd_pcm_start(capt_);
+    }
     return ok ? 0 : -1;
 }
 

@@ -2,6 +2,7 @@
 #include "net/ApiEngine.h"
 
 #include "control/Session.h"
+#include "control/RtCpus.h"
 #include "transport/TransportConfig.h"
 
 #include <httplib.h>
@@ -154,6 +155,9 @@ void registerEngineRoutes(httplib::Server* svr, Session& session) {
         // Явное HW-устройство (hw:...) — это всегда прямой ALSA.
         if (cfg.pcmOut.rfind("hw:", 0) == 0 || cfg.pcmIn.rfind("hw:", 0) == 0)
             cfg.transport = "alsa";
+        // RT-привязка к изолированным ядрам — как при автозапуске (main.cpp).
+        // Без неё RT-поток делит ядро с IRQ → underrun → на XR18 «звук → тишина».
+        if (cfg.rtCpus.empty()) cfg.rtCpus = detectIsolatedCpus();
         std::string err;
         if (!session.openDevice(cfg, err)) {
             res.status = 400;

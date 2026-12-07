@@ -8,7 +8,6 @@
 #include "dsp/Gate.h"
 #include "dsp/Generator.h"
 #include "dsp/Reverb.h"
-#include "dsp/AmpForge.h"
 
 #include <algorithm>
 #include <cstring>
@@ -58,7 +57,6 @@ const NativeEntry kNative[] = {
     { "delay",   &dsp::delayDesc },
     { "delayfx", &dsp::delayFxDesc },
     { "reverb",  &dsp::reverbDesc },
-    { "ampforge",&dsp::ampForgeDesc },
     { "gen",     &dsp::genDesc   },
 };
 
@@ -183,7 +181,6 @@ const std::vector<NativeInfo>& nativeKernelCatalog() {
         { "delay", "Delay",  static_cast<int>(dsp::delayDesc().n_params) },
         { "delayfx", "Delay FX", static_cast<int>(dsp::delayFxDesc().n_params) },
         { "reverb",  "Reverb",  static_cast<int>(dsp::reverbDesc().n_params) },
-        { "ampforge", "AmpForge", static_cast<int>(dsp::ampForgeDesc().n_params) },
         { "gen",   "Generator", static_cast<int>(dsp::genDesc().n_params) },
     };
     return catalog;

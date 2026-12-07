@@ -1466,6 +1466,24 @@ svr->Delete("/api/session/remove", [](const httplib::Request& req, httplib::Resp
             res.status = 400; res.set_content(R"({"ok":false})", "application/json");
         }
     });
+
+    // GET /api/slot/outputs?kind&ch&slot — живые значения output-параметров
+    // CLAP-плагина (read-only: input_level, cpu, tuner). Для AmpForge.
+    svr->Get("/api/slot/outputs", [this, findClapInstance](const httplib::Request& req, httplib::Response& res) {
+        const std::string kind = req.has_param("kind") ? req.get_param_value("kind") : "strip";
+        const int ch = req.has_param("ch") ? std::stoi(req.get_param_value("ch")) : -1;
+        const int slot = req.has_param("slot") ? std::stoi(req.get_param_value("slot")) : -1;
+        json out = json::object();
+        if (clap::Instance* inst = findClapInstance(kind, ch, slot)) {
+            for (const auto& p : inst->params()) {
+                if (p.flags & (1u << 3))          // CLAP_PARAM_IS_READONLY (output)
+                    out[std::to_string(p.id)] = inst->getParam(p.id);
+            }
+        }
+        json r = { { "ok", true }, { "outputs", out } };
+        res.set_header("Cache-Control", "no-store");
+        res.set_content(r.dump(), "application/json");
+    });
     // Отдаёт только метры и клипы — лёгкий ответ без всего состояния.
     svr->Get("/api/meters", [this](const httplib::Request&, httplib::Response& res) {
         const Plan* p = session_.plan();

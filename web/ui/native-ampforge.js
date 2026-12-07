@@ -18,7 +18,7 @@
    Все скроллы — только мышью/свайпом (без видимых полос).
    ========================================================================== */
 
-import { el, makeKnob, startSlotMeters, canvasDpr } from './native-controls.js';
+import { el, makeKnob, canvasDpr } from './native-controls.js';
 
 /* 19 педалей + on/bypass/position индексы (совпадают с AmpForge.h). */
 const PEDALS = [
@@ -155,8 +155,6 @@ export function renderAmpForge({ params, setParam, onBypass, bypass, kind, ch, s
   const card = el('div', 'slot-card native ampforge-card' + (bypass ? ' bypassed' : ''));
   const head = el('div', 'slot-head');
   head.append(el('span', 'slot-name', 'AmpForge'), el('span', 'slot-tag', 'CLAP'));
-  const grReadout = el('span', 'af-gr', 'GR 0.0 dB');
-  head.append(grReadout);
   const presetBar = el('div', 'af-presetbar');
   head.append(presetBar);
   const bypassBtn = el('button', 'slot-bypass' + (bypass ? ' on' : ''), 'BYPASS');
@@ -543,13 +541,25 @@ export function renderAmpForge({ params, setParam, onBypass, bypass, kind, ch, s
     }
   }
 
-  const stopMeters = startSlotMeters(kind, ch, slotIdx, host || card, (meters) => {
-    grReadout.textContent = `GR ${(meters?.[0] ?? 0).toFixed(1)} dB`;
-    const inLvl = meters?.[1] ?? 0;      // input level 0..1
-    visIn += (inLvl - visIn) * 0.5;
-    tunerHz = meters?.[3] ?? 0;          // tuner Hz
-    drawInput(); drawTuner();
-  });
+  // CLAP-плагин отдаёт input_level (id 124) и tuner (id 126)
+  // как output-ПАРАМЕТРЫ (не метры) — опрашиваем /api/slot/outputs.
+  let meterTimer = 0;
+  const pollOutputs = async () => {
+    try {
+      const r = await fetch(`/api/slot/outputs?kind=${encodeURIComponent(kind)}&ch=${ch}&slot=${slotIdx}`, { cache: 'no-store' });
+      const j = await r.json();
+      const o = j.outputs || {};
+      const inLvl = Number(o['124'] ?? 0);
+      visIn += (inLvl - visIn) * 0.5;
+      tunerHz = Number(o['126'] ?? 0);
+      drawInput(); drawTuner();
+    } catch { /* ignore */ }
+  };
+  meterTimer = setInterval(pollOutputs, 66);
+  pollOutputs();
+
+  // Остановка опроса при удалении карточки.
+  const stopMeters = () => { if (meterTimer) { clearInterval(meterTimer); meterTimer = 0; } };
 
   /* ---------- первый рендер ---------- */
   buildPalette();

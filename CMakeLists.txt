@@ -35,7 +35,6 @@ add_library(mixg_rt STATIC
     src/dsp/Delay.cpp
     src/dsp/DelayFx.cpp
     src/dsp/Reverb.cpp
-    src/dsp/AmpForge.cpp
     src/dsp/Generator.cpp
     src/plan/Plan.cpp
     src/plan/StripRun.cpp

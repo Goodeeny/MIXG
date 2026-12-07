@@ -41,6 +41,8 @@ struct State {
     float lastRPhase = -1;
     float freqOld = -1, freq2Old = -1, qOld = -1;
     float vals[kNumParams];
+    // Выходной пик-метр (L/R), со спадом ~20 dB/с.
+    float outPeak[2] = { 0.f, 0.f };
 };
 
 void defaults(State& s) {
@@ -138,11 +140,43 @@ void process(void* st, float* L, float* R, PFrames frames, const ScParams&) {
     const bool str = (R != L);
     s.left.process(L, L, n, s.vals[kOn] > 0.5f, s.vals[kLevelIn], s.vals[kLevelOut]);
     if (str) s.right.process(R, R, n, s.vals[kOn] > 0.5f, s.vals[kLevelIn], s.vals[kLevelOut]);
+
+    // Пик выхода L/R + спад ~20 дБ/с (аналогично PPM).
+    float pkL = 0.f, pkR = 0.f;
+    for (int i = 0; i < n; ++i) { const float a = std::fabs(L[i]); if (a > pkL) pkL = a; }
+    if (str) { for (int i = 0; i < n; ++i) { const float a = std::fabs(R[i]); if (a > pkR) pkR = a; } }
+    else pkR = pkL;
+    const float decay = std::exp(-20.f * 0.11512925f * static_cast<float>(n) / static_cast<float>(s.sr)); // 20 дБ/с в лин.
+    s.outPeak[0] = std::max(pkL, s.outPeak[0] * decay);
+    s.outPeak[1] = std::max(pkR, s.outPeak[1] * decay);
 }
 
 void processMono(void* st, float* buf, PFrames frames, const ScParams& sc) { process(st, buf, buf, frames, sc); }
 
 int latency(const void*) { return 0; }
+
+// АЧХ (kind 0): усреднённая по L/R магнитуда |H(f)| chorus-структуры
+// на лог-сетке 20..20000 Гц (как в UI EQ).
+bool plot(const void* st, int idx, float* out, int count) {
+    const auto& s = *static_cast<const State*>(st);
+    if (idx != 0 || count <= 0) return false;
+    const float f0 = 20.f, f1 = 20000.f;
+    for (int i = 0; i < count; ++i) {
+        const float t = (count > 1) ? static_cast<float>(i) / (count - 1) : 0.f;
+        const float f = f0 * std::pow(f1 / f0, t);
+        const float gL = s.left.freq_gain(f, static_cast<float>(s.sr));
+        const float gR = s.right.freq_gain(f, static_cast<float>(s.sr));
+        const float g = 0.5f * (gL + gR);
+        out[i] = 20.f * std::log10(std::max(g, 1e-4f));
+    }
+    return true;
+}
+
+float meter(const void* st, int idx) {
+    const auto& s = *static_cast<const State*>(st);
+    const float p = (idx == 0) ? s.outPeak[0] : (idx == 1 ? s.outPeak[1] : 0.f);
+    return p > 1e-6f ? 20.f * std::log10(p) : -120.f;
+}
 
 const ParamDesc kParams[kNumParams] = {
     { "delay",     0.5f,  20.0f, 5.0f,   0,1,"ms", "Минимальная задержка (базовая)" },
@@ -167,15 +201,18 @@ void destroy(void* st) {
     (void)s;
 }
 
+const MeterDesc kMeters[2] = { { "out_L", "dB" }, { "out_R", "dB" } };
+const PlotDesc kPlots[1] = { { "Response", 0, 20.f, 20000.f, 128 } };
+
 const KernelDesc kDesc = [] {
     KernelDesc d{};
     d.type = "calfchorus";
-    d.n_params = kNumParams; d.n_meters = 0;
+    d.n_params = kNumParams; d.n_meters = 2;
     d.state_bytes = static_cast<uint32_t>(sizeof(State));
-    d.params = kParams; d.meters = nullptr;
+    d.params = kParams; d.meters = kMeters;
     d.init=&init; d.reset=&reset; d.set=&set; d.process=&process; d.processMono=&processMono;
-    d.latency=&latency; d.meter=nullptr; d.destroy=&destroy;
-    d.n_plots=0; d.plots=nullptr; d.plot=nullptr; d.capture=nullptr;
+    d.latency=&latency; d.meter=&meter; d.destroy=&destroy;
+    d.n_plots=1; d.plots=kPlots; d.plot=&plot; d.capture=nullptr;
     return d;
 }();
 

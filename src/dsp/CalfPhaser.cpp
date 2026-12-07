@@ -83,6 +83,17 @@ void simple_phaser::process(float* buf_out, float* buf_in, int nsamples, bool ac
     }
 }
 
+float simple_phaser::freq_gain(float freq, float sr) const {
+    typedef std::complex<double> cfloat;
+    freq *= 2.0 * M_PI / sr;
+    cfloat z = 1.0 / exp(cfloat(0.0, freq)); // z^-1
+    cfloat p = cfloat(1.0);
+    cfloat stg = stage1.h_z(z);
+    for (int i = 0; i < stages; i++) p = p * stg;
+    p = p / (cfloat(1.0) - cfloat(fb) * p);
+    return std::abs(cfloat(gs_dry.get_last()) + cfloat(gs_wet.get_last()) * p);
+}
+
 } // namespace dsp
 
 namespace mixg::dsp {
@@ -104,6 +115,7 @@ struct State {
     alignas(simple_phaser) unsigned char rightMem[sizeof(simple_phaser)]{};
     float lastRPhase = 0;
     float vals[kNumParams];
+    float outPeak[2] = { 0.f, 0.f };
 
     simple_phaser& left()  { return *reinterpret_cast<simple_phaser*>(leftMem); }
     simple_phaser& right() { return *reinterpret_cast<simple_phaser*>(rightMem); }
@@ -193,11 +205,40 @@ void process(void* st, float* L, float* R, PFrames frames, const ScParams&) {
     const bool active = s.vals[kOn] > 0.5f;
     s.left().process(L, L, n, active, s.vals[kLevelIn], s.vals[kLevelOut]);
     if (str) s.right().process(R, R, n, active, s.vals[kLevelIn], s.vals[kLevelOut]);
+
+    float pkL = 0.f, pkR = 0.f;
+    for (int i = 0; i < n; ++i) { const float a = std::fabs(L[i]); if (a > pkL) pkL = a; }
+    if (str) { for (int i = 0; i < n; ++i) { const float a = std::fabs(R[i]); if (a > pkR) pkR = a; } }
+    else pkR = pkL;
+    const float decay = std::exp(-20.f * 0.11512925f * static_cast<float>(n) / static_cast<float>(s.sr));
+    s.outPeak[0] = std::max(pkL, s.outPeak[0] * decay);
+    s.outPeak[1] = std::max(pkR, s.outPeak[1] * decay);
 }
 
 void processMono(void* st, float* buf, PFrames frames, const ScParams& sc) { process(st, buf, buf, frames, sc); }
 
 int latency(const void*) { return 0; }
+
+bool plot(const void* st, int idx, float* out, int count) {
+    const auto& s = *static_cast<const State*>(st);
+    if (idx != 0 || count <= 0) return false;
+    const float f0 = 20.f, f1 = 20000.f;
+    for (int i = 0; i < count; ++i) {
+        const float t = (count > 1) ? static_cast<float>(i) / (count - 1) : 0.f;
+        const float f = f0 * std::pow(f1 / f0, t);
+        const float gL = s.left().freq_gain(f, static_cast<float>(s.sr));
+        const float gR = s.right().freq_gain(f, static_cast<float>(s.sr));
+        const float g = 0.5f * (gL + gR);
+        out[i] = 20.f * std::log10(std::max(g, 1e-4f));
+    }
+    return true;
+}
+
+float meter(const void* st, int idx) {
+    const auto& s = *static_cast<const State*>(st);
+    const float p = (idx == 0) ? s.outPeak[0] : (idx == 1 ? s.outPeak[1] : 0.f);
+    return p > 1e-6f ? 20.f * std::log10(p) : -120.f;
+}
 
 const ParamDesc kParams[kNumParams] = {
     { "freq",      20.0f,  20000.0f, 1000.0f, 0,1,"Hz", "Базовая частота фазовращателя" },
@@ -220,15 +261,18 @@ void destroy(void* st) {
     s.right().~simple_phaser();
 }
 
+const MeterDesc kMeters[2] = { { "out_L", "dB" }, { "out_R", "dB" } };
+const PlotDesc kPlots[1] = { { "Response", 0, 20.f, 20000.f, 128 } };
+
 const KernelDesc kDesc = [] {
     KernelDesc d{};
     d.type = "calfphaser";
-    d.n_params = kNumParams; d.n_meters = 0;
+    d.n_params = kNumParams; d.n_meters = 2;
     d.state_bytes = static_cast<uint32_t>(sizeof(State));
-    d.params = kParams; d.meters = nullptr;
+    d.params = kParams; d.meters = kMeters;
     d.init=&init; d.reset=&reset; d.set=&set; d.process=&process; d.processMono=&processMono;
-    d.latency=&latency; d.meter=nullptr; d.destroy=&destroy;
-    d.n_plots=0; d.plots=nullptr; d.plot=nullptr; d.capture=nullptr;
+    d.latency=&latency; d.meter=&meter; d.destroy=&destroy;
+    d.n_plots=1; d.plots=kPlots; d.plot=&plot; d.capture=nullptr;
     return d;
 }();
 

@@ -22,6 +22,7 @@ import { renderLsp } from './native-lsp.js';
 import { renderLspEq } from './native-lspeq.js';
 import { renderLspGraphicEq } from './native-lspgeq.js';
 import { renderLspMb } from './native-lspmb.js';
+import { renderCalf } from './native-calf.js';
 import { renderDragonfly, renderDragonflyGeneric } from './native-dragonfly.js';
 import { makeKnob } from './native-controls.js';
 
@@ -828,6 +829,7 @@ export function renderEditScreen({
             const render = slot.type === 'lspeq16' ? renderLspEq
                          : slot.type === 'lspgeq32' ? renderLspGraphicEq
                          : slot.type === 'lspmbcomp' ? renderLspMb
+                         : slot.type.startsWith('calf') ? renderCalf
                          : renderLsp;
             holder.appendChild(render({ params, setParam,
               onBypass: onSlotToggleBypass ? on => onSlotToggleBypass(slotIdx, on) : null,

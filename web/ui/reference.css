@@ -838,6 +838,12 @@ body.gesturing .props-panel{pointer-events:none;opacity:.85}
   background:var(--raised);color:var(--dim);font:600 11px/1 system-ui,sans-serif;cursor:pointer}
 .lsp-sc-toggle.on{background:var(--a1);color:#0b0d12;border-color:var(--a1)}
 
+/* Calf Chorus/Phaser: VU L/R рядом с АЧХ */
+.calf-vu{display:flex;gap:4px;align-items:flex-end;padding:2px}
+.calf-vu-col{display:flex;flex-direction:column;align-items:center;gap:2px;width:16px;height:100%}
+.calf-vu-cap{font:600 9px/1 ui-monospace,monospace;color:var(--faint)}
+.calf-vu-cv{flex:1;width:14px;min-height:60px;border-radius:2px}
+
 /* Generic Dragonfly (Room/Early/Plate) */
 .df-grid-generic{display:grid;grid-template-columns:repeat(auto-fill,minmax(72px,1fr));
   gap:8px 6px;width:100%;max-width:560px}

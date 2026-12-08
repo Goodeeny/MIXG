@@ -166,28 +166,11 @@ void initDefaultModel(EngineModel& m) {
     m.sampleRate = 48000;
     m.period     = 64;
 
-    m.stripCount.store(kDefaultStrips);
+    // ПУСТАЯ модель: каналы/шины/выходы создаёт пользователь.
+    // Железо (карта) открывается с максимумом каналов, но модель 0×0.
+    m.stripCount.store(0);
     m.busCount.store(0);
-    m.outCount.store(2);
-
-    for (int i = 0; i < kDefaultStrips; ++i) {
-        auto& s = m.strips[static_cast<size_t>(i)];
-        s.active.store(1);
-        s.physInput.store(-1);          // без автопатча: вход выбирает пользователь
-        s.faderDb.value.store(0.0f);
-        s.pan.value.store(0.0f);          // центр — сцена стартует «по нулям»
-        s.mainSend.store(1);
-        s.slotCount.store(0);
-    }
-
-    for (int o = 0; o < 2; ++o) {
-        auto& out = m.outs[static_cast<size_t>(o)];
-        out.physOutput.store(o);
-        out.active.store(1);
-        for (int e = 0; e < kMaxMatrixSrc; ++e) out.enabled[e].store(0);
-    }
-    // Без автопатча: мастер не садится ни на один выход — пользователь
-    // сам назначает в ROUTING. (Раньше: outs[0]=L, outs[1]=R.)
+    m.outCount.store(0);
 
     m.master.gainDb.value.store(0.0f);
     m.master.limiterThresh.value.store(0.0f);
@@ -253,38 +236,6 @@ bool Session::openDevice(const TransportConfig& cfg, std::string& err) {
                                float* const* out, int nOut, int frames) {
         rtCallback(in, nIn, out, nOut, frames);
     });
-
-    // Структура модели = каналы устройства: создаём strips и outputs под
-    // число входов/выходов карты. НО БЕЗ патчинга: physInput=-1 (вход не
-    // назначен), все кросс-поинты выходов = 0 (master никуда не идёт).
-    // Всё назначение — вручную в ROUTING.
-    {
-        int need = static_cast<int>(cfg.inCh);
-        if (need > kMaxStrips) need = kMaxStrips;
-        for (int i = 0; i < need; ++i) {
-            auto& s = model_.strips[static_cast<size_t>(i)];
-            if (s.active.load()) continue;
-            s.active.store(1);
-            s.name    = "CH " + std::to_string(i + 1);
-            s.physInput.store(-1);        // не патчим автоматом
-            s.faderDb.value.store(0.0f);
-            s.pan.value.store(0.0f);
-            s.mainSend.store(1);
-            s.slotCount.store(0);
-        }
-        if (need > model_.stripCount.load()) model_.stripCount.store(need);
-    }
-    {
-        int need = static_cast<int>(cfg.outCh);
-        if (need > kMaxOuts) need = kMaxOuts;
-        for (int o = 0; o < need; ++o) {
-            auto& out = model_.outs[static_cast<size_t>(o)];
-            out.physOutput.store(o);
-            out.active.store(1);
-            for (int e = 0; e < kMaxMatrixSrc; ++e) out.enabled[e].store(0);
-        }
-        if (need > model_.outCount.load()) model_.outCount.store(need);
-    }
 
     const bool deviceOk = transport_->open(err);
 

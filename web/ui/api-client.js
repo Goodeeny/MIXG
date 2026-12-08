@@ -55,6 +55,8 @@ export const api = {
 
   stripAdd:    (name, input) => post('/api/strip/add', { name, input }),
   stripRemove: (ch)          => post('/api/strip/remove', { ch }),
+  /** Добавить физический выход (пустой). */
+  outAdd:      (phys)        => post('/api/out/add', { phys }),
 
   busAdd: (name) => post('/api/bus/add', { name }),
 

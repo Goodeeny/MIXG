@@ -211,7 +211,8 @@ void registerMixerRoutes(httplib::Server* svr, Session& session) {
                 s.sendPre[b].store(0);
             }
             s.name = j.value("name", "CH " + std::to_string(idx + 1));
-            s.physInput.store(j.value("input", idx));
+            // Вход НЕ назначается автоматом (только если явно задан input).
+            s.physInput.store(j.value("input", -1));
             s.active.store(1);
             s.mainSend.store(1);
             s.groupAssign.store(-1);
@@ -224,6 +225,27 @@ void registerMixerRoutes(httplib::Server* svr, Session& session) {
             s.faderDb.value.store(0.0f);
             s.pan.value.store(0.0f);
             m.stripCount.store(idx + 1);
+            m.bumpRevision();
+            session.requestRecompile();
+            json r = { { "ok", true }, { "index", idx } };
+            res.set_content(r.dump(), "application/json");
+        } catch (const std::exception&) { res.status = 400; }
+    });
+
+    // POST /api/out/add {"phys":17} — новый физический выход (пустой, без
+    // назначенных источников). Каналы/выходы создаёт пользователь.
+    svr->Post("/api/out/add", [&session](const httplib::Request& req, httplib::Response& res) {
+        try {
+            auto j = json::parse(req.body.empty() ? "{}" : req.body);
+            EngineModel& m = session.model();
+            int idx = -1;
+            for (int i = 0; i < kMaxOuts; ++i) if (!m.outs[i].active.load()) { idx = i; break; }
+            if (idx < 0) { res.status = 400; res.set_content(R"({"error":"max outs"})", "application/json"); return; }
+            auto& out = m.outs[static_cast<size_t>(idx)];
+            out.physOutput.store(j.value("phys", idx));
+            out.active.store(1);
+            for (int e = 0; e < kMaxMatrixSrc; ++e) out.enabled[e].store(0);
+            m.outCount.store(idx + 1);
             m.bumpRevision();
             session.requestRecompile();
             json r = { { "ok", true }, { "index", idx } };

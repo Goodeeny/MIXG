@@ -59,10 +59,15 @@ def main():
         for must in ('gen', 'eq8', 'gate', 'comp', 'lspgate', 'dfhall', 'calfchorus'):
             if must not in natives: fails.append(f'plugins: нет натива {must}')
 
-        # 3. state: есть strips/buses/master.
+        # 3. state: есть strips/buses/master (модель стартует ПУСТОЙ).
         stt = get('/api/state')
         for k in ('strips', 'buses', 'master'):
             if k not in stt: fails.append(f'state: нет {k}')
+
+        # Модель пустая (0 каналов) — создаём канал для последующих тестов.
+        r = post('/api/strip/add', {'name': 'CH 1'})
+        if not r.get('ok'): fails.append(f'strip/add: {r}')
+        time.sleep(0.2)
 
         # 4. slot add + params + param + meters + state.
         r = post('/api/slot/add', {'ch': 0, 'type': 'gen', 'kind': 'strip', 'slot': 0})

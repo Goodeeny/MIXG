@@ -254,47 +254,6 @@ bool Session::openDevice(const TransportConfig& cfg, std::string& err) {
         rtCallback(in, nIn, out, nOut, frames);
     });
 
-    // БЕЗ автопатча: каналы создаются под число входов карты, но физический
-    // вход НЕ назначается (physInput=-1) — вход выбирает пользователь.
-    {
-        int need = static_cast<int>(cfg.inCh);
-        if (need > kMaxStrips) need = kMaxStrips;
-        int active = 0;
-        for (int i = 0; i < kMaxStrips; ++i) if (model_.strips[i].active.load()) ++active;
-        for (int i = 0; i < kMaxStrips && active < need; ++i) {
-            auto& s = model_.strips[static_cast<size_t>(i)];
-            if (s.active.load()) continue;
-            s.active.store(1);
-            s.name    = "CH " + std::to_string(i + 1);
-            s.physInput.store(-1);        // не патчим автоматом
-            s.faderDb.value.store(0.0f);
-            s.pan.value.store(0.0f);
-            s.mainSend.store(1);
-            s.slotCount.store(0);
-            model_.stripCount.store(std::max(model_.stripCount.load(), i + 1));
-            ++active;
-        }
-    }
-
-    // Выходы: создаём под число выходов карты, но НИЧЕГО не включаем
-    // (enabled — все 0). Master назначает пользователь в ROUTING.
-    {
-        int need = static_cast<int>(cfg.outCh);
-        if (need > kMaxOuts) need = kMaxOuts;
-        const int had = model_.outCount.load();
-        for (int o = had; o < need; ++o) {
-            auto& out = model_.outs[static_cast<size_t>(o)];
-            out.physOutput.store(o);
-            out.active.store(1);
-            for (int e = 0; e < kMaxMatrixSrc; ++e) out.enabled[e].store(0);
-        }
-        model_.outCount.store(std::max(had, need));
-        for (int o = 0; o < model_.outCount.load(); ++o) {
-            auto& out = model_.outs[static_cast<size_t>(o)];
-            if (out.physOutput.load() < 0 && o < cfg.outCh) out.physOutput.store(o);
-        }
-    }
-
     const bool deviceOk = transport_->open(err);
 
     // План собираем в любом случае: устройство может появиться позже.

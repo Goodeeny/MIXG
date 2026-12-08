@@ -30,6 +30,18 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
  *   onReady()      — вызвать, когда можно показывать микшер
  */
 export async function runBootScreen({ api, onReady }) {
+  // Оверлей создаём СРАЗУ (синхронно), чтобы стартовый экран гарантированно
+  // появился, пока идут сетевые проверки. Если движок уже играет — уберём.
+  const root = el('div', 'boot');
+  const stage = el('div', 'boot-stage');
+  root.append(stage);
+  document.body.append(root);
+
+  // Логотип виден сразу, до любых запросов.
+  const preLogo = el('div', 'boot-logo');
+  preLogo.innerHTML = '<span class="boot-logo-mix">MIX</span><span class="boot-logo-dot">.</span><span class="boot-logo-g">G</span>';
+  stage.append(preLogo, el('div', 'boot-sub', 'headless live mixer'));
+
   // Если движок уже играет НА УСТРОЙСТВЕ — не мешаем: сразу в микшер.
   // running=true бывает и без устройства («ждём карту»), поэтому смотрим на
   // device_out: пусто/имя узла PipeWire без реального PCM → показываем boot.
@@ -37,13 +49,10 @@ export async function runBootScreen({ api, onReady }) {
     const st = await api.status();
     const dev = (st && st.device_out) || '';
     const playing = st && st.running && dev && !dev.includes('(out)');
-    if (playing) { onReady && onReady(); return; }
+    if (playing) { root.remove(); onReady && onReady(); return; }
   } catch { /* движок может быть недоступен по началу — продолжаем */ }
 
-  const root = el('div', 'boot');
-  const stage = el('div', 'boot-stage');
-  root.append(stage);
-  document.body.append(root);
+  stage.innerHTML = '';
 
   // ---------- Шаг 1: логотип + скан ----------
   const logo = el('div', 'boot-logo');
@@ -129,6 +138,28 @@ export async function runBootScreen({ api, onReady }) {
   const row1 = el('div', 'boot-row'); row1.append(outSel.wrap, inSel.wrap);
   const row2 = el('div', 'boot-row'); row2.append(rateWrap, perWrap);
 
+  // Определение максимального числа каналов выбранного устройства.
+  const capsLine = el('div', 'boot-hint', 'Каналы: определяю…');
+  let caps = { in: -1, out: -1 };   // макс. каналы текущего устройства
+
+  const probeCaps = async () => {
+    const id = outSel.sel.value;
+    caps = { in: -1, out: -1 };
+    capsLine.textContent = 'Каналы: определяю…';
+    if (!id) { capsLine.textContent = 'Каналы: —'; return; }
+    try {
+      const c = await api.deviceCaps(id);
+      caps.out = c.out_ch > 0 ? c.out_ch : -1;
+      caps.in  = c.in_ch  > 0 ? c.in_ch  : -1;
+      const io = [];
+      if (caps.in > 0)  io.push(`вх ${caps.in}`);
+      if (caps.out > 0) io.push(`вых ${caps.out}`);
+      capsLine.textContent = 'Каналы устройства: ' + (io.length ? io.join(' · ') : 'не определены');
+    } catch {
+      capsLine.textContent = 'Каналы: не удалось определить (устройство занято?)';
+    }
+  };
+
   const err = el('div', 'boot-err');
 
   const actions = el('div', 'boot-actions');
@@ -143,8 +174,11 @@ export async function runBootScreen({ api, onReady }) {
     err.textContent = 'HW-устройства не найдены. Проверьте, что карта подключена и ALSA видит её (aplay -l).';
   }
 
-  panel.append(row1, row2, hint, err, actions);
+  panel.append(row1, row2, capsLine, hint, err, actions);
   stage.append(panel);
+
+  outSel.sel.addEventListener('change', probeCaps);
+  probeCaps();
 
   let busy = false;
   const doStart = async () => {
@@ -154,7 +188,8 @@ export async function runBootScreen({ api, onReady }) {
     startBtn.textContent = 'Открытие устройства…';
     startBtn.disabled = true;
     err.textContent = '';
-    // Число каналов: для hw берём разумный дефолт 18×18 (XR18); правится позже.
+    // Число каналов = максимальное у выбранного устройства (определяется
+    // через /api/device/caps). Если не удалось — пусть решает движок.
     const cfg = {
       transport: 'alsa',
       out_device: outSel.sel.value,
@@ -162,6 +197,8 @@ export async function runBootScreen({ api, onReady }) {
       rate: Number(rate.value) || 48000,
       period: Number(period.value) || 64,
     };
+    if (caps.out > 0) cfg.out_ch = caps.out;
+    if (caps.in  > 0) cfg.in_ch  = caps.in;
     try {
       await api.startEngine(cfg);
       root.classList.add('boot-hide');

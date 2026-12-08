@@ -91,6 +91,29 @@ std::vector<json> listHwDevices() {
     return out;
 }
 
+// Максимальное число каналов устройства для потока (capture/playback).
+// Открываем PCM, читаем channels_max, закрываем. Неудача (-1) — устройство
+// занято/недоступно; тогда вызывающий берёт дефолт.
+int probeMaxChannels(const std::string& name, bool playback) {
+    int maxCh = -1;
+#if defined(MIXG_HAVE_ALSA)
+    snd_pcm_t* pcm = nullptr;
+    const auto stream = playback ? SND_PCM_STREAM_PLAYBACK : SND_PCM_STREAM_CAPTURE;
+    if (snd_pcm_open(&pcm, name.c_str(), stream, SND_PCM_NONBLOCK) < 0) return -1;
+    snd_pcm_hw_params_t* hwp = nullptr;
+    snd_pcm_hw_params_alloca(&hwp);
+    if (snd_pcm_hw_params_any(pcm, hwp) >= 0) {
+        unsigned mc = 0;
+        if (snd_pcm_hw_params_get_channels_max(hwp, &mc) >= 0)
+            maxCh = static_cast<int>(mc);
+    }
+    snd_pcm_close(pcm);
+#else
+    (void)name; (void)playback;
+#endif
+    return maxCh;
+}
+
 } // namespace
 
 void registerEngineRoutes(httplib::Server* svr, Session& session) {
@@ -126,6 +149,21 @@ void registerEngineRoutes(httplib::Server* svr, Session& session) {
     // GET /api/devices — список HW-устройств ALSA (только "hw:X,Y").
     svr->Get("/api/devices", [](const httplib::Request&, httplib::Response& res) {
         json j = { { "devices", json::array() }, { "hw", listHwDevices() } };
+        res.set_header("Cache-Control", "no-store");
+        res.set_content(j.dump(), "application/json");
+    });
+
+    // GET /api/device/caps?id=hw:X,Y — макс. число входных/выходных каналов.
+    // Открывает устройство на миг (только когда карта свободна).
+    svr->Get("/api/device/caps", [](const httplib::Request& req, httplib::Response& res) {
+        const std::string id = req.has_param("id") ? req.get_param_value("id") : "";
+        int inCh = -1, outCh = -1;
+        if (!id.empty()) {
+            inCh  = probeMaxChannels(id, /*playback=*/false);
+            outCh = probeMaxChannels(id, /*playback=*/true);
+        }
+        json j = { { "ok", true }, { "id", id },
+                   { "in_ch", inCh }, { "out_ch", outCh } };
         res.set_header("Cache-Control", "no-store");
         res.set_content(j.dump(), "application/json");
     });

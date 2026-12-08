@@ -38,6 +38,8 @@ export const api = {
   /** Явно включить/выключить тап спектра слота. */
   spectrumTap: (kind, ch, slot) => post('/api/spectrum/tap', { kind, ch, slot }),
   devices: () => j('/api/devices'),
+  /** Макс. число каналов HW-устройства: {in_ch, out_ch}. */
+  deviceCaps: (id) => j(`/api/device/caps?id=${encodeURIComponent(id)}`),
   plugins: () => j('/api/plugins'),
   /** Фоновый скан CLAP-плагинов (прогресс — через scanStatus). */
   scanPlugins: () => post('/api/plugins/scan'),

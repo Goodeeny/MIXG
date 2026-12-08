@@ -173,7 +173,7 @@ void initDefaultModel(EngineModel& m) {
     for (int i = 0; i < kDefaultStrips; ++i) {
         auto& s = m.strips[static_cast<size_t>(i)];
         s.active.store(1);
-        s.physInput.store(i);
+        s.physInput.store(-1);          // без автопатча: вход выбирает пользователь
         s.faderDb.value.store(0.0f);
         s.pan.value.store(0.0f);          // центр — сцена стартует «по нулям»
         s.mainSend.store(1);
@@ -186,8 +186,8 @@ void initDefaultModel(EngineModel& m) {
         out.active.store(1);
         for (int e = 0; e < kMaxMatrixSrc; ++e) out.enabled[e].store(0);
     }
-    m.outs[0].enabled[0].store(1);   // master L
-    m.outs[1].enabled[1].store(1);   // master R
+    // Без автопатча: мастер не садится ни на один выход — пользователь
+    // сам назначает в ROUTING. (Раньше: outs[0]=L, outs[1]=R.)
 
     m.master.gainDb.value.store(0.0f);
     m.master.limiterThresh.value.store(0.0f);
@@ -254,10 +254,8 @@ bool Session::openDevice(const TransportConfig& cfg, std::string& err) {
         rtCallback(in, nIn, out, nOut, frames);
     });
 
-    // Патчи по умолчанию — identity по доступным каналам (не зависят от open).
-    // Если входов больше, чем активных каналов (например 4×4), докидываем
-    // каналы: каждому новому — свой физический вход. Так 4-канальный источник
-    // сразу виден по всем стрипам, без ручного «добавить канал».
+    // БЕЗ автопатча: каналы создаются под число входов карты, но физический
+    // вход НЕ назначается (physInput=-1) — вход выбирает пользователь.
     {
         int need = static_cast<int>(cfg.inCh);
         if (need > kMaxStrips) need = kMaxStrips;
@@ -268,7 +266,7 @@ bool Session::openDevice(const TransportConfig& cfg, std::string& err) {
             if (s.active.load()) continue;
             s.active.store(1);
             s.name    = "CH " + std::to_string(i + 1);
-            s.physInput.store(i);
+            s.physInput.store(-1);        // не патчим автоматом
             s.faderDb.value.store(0.0f);
             s.pan.value.store(0.0f);
             s.mainSend.store(1);
@@ -277,15 +275,9 @@ bool Session::openDevice(const TransportConfig& cfg, std::string& err) {
             ++active;
         }
     }
-    for (int i = 0; i < model_.stripCount.load(); ++i) {
-        auto& s = model_.strips[static_cast<size_t>(i)];
-        if (s.physInput.load() < 0 && i < cfg.inCh) s.physInput.store(i);
-    }
 
-    // Выходы: устройство может отдать больше каналов, чем есть в модели
-    // (XR18 — 18 выходов). Досоздаём выходы под физканалы; master L/R
-    // сажаем на последние два — ТОЛЬКО для НОВЫХ выходов, чтобы не сбрасывать
-    // ручной патчинг в ROUTING при каждом рестарте движка.
+    // Выходы: создаём под число выходов карты, но НИЧЕГО не включаем
+    // (enabled — все 0). Master назначает пользователь в ROUTING.
     {
         int need = static_cast<int>(cfg.outCh);
         if (need > kMaxOuts) need = kMaxOuts;
@@ -300,23 +292,6 @@ bool Session::openDevice(const TransportConfig& cfg, std::string& err) {
         for (int o = 0; o < model_.outCount.load(); ++o) {
             auto& out = model_.outs[static_cast<size_t>(o)];
             if (out.physOutput.load() < 0 && o < cfg.outCh) out.physOutput.store(o);
-        }
-        // Master L/R:
-        //  - первый старт на реальной карте (было дефолтных 2 выхода, а карта
-        //    дала больше) → переставляем master на ПОСЛЕДНИЕ два (XR18: 17/18);
-        //  - повторный старт с тем же числом выходов (had==need) → НЕ трогаем,
-        //    чтобы сохранить ручной патчинг из ROUTING.
-        const int n = model_.outCount.load();
-        if (n >= 2 && had <= 2 && need > had) {
-            for (int o = 0; o < n; ++o) {
-                model_.outs[static_cast<size_t>(o)].enabled[0].store(0);
-                model_.outs[static_cast<size_t>(o)].enabled[1].store(0);
-            }
-            model_.outs[static_cast<size_t>(n - 2)].enabled[0].store(1);  // master L
-            model_.outs[static_cast<size_t>(n - 1)].enabled[1].store(1);  // master R
-        } else if (had == 0 && n >= 2) {
-            model_.outs[static_cast<size_t>(n - 2)].enabled[0].store(1);
-            model_.outs[static_cast<size_t>(n - 1)].enabled[1].store(1);
         }
     }
 

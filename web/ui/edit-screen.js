@@ -692,16 +692,8 @@ export function renderEditScreen({
     makeCtx(item, itemKind === 'strip' ? 'channels' : kind === 'subgroup' ? 'subgroup' : kind)));
   leftCol.appendChild(leftStrip);
 
-  // ---- ПРАВЫЙ стрип: мастер ----
-  // Если активный элемент САМ мастер — не дублируем его в правой колонке
-  // (двойной клик по мастеру в MIX открывает EDIT с мастером как полосой).
-  const masterItem = session.master;
-  if (masterItem && item !== masterItem) {
-    const mtpl = templateFor(templateScreen || screen, 'master');
-    const rightStrip = el('div', 'edit-strip');
-    rightStrip.appendChild(renderStrip(screen, mtpl, makeCtx(masterItem, 'master')));
-    rightCol.appendChild(rightStrip);
-  }
+  // ---- ПРАВЫЙ стрип мастера НЕ рисуем: мастер живёт в глобальной колонке
+  // #masterCol (видна во всех режимах). Иначе был бы дубль мастера. ----
 
   // содержимое выбранной вкладки
   const pane = el('div', 'edit-pane');

@@ -849,6 +849,8 @@ async function renderSettingsScreen() {
         { id: 'lmx',    name: 'LMX',       desc: 'плоская, синий акцент',       preview: { bg: '#14171b', accent: '#4ea3ff' } },
       ],
       onSet: (id) => { applyTheme(id); render(); },
+      touch: M.getTouchMode(),
+      onTouch: (mode) => { M.setTouchMode(mode); render(); },
     },
   };
   deck.appendChild(renderSettingsTab(settingsTab, ctx));

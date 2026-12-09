@@ -233,16 +233,37 @@ let _u = computeU();
 export const getU = () => _u;
 
 /** Пересчитать u (на старте и при resize/повороте) и раздать в CSS. */
+/* Профиль касания: 'auto' | 'on' | 'off'. Хранится в localStorage. */
+const TOUCH_KEY = 'mixg.touch';
+let _touchMode = (() => {
+  try { return localStorage.getItem(TOUCH_KEY) || 'auto'; } catch { return 'auto'; }
+})();
+if (_touchMode !== 'auto' && _touchMode !== 'on' && _touchMode !== 'off') _touchMode = 'auto';
+
+export const getTouchMode = () => _touchMode;
+/** Установить профиль ('auto'|'on'|'off'), сохранить и переприменить. */
+export function setTouchMode(mode) {
+  _touchMode = (mode === 'on' || mode === 'off') ? mode : 'auto';
+  try { localStorage.setItem(TOUCH_KEY, _touchMode); } catch { /* ignore */ }
+  applyU();
+  return _touchMode;
+}
+
+/** Нужен ли большой touch-профиль при текущей ширине/указателе. */
+function wantTouch() {
+  if (_touchMode === 'on') return true;
+  if (_touchMode === 'off') return false;
+  let coarse = false;
+  try { coarse = matchMedia('(pointer: coarse)').matches; } catch { /* нет matchMedia */ }
+  return coarse || window.innerWidth <= 1300 || window.innerHeight <= 820;
+}
+
 export function applyU() {
   _u = computeU();
   const r = document.documentElement;
   r.style.setProperty('--u', _u + 'px');
-  // Сенсор/узкий экран (планшет 10") → touch-профиль: крупнее зоны касания.
-  // (pointer:coarse) ловит сенсор; узкая ширина — как запас на гибриды.
-  let coarse = false;
-  try { coarse = matchMedia('(pointer: coarse)').matches; } catch { /* нет matchMedia */ }
-  const touch = coarse || window.innerWidth <= 1300 || window.innerHeight <= 820;
-  r.classList.toggle('touch', touch);
+  // Сенсор/узкий экран или принудительно (Settings → THEME) → touch-профиль.
+  r.classList.toggle('touch', wantTouch());
   // Базовая типографика — за u, но не мельче 12px (10" планшет: читаемость).
   const fs = Math.max(12, _u * 0.52);
   r.style.setProperty('--fs', fs + 'px');

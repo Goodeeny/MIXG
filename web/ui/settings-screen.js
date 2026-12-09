@@ -208,6 +208,26 @@ function renderTheme(ctx) {
     grid.appendChild(card);
   }
   root.append(el('div', 'st-section', 'Тема оформления'), grid);
+
+  // Профиль касания (крупные зоны для пальца): Auto / On / Off.
+  const touchMode = (ctx && ctx.theme && ctx.theme.touch) || 'auto';
+  const touchSec = el('div', 'st-section', 'Профиль касания (планшет)');
+  const touchRow = el('div', 'set-touch-row');
+  const opts = [['auto', 'Авто'], ['on', 'Вкл'], ['off', 'Выкл']];
+  for (const [id, lbl] of opts) {
+    const b = el('button', 'set-touch-btn' + (id === touchMode ? ' on' : ''), lbl);
+    b.addEventListener('click', () => {
+      if (ctx && ctx.theme && ctx.theme.onTouch) ctx.theme.onTouch(id);
+    });
+    touchRow.appendChild(b);
+  }
+  const hint = el('div', 'set-touch-hint',
+    touchMode === 'auto' ? 'Авто: крупные зоны, если сенсор или узкий экран'
+    : touchMode === 'on' ? 'Вкл: крупные зоны касания всегда'
+    : 'Выкл: плотный вид (мышь)');
+  touchSec.append(touchRow, hint);
+  root.append(touchSec);
+
   return root;
 }
 

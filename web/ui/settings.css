@@ -160,6 +160,14 @@
 .set-theme-name{font:700 14px 'Segoe UI';color:var(--txt)}
 .set-theme-desc{font:500 12px 'Segoe UI';color:var(--faint)}
 
+/* Профиль касания (Auto/On/Off) — сегмент-кнопки под темами */
+.set-touch-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:4px}
+.set-touch-btn{font:700 13px 'Segoe UI';letter-spacing:.04em;padding:10px 18px;border-radius:8px;
+  cursor:pointer;color:var(--dim);background:var(--panel,#1c1e24);border:1px solid var(--edge,#2a3442)}
+.set-touch-btn:hover{color:var(--txt);border-color:var(--edgeHi,#414755)}
+.set-touch-btn.on{color:#04222e;background:linear-gradient(180deg,#4fc3f7,#0288d1);border-color:#81d4fa}
+.set-touch-hint{font:500 12px 'Segoe UI';color:var(--faint);margin-top:8px}
+
 /* Touch-профиль (планшет): кнопки SETTINGS крупнее. */
 html.touch .st-act{ min-height: var(--tap); padding: 0 14px; font-size: 13px }
 html.touch .set-cfg-del{ min-width: var(--tap); min-height: 44px; font-size: 20px }

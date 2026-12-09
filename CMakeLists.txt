@@ -14,9 +14,9 @@ option(MIXG_LSP_DSP   "Use lsp-dsp-units for EQ8 (fast path, static link)" OFF)
 # Путь к собранному lsp-dsp-units (см. tools/lsp/fetch_lsp.sh).
 set(MIXG_LSP_DSP_ROOT "/tmp/lsp-dspu" CACHE PATH "lsp-dsp-units build tree")
 option(MIXG_TSAN     "Build tests with thread sanitizer" OFF)
-# Точек в снимке спектра (лог-шкала 20 Гц…20 кГц). 256 по умолчанию; выше —
+# Точек в снимке спектра (лог-шкала 20 Гц…20 кГц). 512 по умолчанию; выше —
 # плотнее кривая RTA при том же объёме FFT (стоимость почти не растёт).
-set(MIXG_SPECTRUM_BINS 256 CACHE STRING "RTA snapshot bins (spectrum resolution)")
+set(MIXG_SPECTRUM_BINS 512 CACHE STRING "RTA snapshot bins (spectrum resolution)")
 
 find_package(PkgConfig REQUIRED)
 # PipeWire-транспорт

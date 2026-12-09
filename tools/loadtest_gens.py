@@ -82,6 +82,7 @@ time.sleep(1)
 d = get("/api/status")
 print(f"== мониторинг {DURATION}s (открыт RTA, FFT считается) ==")
 start = time.time(); last_x = None; min_xr = None; samples = []
+last_beat = 0
 while time.time() - start < DURATION:
     try: d = get("/api/status")
     except Exception: time.sleep(2); continue
@@ -89,9 +90,15 @@ while time.time() - start < DURATION:
     if min_xr is None: min_xr = x
     if last_x is not None and x > last_x:
         print(f"  [{int(time.time()-start):>4}s] XRUN +{x-last_x} (tot {x}) proc={d.get('avg_proc_us',0):.0f} "
-              f"maxproc={d.get('max_proc_us')} dsp={d.get('dsp_load_pct',0):.1f}% late2x={d.get('late_2x')}")
+              f"maxproc={d.get('max_proc_us')} dsp={d.get('dsp_load_pct',0):.1f}% late2x={d.get('late_2x')}", flush=True)
     last_x = x
     samples.append((d.get('dsp_load_pct',0), d.get('avg_proc_us',0), d.get('max_proc_us')))
+    # heartbeat раз в 60с — для длинного (1ч) прогона видно прогресс
+    el = int(time.time() - start)
+    if el - last_beat >= 60:
+        last_beat = el
+        print(f"  [{el:>4}s] beat xruns={x} dsp={d.get('dsp_load_pct',0):.1f}% "
+              f"proc={d.get('avg_proc_us',0):.0f} maxproc={d.get('max_proc_us')} sse~{sse_frames[0]}", flush=True)
     time.sleep(1)
 sse_stop = True
 

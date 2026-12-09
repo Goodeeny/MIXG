@@ -212,6 +212,8 @@ void buildAux(const AuxModel& src, AuxNodeState& dst, int auxId,
     // Моно-AUX: правого буфера нет. Это сигнал для всей остальной системы:
     // если auxR == nullptr — это моно (Plan::run и отправки так и смотрят).
     dst.auxR = auxStereo ? allocFrames(frames) : nullptr;
+    dst.tapBuf = allocFrames(frames);
+    dst.tapSlot = -1;
 
     buildChain(dst.chain, kMaxSlots, src.slots,
                src.slotCount.load(std::memory_order_relaxed), sampleRate, frames,
@@ -233,6 +235,8 @@ void buildFx(const FxModel& src, FxNodeState& dst, int fxId,
 
     dst.fxL = allocFrames(frames);
     dst.fxR = allocFrames(frames);
+    dst.tapBuf = allocFrames(frames);
+    dst.tapSlot = -1;
 
     buildChain(dst.chain, kMaxSlots, src.slots,
                src.slotCount.load(std::memory_order_relaxed), sampleRate, frames,

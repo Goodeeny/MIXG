@@ -273,6 +273,10 @@ struct AuxNodeState {
     float* auxL = nullptr;
     float* auxR = nullptr;
 
+    // Тап спектра после слота (RTA-эквалайзеры). Как у Strip/Bus.
+    float* tapBuf = nullptr;
+    std::atomic<int> tapSlot{-1};
+
     float curGain = 1.0f;
     float curMute = 1.0f;
 
@@ -311,6 +315,10 @@ struct FxNodeState {
 
     float* fxL = nullptr;
     float* fxR = nullptr;
+
+    // Тап спектра после слота (RTA-эквалайзеры). Как у Strip/Bus.
+    float* tapBuf = nullptr;
+    std::atomic<int> tapSlot{-1};
 
     float curGain = 1.0f;
     float curMute = 1.0f;

@@ -105,6 +105,12 @@
 .pk-item-vendor { font-size: 11px; opacity: .5; }
 .pk-item-kind { margin-left: auto; font-size: 10px; opacity: .45; white-space: nowrap; }
 
+/* Touch-профиль: строки пикера выше (палец) */
+html.touch .pk-item { min-height: 48px; padding: 12px 12px; }
+html.touch .pk-item-name { font-size: 15px; }
+html.touch .pk-item-vendor { font-size: 12px; }
+html.touch .pk-search { height: 44px; font-size: 15px; }
+
 .pk-empty { padding: 24px; text-align: center; opacity: .5; font-size: 13px; }
 
 .pk-error {

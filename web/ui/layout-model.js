@@ -237,8 +237,17 @@ export function applyU() {
   _u = computeU();
   const r = document.documentElement;
   r.style.setProperty('--u', _u + 'px');
-  // Базовая типографика тоже ходит за u (1u ≈ 26px на 1920 — шрифт ~13-14px).
-  r.style.setProperty('--fs', (_u * 0.52) + 'px');
+  // Сенсор/узкий экран (планшет 10") → touch-профиль: крупнее зоны касания.
+  // (pointer:coarse) ловит сенсор; узкая ширина — как запас на гибриды.
+  let coarse = false;
+  try { coarse = matchMedia('(pointer: coarse)').matches; } catch { /* нет matchMedia */ }
+  const touch = coarse || window.innerWidth <= 1300 || window.innerHeight <= 820;
+  r.classList.toggle('touch', touch);
+  // Базовая типографика — за u, но не мельче 12px (10" планшет: читаемость).
+  const fs = Math.max(12, _u * 0.52);
+  r.style.setProperty('--fs', fs + 'px');
+  // --tap: минимальный размер пальцевой зоны (44px — стандарт; чуть больше с u).
+  r.style.setProperty('--tap', Math.max(44, _u * 2.4) + 'px');
   return _u;
 }
 

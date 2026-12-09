@@ -998,3 +998,55 @@ body.gesturing .props-panel{pointer-events:none;opacity:.85}
   color: #04220f; background: linear-gradient(180deg,#3ddc84,#1f9b57); border: 1px solid #63e5a0;
 }
 .subtop-add:hover { filter: brightness(1.07); }
+
+/* ==========================================================================
+   TOUCH-ПРОФИЛЬ (планшет 10", сенсор) — html.touch выставляет applyU().
+   Цель: все интерактивные элементы ≥ --tap (≈44px), читаемый текст.
+   Десктоп (без .touch) не затрагивается.
+   ========================================================================== */
+html.touch .mute-btn, /* в стрипах высота задаётся шаблоном — не форсим */
+html.touch .solo-btn{ font-size: calc(var(--fs)*1.05) }
+
+html.touch .edit-tab{ min-height: var(--tap); font-size: calc(var(--fs)*1.05);
+  padding-left: calc(var(--u)*0.5); padding-right: calc(var(--u)*0.5) }
+
+html.touch .mode,
+html.touch .top .mode{ height: max(44px, calc(var(--u)*2.2)); }
+
+html.touch .zone-add{ width: 44px }
+
+html.touch .edit-mini,
+html.touch .edit-mini-add{ min-height: 52px }
+
+/* Формы/селекты в панелях плагинов и CFG */
+html.touch .eq-select,
+html.touch .native-select,
+html.touch select.eq-select,
+html.touch select.slot-select{ min-height: 44px; height: 44px }
+
+html.touch .eq-chk input{ width: 28px; height: 28px }
+
+/* CLAP-панель: тумблеры и селекты крупнее, шире колонка тумблера */
+html.touch .clap-toggle,
+html.touch .clap-select{ height: 36px; font-size: calc(var(--fs)*1.0) }
+html.touch .clap-row{ grid-template-columns: 1fr 160px 72px; gap: 10px }
+html.touch .clap-range{ height: 28px }
+
+/* Кнопки диалогов (plugin picker / scene / subгруппы) */
+html.touch .pp-btn{ width: 40px; height: 40px }
+html.touch .pp-field input[type=number],
+html.touch .pp-field input[type=text],
+html.touch .pp-field select{ height: 44px }
+html.touch .pp-add-btn{ height: 44px; padding: 0 14px }
+html.touch .pk-close{ width: 44px; height: 44px; font-size: 22px }
+html.touch .sg-chip{ min-height: 44px; padding: 10px 14px }
+html.touch .set-cfg-item{ min-height: 44px }
+
+/* Подшапка: кнопки создания */
+html.touch .subtop-add{ height: max(44px, calc(var(--u)*2.2)) }
+
+/* Подписи/значения кнобов — читаемее на планшете */
+html.touch .nk-lbl{ font-size: 13px }
+html.touch .nk-val{ font-size: 14px }
+html.touch .gen-row .nk-lbl,
+html.touch .gen-row .nk-val{ font-size: 12px }

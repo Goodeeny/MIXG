@@ -94,3 +94,6 @@
 .sg-chip.ch { border-left-width: 3px; }
 .sg-chip.ch.on { color: #04220f; background: linear-gradient(180deg,#3ddc84,#1f9b57); border-color: #63e5a0; }
 .sg-chgrid { display: flex; flex-wrap: wrap; gap: 8px; padding: 2px 0 6px; }
+
+/* Touch-профиль: кнопки сабгрупп крупнее */
+html.touch .sg-btn { min-height: 44px; padding: 0 16px; font-size: 14px; }

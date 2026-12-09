@@ -159,3 +159,11 @@
   background:var(--sw-a,#4fc3f7)}
 .set-theme-name{font:700 14px 'Segoe UI';color:var(--txt)}
 .set-theme-desc{font:500 12px 'Segoe UI';color:var(--faint)}
+
+/* Touch-профиль (планшет): кнопки SETTINGS крупнее. */
+html.touch .st-act{ min-height: var(--tap); padding: 0 14px; font-size: 13px }
+html.touch .set-cfg-del{ min-width: var(--tap); min-height: 44px; font-size: 20px }
+html.touch .set-cfg-item{ padding: 12px 12px }
+html.touch .btn-start,
+html.touch .btn-editor{ min-height: 44px; font-size: calc(var(--fs)*1.05) }
+html.touch .set-theme-card{ min-height: 96px }

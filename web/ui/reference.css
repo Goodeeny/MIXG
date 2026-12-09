@@ -379,9 +379,10 @@ select.sel option{background:#22252d;color:var(--txt)}
 .edit-col-left{padding-top:0}
 .edit-col-center{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;min-height:0;position:relative}
 .edit-col-left .edit-strip,.edit-col-right .edit-strip{flex:0 0 auto;transform-origin:top left}
-.edit-tabs{display:flex;gap:0;flex:0 0 auto;border-bottom:1px solid var(--edge)}
-.edit-tab{flex:1 1 0;min-width:0;font:600 calc(var(--u)*0.46) 'Segoe UI';letter-spacing:.06em;
-  color:var(--faint);padding:calc(var(--u)*0.55) 0;border:0;border-right:1px solid var(--edgeLo);
+.edit-tabs{display:flex;gap:0;flex:0 0 auto;border-bottom:1px solid var(--edge);
+  overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}
+.edit-tab{flex:0 1 auto;min-width:0;font:600 calc(var(--u)*0.42) 'Segoe UI';letter-spacing:.04em;
+  color:var(--faint);padding:calc(var(--u)*0.5) calc(var(--u)*0.35);border:0;border-right:1px solid var(--edgeLo);
   background:var(--edgeLo);cursor:pointer;text-transform:uppercase;white-space:nowrap;
   overflow:hidden;text-overflow:ellipsis;user-select:none}
 .edit-tab:hover{color:var(--dim)}

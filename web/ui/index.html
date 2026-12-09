@@ -32,6 +32,11 @@
   /* В не-MIX режимах (EDIT/AUX/FX/ROUTING) — одна колонка на всю ширину. */
   .mix-body.fullwidth{grid-template-columns:1fr}
   .mix-body.fullwidth .strip-lane{grid-column:1}
+  /* Мастер-колонка и боковая панель — только для MIX. В .fullwidth
+     скрываем их ПОЛНОСТЬЮ: иначе grid-column 2/3 создаёт неявные
+     колонки и мастер/панель снова видны справа от контента. */
+  .mix-body.fullwidth .mix-master,
+  .mix-body.fullwidth .mix-panel{display:none !important}
   .brand{font:700 calc(var(--u)*0.9) 'Segoe UI';letter-spacing:.16em;color:var(--dim);margin-right:calc(var(--u)*0.6)}
   .modes{display:flex;gap:calc(var(--u)*0.24)}
   .mode{font:700 calc(var(--fs)*1.2) 'Segoe UI';letter-spacing:.06em;height:calc(var(--u)*1.9);padding:0 calc(var(--u)*1.0);

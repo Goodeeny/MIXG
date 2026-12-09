@@ -749,8 +749,9 @@ export function renderEditScreen({
   leftCol.appendChild(leftStrip);
 
   // ---- ПРАВЫЙ стрип: мастер ----
+  // Если слева УЖЕ выбран мастер — не дублируем его в правой колонке.
   const masterItem = session.master;
-  if (masterItem) {
+  if (masterItem && item !== masterItem) {
     const mtpl = templateFor(templateScreen || screen, 'master');
     const rightStrip = el('div', 'edit-strip');
     rightStrip.appendChild(renderStrip(screen, mtpl, makeCtx(masterItem, 'master')));

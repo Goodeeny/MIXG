@@ -17,6 +17,7 @@
 #include "plan/PlanCompiler.h"
 
 #include <atomic>
+#include <chrono>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -139,6 +140,12 @@ public:
     // Сброс тапа (UI закрыл эквалайзер).
     void clearSpectrumTap();
 
+    // Подписчик спектра (SSE/REST): пока есть хотя бы один — RT копит блоки
+    // в кольцо, а control-loop считает FFT не чаще ~20 Гц. Нет подписчиков —
+    // FFT НЕ считается и RT не копирует (экономим CPU). Возвращает новое число.
+    int  spectrumSubscribe()   noexcept { return ++spectrumSubs_; }
+    int  spectrumUnsubscribe() noexcept { int v = --spectrumSubs_; return v < 0 ? (spectrumSubs_ = 0) : v; }
+
     // Применить параметры модели к опубликованному плану без пересборки.
     // Дёшево: только атомарные записи + desc->set() для нативных ядер.
     void applyFastPath();
@@ -189,6 +196,10 @@ private:
     // Канал и слот, чей тап сейчас копируется в анализатор (−1 = выключен).
     std::atomic<int> tapCh_{-1};
     std::atomic<int> tapSlot_{-1};
+    // Число активных подписчиков спектра (SSE/REST). 0 — FFT не считается.
+    std::atomic<int> spectrumSubs_{0};
+    // Время последнего FFT-обновления (control-loop) — ограничение ~20 Гц.
+    std::chrono::steady_clock::time_point lastFft_{};
 };
 
 } // namespace mixg

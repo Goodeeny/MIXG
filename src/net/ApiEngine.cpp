@@ -11,6 +11,8 @@
 #include <string>
 #include <vector>
 #include <cstdio>
+#include <chrono>
+#include <thread>
 
 #if defined(MIXG_HAVE_ALSA)
 #include <alsa/asoundlib.h>
@@ -187,8 +189,14 @@ void registerEngineRoutes(httplib::Server* svr, Session& session) {
         }
 
         float bins[kSpectrumBins];
+        // FFT считается control-loop только при наличии подписчиков и ≤20 Гц.
+        // На время REST-запроса регистрируемся и даём control-loop обновить
+        // спектр (~60 мс → гарантированно ≥1 кадр), затем снимаемся.
+        session.spectrumSubscribe();
+        std::this_thread::sleep_for(std::chrono::milliseconds(60));
         const SpectrumTap& src = useTap ? sa.tap() : sa.master();
         const int n = src.read(bins, kSpectrumBins);
+        session.spectrumUnsubscribe();
         json amps = json::array();
         for (int i = 0; i < n; ++i) amps.push_back(bins[i]);
         json r = {

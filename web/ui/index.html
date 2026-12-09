@@ -946,8 +946,9 @@ async function addEntity(zoneKind) {
 // В EDIT редактируются каналы, сабгруппы, AUX и FX — у всех есть слоты.
 // Мастер пока не включён: у него другая модель параметров.
 const EDIT_SOURCES = () => [
-  ...session.strips, ...session.buses, ...session.auxes, ...session.fx
-];  // мастер — отдельная правая колонка EDIT, не в полосе выбора
+  ...session.strips, ...session.buses, ...session.auxes, ...session.fx,
+  ...(session.master ? [session.master] : [])
+];  // мастер в конце: его тоже можно выбрать и править в EDIT
 
 /* Тип сущности для /api/slot/* — определяется по принадлежности к списку. */
 function kindOf(item) {

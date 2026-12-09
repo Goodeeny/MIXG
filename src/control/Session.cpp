@@ -496,6 +496,8 @@ void Session::stopControlLoop() {
 }
 
 void Session::pushSpectrum(Plan& p, int frames) noexcept {
+    // Нет подписчиков спектра (UI/вкладка не открыты) — не копим вообще.
+    if (spectrumSubs_.load(std::memory_order_relaxed) <= 0) return;
     if (!spectrum_.ready() || !p.masterL || !p.masterR || frames <= 0) return;
     // Моно-сумма мастер-выхода: RTA по центру панорамы.
     const int n = frames > kMaxBlock ? kMaxBlock : frames;
@@ -611,9 +613,16 @@ void Session::controlLoop() {
             recompileLocked(err);
         }
         deferred_.collect();
-        // FFT — вне RT: блок был положен в кольцо RT-потоком.
-        spectrum_.master().update();
-        spectrum_.tap().update();
+        // FFT — вне RT, и ТОЛЬКО когда есть подписчик спектра, не чаще ~20 Гц.
+        // Раньше считали ~500 Гц постоянно (каждый цикл) — зря грузили CPU.
+        if (spectrumSubs_.load(std::memory_order_relaxed) > 0) {
+            const auto now = std::chrono::steady_clock::now();
+            if (now - lastFft_ >= std::chrono::milliseconds(50)) {
+                lastFft_ = now;
+                spectrum_.master().update();
+                spectrum_.tap().update();
+            }
+        }
         std::this_thread::sleep_for(2ms);
     }
 }

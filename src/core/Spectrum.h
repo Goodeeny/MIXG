@@ -19,7 +19,7 @@
 namespace mixg {
 
 // Точек в одном снимке (лог-шкала 20 Гц…20 кГц).
-constexpr int kSpectrumBins = 128;
+constexpr int kSpectrumBins = 256;
 
 // Один канал анализа: кольцо + FFT + снимок.
 class SpectrumTap final {

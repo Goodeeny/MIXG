@@ -615,7 +615,8 @@ function renderPanner(b, value, onChange) {
   });
   // Двойной клик — центр. Значение ОБЯЗАТЕЛЬНО уходит в движок, иначе
   // кнопка сбрасывалась только на экране, а в сессии оставался старый pan.
-  cv.addEventListener('dblclick', () => {
+  cv.addEventListener('dblclick', (e) => {
+    e.stopPropagation();   // не даём двойному клику дойти до стрипа (иначе открывался EDIT)
     pan = 0;
     draw();
     if (onChange) onChange(0);
@@ -663,7 +664,7 @@ function renderPanLine(b, value, onChange) {
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onUp);
   });
-  w.addEventListener('dblclick', () => { pan = 0; layout(); if (onChange) onChange(0); });
+  w.addEventListener('dblclick', (e) => { e.stopPropagation(); pan = 0; layout(); if (onChange) onChange(0); });
   return w;
 }
 
@@ -819,16 +820,18 @@ export function renderZone(screen, zone, items, template, makeCtx, opts = {}) {
     if (opts.selectedRef === ref) s.classList.add('selected');
     if (opts.onSelect) {
       s.addEventListener('pointerdown', e => {
-        // Не мешаем тянуть фейдер/крутить ручки внутри полосы.
-        if (e.target.closest('.resize-handle, input, canvas')) return;
+        // Не мешаем тянуть фейдер/крутить ручки/панораму внутри полосы.
+        if (e.target.closest('.resize-handle, input, canvas, .panner-cv, .pan-line')) return;
         opts.onSelect(ref, item, zone.kind);
       });
     }
     if (opts.onOpen) {
       s.addEventListener('dblclick', e => {
         // Паннер сам обрабатывает dblclick (сброс в центр) — не мешаем.
-        // Прочие canvas (кнобы) и остальное — открывают EDIT.
-        if (e.target.closest('.resize-handle, input, .panner-knob')) return;
+        // Пропускаем всю зону панорамы (кноб/линия/обёртка), а не только
+        // canvas: двойной клик по SVG-корпусу или рамке тоже не должен
+        // открывать EDIT.
+        if (e.target.closest('.resize-handle, input, .panner-cv, .panner-knob, .panner-fill, .pan-line')) return;
         opts.onOpen(ref, item, zone.kind);
       });
     }

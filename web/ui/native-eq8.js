@@ -155,6 +155,10 @@ export function renderEq8({ params, setParam, onBypass, bypass, kind, ch, slotId
   card.append(panel);
 
   let sel = 0;               // 0..7 или 'dyn'
+  // Реестр кнобов панели: idx параметра → кноб. Нужен, чтобы при перетаскивании
+  // точки на графике кноб в панели двигался СИНХРОННО (а не только после
+  // перерисовки панели на следующем касании).
+  const panelKnobs = new Map();
   let grDb = 0;              // current GR динамической полосы
   let stopMeters = null;
   let stopRta = null;        // спектр мастер-выхода
@@ -376,6 +380,7 @@ export function renderEq8({ params, setParam, onBypass, bypass, kind, ch, slotId
   // --- панель выбранной полосы ---
   const renderPanel = () => {
     panel.innerHTML = '';
+    panelKnobs.clear();
     const isDyn = sel === 'dyn';
     const base = isDyn ? DYN : sel * STRIDE;
 
@@ -474,6 +479,7 @@ export function renderEq8({ params, setParam, onBypass, bypass, kind, ch, slotId
         onChange: (x) => { coalesce(idx, x); params[idx].value = x; redraw(); }
       });
       if (noGain) { k.style.opacity = '0.35'; k.style.pointerEvents = 'none'; }
+      panelKnobs.set(idx, k);
       row.appendChild(k);
       return k;
     };
@@ -564,7 +570,13 @@ export function renderEq8({ params, setParam, onBypass, bypass, kind, ch, slotId
     const value = v(base + F_.Q) || p.def || 1;
     return { id, min: p.min ?? 0.05, max: p.max ?? 20, value };
   };
-  const commit = (idx, value) => { coalesce(idx, value); if (params[idx]) params[idx].value = value; };
+  const commit = (idx, value) => {
+    coalesce(idx, value);
+    if (params[idx]) params[idx].value = value;
+    // Синхронно двигаем кноб панели (перетаскивание точки / pinch / колесо).
+    const k = panelKnobs.get(idx);
+    if (k && k.setValue) k.setValue(value);
+  };
 
   const detachGestures = attachEqGestures(cv, {
     hit: (px, py, radius) => {

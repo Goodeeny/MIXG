@@ -43,7 +43,12 @@ export function renderLspEq({ params, setParam, onBypass, bypass, kind, ch, slot
     const wait = Math.max(0, 40 - (performance.now() - plotKickLast));
     plotKickTimer = setTimeout(() => { plotKickTimer = 0; plotKickLast = performance.now(); refreshPlotOnce(); }, wait);
   };
-  const setP = (i, v) => { setParam(i, v); if (params[i]) params[i].value = v; kickPlot(); };
+  const setP = (i, v) => {
+    setParam(i, v);
+    if (params[i]) params[i].value = v;
+    const k = posKnobs.get(i); if (k && k.setValue) k.setValue(v);
+    kickPlot();
+  };
 
   const card = el('div', 'slot-card lsp-card lsp-eq' + (bypass ? ' bypassed' : ''));
 
@@ -85,6 +90,8 @@ export function renderLspEq({ params, setParam, onBypass, bypass, kind, ch, slot
   card.append(panel);
 
   let selBand = 0;
+  // Реестр кнобов панели: индекс параметра → кноб (синхронная перетаскивании).
+  const posKnobs = new Map();
   let plotData = [];
   let rta = null;
   primeSampleRate();   // SR для формы полос (RBJ/APO)
@@ -286,6 +293,7 @@ export function renderLspEq({ params, setParam, onBypass, bypass, kind, ch, slot
   // --- панель выделенной полосы ---
   const renderPanel = () => {
     panel.innerHTML = '';
+    posKnobs.clear();
     const b = selBand;
     const ty = Math.round(val(idx(b, FIELD.TYPE)));
     const on = ty !== 0;
@@ -324,12 +332,14 @@ export function renderLspEq({ params, setParam, onBypass, bypass, kind, ch, slot
     const mk = (field, lbl) => {
       const i = idx(b, field);
       const p = params[i] || { min: 0, max: 1, def: 0 };
-      return makeKnob({
+      const k = makeKnob({
         min: p.min, max: p.max, value: val(i),
         label: lbl, unit: field === FIELD.FREQ ? 'Hz' : field === FIELD.GAIN ? 'dB' : '',
         log: field !== FIELD.GAIN, size: KNOB_SIZE, hint: p.desc || '',
         onChange: (v) => { setP(i, v); drawPlot(); },
       });
+      posKnobs.set(i, k);
+      return k;
     };
     row.append(mk(FIELD.FREQ, 'Freq'), mk(FIELD.GAIN, 'Gain'), mk(FIELD.Q, 'Q'));
     panel.append(group);

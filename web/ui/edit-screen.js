@@ -693,8 +693,10 @@ export function renderEditScreen({
   leftCol.appendChild(leftStrip);
 
   // ---- ПРАВЫЙ стрип: мастер ----
+  // Если активный элемент САМ мастер — не дублируем его в правой колонке
+  // (двойной клик по мастеру в MIX открывает EDIT с мастером как полосой).
   const masterItem = session.master;
-  if (masterItem) {
+  if (masterItem && item !== masterItem) {
     const mtpl = templateFor(templateScreen || screen, 'master');
     const rightStrip = el('div', 'edit-strip');
     rightStrip.appendChild(renderStrip(screen, mtpl, makeCtx(masterItem, 'master')));
@@ -846,8 +848,11 @@ export function renderEditScreen({
   center.append(tabs, pane);
 
   // ---- лента выбора каналов/шин/AUX/FX (скроллится) ----
+  // Мастер (последний в items) в ленте не показываем: он — правая колонка
+  // (или большой стрип, когда выбран). В списке он нужен лишь как activeIndex.
   const strip = el('div', 'edit-ribbon');
   items.forEach((it, i) => {
+    if (it === session.master) return;
     const mini = el('div', 'edit-mini' + (i === activeIndex ? ' on' : ''));
     mini.style.setProperty('--fc', `var(${it.color})`);
     mini.append(

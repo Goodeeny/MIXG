@@ -89,7 +89,7 @@ function magDb(c, sr, f) {
  */
 export function renderEq8({ params, setParam, onBypass, bypass, kind, ch, slotIdx, host,
                           sc = null, scSources = null, onSidechain = null }) {
-  const v = (i) => params[i]?.value ?? 0;
+  const v = (i) => { const p = params[i]; return p ? (Number.isFinite(p.value) ? p.value : (p.def ?? 0)) : 0; };
   const prm = (i) => params[i] || { min: 0, max: 1, def: 0, value: 0 };
   // Первый допустимый источник ключа (не сам канал). -1 — нет вариантов.
   const pickDefaultSource = () => {
@@ -411,7 +411,7 @@ export function renderEq8({ params, setParam, onBypass, bypass, kind, ch, slotId
     onCb.checked = v(dynIdx) !== 0;
     onCb.addEventListener('change', () => {
       const onNow = onCb.checked ? 1 : 0;
-      coalesce(dynIdx, onNow); params[dynIdx].value = onNow; redraw();
+      coalesce(dynIdx, onNow); if (params[dynIdx]) params[dynIdx].value = onNow; redraw();
       // Динамическая полоса включена → включаем сайдчейн (если есть источник).
       if (isDyn && onSidechain) {
         if (onNow) {
@@ -438,7 +438,7 @@ export function renderEq8({ params, setParam, onBypass, bypass, kind, ch, slotId
       dtySel.value = String(v(DYN + D.TYPE)|0);
       dtySel.addEventListener('change', () => {
         coalesce(DYN + D.TYPE, Number(dtySel.value));
-        params[DYN + D.TYPE].value = Number(dtySel.value);
+        if (params[DYN + D.TYPE]) params[DYN + D.TYPE].value = Number(dtySel.value);
         redraw();
       });
       top.append(dtySel);
@@ -449,7 +449,7 @@ export function renderEq8({ params, setParam, onBypass, bypass, kind, ch, slotId
     tySel.value = String(tyVal);
     tySel.disabled = isDyn;
     if (!isDyn) top.append(tySel);
-    tySel.addEventListener('change', () => { coalesce(base + B.TYPE, Number(tySel.value)); params[base + B.TYPE].value = Number(tySel.value); renderPanel(); redraw(); });
+    tySel.addEventListener('change', () => { coalesce(base + B.TYPE, Number(tySel.value)); if (params[base + B.TYPE]) params[base + B.TYPE].value = Number(tySel.value); renderPanel(); redraw(); });
 
     // Порядок (только cut)
     if (!isDyn && (tyVal === 3 || tyVal === 4)) {
@@ -458,7 +458,7 @@ export function renderEq8({ params, setParam, onBypass, bypass, kind, ch, slotId
       [[0,'12 dB/oct'],[1,'18 dB/oct'],[2,'24 dB/oct']].forEach(([o, n]) => {
         const op = el('option', null, n); op.value = String(o); ordSel.appendChild(op); });
       ordSel.value = String(v(base + B.ORDER)|0);
-      ordSel.addEventListener('change', () => { coalesce(base + B.ORDER, Number(ordSel.value)); params[base + B.ORDER].value = Number(ordSel.value); redraw(); });
+      ordSel.addEventListener('change', () => { coalesce(base + B.ORDER, Number(ordSel.value)); if (params[base + B.ORDER]) params[base + B.ORDER].value = Number(ordSel.value); redraw(); });
       top.append(ordSel);
     }
     panel.append(top);
@@ -476,7 +476,7 @@ export function renderEq8({ params, setParam, onBypass, bypass, kind, ch, slotId
       const k = makeKnob({
         min: p.min, max: p.max, value: v(idx), label, unit: p.unit || '',
         log: !!p.log, size: KNOB_SIZE,
-        onChange: (x) => { coalesce(idx, x); params[idx].value = x; redraw(); }
+        onChange: (x) => { coalesce(idx, x); if (params[idx]) params[idx].value = x; redraw(); }
       });
       if (noGain) { k.style.opacity = '0.35'; k.style.pointerEvents = 'none'; }
       panelKnobs.set(idx, k);

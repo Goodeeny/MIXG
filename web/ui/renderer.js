@@ -277,8 +277,8 @@ function renderFader(b, value, onChange) {
     // Круглая ручка — КВАДРАТ, вписан по МИНИМАЛЬНОЙ стороне блока
     // (высота и ширина), чтобы не искажаться в эллипс при ресайзе.
     const capH = plate
-      ? Math.min(48, H * 0.09)
-      : Math.max(18, Math.min(52, H * 0.2, W));
+      ? Math.max(20, Math.min(56, H * 0.11))
+      : Math.max(22, Math.min(64, H * 0.22, W * 0.95));
     const usable = H - 2 * pad;
     const pos = faderDbToPos(v);
     const frac = 1 - pos;           // 0 сверху (макс) … 1 снизу (тишина)

@@ -625,6 +625,9 @@ export function renderEditScreen({
   const item = items[activeIndex] || items[0] || { name: '—' };
   // Тип сущности для CFG: канал/сабгруппа/AUX/FX определяет набор полей.
   const itemKind = cfgKindOf ? cfgKindOf(item) : 'strip';
+  // Id для API слотов: у мастера своего id нет — всегда 0 (иначе ch=undefined →
+  // /api/slot/* возвращает пусто: нет ни параметров, ни полос АЧХ).
+  const chId = (item && item.id != null) ? item.id : 0;
 
   // ---- каркас: [левый стрип] [центр: вкладки+панель+селектор] [мастер] ----
   const leftCol = el('div', 'edit-col-left');
@@ -723,7 +726,7 @@ export function renderEditScreen({
           holder.innerHTML = '';
           const card = renderAmpForge({ params: list || [], setParam,
             onBypass: onSlotToggleBypass ? on => onSlotToggleBypass(slotIdx, on) : null,
-            bypass: !!slot.bypass, kind: kindCode, ch: item.id, slotIdx, host: holder });
+            bypass: !!slot.bypass, kind: kindCode, ch: chId, slotIdx, host: holder });
           holder.appendChild(card);
         }).catch(() => { holder.innerHTML = ''; });
       } else {
@@ -771,7 +774,7 @@ export function renderEditScreen({
                          : renderLsp;
             holder.appendChild(render({ params, setParam,
               onBypass: onSlotToggleBypass ? on => onSlotToggleBypass(slotIdx, on) : null,
-              bypass: !!slot.bypass, kind: kindCode, ch: item.id, slotIdx, host: holder,
+              bypass: !!slot.bypass, kind: kindCode, ch: chId, slotIdx, host: holder,
               label: labels[slot.type] || 'LSP', type: slot.type }));
             // Сайдчейн-источник для детекторных LSP-ядер (комп, MB-комп).
             if (scSources && onSidechain && (slot.type === 'lspcomp' || slot.type === 'lspmbcomp')) {
@@ -794,7 +797,7 @@ export function renderEditScreen({
             holder.innerHTML = '';
             const params = (list || []).map(p => ({ ...p, value: p.value ?? p.def }));
             const common = { params, setParam, onBypass: bypassArg, bypass: !!slot.bypass,
-                             kind: itemKind, ch: item.id, slotIdx, host: holder, label: dfLabels[slot.type] };
+                             kind: itemKind, ch: chId, slotIdx, host: holder, label: dfLabels[slot.type] };
             holder.appendChild(slot.type === 'dfhall' ? renderDragonfly(common) : renderDragonflyGeneric(common));
           })
           .catch(() => { holder.innerHTML = ''; holder.appendChild(simpleNative()); });
@@ -813,14 +816,14 @@ export function renderEditScreen({
             let card;
             if (slot.type === 'eq8') {
               card = renderEq8({ params, setParam, onBypass: bypassArg,
-                  bypass: !!slot.bypass, kind: kindCode, ch: item.id, slotIdx, host: holder,
+                  bypass: !!slot.bypass, kind: kindCode, ch: chId, slotIdx, host: holder,
                   sc: slot.sc, scSources, onSidechain });
             } else if (slot.type === 'ampforge') {
               card = renderAmpForge({ params, setParam, onBypass: bypassArg,
-                  bypass: !!slot.bypass, kind: kindCode, ch: item.id, slotIdx, host: holder });
+                  bypass: !!slot.bypass, kind: kindCode, ch: chId, slotIdx, host: holder });
             } else {
               card = renderGate({ params, setParam, onBypass: bypassArg,
-                  bypass: !!slot.bypass, kind: kindCode, ch: item.id, slotIdx, host: holder });
+                  bypass: !!slot.bypass, kind: kindCode, ch: chId, slotIdx, host: holder });
             }
             holder.appendChild(card);
             // Сайдчейн — для детекторных ядер (gate/comp/MB-комп). У eq8

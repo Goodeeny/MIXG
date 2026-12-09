@@ -81,9 +81,12 @@ int Plan::run(const float* const* in, int numIn,
     }
 
     // Шины — в топологическом порядке (дети раньше родителей).
+    // Обрабатываем ВСЕ шины (и тап спектра для них), даже если шина не
+    // выведена в мастер (mainOn=false): вывод в мастер/другую шину внутри
+    // runBus управляется тем же флагом. Иначе RTA шины, не идущей в мастер,
+    // был бы пустым.
     for (const int id : busOrder) {
         BusNodeState& b = buses[static_cast<size_t>(id)];
-        if (!b.mainOn.load(std::memory_order_relaxed)) continue;
         float* destL = nullptr;
         float* destR = nullptr;
         detail::busDestination(*this, id, &destL, &destR);

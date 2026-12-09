@@ -67,7 +67,7 @@ function table(headRow, bodyRows) {
  * }
  * @param {string} opts.tab  'in'|'buses'|'out'
  */
-export function renderRouting({ data, handlers = {}, tab = 'in' }) {
+export function renderRouting({ data, handlers = {}, tab = 'in', hideBuses = false }) {
   const root = el('div', 'routing-screen');
   const d = data || {};
   const chans = d.channels || [];
@@ -80,7 +80,8 @@ export function renderRouting({ data, handlers = {}, tab = 'in' }) {
   // ---- подвкладки ----
   const tabs = el('div', 'patch-tabs');
   const panes = {};   // k → pane-элемент; заполняется при создании панелей ниже
-  [['in', 'IN'], ['buses', 'BUSES'], ['out', 'OUT']].forEach(([k, lbl]) => {
+  const TAB_DEFS = hideBuses ? [['in', 'IN'], ['out', 'OUT']] : [['in', 'IN'], ['buses', 'BUSES'], ['out', 'OUT']];
+  TAB_DEFS.forEach(([k, lbl]) => {
     const b = el('button', 'patch-tab' + (k === tab ? ' active' : ''), lbl);
     b.dataset.pt = k;
     b.addEventListener('click', () => {
@@ -96,12 +97,10 @@ export function renderRouting({ data, handlers = {}, tab = 'in' }) {
   inPane.style.display = tab === 'in' ? 'block' : 'none';
   {
     const bar = el('div', 'patch-bar');
-    const add = el('button', 'patch-add', '+ Канал');
-    add.addEventListener('click', () => handlers.onAddChannel?.());
-    bar.append(add, el('span', 'patch-hint', `${nIn} вх. × ${chans.length} кан.`));
+    bar.append(el('span', 'patch-hint', `${nIn} вх. × ${chans.length} кан.`));
     inPane.appendChild(bar);
-    if (!chans.length) inPane.appendChild(el('div', 'patch-empty', 'Нет каналов — нажмите + Канал.'));
-    else {
+    {
+      // Все входы карты видны всегда (строки). Колонки — созданные каналы.
       const hr = el('tr');
       hr.appendChild(el('th', 'rowlbl', 'IN \\ CH'));
       chans.forEach(c => {
@@ -117,38 +116,32 @@ export function renderRouting({ data, handlers = {}, tab = 'in' }) {
         tr.appendChild(el('td', 'rowlbl', 'In ' + (i + 1)));
         chans.forEach(c => {
           const td = el('td');
-          // стерео-канал занимает два входа: input и input+1
           const onMain = c.input === i;
           const onPair = !!c.stereo && c.input >= 0 && c.input + 1 === i;
           const on = onMain || onPair;
           td.appendChild(xpt(on, `In ${i + 1} → ${c.name || ('CH ' + (c.id + 1))}`,
-            () => {
-              // зоната клетка → снять вход; свободная → сделать её основным входом
-              handlers.onPatchInput?.(c.id, on ? -1 : i);
-            }));
+            () => handlers.onPatchInput?.(c.id, on ? -1 : i)));
           tr.appendChild(td);
         });
         rows.push(tr);
       }
       inPane.appendChild(table(hr, rows));
+      if (!chans.length) inPane.appendChild(el('div', 'patch-empty', 'Каналов нет — создайте в «+CHANNEL» вверху, затем поставьте кросс-поинт.'));
     }
   }
 
-  // ---- BUSES ----
-  const busPane = el('div', 'patch-pane');
+  // ---- BUSES (скрывается в Settings→ROUTING через hideBuses) ----
+  let busPane = null;
+  if (!hideBuses) {
+  busPane = el('div', 'patch-pane');
   panes.buses = busPane;
   busPane.style.display = tab === 'buses' ? 'block' : 'none';
   {
     const bar = el('div', 'patch-bar');
-    const mk = (label, fn) => { const b = el('button', 'patch-add', label); b.addEventListener('click', fn); return b; };
-    bar.append(
-      mk('+ Сабгруппа', () => handlers.onAddBus?.()),
-      mk('+ FX', () => handlers.onAddFx?.()),
-      el('span', 'patch-hint', `${chans.length} канала × ${buses.length} сабгрупп`)
-    );
+    bar.append(el('span', 'patch-hint', `${chans.length} канала × ${buses.length} сабгрупп`));
     busPane.appendChild(bar);
 
-    if (!buses.length) busPane.appendChild(el('div', 'patch-empty', 'Нет сабгрупп — нажмите + Сабгруппа.'));
+    if (!buses.length) busPane.appendChild(el('div', 'patch-empty', 'Нет сабгрупп — создайте в «+SUBGROUP» вверху.'));
     else {
       const hr = el('tr');
       hr.appendChild(el('th', 'rowlbl', 'CH \\ BUS'));
@@ -226,6 +219,7 @@ export function renderRouting({ data, handlers = {}, tab = 'in' }) {
     }
     busPane.appendChild(sends);
   }
+  }
 
   // ---- OUT ----
   const outPane = el('div', 'patch-pane');
@@ -239,13 +233,12 @@ export function renderRouting({ data, handlers = {}, tab = 'in' }) {
       handlers.onRefresh?.();
     });
     bar.append(p11, el('span', 'patch-hint', `${outs.length} вых. × источники`));
-    const addAux = el('button', 'patch-add', '+ AUX');
-    addAux.addEventListener('click', () => handlers.onAddAux?.());
-    bar.append(addAux);
     outPane.appendChild(bar);
 
-    if (!outs.length) outPane.appendChild(el('div', 'patch-empty', 'Нет выходов.'));
-    else {
+    if (!outs.length) {
+      outPane.appendChild(el('div', 'patch-empty',
+        'Нет выходов у устройства.'));
+    } else {
       const hr = el('tr');
       hr.appendChild(el('th', 'rowlbl', 'SRC \\ OUT'));
       outs.forEach(o => hr.appendChild(colHead('OUT ' + (o.id + 1), 'phys ' + ((o.phys ?? o.id) + 1))));
@@ -272,6 +265,8 @@ export function renderRouting({ data, handlers = {}, tab = 'in' }) {
     }
   }
 
-  root.append(tabs, inPane, busPane, outPane);
+  root.append(tabs, inPane);
+  if (busPane) root.append(busPane);
+  root.append(outPane);
   return root;
 }

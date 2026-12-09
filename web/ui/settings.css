@@ -108,3 +108,54 @@
 .st-act.danger:hover { background: #3a1c20; border-color: #c62828; }
 
 .st-foot { height: 10px; }
+
+/* ===== Встроенный экран SETTINGS (CFG/ROUTING/AUDIO/SCENE) ===== */
+.settings-screen { height:100%; overflow:auto; padding:14px 18px; box-sizing:border-box; }
+.subtop-tab {
+  font:700 14px 'Segoe UI'; letter-spacing:.05em; text-transform:uppercase;
+  height:calc(var(--u)*1.9); padding:0 18px; border-radius:calc(var(--u)*0.35);
+  cursor:pointer; color:var(--dim); background:var(--panel2,#1a1e26);
+  border:1px solid var(--edge,#2a3442);
+}
+.subtop-tab:hover { color:var(--txt); }
+.subtop-tab.active { color:#04222e; background:linear-gradient(180deg,#4fc3f7,#0288d1); border-color:#81d4fa; }
+.subtop-back { margin-left:auto; color:#ffb0b0; border-color:#6e3438; }
+
+/* CFG: 4 колонки */
+.set-cfg { display:grid; grid-template-columns:repeat(4,1fr); gap:14px; align-items:start; }
+.set-cfg-col { display:flex; flex-direction:column; gap:8px; min-width:0; }
+.set-cfg-add { width:100%; }
+.set-cfg-list { display:flex; flex-direction:column; gap:4px; max-height:70vh; overflow:auto; }
+.set-cfg-item {
+  display:flex; align-items:center; justify-content:space-between; gap:6px;
+  font:600 13px 'Segoe UI'; color:var(--txt); padding:8px 10px; cursor:pointer;
+  background:var(--panel,#1c1e24); border:1px solid var(--edge,#2a3442);
+  border-left:3px solid var(--fc,#4fc3f7); border-radius:6px;
+}
+.set-cfg-item:hover { border-color:var(--edgeHi,#414755); }
+.set-cfg-del { background:none; border:none; color:#ff8a8a; font:700 16px 'Segoe UI'; cursor:pointer; padding:0 4px; }
+.set-cfg-empty { color:var(--faint); font:12px 'Segoe UI'; padding:4px; }
+
+/* ROUTING: In | Out */
+.set-rt-cols { display:grid; grid-template-columns:1fr 1fr; gap:18px; align-items:start; }
+.set-rt-box { min-width:0; overflow:auto; }
+.patch-table { border-collapse:collapse; }
+.patch-colh { font:600 11px 'Segoe UI'; color:var(--dim); padding:2px 4px; white-space:nowrap; }
+
+/* AUDIO/SCENE reuse st-* из settings.css */
+.set-audio { max-width:640px; display:flex; flex-direction:column; gap:10px; }
+.set-scene { max-width:760px; display:flex; flex-direction:column; gap:10px; }
+
+/* ===== SETTINGS → THEME: карточки тем ===== */
+.set-theme-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:14px}
+.set-theme-card{display:flex;flex-direction:column;align-items:flex-start;gap:6px;
+  padding:14px 16px;border-radius:12px;cursor:pointer;text-align:left;
+  background:var(--panel,#1c1e24);border:1px solid var(--edge,#2a3442);color:var(--txt)}
+.set-theme-card:hover{border-color:var(--edgeHi,#414755)}
+.set-theme-card.on{border-color:var(--info,#4fc3f7);box-shadow:0 0 0 2px color-mix(in srgb,var(--info) 35%,transparent)}
+.set-theme-swatch{width:100%;height:44px;border-radius:8px;background:var(--sw-bg,#14161a);
+  border:1px solid var(--edge,#2a3442);position:relative;overflow:hidden}
+.set-theme-swatch::after{content:'';position:absolute;left:10px;top:10px;width:36px;height:24px;border-radius:5px;
+  background:var(--sw-a,#4fc3f7)}
+.set-theme-name{font:700 14px 'Segoe UI';color:var(--txt)}
+.set-theme-desc{font:500 12px 'Segoe UI';color:var(--faint)}

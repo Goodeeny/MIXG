@@ -28,7 +28,7 @@
 /* Версия КОДОВЫХ шаблонов. Повышайте при изменении геометрии шаблонов
    (channel/subgroup/aux/fx/master): сохранённые сессии со старой версией
    получат новые шаблоны из кода, а пользовательские зоны/правки сохранятся. */
-export const TEMPLATES_REV = 18;
+export const TEMPLATES_REV = 19;
 export const BLOCK_KINDS = {
   knob:   { label: 'Кноб',      component: 'knob',   minW: 2, minH: 4 },
   fader:  { label: 'Фейдер',    component: 'fader',  minW: 2, minH: 8 },
@@ -365,7 +365,7 @@ export function channelTemplate() {
     makeBlock('meter', { x: 1.5, y: 8.8, w: 0.34, h: 20, props: { fill: true, body: true },
                          bind: { target: 'channel', param: 'meter' } }),
     makeBlock('scale', { x: 1.95, y: 8.8, w: 1.05, h: 20, props: { body: true } }),
-    makeBlock('fader', { x: 3.0, y: 8.8, w: 2.6, h: 20, props: { body: true, neutral: true, plate: true },
+    makeBlock('fader', { x: 3.0, y: 8.8, w: 2.6, h: 20, props: { body: true },
                          bind: { target: 'channel', param: 'faderDb' } }),
     makeBlock('button', { x: 1.24, y: 0, w: 3.62, h: 1.6, offset: 2.8, anchor: 'bottom',
       props: { text: 'MUTE', style: 'mute' },
@@ -388,7 +388,7 @@ export function subgroupTemplate() {
     makeBlock('meter', { x: 1.75, y: 8.8, w: 0.34, h: 20, props: { fill: true, chan: 'R', body: true },
                          bind: { target: 'bus', param: 'meter' } }),
     makeBlock('scale', { x: 2.15, y: 8.8, w: 0.85, h: 20, props: { body: true } }),
-    makeBlock('fader', { x: 3.0, y: 8.8, w: 2.6, h: 20, props: { body: true, neutral: true, plate: true },
+    makeBlock('fader', { x: 3.0, y: 8.8, w: 2.6, h: 20, props: { body: true },
                          bind: { target: 'bus', param: 'faderDb' } }),
     makeBlock('button', { x: 1.24, y: 0, w: 3.62, h: 1.6, offset: 2.8, anchor: 'bottom',
       props: { text: 'MUTE', style: 'mute' }, bind: { target: 'bus', param: 'mute' } }),
@@ -408,7 +408,7 @@ export function auxTemplate() {
     makeBlock('meter', { x: 1.75, y: 8.8, w: 0.34, h: 20, props: { fill: true, chan: 'R', body: true },
                          bind: { target: 'aux', param: 'meter' } }),
     makeBlock('scale', { x: 2.15, y: 8.8, w: 0.85, h: 20, props: { body: true } }),
-    makeBlock('fader', { x: 3.0, y: 8.8, w: 2.6, h: 20, props: { body: true, neutral: true, plate: true },
+    makeBlock('fader', { x: 3.0, y: 8.8, w: 2.6, h: 20, props: { body: true },
                          bind: { target: 'aux', param: 'faderDb' } }),
     makeBlock('button', { x: 1.24, y: 0, w: 3.62, h: 1.6, offset: 2.8, anchor: 'bottom',
                           props: { text: 'MUTE', style: 'mute' },
@@ -429,7 +429,7 @@ export function fxTemplate() {
     makeBlock('meter', { x: 1.5, y: 8.8, w: 0.34, h: 20, props: { fill: true, body: true },
                          bind: { target: 'fx', param: 'meter' } }),
     makeBlock('scale', { x: 1.95, y: 8.8, w: 1.05, h: 20, props: { body: true } }),
-    makeBlock('fader', { x: 3.0, y: 8.8, w: 2.6, h: 20, props: { body: true, neutral: true, plate: true },
+    makeBlock('fader', { x: 3.0, y: 8.8, w: 2.6, h: 20, props: { body: true },
                          bind: { target: 'fx', param: 'faderDb' } }),
     makeBlock('button', { x: 1.24, y: 0, w: 3.62, h: 1.6, offset: 2.8, anchor: 'bottom',
                           props: { text: 'MUTE', style: 'mute' },
@@ -451,7 +451,7 @@ export function masterTemplate() {
     makeBlock('meter', { x: 1.62, y: 8.8, w: 0.34, h: 20, props: { fill: true, chan: 'R', body: true },
                          bind: { target: 'master', param: 'meter' } }),
     makeBlock('scale', { x: 2.95, y: 8.8, w: 0.75, h: 20, props: { body: true } }),
-    makeBlock('fader', { x: 3.75, y: 8.8, w: 2.0, h: 20, props: { body: true, neutral: true, plate: true },
+    makeBlock('fader', { x: 3.75, y: 8.8, w: 2.0, h: 20, props: { body: true },
                          bind: { target: 'master', param: 'faderDb' } }),
     makeBlock('button', { x: 0.3 * s, y: 0, w: 4.4 * s, h: 1.6, offset: 2.8, anchor: 'bottom',
       props: { text: 'MUTE', style: 'mute' }, bind: { target: 'master', param: 'mute' } }),

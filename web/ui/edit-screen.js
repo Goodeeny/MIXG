@@ -13,7 +13,7 @@
      СЛОТn  — плагин слота; пустой слот → «выбрать плагин» + «Пропустить»
    ========================================================================== */
 
-import { renderStrip, renderBlock, drawKnob } from './renderer.js';
+import { renderStrip } from './renderer.js';
 import { templateFor } from './layout-model.js';
 import { renderEq8 } from './native-eq8.js';
 import { renderGate } from './native-gate.js';
@@ -33,8 +33,6 @@ const el = (tag, cls, html) => {
   return e;
 };
 
-const cssColor = (name) => getComputedStyle(document.documentElement)
-  .getPropertyValue(name).trim() || '#4fc3f7';
 
 /* ---------- Нативные ядра: фиксированный UI (решение A) ---------- */
 const NATIVE_UI = {
@@ -128,25 +126,15 @@ function buildClapControl(p, onParam) {
     return { el: sel, val };
   }
 
-  // stepper и slider — числовой ввод/ползунок.
-  const range = el('input', 'clap-range');
-  range.type = 'range';
-  range.min = String(p.min); range.max = String(p.max);
-  range.step = (type === 'stepper')
-    ? '1'
-    : String((p.max - p.min) / 1000 || 0.001);
-  range.value = String(p.value);
-
-  const committed = () => {
-    const v = Number(range.value);
-    val.textContent = fmtParam(v);
-    onParam?.(v);
-  };
+  // stepper и slider — единый кноп (makeKnob), как во всех панелях.
+  // label не дублируем — имя уже в .clap-name строки.
+  const knob = makeKnob({
+    min: p.min, max: p.max, value: p.value, log: false, size: KNOB_SIZE,
+    label: '', unit: '', hint: p.name || '',
+    onChange: (v) => onParam?.(v),
+  });
   val.textContent = fmtParam(p.value);
-  range.addEventListener('input', () => { val.textContent = fmtParam(Number(range.value)); });
-  range.addEventListener('change', committed);
-  range.addEventListener('dblclick', () => { range.value = String(p.def); committed(); });
-  return { el: range, val };
+  return { el: knob, val };
 }
 
 /* ---------- Карточка CLAP-плагина ----------
@@ -246,58 +234,14 @@ function nativePluginCard(type, { slot, onParam, onBypass } = {}) {
     // pin — явный индекс параметра в дескрипторе (если ручки не совпадают
     // с порядком параметров, напр. AmpForge). Иначе — позиция в гриде.
     const paramIdx = (pin !== undefined && pin !== null) ? pin : i;
-    const w = el('div', 'mini-knob');
-    const cv = el('canvas', 'mini-knob-cv');
-    const lab = el('div', 'mini-knob-lab', name);
-    const val = el('div', 'mini-knob-val');
-    w.append(cv, lab, val);
-    grid.appendChild(w);
-
-    const toNorm = x => log
-      ? Math.log(Math.max(min, x) / min) / Math.log(max / min)
-      : (x - min) / (max - min);
-    const fromNorm = n => log
-      ? min * Math.pow(max / min, n)
-      : min + n * (max - min);
-
     // Реальное значение из модели, иначе — дефолт макета.
-    let cur = values[paramIdx] !== undefined ? values[paramIdx] : def;
-    const paint = () => {
-      drawKnob(cv, { size: 64, n: Math.max(0, Math.min(1, toNorm(cur))),
-                     color: cssColor('--a2') });
-      val.textContent = Math.abs(cur) >= 100 ? cur.toFixed(0) : cur.toFixed(1);
-    };
-    requestAnimationFrame(paint);
-
-    if (!onParam) return;      // только просмотр
-
-    const cvWrap = cv;
-    cvWrap.style.cursor = 'ns-resize';
-    cvWrap.style.touchAction = 'none';
-    let dragStart = null;
-    const onMove = (e) => {
-      if (!dragStart || (dragStart.id !== undefined && e.pointerId !== undefined && e.pointerId !== dragStart.id)) return;
-      // 200 px по вертикали = вся шкала; Shift — точная подстройка.
-      const scale = e.shiftKey ? 1000 : 200;
-      const n = Math.max(0, Math.min(1, dragStart.norm + (dragStart.y - e.clientY) / scale));
-      cur = fromNorm(n);
-      paint();
-      onParam(paramIdx, cur);
-    };
-    const onUp = () => {
-      if (!dragStart) return; dragStart = null;
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
-      window.removeEventListener('pointercancel', onUp);
-    };
-    cvWrap.addEventListener('pointerdown', e => {
-      if (e.button !== 0 && e.button !== undefined) return;
-      e.preventDefault();
-      dragStart = { y: e.clientY, norm: toNorm(cur), id: e.pointerId };
-      window.addEventListener('pointermove', onMove);
-      window.addEventListener('pointerup', onUp);
-      window.addEventListener('pointercancel', onUp);
+    const cur = values[paramIdx] !== undefined ? values[paramIdx] : def;
+    // Единый кноп (makeKnob) — тот же вид и поведение, что во всех панелях.
+    const knob = makeKnob({
+      min, max, value: cur, log: !!log, label: name, size: KNOB_SIZE,
+      onChange: onParam ? (v) => onParam(paramIdx, v) : null,
     });
+    grid.appendChild(knob);
   });
   card.appendChild(grid);
   return card;
@@ -749,9 +693,8 @@ export function renderEditScreen({
   leftCol.appendChild(leftStrip);
 
   // ---- ПРАВЫЙ стрип: мастер ----
-  // Если слева УЖЕ выбран мастер — не дублируем его в правой колонке.
   const masterItem = session.master;
-  if (masterItem && item !== masterItem) {
+  if (masterItem) {
     const mtpl = templateFor(templateScreen || screen, 'master');
     const rightStrip = el('div', 'edit-strip');
     rightStrip.appendChild(renderStrip(screen, mtpl, makeCtx(masterItem, 'master')));

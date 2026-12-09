@@ -12,7 +12,7 @@
 
 /* ---- 1. ТОКЕНЫ ТЕМЫ ---- */
 :root{
-  --bg:#14161a; --panel:#1c1e24; --panel2:#23262e; --raised:#2b2f38;
+  --bg:#252525; --panel:#1c1e24; --panel2:#23262e; --raised:#2b2f38;
   --edge:#33373f; --edgeHi:#414755; --edgeLo:#0c0e11;
   --txt:#d8dbe2; --dim:#8b909a; --faint:#5b606a;
   --ok:#3ddc84; --warn:#ffd54f; --danger:#ff5252; --info:#4fc3f7;
@@ -24,7 +24,7 @@
 }
 *{box-sizing:border-box}
 html,body{margin:0;height:100%}
-body{background:radial-gradient(1400px 700px at 25% -15%, #1f2229 0%, var(--bg) 65%);
+body{background:var(--theme-body-bg, radial-gradient(1400px 700px at 25% -15%, #1f2229 0%, var(--bg) 65%));
      color:var(--txt);font:16px 'Segoe UI',Roboto,Helvetica,Arial,sans-serif;
      user-select:none;-webkit-user-select:none;overflow:hidden}
 
@@ -40,11 +40,11 @@ body{background:radial-gradient(1400px 700px at 25% -15%, #1f2229 0%, var(--bg) 
   line-height:1;padding-top:calc(var(--u)*0.12);white-space:nowrap;font-variant-numeric:tabular-nums}
 .clip-led{width:calc(var(--u)*0.7);height:calc(var(--u)*0.7);border-radius:calc(var(--u)*0.12);flex:0 0 auto;
   margin-top:calc(var(--u)*0.1);
-  background:radial-gradient(circle at 35% 30%,#3a2020,#16181d);
+  background:var(--view-led-off-bg, radial-gradient(circle at 35% 30%,#3a2020,#16181d));
   box-shadow:inset 0 1px 2px rgba(0,0,0,.8),0 0 0 1px #0a0b0e}
-.clip-led.on{background:radial-gradient(circle at 35% 30%,
-    color-mix(in srgb,var(--danger) 70%,#fff), var(--danger) 55%, #240808);
-  box-shadow:0 0 10px var(--danger), 0 0 18px color-mix(in srgb,var(--danger) 50%,transparent),
+.clip-led.on{background:var(--view-led-on-bg, radial-gradient(circle at 35% 30%,
+    color-mix(in srgb,var(--danger) 70%,#fff), var(--danger) 55%, #240808));
+  box-shadow:0 0 10px var(--view-led-on-glow, var(--danger)), 0 0 18px color-mix(in srgb,var(--danger) 50%,transparent),
              inset 0 1px 2px rgba(255,255,255,.3)}
 .mute-btn,.solo-btn{width:auto;height:auto;align-self:stretch;flex:1 1 auto;
   margin:calc(var(--u)*0.18) calc(var(--u)*0.3);border-radius:calc(var(--u)*0.25);cursor:pointer;
@@ -60,20 +60,20 @@ body{background:radial-gradient(1400px 700px at 25% -15%, #1f2229 0%, var(--bg) 
   box-shadow:inset 0 3px 7px rgba(0,0,0,.85), inset 0 -1px 0 rgba(255,255,255,.05)}
 .mute-btn:active,.solo-btn:active{transform:translateY(1px)}
 .mute-btn{
-  background:linear-gradient(180deg,#4a2426 0%,#3a1c1e 45%,#2a1315 100%);
+  background:var(--view-btn-mute-bg, linear-gradient(180deg,#4a2426 0%,#3a1c1e 45%,#2a1315 100%));
   border:1px solid #6e3438;border-bottom-color:#1a0c0d;color:#d9b8ba;
   box-shadow:0 2px 0 #0a0c0e, inset 0 1px 0 rgba(255,255,255,.08)}
 .mute-btn:hover{filter:brightness(1.18)}
-.mute-btn.on{background:linear-gradient(180deg,#ff6b6b,#e33b3b 60%,#b52a2a);
+.mute-btn.on{background:var(--view-btn-mute-on-bg, linear-gradient(180deg,#ff6b6b,#e33b3b 60%,#b52a2a));
   border-color:#ff9a9a;color:#2a0505;
   box-shadow:0 2px 0 #5c1414, inset 0 1px 0 rgba(255,255,255,.35),
              0 0 14px rgba(255,82,82,.6)}
 .solo-btn{
-  background:linear-gradient(180deg,#4a4020 0%,#3a3218 45%,#2a2410 100%);
+  background:var(--view-btn-solo-bg, linear-gradient(180deg,#4a4020 0%,#3a3218 45%,#2a2410 100%));
   border:1px solid #6e5f2c;border-bottom-color:#1a160a;color:#d9cfae;
   box-shadow:0 2px 0 #0a0c0e, inset 0 1px 0 rgba(255,255,255,.08)}
 .solo-btn:hover{filter:brightness(1.18)}
-.solo-btn.on{background:linear-gradient(180deg,#ffe082,#ffd54f 60%,#c8a021);
+.solo-btn.on{background:var(--view-btn-solo-on-bg, linear-gradient(180deg,#ffe082,#ffd54f 60%,#c8a021));
   border-color:#fff0b3;color:#2a2305;
   box-shadow:0 2px 0 #6b5510, inset 0 1px 0 rgba(255,255,255,.4),
              0 0 14px rgba(255,213,79,.6)}
@@ -123,7 +123,7 @@ body{background:radial-gradient(1400px 700px at 25% -15%, #1f2229 0%, var(--bg) 
 .ch-scale i.major::after{width:calc(var(--u)*0.48)}
 
 /* ---- ФЕЙДЕР (СЕТКА: заполняет блок, а не фиксированные 340px) ---- */
-.fader-fill-wrap{position:relative;width:100%;height:100%;--fc:var(--a1)}
+.fader-fill-wrap{position:relative;width:100%;height:100%}
 .fader-track{position:absolute;left:50%;top:0;bottom:0;width:calc(var(--u)*0.42);margin-left:calc(var(--u)*-0.21);
   border-radius:calc(var(--u)*0.1);
   background:#0a0b0e;
@@ -139,9 +139,9 @@ body{background:radial-gradient(1400px 700px at 25% -15%, #1f2229 0%, var(--bg) 
 .fader-zero{position:absolute;left:50%;width:calc(var(--u)*1.1);margin-left:calc(var(--u)*-0.55);height:2px;
   border-radius:1px;background:var(--fc);box-shadow:0 0 8px var(--fc);opacity:.9}
 .fader-cap{position:absolute;left:50%;width:calc(var(--u)*2.2);height:calc(var(--u)*2.2);margin-left:calc(var(--u)*-1.1);
-  max-width:100%;max-height:60%;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  aspect-ratio:1/1;border-radius:50%;display:flex;align-items:center;justify-content:center;
   cursor:ns-resize;touch-action:none;
-  background:radial-gradient(circle at 34% 28%, #3c4250 0%, #2b2f3a 38%, #242731 62%, #13151a 100%);
+  background:var(--view-fader-cap-bg, radial-gradient(circle at 34% 28%, #3c4250 0%, #2b2f3a 38%, #242731 62%, #13151a 100%));
   box-shadow:0 6px 14px rgba(0,0,0,.85), 0 0 0 1px rgba(0,0,0,.7),
              inset 0 1px 1px rgba(255,255,255,.18), inset 0 -3px 7px rgba(0,0,0,.75)}
 .fader-cap::after{content:'';width:calc(var(--u)*1.0);height:calc(var(--u)*1.0);border-radius:50%;pointer-events:none;
@@ -151,29 +151,36 @@ body{background:radial-gradient(1400px 700px at 25% -15%, #1f2229 0%, var(--bg) 
   box-shadow:0 0 0 2px rgba(0,0,0,.5), 0 2px 5px rgba(0,0,0,.7),
              0 0 12px color-mix(in srgb, var(--fc) 70%, transparent),
              inset 0 2px 3px rgba(255,255,255,.45)}
+/* SVG-ручка фейдера: размер/позиция — JS inline; вид — вектор (чёткий). */
+.fader-cap-svg{position:absolute;left:50%;transform:translateX(-50%);display:block;cursor:ns-resize;touch-action:none;
+  overflow:visible;filter:drop-shadow(0 3px 5px rgba(0,0,0,.6));color:var(--fc)}
+.fader-cap-svg svg{display:block;width:100%;height:100%;overflow:visible;position:relative;z-index:1}
+.fader-cap-svg .fader-cap-glow{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+  pointer-events:none;z-index:0}
+.fader-cap-svg.neutral{color:var(--txt)}
 /* Нейтральный фейдер (канальная полоса): серые ручка/заливка/ноль, чтобы
    не путаться с цветным метром слева. */
 .fader-fill.neutral{background:linear-gradient(180deg,#8a929c 0%,#5b636d 30%,#333a42 100%);
   box-shadow:0 0 6px rgba(0,0,0,.6)}
-.fader-zero.neutral{background:#c8d0d8;box-shadow:0 0 6px rgba(200,208,216,.7)}
-.fader-cap.neutral{background:radial-gradient(circle at 34% 28%, #5a616b 0%, #3a4049 40%, #2a2f37 64%, #171a1f 100%)}
+.fader-zero.neutral{background:var(--view-fader-zero, #c8d0d8);box-shadow:0 0 6px rgba(200,208,216,.7)}
+.fader-cap.neutral{background:var(--view-fader-cap-neutral-bg, radial-gradient(circle at 34% 28%, #5a616b 0%, #3a4049 40%, #2a2f37 64%, #171a1f 100%))}
 .fader-cap.neutral::after{background:radial-gradient(circle at 36% 30%, #eef2f6, #aeb6c0 58%, #6d757f);
   box-shadow:0 0 0 2px rgba(0,0,0,.5), 0 2px 5px rgba(0,0,0,.7),
              inset 0 2px 3px rgba(255,255,255,.45)}
 /* Плашка-ручка фейдера (референс Mix1.svg): широкая горизонтальная пластина,
    ездит по тонкому вертикальному треку. */
 .fader-cap.plate{left:0;margin-left:0;border-radius:calc(var(--u)*0.22);
-  background:linear-gradient(180deg,#8f969f 0%,#6b727b 45%,#3d434b 100%);
+  background:var(--view-fader-cap-plate-bg, linear-gradient(180deg,#8f969f 0%,#6b727b 45%,#3d434b 100%));
   box-shadow:0 2px 5px rgba(0,0,0,.7), inset 0 1px 1px rgba(255,255,255,.35),
              inset 0 -2px 4px rgba(0,0,0,.5)}
 .fader-cap.plate::after{display:none}
 /* Линия-насечка по центру пластины */
-.fader-cap.plate{background-image:linear-gradient(180deg,#8f969f 0%,#6b727b 45%,#3d434b 100%)}
+.fader-cap.plate{background-image:var(--view-fader-cap-plate-bg, linear-gradient(180deg,#8f969f 0%,#6b727b 45%,#3d434b 100%))}
 .fader-fill-wrap.plate-track .fader-track{left:50%}
 
 /* ---- ЛИНИЯ ПАНОРАМЫ (тонкий горизонтальный слайдер) ---- */
 .pan-line{position:relative;width:100%;height:100%;display:flex;align-items:center;
-  padding:0 calc(var(--u)*0.2);cursor:ew-resize;touch-action:none;--fc:var(--a1)}
+  padding:0 calc(var(--u)*0.2);cursor:ew-resize;touch-action:none}
 .pan-line-trk{position:relative;width:100%;height:calc(var(--u)*0.18);border-radius:calc(var(--u)*0.09);
   background:linear-gradient(90deg,#050608,#101319 45%,#0b0d11 55%,#050608);
   box-shadow:inset 0 0 0 1px #000}
@@ -191,20 +198,43 @@ body{background:radial-gradient(1400px 700px at 25% -15%, #1f2229 0%, var(--bg) 
 .knob{cursor:ns-resize;touch-action:none;filter:drop-shadow(0 4px 5px rgba(0,0,0,.55))}
 .panner-fill{width:100%;height:100%;display:flex;align-items:center;justify-content:center;padding:0}
 .panner-knob{cursor:ns-resize;touch-action:none}
+/* Панорама-колонка (эталон): кноб → шкала L/C/R → позиция. */
+.panner-col{flex-direction:column;justify-content:center;gap:calc(var(--u)*0.12)}
+.panner-cv{display:flex;align-items:center;justify-content:center;width:100%;flex:0 0 auto}
+/* Гибрид кноба: SVG-корпус (снизу) + canvas (сверху, дуга/указатель). */
+.kb-hybrid{position:relative;cursor:ns-resize;touch-action:none}
+.kb-hybrid>svg{display:block;pointer-events:none}
+.kb-hybrid>canvas{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:block;pointer-events:none}
+.knob-arc{pointer-events:none}
+.panner-scale{display:flex;justify-content:space-between;align-items:flex-start;
+  width:min(88px,100%);padding:0 calc(var(--u)*0.25);margin-top:calc(var(--u)*-0.05);
+  font:600 calc(var(--u)*0.46) 'Segoe UI';color:var(--faint)}
+.panner-scale span{position:relative;flex:0 0 auto;min-width:6px;text-align:center;line-height:1;padding-top:calc(var(--u)*0.3)}
+.panner-scale span::before{content:'';position:absolute;left:50%;top:0;width:1px;height:calc(var(--u)*0.24);
+  margin-left:-0.5px;background:var(--edgeHi)}
+.panner-scale span.lit{color:var(--dim)}
+.panner-scale span.lit-center{color:var(--dim)}
+.panner-pos{font:600 calc(var(--u)*0.5) 'Segoe UI';letter-spacing:.4px;margin-top:calc(var(--u)*0.05);
+  color:color-mix(in srgb,var(--fc) 80%,#fff);
+  text-shadow:0 0 calc(var(--u)*0.35) color-mix(in srgb,var(--fc) 45%,transparent)}
+/* Значение dB над ручкой фейдера (эталон .fader-val). top задаётся в JS. */
+.fader-val{position:absolute;left:50%;top:0;transform:translateX(-50%);
+  font:600 calc(var(--u)*0.6) 'Segoe UI';color:var(--txt);white-space:nowrap;pointer-events:none;
+  z-index:3;text-shadow:0 1px 2px #000,0 0 3px #000}
 
 /* ---- СЛАЙДЕР ---- */
-.sl{position:relative;height:100%;--fc:var(--a1);touch-action:none;cursor:pointer}
+.sl{position:relative;height:100%;touch-action:none;cursor:pointer}
 .sl-trk{position:absolute;left:0;right:0;top:50%;height:calc(var(--u)*0.4);margin-top:calc(var(--u)*-0.2);
-  border-radius:5px;background:linear-gradient(180deg,#0a0c0f,#1b1e24);
+  border-radius:5px;background:var(--view-slider-trk, linear-gradient(180deg,#0a0c0f,#1b1e24));
   box-shadow:inset 0 1px 3px rgba(0,0,0,.85)}
 .sl-fill{position:absolute;left:0;top:50%;height:calc(var(--u)*0.4);margin-top:calc(var(--u)*-0.2);border-radius:calc(var(--u)*0.2);
-  background:linear-gradient(180deg,
+  background:var(--view-slider-fill, linear-gradient(180deg,
     color-mix(in srgb, var(--fc) 78%, #fff), var(--fc) 30%,
-    color-mix(in srgb, var(--fc) 70%, #000));
+    color-mix(in srgb, var(--fc) 70%, #000)));
   box-shadow:0 0 8px color-mix(in srgb, var(--fc) 60%, transparent)}
 .sl-kn{position:absolute;top:50%;width:min(48px,80%);aspect-ratio:1;margin-top:calc(min(48px,80%)/-2);margin-left:calc(min(48px,80%)/-2);
   border-radius:50%;display:flex;align-items:center;justify-content:center;
-  background:radial-gradient(circle at 34% 28%, #3c4250 0%, #2b2f3a 38%, #242731 62%, #13151a 100%);
+  background:var(--view-slider-knob, radial-gradient(circle at 34% 28%, #3c4250 0%, #2b2f3a 38%, #242731 62%, #13151a 100%));
   box-shadow:0 4px 9px rgba(0,0,0,.8), 0 0 0 1px rgba(0,0,0,.7),
              inset 0 1px 1px rgba(255,255,255,.18), inset 0 -2px 5px rgba(0,0,0,.75)}
 .sl-kn::after{content:'';width:42%;aspect-ratio:1;border-radius:50%;pointer-events:none;
@@ -218,7 +248,7 @@ body{background:radial-gradient(1400px 700px at 25% -15%, #1f2229 0%, var(--bg) 
 /* ---- КНОПКИ / ТУМБЛЕР / СЕЛЕКТ ---- */
 .btn{font:600 var(--fs) 'Segoe UI';letter-spacing:.06em;color:var(--txt);
   height:100%;width:100%;padding:0 calc(var(--u)*0.35);border-radius:calc(var(--u)*0.25);cursor:pointer;--fc:var(--a1);
-  background:linear-gradient(180deg,var(--raised) 0%,var(--panel2) 45%,#1b1e24 100%);
+  background:var(--view-btn-bg, linear-gradient(180deg,var(--raised) 0%,var(--panel2) 45%,#1b1e24 100%));
   border:1px solid var(--edgeHi);border-bottom-color:var(--edgeLo);
   box-shadow:0 2px 0 #0a0c0e, inset 0 1px 0 rgba(255,255,255,.10)}
 .btn:hover{filter:brightness(1.14)}
@@ -227,20 +257,20 @@ body{background:radial-gradient(1400px 700px at 25% -15%, #1f2229 0%, var(--bg) 
     color-mix(in srgb,var(--fc) 72%,#000) 60%,color-mix(in srgb,var(--fc) 55%,#000) 100%);
   border-color:color-mix(in srgb,var(--fc) 80%,#fff);color:#08120c;
   box-shadow:0 2px 0 rgba(0,0,0,.65), inset 0 1px 0 rgba(255,255,255,.38)}
-.tgl{position:relative;width:100%;height:100%;border-radius:calc(var(--u)*0.55);cursor:pointer;--fc:var(--a1);
-  background:linear-gradient(180deg,#0d0f12,#1d2026);border:1px solid var(--edge);
+.tgl{position:relative;width:100%;height:100%;border-radius:calc(var(--u)*0.55);cursor:pointer;
+  background:var(--view-toggle-track, linear-gradient(180deg,#0d0f12,#1d2026));border:1px solid var(--edge);
   box-shadow:inset 0 2px 5px rgba(0,0,0,.75);transition:background .15s;flex:0 0 auto}
 .tgl::after{content:'';position:absolute;top:2px;left:2px;height:calc(100% - 4px);aspect-ratio:1;
-  border-radius:50%;background:linear-gradient(180deg,#f2f5f9,#a9b0bb);transition:left .15s}
-.tgl.on{background:linear-gradient(180deg,var(--fc),color-mix(in srgb,var(--fc) 65%,#000));
-  border-color:color-mix(in srgb,var(--fc) 75%,#fff)}
+  border-radius:50%;background:var(--view-toggle-knob, linear-gradient(180deg,#f2f5f9,#a9b0bb));transition:left .15s}
+.tgl.on{background:linear-gradient(180deg,var(--view-toggle-on,var(--fc)),color-mix(in srgb,var(--view-toggle-on,var(--fc)) 65%,#000));
+  border-color:color-mix(in srgb,var(--view-toggle-on,var(--fc)) 75%,#fff)}
 .tgl.on::after{left:calc(100% - 2px - (100% - 4px))}
 .tgl.on::after{left:calc(100% - 2px);transform:translateX(-100%)}
-select.sel{appearance:none;-webkit-appearance:none;font:600 var(--fs) 'Segoe UI';color:var(--txt);
+select.sel{appearance:none;-webkit-appearance:none;font:600 var(--fs) 'Segoe UI';color:var(--view-select-label,var(--txt));
   height:100%;width:100%;padding:0 calc(var(--u)*0.7) 0 calc(var(--u)*0.3);border-radius:calc(var(--u)*0.25);cursor:pointer;
   background-color:#22252d;
-  background-image:linear-gradient(180deg,var(--raised),#1b1e24),
-    conic-gradient(from 45deg at 50% 45%, transparent 0 25%, var(--dim) 0 75%, transparent 0);
+  background-image:var(--view-select-bg, linear-gradient(180deg,var(--raised),#1b1e24)),
+    conic-gradient(from 45deg at 50% 45%, transparent 0 25%, var(--view-select-arrow,var(--dim)) 0 75%, transparent 0);
   background-repeat:no-repeat;background-position:0 0, right 11px center;
   background-size:100% 100%, calc(var(--u)*0.45) calc(var(--u)*0.36);
   border:1px solid var(--edgeHi);border-bottom-color:var(--edgeLo)}
@@ -273,8 +303,10 @@ select.sel option{background:#22252d;color:var(--txt)}
 .strip-block{position:relative}
 
 /* В сетке отступы полосы не нужны: позиция задаётся клетками.
-   Внешние 6px по бокам компенсируются шириной полосы (см. renderer). */
-.strip.grid-strip{padding:0;margin-left:4px}
+   Разделитель между полосами: слева 2px светлее фона, справа 2px чёрная. */
+.strip.grid-strip{padding:0;margin-left:4px;
+  border-left:2px solid color-mix(in srgb,var(--bg) 70%,#fff);
+  border-right:2px solid #000}
 
 /* ==========================================================================
    РЕДАКТОР (только в режиме редактирования; вид элементов не меняется)
@@ -344,6 +376,7 @@ select.sel option{background:#22252d;color:var(--txt)}
 .edit-screen{display:flex;flex-direction:row;height:100%;min-height:0;align-items:stretch;gap:2px}
 .edit-col-left,.edit-col-right{flex:0 0 auto;display:flex;flex-direction:column;
   padding-top:calc(var(--u)*0.6)}
+.edit-col-left{padding-top:0}
 .edit-col-center{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;min-height:0;position:relative}
 .edit-col-left .edit-strip,.edit-col-right .edit-strip{flex:0 0 auto;transform-origin:top left}
 .edit-tabs{display:flex;gap:0;flex:0 0 auto;border-bottom:1px solid var(--edge)}
@@ -473,7 +506,7 @@ select.sel option{background:#22252d;color:var(--txt)}
   background:linear-gradient(to top,var(--ok) 0%,var(--ok) 70%,var(--warn) 88%,var(--danger) 100%);
   transition:height .07s linear}
 .send-fader{position:relative;width:34px;height:230px;flex:0 0 auto}
-.send-strip{--fc:var(--a1)}
+.send-strip{}
 .send-track{position:absolute;left:50%;top:0;bottom:0;width:10px;margin-left:-5px;
   border-radius:5px;background:linear-gradient(90deg,#050608,#101319 45%,#0b0d11 55%,#050608);
   box-shadow:inset 0 0 0 1px #000}
@@ -482,7 +515,7 @@ select.sel option{background:#22252d;color:var(--txt)}
   box-shadow:0 0 8px color-mix(in srgb,var(--fc) 55%,transparent)}
 .send-cap{position:absolute;left:50%;width:26px;height:26px;margin-left:-13px;border-radius:50%;
   cursor:ns-resize;touch-action:none;
-  background:radial-gradient(circle at 34% 28%,#3c4250,#2b2f3a 38%,#242731 62%,#13151a 100%);
+  background:var(--view-fader-cap-bg, radial-gradient(circle at 34% 28%,#3c4250,#2b2f3a 38%,#242731 62%,#13151a 100%));
   box-shadow:0 4px 9px rgba(0,0,0,.8),0 0 0 1px rgba(0,0,0,.7),
              inset 0 1px 1px rgba(255,255,255,.18),inset 0 -2px 5px rgba(0,0,0,.75)}
 .send-cap::after{content:'';position:absolute;inset:6px;border-radius:50%;
@@ -554,6 +587,7 @@ body.gesturing .props-panel{pointer-events:none;opacity:.85}
    ========================================================================== */
 .nk{display:flex;flex-direction:column;align-items:center;gap:1px;user-select:none}
 .nk-cv{cursor:ns-resize;touch-action:none;display:block}
+.nk .kb-hybrid{cursor:ns-resize;touch-action:none}
 .nk-lbl{font:600 11px 'Segoe UI';letter-spacing:.4px;color:var(--faint);text-transform:uppercase}
 .nk-val{font:600 12px ui-monospace,monospace;color:var(--dim)}
 
@@ -822,11 +856,11 @@ body.gesturing .props-panel{pointer-events:none;opacity:.85}
   height:clamp(120px,22vh,180px);padding:6px;background:var(--panel2);
   border:1px solid var(--edge);border-radius:8px;overflow:hidden}
 .lsp-geq-col{flex:1 1 0;display:flex;flex-direction:column;align-items:center;gap:3px;min-width:0;height:100%}
-.lsp-geq-track{position:relative;flex:1 1 auto;width:100%;max-width:14px;background:#0b0d12;
+.lsp-geq-track{position:relative;flex:1 1 auto;width:100%;max-width:14px;background:var(--edgeLo, #0b0d12);
   border:1px solid var(--edge);border-radius:3px;cursor:ns-resize;touch-action:none}
-.lsp-geq-fill{position:absolute;left:1px;right:1px;background:rgba(79,195,247,0.55)}
+.lsp-geq-fill{position:absolute;left:1px;right:1px;background:var(--view-slider-fill, rgba(79,195,247,0.55))}
 .lsp-geq-thumb{position:absolute;left:-2px;right:-2px;height:5px;border-radius:2px;
-  background:var(--txt);box-shadow:0 0 4px rgba(0,0,0,.6)}
+  background:var(--view-fader-zero, var(--txt));box-shadow:0 0 4px rgba(0,0,0,.6)}
 .lsp-geq-cap{font:600 8px ui-monospace,monospace;color:var(--faint);white-space:nowrap}
 
 /* ---- Dragonfly Hall Reverb: слайдеры Dry/Early/Late + сетка ручек 6×3 ---- */
@@ -923,21 +957,42 @@ body.gesturing .props-panel{pointer-events:none;opacity:.85}
 /* ==========================================================================
    Верхняя строка (новое): логотип + навигация + сводка метра/нагрузки
    ========================================================================== */
-.top .brand{display:flex;align-items:baseline;font:800 calc(var(--u)*0.72) 'Segoe UI';
-  letter-spacing:.01em;color:#e8ebf0;margin-right:calc(var(--u)*0.5);flex:0 0 auto}
+.top .brand{display:flex;align-items:baseline;font:800 calc(var(--u)*1.08) 'Segoe UI';
+  letter-spacing:.01em;color:#e8ebf0;margin-right:calc(var(--u)*0.7);flex:0 0 auto}
 .top .brand .brand-dot,.top .brand .brand-g{color:var(--info)}
-.top .modes{align-items:center;gap:calc(var(--u)*0.1);flex:0 0 auto}
-.top .mode{height:calc(var(--u)*1.35);display:inline-flex;align-items:center;gap:calc(var(--u)*0.18)}
-.top .mode .mode-ico{opacity:.85;display:inline-flex}
+.top .modes{align-items:center;gap:calc(var(--u)*0.16);flex:0 0 auto}
+.top .mode{height:calc(var(--u)*2.0);font-size:calc(var(--fs)*1.25);padding:0 calc(var(--u));
+  display:inline-flex;align-items:center;gap:calc(var(--u)*0.28)}
+.top .mode .mode-ico{opacity:.85;display:inline-flex;transform:scale(1.35);transform-origin:center}
 /* Сводка справа: суммарный уровень каналов + DSP + XRUN */
-.top-meter{display:flex;align-items:center;gap:calc(var(--u)*0.4);flex:0 0 auto;
-  font:600 calc(var(--u)*0.44) ui-monospace,monospace;color:var(--faint)}
-.top-meter .tm-group{display:flex;align-items:center;gap:calc(var(--u)*0.2)}
-.top-meter .tm-label{text-transform:uppercase;letter-spacing:.08em;color:var(--faint);font-size:calc(var(--u)*0.38)}
+.top-meter{display:flex;align-items:center;gap:calc(var(--u)*0.55);flex:0 0 auto;
+  font:600 calc(var(--u)*0.62) ui-monospace,monospace;color:var(--faint)}
+.top-meter .tm-group{display:flex;align-items:center;gap:calc(var(--u)*0.3)}
+.top-meter .tm-label{text-transform:uppercase;letter-spacing:.08em;color:var(--faint);font-size:calc(var(--u)*0.55)}
 .top-meter .tm-val{color:var(--dim)}
 .top-meter .tm-val.warn{color:var(--warn)}
 .top-meter .tm-val.bad{color:var(--danger)}
-.tm-bar{width:calc(var(--u)*2.4);height:calc(var(--u)*0.34);background:#0f1216;border:1px solid var(--edge);
+.tm-bar{width:calc(var(--u)*3.4);height:calc(var(--u)*0.5);background:#0f1216;border:1px solid var(--edge);
   border-radius:3px;overflow:hidden}
+
+/* Верхние вертикальные метры: по столбику на канал/шину/AUX/FX + мастер */
+.top-meters{display:flex;align-items:flex-end;gap:2px;height:calc(var(--u)*2.1);
+  padding:2px calc(var(--u)*0.3);overflow:hidden;max-width:40vw}
+.tmv{width:calc(var(--u)*0.22);height:100%;min-width:3px;background:#0f1216;border-radius:2px;
+  display:flex;align-items:flex-end;overflow:hidden}
+.tmv-fill{width:100%;height:0;background:linear-gradient(0deg,#3ddc84 0%,#ffd23f 70%,#ff6b6b 100%);
+  transition:height .08s linear}
+.tmv-master{width:calc(var(--u)*0.34);margin-left:calc(var(--u)*0.3);
+  box-shadow:-1px 0 0 var(--edgeHi);padding-left:0}
+.tmv-master .tmv-fill{background:linear-gradient(0deg,#4fc3f7 0%,#ffd23f 70%,#ff6b6b 100%)}
 .tm-bar > i{display:block;height:100%;width:0;background:linear-gradient(90deg,#3ddc84,#ffd23f 70%,#ff6b6b);
   transition:width .08s linear}
+
+/* Подшапка: кнопки создания (+CHANNEL/+SUBGROUP/+FX/+AUX) */
+.subtop-add {
+  font: 700 calc(var(--u)*0.52) 'Segoe UI'; letter-spacing: .05em;
+  height: calc(var(--u)*1.9); padding: 0 calc(var(--u)*0.9);
+  border-radius: calc(var(--u)*0.35); cursor: pointer; text-transform: uppercase;
+  color: #04220f; background: linear-gradient(180deg,#3ddc84,#1f9b57); border: 1px solid #63e5a0;
+}
+.subtop-add:hover { filter: brightness(1.07); }

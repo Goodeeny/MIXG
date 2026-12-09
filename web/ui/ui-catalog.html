@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MIX.G — Каталог UI-элементов</title>
+<link rel="stylesheet" href="reference.css">
+<link rel="stylesheet" href="themes.css">
+<link rel="stylesheet" href="plugin-picker.css">
+<link rel="stylesheet" href="settings.css">
+<link rel="stylesheet" href="subgroups.css">
+<style>
+  body{margin:0;background:var(--bg,#14161a);color:var(--txt,#d8dbe2);font:14px 'Segoe UI'}
+  .cat-wrap{max-width:1400px;margin:0 auto;padding:20px 24px 80px}
+  h1{font:800 26px 'Segoe UI';margin:0 0 4px;display:flex;align-items:baseline;gap:2px}
+  h1 .dot,h1 .g{color:var(--info,#4fc3f7)}
+  .cat-sub{color:var(--dim);margin:0 0 24px;font:600 13px ui-monospace,monospace;letter-spacing:.06em}
+  section{margin:34px 0;border-top:1px solid var(--edge,#2a3442);padding-top:18px}
+  section > h2{font:700 18px 'Segoe UI';margin:0 0 4px}
+  section > .note{color:var(--faint,#5b606a);font:12px 'Segoe UI';margin:0 0 16px}
+  .row{display:flex;flex-wrap:wrap;gap:22px;align-items:flex-end}
+  .cell{display:flex;flex-direction:column;align-items:center;gap:8px}
+  .cell .cap{font:600 11px 'Segoe UI';color:var(--faint);text-transform:uppercase;letter-spacing:.06em}
+  /* Контейнер для блоков (в стиле зоны) */
+  .blockbox{position:relative;background:#181a20;border:1px solid var(--edge,#2a3442);
+    border-radius:8px;overflow:hidden}
+  .blockbox .block{position:absolute}
+  .stripbox{position:relative;background:var(--panel,#1c1e24);border:1px solid var(--edge,#2a3442);
+    border-radius:8px;overflow:hidden}
+  .stripbox .strip{position:absolute;left:0;top:0}
+  pre{background:#0e1014;border:1px solid var(--edge);border-radius:6px;padding:8px 10px;
+    font:12px ui-monospace,monospace;color:var(--dim);overflow:auto;max-width:100%}
+  .kbd{font:600 11px ui-monospace,monospace;background:var(--panel2,#23262e);border:1px solid var(--edge);
+    border-radius:4px;padding:1px 6px;color:var(--dim)}
+  .grid2{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:16px}
+</style>
+<script>
+  try { document.documentElement.setAttribute('data-theme', localStorage.getItem('mixg.theme') || 'live'); } catch(e){}
+</script>
+</head>
+<body>
+<div class="cat-wrap">
+  <h1><span>MIX</span><span class="dot">.</span><span class="g">G</span> <span style="font-weight:400;font-size:15px;color:var(--faint);margin-left:10px">Каталог UI-элементов</span></h1>
+  <p class="cat-sub">Все элементы интерфейса, сгруппированы по темам/шаблонам. Скажите — что и как изменить.</p>
+  <div id="root"></div>
+</div>
+
+<script type="module">
+import * as M from './layout-model.js';
+import { renderBlock } from './renderer.js';
+import { makeKnob, KNOB_SIZE } from './native-controls.js';
+
+// u-единица (как в приложении): зафиксируем, чтобы блоки имели предсказуемый
+// размер в каталоге.
+M.applyU();
+const root = document.getElementById('root');
+
+const h = (tag, cls, html) => { const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; };
+const section = (title, note) => { const s=h('section'); s.append(h('h2',null,title)); if(note) s.append(h('p','note',note)); root.append(s); return s; };
+
+// Фейковый контекст блока (значения для превью).
+let ledClip = 1;
+const fakeCtx = {
+  scope:'template', zone:'channels',
+  value:(p)=> p==='pan' ? 0.15 : p==='trimDb' ? 3 : 0,      // фейдер/пан
+  set:()=>{}, state:(p)=> p==='solo'||p==='mute', toggle:()=>{},
+  level:()=>0.62, levelL:()=>0.55, levelR:()=>0.70,
+  title:()=>'CH 1', titleColor:()=>'var(--a1)',
+};
+const screen = {};
+
+// Рендер одного блока вида `kind` в коробке по его же размеру (u px).
+function blockCell(kind, props, bindParam, label) {
+  const w = Math.max(2, props?.w ?? 6), hh = Math.max(1.2, props?.h ?? 3);
+  const b = { id: kind+Math.random(), kind, x:0, y:0, w, h:hh, color:'--a1',
+              props: props||{}, bind: bindParam?{param:bindParam}:{} };
+  const u = M.getU ? M.getU() : 14;
+  const box = h('div','blockbox');
+  box.style.width = (w*u)+'px'; box.style.height = (hh*u)+'px';
+  box.append(renderBlock(screen, b, fakeCtx));
+  const cell = h('div','cell'); cell.append(box, h('div','cap', label||kind));
+  return cell;
+}
+
+/* ===================== 1. ВЕРХНЕЕ МЕНЮ / НАВИГАЦИЯ ===================== */
+{
+  const s = section('1. Верхнее меню (.top / .subtop)',
+    'Навигация-виды и кнопки создания. Кнопки меню — .mode, активная — .mode.active.');
+  const row = h('div','row');
+  // логотип
+  const brand = h('span','brand'); brand.innerHTML='<span>MIX</span><span class="brand-dot">.</span><span class="brand-g">G</span>';
+  const brandCell = h('div','cell'); brandCell.append(brand, h('div','cap','логотип .brand'));
+  row.append(brandCell);
+  // nav buttons
+  [['MIX',true],['CHANNELS',false],['SUBGROUP',false],['FX',false],['AUX',false],['SETTINGS',false]].forEach(([t,act])=>{
+    const b=h('button','mode'+(act?' active':''), t);
+    const c=h('div','cell'); c.append(b, h('div','cap', act?'активная':'обычная')); row.append(c);
+  });
+  // subtop create buttons
+  ['+CHANNEL','+SUBGROUP','+FX','+AUX'].forEach(t=>{
+    const b=h('button','subtop-add',t); const c=h('div','cell'); c.append(b,h('div','cap','.subtop-add')); row.append(c);
+  });
+  s.append(row);
+
+  const s2 = h('div','row'); s2.style.marginTop='16px';
+  [['CFG',true],['ROUTING',false],['AUDIO',false],['SCENE',false],['× Закрыть',false]].forEach(([t,act])=>{
+    const cls = t.startsWith('×') ? 'st-tab subtop-tab subtop-back' : 'st-tab subtop-tab';
+    const b=h('button', cls + (act?' active':''), t);
+    const c=h('div','cell'); c.append(b,h('div','cap','вкладка .subtop-tab')); s2.append(c);
+  });
+  s.append(s2);
+}
+
+/* ===================== 2. СТРИП: БЛОКИ (шаблон канала) ===================== */
+{
+  const s = section('2. Блоки полосы (компоненты шаблона)',
+    'Из этих блоков состоит полоса канала. Слева область (пан → метры → фейдер), снизу MUTE и имя.');
+  const row = h('div','row');
+  row.append(
+    blockCell('panner', { x:0,y:0,w:6,h:4.8 }, 'pan', 'PAN (panner)'),
+    blockCell('meter', { fill:true, body:true }, 'meter', 'METR (mono)'),
+    blockCell('scale', { body:true }, null, 'SCALE'),
+    blockCell('fader', { body:true, neutral:true, plate:true }, 'faderDb', 'FADER'),
+    blockCell('led', {}, 'clip', 'CLIP LED'),
+    blockCell('button', { text:'SOLO', style:'solo' }, 'solo', 'SOLO (button)'),
+    blockCell('button', { text:'MUTE', style:'mute' }, 'mute', 'MUTE (button)'),
+    blockCell('toggle', { text:'PHASE' }, 'phase', 'TOGGLE'),
+    blockCell('name', {}, null, 'NAME'),
+    blockCell('knob', {}, 'pan', 'KNOB'),
+    blockCell('slider', {}, 'faderDb', 'SLIDER'),
+    blockCell('select', {}, null, 'SELECT'),
+  );
+  s.append(row);
+  const note = h('pre', null,
+`Блоки конфигурируются в layout-model.js (channelTemplate/subgroupTemplate/auxTemplate/fxTemplate/masterTemplate):
+  makeBlock('kind', { x, y, w, h, props, bind:{target, param} })
+kind: panner · meter · scale · fader · led · button · toggle · name · knob · slider · select · label · panel · divider · tabs
+props.meter: { fill, chan:'L'|'R', body } · props.button: { text, style:'solo'|'mute' }`);
+  s.append(note);
+}
+
+/* ===================== 3. ЦЕЛЫЕ СТРИПЫ (по типам) ===================== */
+{
+  const s = section('3. Стрипы (готовые полосы по типам)',
+    'Канал (моно), сабгруппа (стерео-метр), AUX (стерео, без SOLO), FX, Мастер. Ширина 6u.');
+  const row = h('div','row');
+  const makeStrip = (tplFn, label, color) => {
+    // Собираем полосу из шаблона через renderBlock (как renderStrip, упрощённо).
+    const tpl = tplFn();
+    const u = M.getU ? M.getU() : 14;
+    const box = h('div','stripbox');
+    box.style.width = (tpl.w*u)+'px'; box.style.height = (Math.min(tpl.h,26)*u)+'px';
+    const strip = h('div','strip');
+    strip.style.setProperty('--fc', color);
+    try {
+      for (const b of tpl.blocks) {
+        if (b.offset!=null || b.anchor) continue; // абсолютные (MUTE/NAME) — пропустим, они у низа
+        strip.append(renderBlock(screen, b, fakeCtx));
+      }
+    } catch(e) { strip.append(h('div',null,'err '+e.message)); }
+    box.append(strip);
+    const c=h('div','cell'); c.append(box, h('div','cap',label)); return c;
+  };
+  row.append(
+    makeStrip(M.channelTemplate, 'CHANNEL', 'var(--a1)'),
+    makeStrip(M.subgroupTemplate, 'SUBGROUP', 'var(--a2)'),
+    makeStrip(M.auxTemplate, 'AUX', 'var(--a4)'),
+    makeStrip(M.fxTemplate, 'FX', 'var(--a3)'),
+    makeStrip(M.masterTemplate, 'MASTER', 'var(--info)'),
+  );
+  s.append(row);
+}
+
+/* ===================== 4. КНОБЫ / КОНТРОЛЫ НАТИВНЫХ ПЛАГИНОВ ===================== */
+{
+  const s = section('4. Кнобы и контролы нативных плагинов',
+    'Единый размер кнобов KNOB_SIZE=' + KNOB_SIZE + 'px. Селекты/чекбоксы — .native-select / .native-chk.');
+  const row = h('div','row');
+  const kn1 = makeKnob({ min:0,max:100,value:42,label:'GAIN',unit:'dB',size:KNOB_SIZE,onChange:()=>{} });
+  const kn2 = makeKnob({ min:20,max:20000,value:1000,label:'FREQ',unit:'Hz',log:true,size:KNOB_SIZE,onChange:()=>{} });
+  const kn3 = makeKnob({ min:0.1,max:20,value:2.5,label:'Q',unit:'',log:true,size:KNOB_SIZE,onChange:()=>{} });
+  [kn1,kn2,kn3].forEach(k=>{ const c=h('div','cell'); c.append(k,h('div','cap','knob')); row.append(c); });
+
+  const sel = h('select','native-select'); ['Peak','Low Shelf','High Shelf','Hi-Pass','Lo-Pass','Notch','Band-Pass'].forEach(t=>sel.append(h('option',null,t)));
+  const c1=h('div','cell'); c1.append(sel,h('div','cap','.native-select')); row.append(c1);
+
+  const chk=h('label','native-chk'); chk.append(h('input')); chk.append(document.createTextNode('Checkbox'));
+  const c2=h('div','cell'); c2.append(chk,h('div','cap','.native-chk')); row.append(c2);
+
+  const chk2=h('label','eq-chk'); const ci=h('input'); ci.type='checkbox'; ci.checked=true; chk2.append(ci, document.createTextNode('EQ checkbox'));
+  const c3=h('div','cell'); c3.append(chk2,h('div','cap','.eq-chk')); row.append(c3);
+
+  s.append(row);
+}
+
+/* ===================== 5. КНОПКИ ДЕЙСТВИЙ ===================== */
+{
+  const s = section('5. Кнопки действий', 'Основные классы кнопок приложения.');
+  const row = h('div','row');
+  const mk=(cls,label)=>{ const b=h('button',cls,label); const c=h('div','cell'); c.append(b,h('div','cap','.'+cls)); row.append(c); };
+  mk('btn-start','СТАРТ');
+  mk('btn-editor','Редактор');
+  mk('btn-editor on','Редактор ON');
+  mk('sg-btn','sg-btn');
+  mk('sg-btn primary','sg-btn primary');
+  mk('sg-btn danger','sg-btn danger');
+  mk('sg-chip','sg-chip'); 
+  mk('sg-chip sel','sg-chip sel');
+  mk('patch-add','+ Создать');
+  s.append(row);
+}
+
+/* ===================== 6. МЕТРЫ / ИНДИКАТОРЫ ===================== */
+{
+  const s = section('6. Метры и индикаторы', 'Полосовые метры (.ch-meter), клип-LED, верхние вертикальные метры, LED.');
+  const row = h('div','row');
+  // Полосовый метр (два столбика L/R)
+  const mwrap=h('div','cell'); const mbox=h('div'); mbox.style.cssText='display:flex;gap:4px;height:160px';
+  ['L','R'].forEach(ch=>{ const m=h('div','ch-meter'); m.dataset.chan=ch; m.style.cssText='width:10px;height:100%;position:relative';
+    const fill=h('div','ch-meter-fill'); fill.style.cssText='position:absolute;left:0;right:0;bottom:0;height:65%;background:linear-gradient(0deg,#3ddc84,#ffd23f 70%,#ff6b6b)'; m.append(fill); mbox.append(m); });
+  mwrap.append(mbox,h('div','cap','.ch-meter L/R')); row.append(mwrap);
+
+  // клип LED
+  const lc=h('div','cell'); const led=h('div','led');
+  lc.append(led,h('div','cap','.led (clip)')); row.append(lc);
+
+  // верхние вертикальные метры
+  const tm=h('div','cell'); const tmBox=h('div','top-meters'); tmBox.style.cssText='display:flex;align-items:flex-end;gap:2px;height:120px;background:#0f1216;padding:6px;border-radius:6px';
+  [0.8,0.55,0.3,0.9,0.15,0.7].forEach(v=>{ const col=h('div','tmv'); col.style.cssText='width:6px;height:100%;background:#0f1216;border-radius:2px;display:flex;align-items:flex-end'; const f=h('div','tmv-fill'); f.style.cssText='width:100%;height:'+(v*100)+'%;background:linear-gradient(0deg,#3ddc84,#ffd23f 70%,#ff6b6b)'; col.append(f); tmBox.append(col); });
+  tm.append(tmBox,h('div','cap','.top-meters (каналы)')); row.append(tm);
+  s.append(row);
+}
+
+/* ===================== 7. ОКНА / ДИАЛОГИ ===================== */
+{
+  const s = section('7. Окна и диалоги', 'Каркас pk-dialog (плагин-пикер, настройки, сабгруппы). Показаны как статические превью.');
+  const row = h('div','row');
+  // pk-dialog превью
+  const d = h('div','pk-dialog'); d.style.cssText='position:relative;width:420px;max-height:none';
+  d.append(h('div','pk-head','<div class="pk-title">Заголовок окна</div><button class="pk-close">×</button><div class="pk-count">ALSA</div>'));
+  const body=h('div'); body.style.padding='14px 16px';
+  const f=h('label','st-field'); f.append(h('span','cfg-label','Поле выбора'), (()=>{const sl=h('select','cfg-select sd-select'); ['hw:0,0','hw:1,3'].forEach(x=>sl.append(h('option',null,x))); return sl;})());
+  body.append(f);
+  d.append(body, h('div','pk-error',''), (()=>{const a=h('div','st-actions'); a.style.cssText='padding:0 16px 14px'; a.append(h('button','btn-editor','Отмена'),h('button','btn-start','ОК')); return a;})());
+  const dc=h('div','cell'); dc.append(d,h('div','cap','.pk-dialog')); row.append(dc);
+  s.append(row);
+}
+
+/* ===================== 8. ВКЛАДКИ / СТАТУС / ПРОЧЕЕ ===================== */
+{
+  const s = section('8. Статус, сводка, прочее', 'Строка статуса движка, сводка DSP/XRUN, шкала, разделители, инпуты.');
+  const row = h('div','row');
+
+  const st=h('div','cell'); const stat=h('span','stat live'); stat.append(h('i','stat-dot'), h('span',null,'48000 Гц · блок 64 · 0 xrun · 2.1%')); st.append(stat,h('div','cap','.stat.live')); row.append(st);
+
+  const tm2=h('div','cell'); const tmm=h('div','top-meter');
+  ['DSP 2.1%','XRUN 0'].forEach(t=>{ const g=h('div','tm-group'); const [a,b]=t.split(' '); g.append(h('span','tm-label',a), h('span','tm-val',b)); tmm.append(g); });
+  tm2.append(tmm,h('div','cap','.top-meter (DSP/XRUN)')); row.append(tm2);
+
+  const inp=h('div','cell'); const i=h('input','cfg-input'); i.value='48000'; inp.append(i,h('div','cap','.cfg-input')); row.append(inp);
+
+  const hint=h('div','cell'); hint.append(h('div','hint','подсказка .hint'),h('div','cap','.hint')); row.append(hint);
+
+  const toast=h('div','cell'); const tw=h('div','toast'); tw.style.cssText='position:static'; tw.append(h('div',null,'Сообщение'),h('div','err','Ошибка')); toast.append(tw,h('div','cap','.toast')); row.append(toast);
+
+  s.append(row);
+}
+
+/* ===================== 9. SETTINGS: CFG / ROUTING ===================== */
+{
+  const s = section('9. Экран SETTINGS — CFG и ROUTING', 'Колонки CFG (списки) и таблицы патчинга.');
+  const row = h('div','row');
+  // CFG колонка
+  const cfg=h('div','cell'); const col=h('div','set-cfg-col'); col.style.cssText='width:200px';
+  col.append(h('button','subtop-add set-cfg-add','+CHANNEL'));
+  const list=h('div','set-cfg-list');
+  ['CH 1','CH 2','CH 3'].forEach(n=>{ const it=h('div','set-cfg-item',n); it.style.setProperty('--fc','var(--a1)'); it.append(h('button','set-cfg-del','×')); list.append(it); });
+  col.append(list);
+  cfg.append(col,h('div','cap','.set-cfg-col'));
+  row.append(cfg);
+
+  // патч-таблица
+  const pt=h('div','cell'); const tbl=h('table','patch-table'); tbl.style.cssText='border-collapse:collapse';
+  const hr=h('tr'); hr.append(h('th','rowlbl','SRC\\\\OUT'),h('th','patch-colh','OUT 1'),h('th','patch-colh','OUT 2'));
+  tbl.append(hr);
+  ['MASTER L','MASTER R'].forEach(src=>{ const tr=h('tr'); tr.append(h('td','rowlbl',src)); [true,false].forEach(on=>{ const td=h('td'); td.append(h('button','xpt'+(on?' on':''))); tr.append(td); }); tbl.append(tr); });
+  pt.append(tbl,h('div','cap','.patch-table / .xpt'));
+  row.append(pt);
+  s.append(row);
+}
+
+console.log('UI catalog ready');
+</script>
+</body></html>

@@ -13,6 +13,21 @@
 import {
   BLOCK_KINDS, ZONE_KINDS, blockStyle, gridX, gridY, resolveStrip
 } from './layout-model.js';
+import { getTokens, meterView, knobView, arcView } from './theme.js';
+import { faderCapSvg, knobBodySvg } from './views.js';
+
+/* Резолв CSS-цвета с элемента в копнкретный hex/rgb (учитывает var).
+   Нужен для canvas (canvas не понимает var(--fc)). */
+function resolveCssColor(el, prop = '--fc') {
+  const base = el || document.documentElement;
+  let v = getComputedStyle(base).getPropertyValue(prop).trim();
+  let guard = 0;
+  while (v.startsWith('var(') && guard++ < 8) {
+    const name = v.slice(4, -1).trim();
+    v = getComputedStyle(document.documentElement).getPropertyValue(name).trim() || v;
+  }
+  return v || getComputedStyle(document.documentElement).getPropertyValue('--a1').trim() || '#3ddc84';
+}
 
 /* ---------- Fader law (из Ardour: pbd/control_math.h) ------------------
    Линейная связка position↔dB «уводит в тишину срзу»: почти весь ход
@@ -33,7 +48,7 @@ function faderDbToPos(db) {
   return Math.min(1, Math.max(0, Math.pow((6 * Math.log2(gain) + 192) / 198, 8)));
 }
 
-/* ---------- Canvas-рисование кноба (1:1 из референса) ---------- */
+/* ---------- Canvas-рисование кноба — через View (views.js) ---------- */
 export function drawKnob(cv, o) {
   const dpr = Math.max(1, devicePixelRatio || 1), size = o.size;
   if (cv.width !== size * dpr) {
@@ -43,50 +58,10 @@ export function drawKnob(cv, o) {
   const g = cv.getContext('2d');
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   g.clearRect(0, 0, size, size);
-  const cx = size / 2, cy = size / 2, R = size / 2 - 6;
-  const a0 = Math.PI * 0.75, a1 = Math.PI * 2.25;
-  const ang = a0 + (a1 - a0) * o.n;
-  const arc = o.fromCenter === false ? ang : a0;
-
-  // Плоский вид (тема LMX): сплошные цвета, без градиентов и свечения.
-  if (document.documentElement.getAttribute('data-theme') === 'lmx') {
-    const cs = getComputedStyle(document.documentElement);
-    const panel2 = cs.getPropertyValue('--panel2').trim() || '#232a31';
-    const edge   = cs.getPropertyValue('--edge').trim()   || '#2e3740';
-    const edgeHi = cs.getPropertyValue('--edgeHi').trim() || '#3a4550';
-    g.beginPath(); g.arc(cx, cy, R, 0, 7); g.fillStyle = panel2; g.fill();
-    g.lineWidth = 1; g.strokeStyle = edge; g.stroke();
-    g.beginPath(); g.arc(cx, cy, R - 2, a0, a1);
-    g.strokeStyle = edge; g.lineWidth = 4; g.lineCap = 'round'; g.stroke();
-    g.beginPath(); g.arc(cx, cy, R - 2, Math.min(arc, ang), Math.max(arc, ang));
-    g.strokeStyle = o.color; g.lineWidth = 4; g.stroke();
-    g.beginPath(); g.arc(cx, cy, R * .8, 0, 7); g.fillStyle = panel2; g.fill();
-    g.strokeStyle = edgeHi; g.lineWidth = 1; g.stroke();
-    g.beginPath(); g.moveTo(cx, cy);
-    g.lineTo(cx + Math.cos(ang) * (R * .74), cy + Math.sin(ang) * (R * .74));
-    g.strokeStyle = o.color; g.lineWidth = 3; g.lineCap = 'round'; g.stroke();
-    return;
-  }
-
-  const outer = g.createLinearGradient(0, 0, 0, size);
-  outer.addColorStop(0, '#454b57'); outer.addColorStop(.45, '#2a2e38'); outer.addColorStop(1, '#0e1014');
-  g.beginPath(); g.arc(cx, cy, R, 0, 7); g.fillStyle = outer; g.fill();
-  g.beginPath(); g.arc(cx, cy, R - 0.6, Math.PI * 1.05, Math.PI * 1.95);
-  g.strokeStyle = 'rgba(255,255,255,.14)'; g.lineWidth = 1.2; g.stroke();
-  g.beginPath(); g.arc(cx, cy, R - 2, a0, a1);
-  g.strokeStyle = '#14161b'; g.lineWidth = 4.5; g.lineCap = 'round'; g.stroke();
-  g.beginPath(); g.arc(cx, cy, R - 2, Math.min(arc, ang), Math.max(arc, ang));
-  g.strokeStyle = o.color; g.lineWidth = 4.5;
-  g.shadowColor = o.color; g.shadowBlur = 8; g.stroke(); g.shadowBlur = 0;
-
-  const body = g.createRadialGradient(cx - R * .32, cy - R * .38, 2, cx, cy, R * .8);
-  body.addColorStop(0, '#3c4250'); body.addColorStop(.5, '#242731'); body.addColorStop(1, '#13151a');
-  g.beginPath(); g.arc(cx, cy, R * .8, 0, 7); g.fillStyle = body; g.fill();
-  g.strokeStyle = 'rgba(0,0,0,.85)'; g.lineWidth = 1.6; g.stroke();
-  g.beginPath(); g.moveTo(cx, cy);
-  g.lineTo(cx + Math.cos(ang) * (R * .74), cy + Math.sin(ang) * (R * .74));
-  g.strokeStyle = o.color; g.lineWidth = 3.2; g.lineCap = 'round';
-  g.shadowColor = o.color; g.shadowBlur = 6; g.stroke(); g.shadowBlur = 0;
+  knobView().draw(g, {
+    size, frac: o.n, fromCenter: o.fromCenter === true, accent: o.color,
+    value: o.value, tokens: getTokens(),
+  });
 }
 
 /* ---------- Вспомогательные ---------- */
@@ -105,20 +80,40 @@ function el(tag, cls, html) {
    ========================================================================== */
 
 function renderKnob(screen, b, value, onChange) {
-  const cv = el('canvas', 'knob');
   const wrap = el('div', 'knob-fill');
+  const cv = el('div', 'kb-hybrid');
+  const canvas = el('canvas', 'knob-arc');
+  const bodySvg = knobBodySvg({ size: 40, tokens: getTokens() });
+  cv.append(bodySvg, canvas);
   wrap.appendChild(cv);
   const min = b.props.min ?? 0, max = b.props.max ?? 1;
   let v = value ?? b.props.def ?? min;
   const norm = (v - min) / (max - min || 1);
   const color = `var(${b.color})`;
-  const redraw = () => {
+  const draw = () => {
     const r = wrap.getBoundingClientRect();
     const size = Math.max(28, Math.min(r.width, r.height) - 4);
-    drawKnob(cv, { size, n: clamp(norm, 0, 1), color, fromCenter: true });
+    bodySvg.style.width = size + 'px'; bodySvg.style.height = size + 'px';
+    const dpr = Math.max(1, devicePixelRatio || 1);
+    canvas.width = Math.round(size * dpr); canvas.height = Math.round(size * dpr);
+    canvas.style.width = size + 'px'; canvas.style.height = size + 'px';
+    const g = canvas.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    arcView().draw(g, { size, frac: clamp(norm, 0, 1), fromCenter: false,
+                        accent: resolveCssColor(cv), tokens: getTokens() });
   };
-  queueMicrotask(redraw);
-  window.addEventListener('resize', redraw);
+  queueMicrotask(draw);
+  window.addEventListener('resize', draw);
+  const roK = new ResizeObserver(() => { if (wrap.isConnected) draw(); else roK.disconnect(); });
+  try { roK.observe(wrap); } catch (e) { /* ignore */ }
+  const onTheme = () => {
+    if (!canvas.isConnected) { document.removeEventListener('mixg-theme', onTheme); return; }
+    const old = cv.querySelector('svg');
+    const svg = knobBodySvg({ size: 40, tokens: getTokens() });
+    if (old) cv.replaceChild(svg, old); else cv.prepend(svg);
+    draw();
+  };
+  document.addEventListener('mixg-theme', onTheme);
 
   let drag = null;
   cv.style.cursor = 'ns-resize';
@@ -126,7 +121,7 @@ function renderKnob(screen, b, value, onChange) {
     if (!drag || (drag.id !== undefined && e.pointerId !== undefined && e.pointerId !== drag.id)) return;
     const n = clamp(drag.n + (drag.y - e.clientY) / 140, 0, 1);
     v = min + n * (max - min);
-    redraw();
+    draw();
     if (onChange) onChange(v);
   };
   const onUp = () => {
@@ -147,27 +142,143 @@ function renderKnob(screen, b, value, onChange) {
   return wrap;
 }
 
+/* ---- Свечение выделения ручки фейдера на canvas-слое (гибрид SVG+canvas) ----
+   SVG — статичный корпус; canvas — только пульсирующий ореол (дешёвый
+   радиальный градиент, БЕЗ shadowBlur). Анимируется только при .selected. */
+function attachCapGlow(cap, cv) {
+  let raf = 0, t0 = 0, active = false;
+  const SCALE = 2.2;   // canvas больше ручки, чтобы ореол не обрезался
+  const resize = () => {
+    const r = cap.getBoundingClientRect();
+    const dpr = Math.max(1, devicePixelRatio || 1);
+    const capSize = Math.max(8, Math.round(Math.min(r.width, r.height)));
+    const s = Math.round(capSize * SCALE);
+    if (cv.width !== Math.round(s * dpr) || cv.height !== Math.round(s * dpr)) {
+      cv.width = Math.round(s * dpr); cv.height = Math.round(s * dpr);
+      cv.style.width = s + 'px'; cv.style.height = s + 'px';
+    }
+    return { s, dpr, capSize };
+  };
+  const accent = () => {
+    const cs = getComputedStyle(cap);
+    let v = cs.getPropertyValue('--fc').trim();
+    if (v.startsWith('var(')) {
+      const name = v.slice(4, -1).trim();
+      v = getComputedStyle(document.documentElement).getPropertyValue(name).trim() || v;
+    }
+    if (!v || v.startsWith('var(')) {
+      v = getComputedStyle(document.documentElement).getPropertyValue('--a1').trim() || '#3ddc84';
+    }
+    return v;
+  };
+  const draw = (pulse) => {
+    const { s, dpr, capSize } = resize();
+    const g = cv.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, s, s);
+    if (!active) return;
+    const cx = s / 2, cy = s / 2;
+    // Радиус ручки в пикселях canvas (корпус закрывает всё внутри).
+    const capR = capSize / 2;
+    // Ореол ПОД корпусом: от края ручки наружу → прозрачный край.
+    const inR = capR * 0.95;                      // чуть под корпусом
+    const outR = capR * (1.45 + 0.25 * pulse);    // затухание за краем
+    const gr = g.createRadialGradient(cx, cy, inR, cx, cy, outR);
+    const col = accent();
+    const a = Math.round((0.55 + 0.40 * pulse) * 100);
+    gr.addColorStop(0, `color-mix(in srgb, ${col} ${a}%, transparent)`);
+    gr.addColorStop(0.45, `color-mix(in srgb, ${col} ${Math.round(a*0.55)}%, transparent)`);
+    gr.addColorStop(1, `color-mix(in srgb, ${col} 0%, transparent)`);
+    g.beginPath(); g.arc(cx, cy, outR, 0, 7); g.fillStyle = gr; g.fill();
+  };
+  const tick = (ts) => {
+    if (!active) return;
+    if (!t0) t0 = ts;
+    const pulse = 0.5 - 0.5 * Math.cos((ts - t0) / 620 * Math.PI);
+    draw(pulse);
+    raf = requestAnimationFrame(tick);
+  };
+  const start = () => {
+    if (active) return;
+    active = true; t0 = 0; draw(0);
+    raf = requestAnimationFrame(tick);
+  };
+  const stop = () => {
+    active = false;
+    if (raf) cancelAnimationFrame(raf); raf = 0;
+    const g = cv.getContext('2d');
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height);
+  };
+  const stripOf = () => cap.closest('.strip') || cap.parentElement?.closest('.strip') || null;
+  let mo = null;
+  const bindStrip = () => {
+    const strip = stripOf();
+    if (!strip || mo) return strip;
+    mo = new MutationObserver(() => sync());
+    mo.observe(strip, { attributes: true, attributeFilter: ['class'] });
+    return strip;
+  };
+  const sync = () => {
+    const strip = bindStrip();
+    (strip && strip.classList.contains('selected')) ? start() : stop();
+  };
+  // Cap вставляется в DOM ПОЗЖЕ (renderFader возвращает обёртку) — поэтому
+  // ждём следующий кадр, когда .strip уже есть в документе.
+  requestAnimationFrame(() => {
+    sync();
+    // После первого появления размера — перерисовать текущее состояние.
+    if (active) draw(0.5);
+  });
+  const ro = new ResizeObserver(() => { sync(); if (active) draw(0.5); });
+  try { ro.observe(cap); } catch (e) { /* ignore */ }
+}
+
 function renderFader(b, value, onChange) {
   const f = el('div', 'fader-fill-wrap');
-  // Нейтральный фейдер: ручка/заливка — серые, не в цвет канала. Так метр
-  // (цветной, слева) и фейдер (нейтральный, справа) визуально не путаются.
   const neutral = !!b.props?.neutral;
   const plate = !!b.props?.plate;   // широкая прямоугольная ручка (референс)
-  const cap = el('div', 'fader-cap' + (neutral ? ' neutral' : '') + (plate ? ' plate' : ''));
   const track = el('div', 'fader-track');
   const fill = el('div', 'fader-fill' + (neutral ? ' neutral' : ''));
   const zero = el('div', 'fader-zero' + (neutral ? ' neutral' : ''));
-  f.append(track, fill, zero, cap);
-  f.style.setProperty('--fc', `var(${b.color})`);
+  const val = el('div', 'fader-val');   // значение dB над ручкой (как в эталоне)
+  // Ручка: круглая -> SVG-скелет (чёткий вектор), plate -> DOM (прямоугольник).
+  let cap;
+  if (plate) {
+    cap = el('div', 'fader-cap plate' + (neutral ? ' neutral' : ''));
+  } else {
+    cap = el('div', 'fader-cap-svg' + (neutral ? ' neutral' : ''));
+    // Гибрид: свечение выделения — canvas-слой ПОД SVG-корпусом (ореол из-за края).
+    const glowCv = el('canvas', 'fader-cap-glow');
+    cap.appendChild(glowCv);
+    cap.appendChild(faderCapSvg({
+      size: 40, color: null, neutral, tokens: getTokens(),
+    }));
+    attachCapGlow(cap, glowCv);
+  }
+  f.append(track, fill, zero, cap, val);
+  // Обновление SVG-cap при смене темы (пересобрать с новыми токенами).
+  const onTheme = () => {
+    if (!plate && cap.isConnected) {
+      const old = cap.querySelector('.fader-cap-svg__inner');
+      const svg = faderCapSvg({ size: 40, color: null, neutral, tokens: getTokens() });
+      svg.classList.add('fader-cap-svg__inner');
+      if (old) cap.replaceChild(svg, old); else cap.prepend(svg);
+    }
+  };
+  document.addEventListener('mixg-theme', onTheme);
+  // Цвет полосы наследуется (--fc от .strip) — не перебиваем его b.color.
 
   const min = b.props.min ?? -60, max = b.props.max ?? 10;
   let v = value ?? b.props.def ?? 0;
+  const fmtDb = (db) => (!isFinite(db) || db <= -60) ? '−∞' : (db > 0 ? '+' : '') + db.toFixed(1) + ' dB';
 
   const layout = () => {
-    const H = f.clientHeight || 200, pad = 10;
-    // Плашка (референс) — горизонтальный прямоугольник: высота ~1.8u,
-    // ширина = ширина блока. Круглая ручка — квадрат со стороной ~2.2u.
-    const capH = plate ? Math.min(48, H * 0.09) : Math.min(52, H * 0.2);
+    const H = f.clientHeight || 200, W = f.clientWidth || 100, pad = 10;
+    // Круглая ручка — КВАДРАТ, вписан по МИНИМАЛЬНОЙ стороне блока
+    // (высота и ширина), чтобы не искажаться в эллипс при ресайзе.
+    const capH = plate
+      ? Math.min(48, H * 0.09)
+      : Math.max(18, Math.min(52, H * 0.2, W));
     const usable = H - 2 * pad;
     const pos = faderDbToPos(v);
     const frac = 1 - pos;           // 0 сверху (макс) … 1 снизу (тишина)
@@ -177,13 +288,18 @@ function renderFader(b, value, onChange) {
       cap.style.height = capH + 'px';
       cap.style.marginLeft = '0';
     } else {
-      cap.style.width = cap.style.height = capH + 'px';
-      cap.style.marginLeft = (-capH / 2) + 'px';
+      // SVG-cap центрируется CSS-трансформом (translateX(-50%)) — margin не нужен.
+      cap.style.width = capH + 'px';
+      cap.style.height = capH + 'px';
     }
     cap.style.top = (y - capH / 2) + 'px';
     fill.style.top = (y + capH / 2 - 2) + 'px';
     fill.style.bottom = (pad - 2) + 'px';
     zero.style.top = (pad + (1 - faderDbToPos(0)) * usable - 1) + 'px';
+    // Значение — над ручкой (как в эталоне), не выше верха блока.
+    val.textContent = fmtDb(v);
+    const vh = val.offsetHeight || 14;
+    val.style.top = Math.max(0, y - capH / 2 - vh - 2) + 'px';
   };
   queueMicrotask(layout);
   window.addEventListener('resize', layout);
@@ -275,35 +391,11 @@ class MeterCanvas {
     this._raf = requestAnimationFrame(() => this.tick());
   }
   draw() {
-    const g = this.g, w = this.w, h = this.h, lv = this.shown;
-    g.clearRect(0, 0, w, h);
-    if (lv <= 0.002) { this._drawPeak(w, h); return; }
-    const barH = h * lv, y = h - barH;
-    const grad = g.createLinearGradient(0, h, 0, 0);
-    grad.addColorStop(0, '#00ff00');
-    grad.addColorStop(0.6, '#00ff00');
-    grad.addColorStop(0.85, '#ffff00');
-    grad.addColorStop(1, '#ff0000');
-    g.fillStyle = grad;
-    g.fillRect(0, y, w, barH);
-    // Голубой отблеск на пике (как на фото).
-    if (lv > 0.9) {
-      g.fillStyle = '#00e5ff';
-      g.fillRect(0, y, w, Math.min(barH, 8));
-    }
-    this._drawPeak(w, h);
-  }
-  _drawPeak(w, h) {
-    if (this.peak > 0.002) {
-      const py = h - h * this.peak;
-      this.g.fillStyle = '#fff';
-      this.g.fillRect(0, Math.max(0, py - 1), w, 1.5);
-    }
-    if (this.tp != null) {
-      const ty = h - h * this.tp;
-      this.g.fillStyle = '#ffb300';
-      this.g.fillRect(0, Math.max(0, ty - 1), w, 2);
-    }
+    // Визуализация — через View (тема может подменить drawMeter).
+    meterView().draw(this.g, {
+      w: this.w, h: this.h, level: this.shown, peak: this.peak, tp: this.tp,
+      tokens: getTokens(),
+    });
   }
 }
 
@@ -355,7 +447,7 @@ function renderButton(b, on, onToggle) {
 
 function renderToggle(b, on, onToggle) {
   const t = el('div', 'tgl' + (on ? ' on' : ''));
-  t.style.setProperty('--fc', `var(${b.color})`);
+  // --fc наследуется от полосы.
   t.addEventListener('click', () => {
     t.classList.toggle('on');
     if (onToggle) onToggle(t.classList.contains('on'));
@@ -414,7 +506,7 @@ function renderLabel(b) {
 
 function renderSlider(b, onChange) {
   const s = el('div', 'sl');
-  s.style.setProperty('--fc', `var(${b.color})`);
+  // --fc наследуется от полосы.
   s.append(el('div', 'sl-trk'), el('div', 'sl-fill'), el('div', 'sl-kn'));
   const fill = s.querySelector('.sl-fill'), kn = s.querySelector('.sl-kn');
   const min = b.props.min ?? -60, max = b.props.max ?? 6;
@@ -450,75 +542,54 @@ function renderSlider(b, onChange) {
 function renderPanner(b, value, onChange) {
   // Панорама-ЛИНИЯ: тонкий горизонтальный слайдер (0 в центре), без кноба.
   if (b.props?.line) return renderPanLine(b, value, onChange);
-  const wrap = el('div', 'panner-fill');
-  const cv = el('canvas', 'panner-knob');
-  wrap.appendChild(cv);
+  const wrap = el('div', 'panner-fill panner-col');
+  const cv = el('div', 'panner-cv kb-hybrid');
+  // SVG-корпус (снизу, статика) + canvas (сверху, дуга/указатель/свечение).
+  const canvas = el('canvas', 'panner-knob knob-arc');
+  const bodySvg = knobBodySvg({ size: 64, tokens: getTokens() });
+  cv.append(bodySvg, canvas);
+  // Шкала L/C/R и позиция — как в эталоне (layout-a-reference .pan-scale/.pan-pos).
+  const scale = el('div', 'panner-scale');
+  ['L', 'C', 'R'].forEach(t => {
+    const s = el('span', t === 'C' ? 'lit-center' : 'lit', t);
+    scale.appendChild(s);
+  });
+  const pos = el('div', 'panner-pos', 'C');
+  wrap.append(cv, scale, pos);
   let pan = value ?? 0;
-  const getComputedColor = (name) => getComputedStyle(document.documentElement)
-    .getPropertyValue(name).trim() || '#888';
-  const theme = () => document.documentElement.getAttribute('data-theme');
-  const isFlat = () => theme() === 'lmx' || theme() === 'live';
-  // Весь кноб рисуется на canvas: L [диск с насечкой] R и «C» сверху.
-  // Размер берётся из контейнера (адаптив): при ресайзе окна/u — пересчёт.
+  const fmtPan = (p) => Math.abs(p) < 0.02 ? 'C'
+    : (p < 0 ? 'L ' + Math.round(-p * 100) : 'R ' + Math.round(p * 100));
+  // Размер кноба — квадрат по ширине колонки (как 64-72px в эталоне).
+  const sizeTo = (el0) => {
+    const side = Math.max(36, Math.min(cv.clientWidth || 64, 72));
+    el0.style.width = side + 'px'; el0.style.height = side + 'px';
+    return side;
+  };
   const draw = () => {
-    const W = Math.max(40, wrap.clientWidth || 120);
-    const H = Math.max(40, wrap.clientHeight || 100);
+    const side = sizeTo(bodySvg);
     const dpr = Math.max(1, devicePixelRatio || 1);
-    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
-    cv.style.width = W + 'px'; cv.style.height = H + 'px';
-    const g = cv.getContext('2d');
+    canvas.width = Math.round(side * dpr); canvas.height = Math.round(side * dpr);
+    canvas.style.width = side + 'px'; canvas.style.height = side + 'px';
+    const g = canvas.getContext('2d');
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    g.clearRect(0, 0, W, H);
-    // Диск — с запасом сверху (под «C») и снизу (под L/R по 45°).
-    const R = Math.min(W * 0.20, H * 0.24);
-    const cx = W / 2, cy = H / 2 - R * 0.10;
-    const a0 = Math.PI * 0.75, a1 = Math.PI * 2.25;   // 135° / 405° (=45°)
-    const ang = a0 + (a1 - a0) * ((pan + 1) / 2), mid = (a0 + a1) / 2;
-    const accent = getComputedColor(b.color);
-
-    // Подписи L / R / C — прямо на canvas, размер шрифта от R.
-    g.font = `600 ${Math.max(9, R * 0.46)}px "Segoe UI",Roboto,sans-serif`;
-    g.textAlign = 'center'; g.textBaseline = 'middle';
-    const labelCol = isFlat() ? '#ffffff' : '#a4a4a4';
-    g.fillStyle = labelCol;
-    const rl = R + R * 0.55;
-    g.fillText('L', cx + Math.cos(a0) * rl, cy + Math.sin(a0) * rl);
-    g.fillText('R', cx + Math.cos(a1) * rl, cy + Math.sin(a1) * rl);
-    g.fillText('C', cx, cy - R - R * 0.55);
-
-    if (isFlat()) {
-      const discCol = getComputedColor('--faint') || '#5b606a';
-      const ringCol = getComputedColor('--dim') || '#8b909a';
-      g.beginPath(); g.arc(cx, cy, R, 0, 7);
-      g.fillStyle = discCol; g.fill();
-      g.strokeStyle = ringCol; g.lineWidth = Math.max(2, R * 0.11); g.stroke();
-      g.beginPath();
-      g.moveTo(cx + Math.cos(ang) * (R * .28), cy + Math.sin(ang) * (R * .28));
-      g.lineTo(cx + Math.cos(ang) * (R * .82), cy + Math.sin(ang) * (R * .82));
-      g.strokeStyle = ringCol; g.lineWidth = Math.max(2, R * 0.11); g.lineCap = 'round'; g.stroke();
-      return;
-    }
-
-    const body = g.createRadialGradient(cx - R * .3, cy - R * .35, 1, cx, cy, R);
-    body.addColorStop(0, '#9a9fa6'); body.addColorStop(.55, '#6f757d'); body.addColorStop(1, '#4a4f56');
-    g.beginPath(); g.arc(cx, cy, R, 0, 7); g.fillStyle = body; g.fill();
-    g.strokeStyle = 'rgba(0,0,0,.55)'; g.lineWidth = 1.5; g.stroke();
-    g.beginPath(); g.arc(cx, cy, R - 3, a0, a1);
-    g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = 3; g.lineCap = 'round'; g.stroke();
-    g.beginPath(); g.arc(cx, cy, R - 3, Math.min(mid, ang), Math.max(mid, ang));
-    g.strokeStyle = accent; g.lineWidth = 3; g.stroke();
-    g.beginPath();
-    g.moveTo(cx + Math.cos(ang) * (R * .32), cy + Math.sin(ang) * (R * .32));
-    g.lineTo(cx + Math.cos(ang) * (R * .82), cy + Math.sin(ang) * (R * .82));
-    g.strokeStyle = '#afafaf'; g.lineWidth = 3; g.lineCap = 'round'; g.stroke();
+    g.clearRect(0, 0, side, side);
+    // Дуга/указатель — от центра (pan). Корпус уже в SVG.
+    arcView().draw(g, { size: side, frac: (pan + 1) / 2, fromCenter: true,
+                        accent: resolveCssColor(cv), tokens: getTokens() });
+    pos.textContent = fmtPan(pan);
   };
 
   queueMicrotask(draw);
-  // Адаптив: ResizeObserver по контейнеру (ресайз окна/u) + resize fallback.
   const ro = new ResizeObserver(() => { if (wrap.isConnected) draw(); else ro.disconnect(); });
-  ro.observe(wrap);
-  const onResize = () => { if (cv.isConnected) draw(); else window.removeEventListener('resize', onResize); };
-  window.addEventListener('resize', onResize);
+  ro.observe(cv);
+  const onTheme = () => {
+    if (!canvas.isConnected) { document.removeEventListener('mixg-theme', onTheme); return; }
+    const old = cv.querySelector('svg');
+    const svg = knobBodySvg({ size: 64, tokens: getTokens() });
+    if (old) cv.replaceChild(svg, old); else cv.prepend(svg);
+    draw();
+  };
+  document.addEventListener('mixg-theme', onTheme);
 
   let drag = null;
   const onMove = (e) => {
@@ -558,7 +629,7 @@ function renderPanLine(b, value, onChange) {
   const fill = el('div', 'pan-line-fill');
   const kn  = el('div', 'pan-line-kn');
   w.append(trk, fill, kn);
-  w.style.setProperty('--fc', `var(${b.color})`);
+  // --fc наследуется от полосы.
   let pan = clamp(value ?? 0, -1, 1);
   const layout = () => {
     const n = (pan + 1) / 2;                 // 0..1, 0.5 = центр
@@ -599,7 +670,9 @@ function renderPanLine(b, value, onChange) {
 function renderName(b, text, color) {
   const n = el('div', 'ch-name');
   n.textContent = text || 'CH';
-  n.style.color = `var(${color})`;
+  // Цвет имени — цвет полосы (--fc), как в эталоне layout-a-reference.
+  // Если блоку явно задан другой цвет (не --a1 по умолчанию) — уважаем его.
+  n.style.color = (color && color !== '--a1') ? `var(${color})` : 'var(--fc)';
   return n;
 }
 
@@ -610,7 +683,8 @@ function renderName(b, text, color) {
 export function renderBlock(screen, b, ctx) {
   const box = el('div', 'block');
   Object.assign(box.style, blockStyle(screen, b));
-  box.style.setProperty('--fc', `var(${b.color})`);
+  // НЕ перебиваем --fc: цвет полосы наследуется. Блоки, которым нужен
+  // свой цвет (кноб-accent и т.п.), задают его внутри своего рендера.
   box.dataset.blockId = b.id;
   box.dataset.scope = ctx.scope || 'template';
   if (ctx.zone) box.dataset.zone = ctx.zone;
@@ -692,8 +766,10 @@ export function renderStrip(screen, template, ctx) {
     const grpW = (maxX - minX) * gX - 2 * m;
     const grpH = (maxY - minY) * gY - 2 * m;
     const grp = el('div', 'strip-group');
+    // overflow:visible — иначе свечение выделения ручки фейдера обрезается
+    // внутри группы (эталон не клипает glow). Блоки уже уложены по размеру.
     grp.style.cssText = `position:absolute;left:${minX*gX + m}px;top:${minY*gY + m}px;`
-      + `width:${grpW}px;height:${grpH}px;overflow:hidden;`;
+      + `width:${grpW}px;height:${grpH}px;overflow:visible;`;
     for (const { b, y, h } of bodyItems) {
       const node = renderBlock(screen, b, ctx);
       // Все тело-блоки делят один вертикальный диапазон → умещаются в группу:

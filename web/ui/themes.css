@@ -85,6 +85,74 @@ html[data-theme="live"] .toast div{background:var(--panel); box-shadow:none; bor
 html[data-theme="live"] .zone-label{color:var(--dim)}
 html[data-theme="live"] .mode.active{background:var(--raised); color:#fff; box-shadow:none}
 
+/* ===== LIVE: единый плоский стиль для ВСЕХ компонентов =====
+   Без градиентов, тений, свечения. Сплошные заливки + 1px обводки. */
+html[data-theme="live"] .subtop-add,
+html[data-theme="live"] .subtop-tab,
+html[data-theme="live"] .st-tab,
+html[data-theme="live"] .btn-start,
+html[data-theme="live"] .btn-editor,
+html[data-theme="live"] .sg-btn,
+html[data-theme="live"] .patch-add,
+html[data-theme="live"] .st-act,
+html[data-theme="live"] .set-cfg-del{
+  background:var(--raised); border:1px solid var(--edgeHi); color:var(--txt);
+  box-shadow:none; border-radius:3px; font-weight:700;
+}
+html[data-theme="live"] .subtop-add,
+html[data-theme="live"] .subtop-tab.active,
+html[data-theme="live"] .st-tab.active,
+html[data-theme="live"] .btn-start,
+html[data-theme="live"] .btn-editor.on,
+html[data-theme="live"] .sg-btn.primary,
+html[data-theme="live"] .sg-chip.sel{
+  background:var(--warn); border:1px solid var(--warn); color:#14120a; box-shadow:none;
+}
+html[data-theme="live"] .sg-btn.danger,
+html[data-theme="live"] .st-act.danger{
+  background:#3a1414; border:1px solid var(--danger); color:#ffb0b0;
+}
+html[data-theme="live"] .sg-chip,
+html[data-theme="live"] .set-cfg-item{
+  background:var(--panel2); border:1px solid var(--edge); border-left:3px solid var(--fc,var(--warn));
+  color:var(--dim); box-shadow:none; border-radius:0;
+}
+html[data-theme="live"] .sg-chip.on{background:#0e2b12; border-color:var(--ok); color:var(--ok)}
+/* Селекты, поля, чекбоксы */
+html[data-theme="live"] .native-select,
+html[data-theme="live"] .config-select, html[data-theme="live"] .cfg-select,
+html[data-theme="live"] .cfg-input, html[data-theme="live"] .eq-select,
+html[data-theme="live"] .sd-select{
+  background:var(--edgeLo); border:1px solid var(--edgeHi); color:var(--txt);
+  border-radius:0; box-shadow:none;
+}
+/* Кнобы: убираем свечение/тень обёртки */
+html[data-theme="live"] .nk, html[data-theme="live"] .nk-cv{background:transparent; box-shadow:none; filter:none}
+html[data-theme="live"] .nk-lbl{color:var(--faint)}
+html[data-theme="live"] .nk-val{color:var(--dim)}
+/* Окна */
+html[data-theme="live"] .pk-dialog,
+html[data-theme="live"] .st-dialog,
+html[data-theme="live"] .sg-dialog{
+  background:var(--panel); border:1px solid var(--edgeHi); border-radius:0; box-shadow:none;
+}
+html[data-theme="live"] .pk-head{border-bottom:1px solid var(--edge); background:var(--panel2)}
+html[data-theme="live"] .pk-title{color:var(--txt)}
+html[data-theme="live"] .pk-close{background:var(--raised); border:1px solid var(--edgeHi); border-radius:0; color:var(--dim)}
+/* Строки списков */
+html[data-theme="live"] .st-item{background:var(--panel2); border:1px solid var(--edge); border-radius:0}
+html[data-theme="live"] .st-item.cur{border-color:var(--warn)}
+/* Патчинг */
+html[data-theme="live"] .xpt{background:var(--edgeLo); border:1px solid var(--edge); border-radius:0}
+html[data-theme="live"] .xpt.on{background:var(--ok); border-color:var(--ok); box-shadow:none}
+html[data-theme="live"] .patch-tab{color:var(--dim)}
+html[data-theme="live"] .patch-tab.active{color:#14120a; background:var(--warn); border:none}
+/* Сводка/статус */
+html[data-theme="live"] .top-meter .tm-val{color:var(--dim)}
+html[data-theme="live"] .tmv-fill{background:var(--ok)!important}
+/* Метры (плоские) */
+html[data-theme="live"] .ch-meter-fill{background:var(--ok)!important; box-shadow:none}
+
 /* ---------- ТЕМА lmx: плоская, минимальная ---------- */
 
 /* ---------- ТЕМА lmx: плоская, минимальная ---------- */
@@ -230,15 +298,59 @@ html[data-theme="lmx"] .toast div{
 }
 html[data-theme="lmx"] .zone-label{color:var(--dim)}
 
-/* Переключатель темы — всегда виден */
-.theme-select{
-  height:calc(var(--u)*1.25);
-  padding:0 calc(var(--u)*0.4);
-  border-radius:calc(var(--u)*0.25);
-  border:1px solid var(--edgeHi);
-  background:var(--panel2);
-  color:var(--txt);
-  font:var(--fs) 'Segoe UI',Roboto,sans-serif;
-  cursor:pointer;
+/* ===== LMX: единый стиль для ВСЕХ компонентов =====
+   Плоская палитра #14171b/#1c2127/#2e3740, акцент синий #4ea3ff, скругления 6px. */
+html[data-theme="lmx"] .subtop-add,
+html[data-theme="lmx"] .subtop-tab,
+html[data-theme="lmx"] .st-tab,
+html[data-theme="lmx"] .btn-start,
+html[data-theme="lmx"] .btn-editor,
+html[data-theme="lmx"] .sg-btn,
+html[data-theme="lmx"] .patch-add,
+html[data-theme="lmx"] .st-act,
+html[data-theme="lmx"] .set-cfg-del{
+  background:var(--panel2); border:1px solid var(--edge); color:var(--txt);
+  box-shadow:none; border-radius:6px;
 }
-html[data-theme="lmx"] .theme-select{border-color:var(--edge);background:var(--panel2)}
+html[data-theme="lmx"] .subtop-add,
+html[data-theme="lmx"] .subtop-tab.active,
+html[data-theme="lmx"] .st-tab.active,
+html[data-theme="lmx"] .btn-start,
+html[data-theme="lmx"] .btn-editor.on,
+html[data-theme="lmx"] .sg-btn.primary,
+html[data-theme="lmx"] .sg-chip.sel{
+  background:var(--info); border:1px solid var(--info); color:#0b1116; box-shadow:none;
+}
+html[data-theme="lmx"] .sg-btn.danger{background:#2a1416; border-color:var(--danger); color:#ffb0b0}
+html[data-theme="lmx"] .sg-chip,
+html[data-theme="lmx"] .set-cfg-item{
+  background:var(--panel2); border:1px solid var(--edge); border-left:3px solid var(--fc,var(--info));
+  color:var(--txt); box-shadow:none; border-radius:6px;
+}
+html[data-theme="lmx"] .sg-chip.on{background:#12321f; border-color:var(--ok); color:var(--ok)}
+html[data-theme="lmx"] .native-select,
+html[data-theme="lmx"] .config-select, html[data-theme="lmx"] .cfg-select,
+html[data-theme="lmx"] .cfg-input, html[data-theme="lmx"] .eq-select,
+html[data-theme="lmx"] .sd-select{
+  background:var(--edgeLo); border:1px solid var(--edge); color:var(--txt);
+  border-radius:6px; box-shadow:none;
+}
+html[data-theme="lmx"] .nk, html[data-theme="lmx"] .nk-cv{background:transparent; box-shadow:none; filter:none}
+html[data-theme="lmx"] .nk-lbl{color:var(--faint)}
+html[data-theme="lmx"] .nk-val{color:var(--dim)}
+html[data-theme="lmx"] .pk-dialog,
+html[data-theme="lmx"] .st-dialog,
+html[data-theme="lmx"] .sg-dialog{
+  background:var(--panel); border:1px solid var(--edge); border-radius:12px; box-shadow:0 12px 32px rgba(0,0,0,.45);
+}
+html[data-theme="lmx"] .pk-head{border-bottom:1px solid var(--edge); background:var(--panel)}
+html[data-theme="lmx"] .pk-title{color:var(--txt)}
+html[data-theme="lmx"] .pk-close{background:var(--panel2); border:1px solid var(--edge); border-radius:6px; color:var(--dim)}
+html[data-theme="lmx"] .st-item{background:var(--panel2); border:1px solid var(--edge); border-radius:8px}
+html[data-theme="lmx"] .st-item.cur{border-color:var(--info)}
+html[data-theme="lmx"] .xpt{background:var(--edgeLo); border:1px solid var(--edge); border-radius:4px}
+html[data-theme="lmx"] .xpt.on{background:var(--info); border-color:var(--info); box-shadow:none}
+html[data-theme="lmx"] .patch-tab{color:var(--dim)}
+html[data-theme="lmx"] .patch-tab.active{color:#0b1116; background:var(--info); border:none}
+html[data-theme="lmx"] .ch-meter-fill{background:var(--ok)!important; box-shadow:none}
+

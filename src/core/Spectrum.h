@@ -19,7 +19,11 @@
 namespace mixg {
 
 // Точек в одном снимке (лог-шкала 20 Гц…20 кГц).
-constexpr int kSpectrumBins = 256;
+// Переопределяется сборкой: -DMIXG_SPECTRUM_BINS=512 (для тестов плотности).
+#ifndef MIXG_SPECTRUM_BINS
+#define MIXG_SPECTRUM_BINS 256
+#endif
+constexpr int kSpectrumBins = MIXG_SPECTRUM_BINS;
 
 // Один канал анализа: кольцо + FFT + снимок.
 class SpectrumTap final {

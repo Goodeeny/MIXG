@@ -14,6 +14,9 @@ option(MIXG_LSP_DSP   "Use lsp-dsp-units for EQ8 (fast path, static link)" OFF)
 # Путь к собранному lsp-dsp-units (см. tools/lsp/fetch_lsp.sh).
 set(MIXG_LSP_DSP_ROOT "/tmp/lsp-dspu" CACHE PATH "lsp-dsp-units build tree")
 option(MIXG_TSAN     "Build tests with thread sanitizer" OFF)
+# Точек в снимке спектра (лог-шкала 20 Гц…20 кГц). 256 по умолчанию; выше —
+# плотнее кривая RTA при том же объёме FFT (стоимость почти не растёт).
+set(MIXG_SPECTRUM_BINS 256 CACHE STRING "RTA snapshot bins (spectrum resolution)")
 
 find_package(PkgConfig REQUIRED)
 # PipeWire-транспорт
@@ -66,7 +69,7 @@ if(PIPEWIRE_FOUND)
 endif()
 if(ALSA_FOUND)
     target_link_libraries(mixg_rt PUBLIC ${ALSA_LIBRARIES})
-    target_compile_definitions(mixg_rt PUBLIC MIXG_HAVE_ALSA=1)
+    target_compile_definitions(mixg_rt PUBLIC MIXG_HAVE_ALSA=1 MIXG_SPECTRUM_BINS=${MIXG_SPECTRUM_BINS})
     message(STATUS "MIX.G: ALSA-транспорт включён")
 else()
     message(STATUS "MIX.G: ALSA не найден — только PipeWire")

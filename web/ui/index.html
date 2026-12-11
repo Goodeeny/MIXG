@@ -242,7 +242,7 @@ let settingsVisible = false;
 let settingsTab = 'cfg';   // cfg | routing | audio | scene
 
 /** Снимок сессии с сервера (пересобирается по /api/state). */
-let session = { strips: [], buses: [], auxes: [], fx: [], outs: [], master: {}, ready: false };
+let session = { strips: [], buses: [], auxes: [], fx: [], outs: [], master: {}, monoMaster: {}, ready: false };
 
 /** Последние метры (обновляются 20 раз/с). */
 let meters = { strips: [], buses: [], master: { db: -60 } };
@@ -461,6 +461,13 @@ async function refreshState() {
       soloMuteDb: st.master?.solo_mute_db ?? -12,
       peakDb: st.master?.peak_db ?? -60,
       slots: st.master?.slots || []
+    };
+    session.monoMaster = {
+      mode: st.mono_master?.mode ?? 0,
+      gainDb: st.mono_master?.gain_db ?? 0,
+      mute: !!st.mono_master?.mute,
+      peakDb: st.mono_master?.peak_db ?? -60,
+      slots: st.mono_master?.slots || []
     };
     session.ready = true;
     renderTopMeters();
@@ -1165,7 +1172,7 @@ function renderEdit(screen) {
   const ed = renderEditScreen({
     screen,
     templateScreen: mixScreen,
-    session: { kind: activeZone, items, master: session.master },
+    session: { kind: activeZone, items, master: session.master, monoMaster: session.monoMaster },
     activeIndex: editIndex,
     onSelectIndex: i => {
       editIndex = i;
@@ -1219,6 +1226,12 @@ function renderEdit(screen) {
     onCfgChange: async (item, patch) => {
       const kind = kindOf(item);
       if (patch.color) { item.color = patch.color; return; }
+      // Режим моно-шины M/C (Оff/Sum/Diff) — fast-path, без пересборки.
+      if (patch.mono_mode !== undefined) {
+        try { await api.param('monomaster', 0, 'mode', patch.mono_mode); } catch (e) { toast(e.message, true); }
+        if (session.monoMaster) session.monoMaster.mode = patch.mono_mode;
+        return;
+      }
       if (patch.trim !== undefined) {
         try { await api.param('strip', item.id, 'trimDb', patch.trim); } catch (e) { toast(e.message, true); }
         item.trim = patch.trim;

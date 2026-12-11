@@ -248,6 +248,7 @@ export function renderRouting({ data, handlers = {}, tab = 'in', hideBuses = fal
         { s: 1, label: 'MASTER R' },
         ...buses.map(b => ({ s: 2 + b.id, label: b.name || ('BUS ' + (b.id + 1)) })),
         ...auxes.map(a => ({ s: 2 + (d.numBusSrc || 16) + a.id, label: a.name || ('AUX ' + (a.id + 1)) })),
+        { s: 2 + (d.numBusSrc || 16) + (d.numAuxSrc || 16), label: 'MONO (M/C)' },
       ];
       const rows = srcs.map(src => {
         const tr = el('tr');

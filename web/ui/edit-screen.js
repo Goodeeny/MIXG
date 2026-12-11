@@ -420,7 +420,7 @@ function sidechainPane({ slot, kind, itemId, slotIdx, sources, onSc }) {
 }
 
 /* ---------- CFG: конфигурация канала ---------- */
-function cfgPane(item, kind, { onUpdate, busItems, onDelete } = {}) {
+function cfgPane(item, kind, { onUpdate, busItems, onDelete, monoMode } = {}) {
   const wrap = el('div', 'cfg');
   const grid = el('div', 'cfg-grid');
 
@@ -551,6 +551,18 @@ function cfgPane(item, kind, { onUpdate, busItems, onDelete } = {}) {
     });
     toMaster.appendChild(cb);
     field(kind === 'aux' ? 'Монитор' : 'Возврат', toMaster);
+  }
+
+  // Моно-мастер (Main M/C, как в X32): режим суммы L/R.
+  if (kind === 'master') {
+    const mmMode = monoMode || 0;
+    const sel = el('select', 'cfg-select');
+    [['Выкл', 0], ['Моно (L+R)/2', 1], ['Разность (L−R)/2', 2]].forEach(([n, idv]) => {
+      const o = el('option', null, n); o.value = String(idv);
+      if (idv === mmMode) o.selected = true; sel.appendChild(o);
+    });
+    sel.addEventListener('change', () => onUpdate?.({ mono_mode: Number(sel.value) }));
+    field('Моно-шина (M/C)', sel);
   }
 
   // Trim — только у каналов/шин/AUX/FX (у мастера его нет).
@@ -703,6 +715,7 @@ export function renderEditScreen({
   if (activeTab === 0) {
     pane.appendChild(cfgPane(item, itemKind, {
       busItems: cfgBusItems,
+      monoMode: session.monoMaster ? session.monoMaster.mode : 0,
       onUpdate: patch => onCfgChange?.(item, patch),
       onDelete: onEntityDelete
     }));

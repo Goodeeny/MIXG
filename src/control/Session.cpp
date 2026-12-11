@@ -100,6 +100,14 @@ void applyModelParams(const EngineModel& m, Plan& p) noexcept {
     p.master.emergencyMute.store(m.master.emergencyMute.load(std::memory_order_relaxed) ? 1 : 0,
                                  std::memory_order_relaxed);
 
+    // Моно-мастер (Main M/C): mode/gain/mute.
+    p.monoMaster.mode.store(m.monoMaster.mode.load(std::memory_order_relaxed),
+                            std::memory_order_relaxed);
+    p.monoMaster.gainDb.store(m.monoMaster.gainDb.value.load(std::memory_order_relaxed),
+                              std::memory_order_relaxed);
+    p.monoMaster.mute.store(m.monoMaster.mute.load(std::memory_order_relaxed) ? 1 : 0,
+                            std::memory_order_relaxed);
+
     // Параметры нативных ядер вставок — через fast-path.
     //
     // Иначе ЛЮБОЕ движение ручки (gain полосы EQ, порог гейта) шло бы
@@ -665,6 +673,9 @@ Session::SlotRef Session::slotRef(const std::string& kind, int index) noexcept {
         // У мастера один экземпляр — index всегда 0.
         r.slots = &model_.master.slots;
         r.count = &model_.master.slotCount;
+    } else if (kind == "monomaster") {
+        r.slots = &model_.monoMaster.slots;
+        r.count = &model_.monoMaster.slotCount;
     }
     return r;
 }
@@ -677,6 +688,7 @@ ChainNode* Session::chainOf(const std::string& kind, int ch) noexcept {
     if (kind == "aux"   && ch < p->auxes.size())  return p->auxes[ch].chain;
     if (kind == "fx"    && ch < p->fx.size())     return p->fx[ch].chain;
     if (kind == "master")                        return p->master.chain;
+    if (kind == "monomaster")                    return p->monoMaster.mono ? p->monoMaster.chain : nullptr;
     return nullptr;
 }
 
@@ -687,6 +699,7 @@ static int chainCountOf(Plan* p, const std::string& kind, int ch) noexcept {
     if (kind == "aux"   && ch < p->auxes.size())  return p->auxes[ch].chainCount;
     if (kind == "fx"    && ch < p->fx.size())     return p->fx[ch].chainCount;
     if (kind == "master")                        return p->master.chainCount;
+    if (kind == "monomaster")                    return p->monoMaster.chainCount;
     return 0;
 }
 
@@ -808,10 +821,21 @@ bool Session::trySetMasterParam(const std::string& name, float v) noexcept {
     return true;
 }
 
+bool Session::trySetMonoMasterParam(const std::string& name, float v) noexcept {
+    if (name == "mode")         model_.monoMaster.mode.store(
+                                    static_cast<int>(v + 0.5f), std::memory_order_relaxed);
+    else if (name == "gainDb")  model_.monoMaster.gainDb.value.store(v, std::memory_order_relaxed);
+    else if (name == "mute")    model_.monoMaster.mute.store(v != 0.0f ? 1 : 0, std::memory_order_relaxed);
+    else return false;
+
+    std::lock_guard<std::mutex> lk(paramMtx_);
+    storeMonoMasterParam(live_.load(std::memory_order_acquire), name, v);
+    return true;
+}
+
 float Session::masterMeterDb() const noexcept {
     Plan* p = live_.load(std::memory_order_acquire);
     if (!p) return -60.0f;
-    // Мастер-метр: пик masterL/masterR последнего блока.
     return p->master.masterPeakDb.load(std::memory_order_relaxed);
 }
 

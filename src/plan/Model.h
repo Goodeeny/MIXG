@@ -118,7 +118,6 @@ struct OutputModel {
 struct MasterModel {
     Param gainDb;
     Param pan;             // −1..+1: мастер всегда стерео
-    std::atomic<uint8_t> mono{0};   // 1 = моно-мастер (отключаемо)
     Param limiterThresh;   // dB, 0 = без лимитера
     std::atomic<uint8_t> emergencyMute{0};
     std::atomic<float>   soloAttnDb{-12.0f};

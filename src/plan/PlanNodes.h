@@ -337,7 +337,6 @@ struct MasterNodeState {
     std::atomic<float>   gainDb{0.0f};
     std::atomic<float>   limiterThresh{0.0f};
     std::atomic<float>   pan{0.0f};        // −1..+1: баланс L/R мастера
-    std::atomic<uint8_t> mono{0};          // 1 = моно-мастер (L+R в оба канала)
     std::atomic<uint8_t> emergencyMute{0};
 
     // Соло-логика: сколько соло активно и уровень приглушения остальных.

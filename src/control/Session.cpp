@@ -95,8 +95,6 @@ void applyModelParams(const EngineModel& m, Plan& p) noexcept {
                           std::memory_order_relaxed);
     p.master.pan.store(m.master.pan.value.load(std::memory_order_relaxed),
                        std::memory_order_relaxed);
-    p.master.mono.store(m.master.mono.load(std::memory_order_relaxed) ? 1 : 0,
-                        std::memory_order_relaxed);
     p.master.limiterThresh.store(m.master.limiterThresh.value.load(std::memory_order_relaxed),
                                  std::memory_order_relaxed);
     p.master.emergencyMute.store(m.master.emergencyMute.load(std::memory_order_relaxed) ? 1 : 0,
@@ -799,7 +797,6 @@ bool Session::trySetFxParam(int fx, const std::string& name, float v) noexcept {
 bool Session::trySetMasterParam(const std::string& name, float v) noexcept {
     if (name == "gainDb")         model_.master.gainDb.value.store(v, std::memory_order_relaxed);
     else if (name == "pan")      model_.master.pan.value.store(v, std::memory_order_relaxed);
-    else if (name == "mono")     model_.master.mono.store(v != 0.0f ? 1 : 0, std::memory_order_relaxed);
     else if (name == "limiter")   model_.master.limiterThresh.value.store(v, std::memory_order_relaxed);
     else if (name == "emergency") model_.master.emergencyMute.store(
                                       v != 0.0f ? 1 : 0, std::memory_order_relaxed);

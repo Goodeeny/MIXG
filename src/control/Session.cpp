@@ -192,7 +192,7 @@ void initDefaultModel(EngineModel& m) {
         auto& out = m.outs[static_cast<size_t>(o)];
         out.physOutput.store(o);
         out.active.store(1);
-        for (int e = 0; e < kMaxMatrixSrc; ++e) out.enabled[e].store(0);
+        for (int e = 0; e < kMaxOutSrc; ++e) out.enabled[e].store(0);
     }
     m.outs[0].enabled[0].store(1);   // master L
     m.outs[1].enabled[1].store(1);   // master R
@@ -302,7 +302,7 @@ bool Session::openDevice(const TransportConfig& cfg, std::string& err) {
             auto& out = model_.outs[static_cast<size_t>(o)];
             out.physOutput.store(o);
             out.active.store(1);
-            for (int e = 0; e < kMaxMatrixSrc; ++e) out.enabled[e].store(0);
+            for (int e = 0; e < kMaxOutSrc; ++e) out.enabled[e].store(0);
         }
         model_.outCount.store(std::max(had, need));
         for (int o = 0; o < model_.outCount.load(); ++o) {

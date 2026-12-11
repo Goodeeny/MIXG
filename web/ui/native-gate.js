@@ -60,7 +60,7 @@ export function renderGate({ params, setParam, onBypass, bypass, kind, ch, slotI
     const kn = makeKnob({
       min: p.min, max: p.max, value: v(k.id), label: k.label, unit: k.unit || '',
       log: !!p.log, size: KNOB_SIZE,
-      onChange: (x) => { setParam(k.id, k.step ? Math.round(x) / k.step * k.step : x); params[k.id].value = x; redraw(); }
+      onChange: (x) => { setParam(k.id, k.step ? Math.round(x) / k.step * k.step : x); if (params[k.id]) params[k.id].value = x; redraw(); }
     });
     if (k.step) kn.setStep(k.step);
     knobsHost.appendChild(kn);

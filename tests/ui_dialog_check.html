@@ -38,17 +38,20 @@ try {
   out.push('settingsTabs=' + document.querySelectorAll('.st-tab').length);
   out.push('settingsPanes=' + document.querySelectorAll('.st-pane').length);
 
-  // Окно сабгрупп: создаётся, строки шин на месте, кнопка создания есть.
+  // Окно сабгрупп: создаётся, чипы шин/каналов на месте, кнопка создания есть.
   const { showSubgroups } = await import('./subgroups.js');
   showSubgroups({
-    buses: [{ id: 0, name: 'BUS 1' }, { id: 1, name: 'BUS 2' }],
-    canAdd: true,
+    getData: () => ({
+      buses: [{ id: 0, name: 'BUS 1' }, { id: 1, name: 'BUS 2' }],
+      channels: [{ id: 0, name: 'CH 1', group: 0 }]
+    }),
+    canAdd: () => true,
     handlers: {}
   });
   await new Promise(r => setTimeout(r, 50));
   out.push('sgDialog=' + document.querySelectorAll('.sg-dialog').length);
-  out.push('sgRows=' + document.querySelectorAll('.sg-row').length);
-  out.push('sgAdd=' + document.querySelectorAll('.sg-add .sg-btn.primary').length);
+  out.push('sgChips=' + document.querySelectorAll('.sg-chip').length);
+  out.push('sgAdd=' + document.querySelectorAll('.sg-top .sg-btn.primary').length);
 } catch (e) {
   out.push('THROW: ' + e.message);
 }

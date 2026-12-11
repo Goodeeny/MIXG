@@ -100,6 +100,7 @@ inline bool storeMasterParam(Plan* p, const std::string& name, float v) noexcept
     if (!p) return false;
     if (name == "gainDb")        p->master.gainDb.store(v, std::memory_order_relaxed);
     else if (name == "pan")      p->master.pan.store(v, std::memory_order_relaxed);
+    else if (name == "mono")     p->master.mono.store(v != 0.0f ? 1 : 0, std::memory_order_relaxed);
     else if (name == "limiter")  p->master.limiterThresh.store(v, std::memory_order_relaxed);
     else if (name == "emergency") p->master.emergencyMute.store(v != 0.0f ? 1 : 0,
                                                                 std::memory_order_relaxed);

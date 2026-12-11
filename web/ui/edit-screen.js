@@ -553,6 +553,21 @@ function cfgPane(item, kind, { onUpdate, busItems, onDelete } = {}) {
     field(kind === 'aux' ? 'Монитор' : 'Возврат', toMaster);
   }
 
+  // Моно-мастер (отключаемый): сумма L+R в оба канала.
+  if (kind === 'master') {
+    const mrow = el('label', 'cfg-chk');
+    const mcb = el('span', 'chk' + (item.mono ? ' on' : ''));
+    mcb.append(el('span', 'chk-box'), document.createTextNode('Моно-мастер'));
+    mcb.addEventListener('click', () => {
+      const on = !mcb.classList.contains('on');
+      mcb.classList.toggle('on', on);
+      item.mono = on;
+      onUpdate?.({ mono: on });
+    });
+    mrow.appendChild(mcb);
+    field('Выход', mrow);
+  }
+
   // Trim — только у каналов/шин/AUX/FX (у мастера его нет).
   if (kind !== 'master') {
     const trim = el('input', 'cfg-input');

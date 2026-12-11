@@ -147,6 +147,7 @@ void registerMixerRoutes(httplib::Server* svr, Session& session) {
                 { "gain_db", m.master.gainDb.value.load() },
                 { "pan", m.master.pan.value.load() },
                 { "limiter_db", m.master.limiterThresh.value.load() },
+                { "mono", !!m.master.mono.load() },
                 { "emergency_mute", !!m.master.emergencyMute.load() },
                 { "solo_mute_db", m.master.soloAttnDb.load() },
                 { "peak_db", p ? p->master.masterPeakDb.load() : -60.0f },

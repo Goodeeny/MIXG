@@ -111,6 +111,7 @@ int Plan::run(const float* const* in, int numIn,
 
     const float gainTarget = dbToLin(master.gainDb.load(std::memory_order_relaxed));
     const float panM       = master.pan.load(std::memory_order_relaxed);
+    const bool  mono       = master.mono.load(std::memory_order_relaxed) != 0;
     const float panLT      = panM > 0.0f ? 1.0f - panM : 1.0f;
     const float panRT      = panM < 0.0f ? 1.0f + panM : 1.0f;
     const float thrDb      = master.limiterThresh.load(std::memory_order_relaxed);
@@ -125,19 +126,33 @@ int Plan::run(const float* const* in, int numIn,
     float lim = master.curLim;
     float mpl = master.curPanL;
     float mpr = master.curPanR;
-    for (PFrames i = 0; i < n; ++i) {
-        g   += gStep;
-        lim += lStep;
-        mpl += pLStep;
-        mpr += pRStep;
-        float l = masterL[i] * g * mpl;
-        float r = masterR[i] * g * mpr;
-        if (!std::isfinite(l)) l = 0.0f;
-        if (!std::isfinite(r)) r = 0.0f;
-        l = std::clamp(l, -lim, lim);
-        r = std::clamp(r, -lim, lim);
-        masterL[i] = l;
-        masterR[i] = r;
+    if (mono) {
+        // Моно-мастер: (L+R)*0.5 → gain → limiter → одинаково в оба канала.
+        // Панорама в моно не имеет смысла (каналы идентичны).
+        for (PFrames i = 0; i < n; ++i) {
+            g   += gStep;
+            lim += lStep;
+            float m = (masterL[i] + masterR[i]) * 0.5f * g;
+            if (!std::isfinite(m)) m = 0.0f;
+            m = std::clamp(m, -lim, lim);
+            masterL[i] = m;
+            masterR[i] = m;
+        }
+    } else {
+        for (PFrames i = 0; i < n; ++i) {
+            g   += gStep;
+            lim += lStep;
+            mpl += pLStep;
+            mpr += pRStep;
+            float l = masterL[i] * g * mpl;
+            float r = masterR[i] * g * mpr;
+            if (!std::isfinite(l)) l = 0.0f;
+            if (!std::isfinite(r)) r = 0.0f;
+            l = std::clamp(l, -lim, lim);
+            r = std::clamp(r, -lim, lim);
+            masterL[i] = l;
+            masterR[i] = r;
+        }
     }
     master.curGain = gainTarget;
     master.curLim  = limTarget;

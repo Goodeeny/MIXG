@@ -1219,6 +1219,12 @@ function renderEdit(screen) {
     onCfgChange: async (item, patch) => {
       const kind = kindOf(item);
       if (patch.color) { item.color = patch.color; return; }
+      // Моно-мастер — fast-path параметр (entity/update не знает master).
+      if (patch.mono !== undefined && kind === 'master') {
+        try { await api.param('master', 0, 'mono', patch.mono ? 1 : 0); } catch (e) { toast(e.message, true); }
+        item.mono = patch.mono;
+        return;
+      }
       if (patch.trim !== undefined) {
         try { await api.param('strip', item.id, 'trimDb', patch.trim); } catch (e) { toast(e.message, true); }
         item.trim = patch.trim;

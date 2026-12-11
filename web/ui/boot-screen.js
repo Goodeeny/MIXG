@@ -30,15 +30,17 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
  *   onReady()      — вызвать, когда можно показывать микшер
  */
 export async function runBootScreen({ api, onReady }) {
-  // Если движок уже играет НА УСТРОЙСТВЕ — не мешаем: сразу в микшер.
-  // running=true бывает и без устройства («ждём карту»), поэтому смотрим на
-  // device_out: пусто/имя узла PipeWire без реального PCM → показываем boot.
+  // Если движок уже ИГРАЕТ на устройстве — сразу в микшер.
+  // running=true бывает и без реального звука: start() выставляет running
+  // даже если openPcm() не удался (device_lost=true, device_out — стале).
+  // Поэтому пропускаем boot ТОЛЬКО если running && !device_lost && есть карта.
   try {
     const st = await api.status();
     const dev = (st && st.device_out) || '';
-    const playing = st && st.running && dev && !dev.includes('(out)');
+    const lost = !!(st && (st.device_lost));
+    const playing = st && st.running && !lost && dev && !dev.includes('(out)');
     if (playing) { onReady && onReady(); return; }
-  } catch { /* движок может быть недоступен по началу — продолжаем */ }
+  } catch { /* движок недоступен — показываем стартовую страницу */ }
 
   const root = el('div', 'boot');
   const stage = el('div', 'boot-stage');

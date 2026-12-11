@@ -883,7 +883,10 @@ Session::Status Session::status() const {
     const Plan* p   = live_.load(std::memory_order_acquire);
 
     Status s;
-    s.running       = transport_ && transport_->isRunning();
+    // «Живой» только если транспорт реально играет И устройство не потеряно.
+    // start() выставляет running даже при неудачном openPcm (deviceLost=true,
+    // стале device_out) — без этой проверки UI решал бы, что звук идёт.
+    s.running = transport_ && transport_->isRunning() && !st.deviceLost;
     // Для PipeWire устройствами владеет граф: у нас нет «имени PCM».
     // Отдаём имя узла, чтобы UI показал, к чему подключён движок.
     if (cfg.transport == "pipewire") {

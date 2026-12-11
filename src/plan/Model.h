@@ -126,6 +126,16 @@ struct MasterModel {
     std::atomic<uint8_t> slotCount{0};
 };
 
+// Моно-мастер (Main M/C, как в X32): сумма/разность L/R стерео-мастера.
+// mode: 0 = выкл, 1 = sum (L+R)/2, 2 = diff (L−R)/2. Своя цепочка + фейдер.
+struct MonoMasterModel {
+    std::atomic<int>   mode{0};
+    Param gainDb;
+    std::atomic<uint8_t> mute{0};
+    ModelArray<SlotModel, kMaxSlots> slots;
+    std::atomic<uint8_t> slotCount{0};
+};
+
 struct EngineModel {
     int sampleRate = 48000;
     int period     = 64;
@@ -144,6 +154,7 @@ struct EngineModel {
     ModelArray<FxModel,     kMaxFx>     fx;
     ModelArray<OutputModel, kMaxOuts>   outs;
     MasterModel master;
+    MonoMasterModel monoMaster;   // Main M/C
 
     // Версия модели: увеличивается любым структурным изменением (добавить/убрать/перепатчить).
     // Параметры версию не двигают.

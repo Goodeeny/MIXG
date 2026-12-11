@@ -8,32 +8,33 @@
 <link rel="stylesheet" href="settings.css">
 <link rel="stylesheet" href="subgroups.css">
 <link rel="stylesheet" href="themes.css">
+<link rel="stylesheet" href="theme-ref.css">
+<link rel="stylesheet" href="theme-aurora.css">
 <script>
   /* Тема — до отрисовки, чтобы не мигать. */
   try {
-    var _t = localStorage.getItem('mixg.theme') || 'live';
+    var _t = localStorage.getItem('mixg.theme') || 'ref';
     document.documentElement.setAttribute('data-theme', _t);
   } catch (e) {}
 </script>
 <style>
-  /* Каркас окна: верхняя строка + тело. */
+  /* Каркас окна: две верхние строки + тело. */
   html,body{margin:0;height:100%;overflow:hidden}
-  body{display:grid;grid-template-rows:auto 1fr;overflow:hidden}
+  body{display:grid;grid-template-rows:auto auto 1fr;overflow:hidden}
 
-  .top{grid-row:1;display:flex;align-items:center;gap:calc(var(--u)*0.4);padding:0 calc(var(--u)*0.7);
-       border-bottom:1px solid var(--edge);background:rgba(20,22,26,.86);z-index:10;min-height:calc(var(--u)*1.9)}
-  .subtop{grid-row:2;display:flex;align-items:center;gap:calc(var(--u)*0.4);padding:0 calc(var(--u)*0.55);
-       border-bottom:1px solid var(--edgeLo);background:rgba(17,19,23,.9);min-height:0;overflow:hidden}
+  .top{grid-row:1;display:flex;align-items:center;gap:calc(var(--u)*0.5);padding:0 calc(var(--u)*0.9);
+       border-bottom:1px solid var(--edge);background:rgba(20,22,26,.86);z-index:10;min-height:calc(var(--u)*2.85)}
+  .subtop{grid-row:2;display:flex;align-items:center;gap:calc(var(--u)*0.5);padding:0 calc(var(--u)*0.9);
+       border-bottom:1px solid var(--edgeLo);background:rgba(17,19,23,.9);z-index:9;min-height:calc(var(--u)*2.85)}
   /* Тело: лента 10/12 ширины + мастер 1/12 + панель 1/12. */
-  .mix-body{grid-row:2;min-height:0;display:grid;
-       grid-template-columns:10fr 1.5fr 1fr;gap:0} 
-  /* В не-MIX режимах (EDIT/AUX/FX/ROUTING) — одна колонка на всю ширину. */
-  .mix-body.fullwidth{grid-template-columns:1fr}
-  .mix-body.fullwidth .strip-lane{grid-column:1}
-  .brand{font:700 calc(var(--u)*0.62) 'Segoe UI';letter-spacing:.16em;color:var(--dim);margin-right:calc(var(--u)*0.4)}
-  .modes{display:flex;gap:calc(var(--u)*0.16)}
-  .mode{font:700 var(--fs) 'Segoe UI';letter-spacing:.06em;height:calc(var(--u)*1.25);padding:0 calc(var(--u)*0.7);
-        border-radius:calc(var(--u)*0.25);cursor:pointer;color:var(--faint);text-transform:uppercase;
+  /* Мастер-колонка и боковая панель видны ВО ВСЕХ режимах (требование UX):
+     сетка всегда 3 колонки — лента(10) | мастер(1.5) | панель(1). */
+  .mix-body{grid-row:3;min-height:0;display:grid;
+       grid-template-columns:10fr 1.5fr 1fr;gap:0}
+  .brand{font:700 calc(var(--u)*0.9) 'Segoe UI';letter-spacing:.16em;color:var(--dim);margin-right:calc(var(--u)*0.6)}
+  .modes{display:flex;gap:calc(var(--u)*0.24)}
+  .mode{font:700 calc(var(--fs)*1.2) 'Segoe UI';letter-spacing:.06em;height:calc(var(--u)*1.9);padding:0 calc(var(--u)*1.0);
+        border-radius:calc(var(--u)*0.35);cursor:pointer;color:var(--faint);text-transform:uppercase;
         background:transparent;border:1px solid transparent}
   .mode:hover{color:var(--dim);background:rgba(255,255,255,.03)}
   .mode.active{color:var(--info);border-color:rgba(79,195,247,.45);
@@ -98,9 +99,9 @@
      Не рамкой: живым свечением. Кружок в ручке фейдера мерцает цветом
      полосы, а сама ручка отмечается пульсирующим ореолом. Мерцание — на
      ::after ручки (встроенная цветная точка), поэтому не зависит от темы. */
-  .deck .strip.selected .fader-cap::after{
+  .deck .strip.selected .fader-cap.plate::after{
     animation:mxsel-pulse 1.15s ease-in-out infinite}
-  .deck .strip.selected .fader-cap{
+  .deck .strip.selected .fader-cap.plate{
     box-shadow:0 6px 14px rgba(0,0,0,.85), 0 0 0 1px rgba(0,0,0,.7),
                inset 0 1px 1px rgba(255,255,255,.18), inset 0 -3px 7px rgba(0,0,0,.75),
                0 0 14px 2px color-mix(in srgb, var(--fc) 55%, transparent)}
@@ -151,11 +152,14 @@
   <span class="grow"></span>
   <!-- Сводка: суммарный уровень + DSP + XRUN -->
   <div class="top-meter" id="topMeter">
-    <div class="tm-group"><span class="tm-label">LVL</span><div class="tm-bar"><i id="tmLevel"></i></div></div>
+    <div class="top-meters" id="topMeters"></div>
     <div class="tm-group"><span class="tm-label">DSP</span><span class="tm-val" id="tmDsp">—</span></div>
     <div class="tm-group"><span class="tm-label">XRUN</span><span class="tm-val" id="tmXrun">—</span></div>
   </div>
 </div>
+
+<!-- Вторая строка под шапкой (той же высоты; место под заголовки/инструменты). -->
+<div class="subtop" id="subtop"></div>
 
 <!-- Тело: лента (10/12) + мастер (1/12) + панель (1/12). -->
 <div class="mix-body">
@@ -211,6 +215,9 @@ import { showStartDialog } from './start-dialog.js';
 import { runBootScreen } from './boot-screen.js';
 import { showSettings } from './settings.js';
 import { showSubgroups } from './subgroups.js';
+import { showBusPicker } from './bus-picker.js';
+import { renderSettingsTab } from './settings-screen.js';
+import { applyTheme } from './theme.js';
 import { renderRouting } from './routing-screen.js';
 import { api, startMeterPolling } from './api-client.js';
 import { subscribeMeterFrames } from './meter-frames.js';
@@ -230,9 +237,12 @@ let auxActive = 0, fxActive = 0;
 let selected = null;
 // Вкладка ROUTING — отдельный режим поверх MIX/EDIT (патчинг).
 let routingVisible = false;
+// SETTINGS — встроенный экран с вкладками (кнопки в subtop, контент в теле).
+let settingsVisible = false;
+let settingsTab = 'cfg';   // cfg | routing | audio | scene
 
 /** Снимок сессии с сервера (пересобирается по /api/state). */
-let session = { strips: [], buses: [], auxes: [], fx: [], outs: [], master: {}, ready: false };
+let session = { strips: [], buses: [], auxes: [], fx: [], outs: [], master: {}, monoMaster: {}, ready: false };
 
 /** Последние метры (обновляются 20 раз/с). */
 let meters = { strips: [], buses: [], master: { db: -60 } };
@@ -244,7 +254,6 @@ const colorFor = (i) => ACCENT_CYCLE[i % ACCENT_CYCLE.length];
 
 const deck = document.getElementById('deck');
 const modesEl = document.getElementById('modes');
-const tmLevel = document.getElementById('tmLevel');
 const tmDsp = document.getElementById('tmDsp');
 const tmXrun = document.getElementById('tmXrun');
 // Сводка статуса в верхней строке: DSP и XRUN (раньше был единый .stat).
@@ -261,24 +270,9 @@ editBtn.style.display = 'none'; document.body.append(editBtn);
 
 let editor = null, props = null;
 
-/* ---------- тема оформления ---------- */
-function initTheme() {
-  const sel = document.getElementById('themeSelect');
-  if (!sel) return;
-  let cur = 'live';
-  try { cur = localStorage.getItem('mixg.theme') || 'live'; } catch (e) {}
-  document.documentElement.setAttribute('data-theme', cur);
-  sel.value = cur;
-  sel.addEventListener('change', () => {
-    const t = sel.value || 'live';
-    document.documentElement.setAttribute('data-theme', t);
-    try { localStorage.setItem('mixg.theme', t); } catch (e) {}
-    // Тема меняет и вид кнобов (canvas) — перерисовываем экран заново.
-    try { render && render(); } catch (e) {}
-    try { fitStripWidths && fitStripWidths(); } catch (e) {}
-  });
-}
-initTheme();
+/* ---------- тема оформления (через theme.js: гибрид B+A) ---------- */
+{ let cur = 'ref'; try { cur = localStorage.getItem('mixg.theme') || 'ref'; } catch (e) {}
+  applyTheme(cur); }
 
 /* ---------- уведомления ---------- */
 function toast(text, isErr) {
@@ -316,44 +310,86 @@ const mkNavBtn = (label, iconKey, title) => {
   return b;
 };
 
-// Режимы-экраны: MIX / CHANNELS(=edit) / FX / AUX.
-M.MODE_ORDER.forEach(m => {
-  const label = m === 'edit' ? 'CHANNELS' : M.MODE_LABELS[m];
-  const icon = m === 'edit' ? 'edit' : m;
-  const b = mkNavBtn(label, icon, m === 'edit' ? 'Каналы: слоты, EQ, настройка' : '');
-  b.classList.toggle('active', m === currentMode);
-  b.dataset.mode = m;
-  b.addEventListener('click', () => {
-    lastMode = currentMode;
-    currentMode = m;
-    routingVisible = false;
-    editor.screen = editorScreenFor(m);
-    render();
-  });
+// Навигация-ВИДЫ: MIX (всё) · CHANNELS · SUBGROUP · FX · AUX. + ROUT/SETTINGS.
+// viewFilter ограничивает зоны, рисуемые в MIX-экране.
+let viewFilter = 'mix';   // mix | channels | subgroup | fx | aux
+const goView = (v) => {
+  viewFilter = v;
+  routingVisible = false;
+  currentMode = 'mix';          // все виды — это MIX-экран с фильтром зон
+  editor.screen = editorScreenFor('mix');
+  render();
+};
+const VIEWS = [
+  ['mix', 'MIX', 'mix', 'Всё: каналы, сабгруппы, FX, AUX'],
+  ['channels', 'CHANNELS', 'edit', 'Только каналы'],
+  ['subgroup', 'SUBGROUP', 'subgroup', 'Только сабгруппы'],
+  ['fx', 'FX', 'fx', 'Только FX'],
+  ['aux', 'AUX', 'aux', 'Только AUX'],
+];
+const viewBtns = [];
+for (const [v, label, icon, title] of VIEWS) {
+  const b = mkNavBtn(label, icon, title);
+  b.dataset.view = v;
+  b.addEventListener('click', () => goView(v));
   modesEl.appendChild(b);
-
-  if (m === 'edit') {
-    const sg = mkNavBtn('SUBGROUP', 'subgroup', 'Сабгруппы (шины) — создание и настройка');
-    sg.id = 'subgroupsBtn';
-    sg.addEventListener('click', () => showSubgroupsDialog());
-    modesEl.appendChild(sg);
-  }
-
-  if (m === 'fx') {
-    const rb = mkNavBtn('ROUT', 'rout', 'Патчинг: входы → каналы, каналы → группы/AUX/FX, выходы');
-    rb.id = 'routingBtn';
-    rb.addEventListener('click', () => { routingVisible = !routingVisible; render(); });
-    modesEl.appendChild(rb);
-  }
-});
-
-// SETTINGS — действие (окно настроек), не режим.
+  viewBtns.push(b);
+}
+// ROUT — убран из меню: патчинг теперь в Settings → ROUTING.
+// SETTINGS — встроенный экран с вкладками.
 {
   const sb = mkNavBtn('SETTINGS', 'settings', 'Настройки (Ctrl+,)');
   sb.id = 'settingsBtn';
-  sb.addEventListener('click', () => openSettings('show'));
+  sb.addEventListener('click', () => toggleSettings());
   modesEl.appendChild(sb);
 }
+
+// Подшапка (subtop): в обычном режиме — кнопки СОЗДАНИЯ;
+// в режиме SETTINGS — вкладки CFG/ROUTING/AUDIO/SCENE.
+function renderSubtop() {
+  const sub = document.getElementById('subtop');
+  if (!sub) return;
+  sub.innerHTML = '';
+  if (settingsVisible) {
+    const tabs = [['cfg', 'CFG'], ['routing', 'ROUTING'], ['audio', 'AUDIO'], ['scene', 'SCENE'], ['theme', 'THEME']];
+    for (const [id, label] of tabs) {
+      const b = document.createElement('button');
+      b.className = 'st-tab subtop-tab' + (id === settingsTab ? ' active' : '');
+      b.textContent = label;
+      b.addEventListener('click', () => { settingsTab = id; render(); });
+      sub.appendChild(b);
+    }
+    const back = document.createElement('button');
+    back.className = 'st-tab subtop-tab subtop-back';
+    back.textContent = '× Закрыть';
+    back.addEventListener('click', () => toggleSettings(false));
+    sub.appendChild(back);
+    return;
+  }
+  const mk = (label, fn, title) => {
+    const b = document.createElement('button');
+    b.className = 'subtop-add';
+    b.textContent = label;
+    if (title) b.title = title;
+    b.addEventListener('click', fn);
+    return b;
+  };
+  sub.append(
+    mk('+CHANNEL', guard(async () => { await addEntity('channels'); await refreshState(); render(); })),
+    mk('+SUBGROUP', guard(async () => { await api.busAdd(`BUS ${session.buses.length + 1}`); await refreshState(); render(); })),
+    mk('+FX', guard(async () => { await api.fxAdd(`FX ${session.fx.length + 1}`); await refreshState(); render(); })),
+    mk('+AUX', guard(async () => { await api.auxAdd(`AUX ${session.auxes.length + 1}`); await refreshState(); render(); })),
+  );
+}
+
+function toggleSettings(on) {
+  settingsVisible = (on === undefined) ? !settingsVisible : on;
+  renderSubtop();
+  render();
+}
+
+// Первичная отрисовка подшапки (кнопки создания).
+renderSubtop();
 
 /* ==========================================================================
    Загрузка состояния с сервера
@@ -426,7 +462,15 @@ async function refreshState() {
       peakDb: st.master?.peak_db ?? -60,
       slots: st.master?.slots || []
     };
+    session.monoMaster = {
+      mode: st.mono_master?.mode ?? 0,
+      gainDb: st.mono_master?.gain_db ?? 0,
+      mute: !!st.mono_master?.mute,
+      peakDb: st.mono_master?.peak_db ?? -60,
+      slots: st.mono_master?.slots || []
+    };
     session.ready = true;
+    renderTopMeters();
     render();
   } catch (e) {
     session.ready = false;
@@ -495,14 +539,64 @@ function applyMeters() {
     if (tpled) tpled.classList.toggle('on', !!mm.tpClip);
   }
 
-  // Верхняя сводка: уровень = максимум по каналам (или мастер), 0…-60 дБ.
-  if (tmLevel) {
-    let top = -120;
-    for (const m of (meters.strips || [])) top = Math.max(top, m.dbL ?? m.db ?? -120, m.dbR ?? -120);
-    if (meters.master) top = Math.max(top, meters.master.db ?? -120);
-    const frac = Math.max(0, Math.min(1, (top + 60) / 60));
-    tmLevel.style.width = (frac * 100).toFixed(1) + '%';
+  // Верхние вертикальные метры — все каналы/шины/AUX/FX + мастер.
+  updateTopMeters(byZone, now);
+}
+
+// Построение вертикальных метров в верхней полосе (по структуре сессии).
+const _topMetersMeta = new Map();   // key -> bar element
+function renderTopMeters() {
+  const box = document.getElementById('topMeters');
+  if (!box) return;
+  box.innerHTML = '';
+  _topMetersMeta.clear();
+  const addGroup = (items, kind) => {
+    for (const it of (items || [])) {
+      if (it.active === false) continue;
+      const col = document.createElement('div');
+      col.className = 'tmv';
+      const fill = document.createElement('div');
+      fill.className = 'tmv-fill';
+      col.append(fill);
+      box.append(col);
+      _topMetersMeta.set(kind + ':' + it.id, fill);
+    }
+  };
+  addGroup(session.strips, 'channels');
+  addGroup(session.buses, 'subgroup');
+  addGroup(session.auxes, 'aux');
+  addGroup(session.fx, 'fx');
+  // Мастер в конце (отдельный цвет).
+  if (session.master && session.ready) {
+    const col = document.createElement('div');
+    col.className = 'tmv tmv-master';
+    const fill = document.createElement('div');
+    fill.className = 'tmv-fill';
+    col.append(fill);
+    box.append(col);
+    _topMetersMeta.set('master:0', fill);
   }
+}
+
+const _tmvBall = new Map();   // key -> {shown}
+function updateTopMeters(byZone, now) {
+  const toFrac = db => Math.max(0, Math.min(1, ((db ?? -60) + 60) / 60));
+  const upd = (key, db) => {
+    const fill = _topMetersMeta.get(key);
+    if (!fill) return;
+    let st = _tmvBall.get(key);
+    if (!st) { st = { shown: 0 }; _tmvBall.set(key, st); }
+    const target = toFrac(db);
+    // быстрый рост, медленный спад
+    if (target > st.shown) st.shown = target;
+    else st.shown = Math.max(target, st.shown - 0.02);
+    fill.style.height = (st.shown * 100).toFixed(1) + '%';
+  };
+  for (const m of (byZone.channels || [])) upd('channels:' + m.id, Math.max(m.dbL ?? m.db ?? -60, m.dbR ?? -60));
+  for (const m of (byZone.subgroup || [])) upd('subgroup:' + m.id, Math.max(m.dbL ?? m.db ?? -60, m.dbR ?? -60));
+  for (const m of (byZone.aux || [])) upd('aux:' + m.id, Math.max(m.dbL ?? m.db ?? -60, m.dbR ?? -60));
+  for (const m of (byZone.fx || [])) upd('fx:' + m.id, Math.max(m.dbL ?? m.db ?? -60, m.dbR ?? -60));
+  if (meters.master) upd('master:0', Math.max(meters.master.dbL ?? meters.master.db ?? -60, meters.master.dbR ?? -60));
 }
 
 // "−12.3" или "−∞"
@@ -557,30 +651,32 @@ function ballistic(el, target, now) {
    ========================================================================== */
 function render() {
   renderGen++;
-  modesEl.querySelectorAll('.mode').forEach(b =>
-    b.classList.toggle('active', b.dataset.mode === currentMode));
+  modesEl.querySelectorAll('.mode').forEach(b => {
+    if (b.dataset.view != null) {
+      b.classList.toggle('active', !routingVisible && b.dataset.view === viewFilter);
+    } else {
+      b.classList.toggle('active', b.dataset.mode === currentMode && !routingVisible);
+    }
+  });
   const rb = document.getElementById('routingBtn');
   if (rb) rb.classList.toggle('active', routingVisible);
+  const stb = document.getElementById('settingsBtn');
+  if (stb) stb.classList.toggle('active', settingsVisible);
 
   deck.innerHTML = '';
   deck.style.padding = '';
-  // Мастер-колонка и боковая панель — только для MIX. В других режимах
-  // очищаем, иначе остаётся «второй мастер» от прошлого MIX-рендера.
-  const _mc = document.getElementById('masterCol');
-  const _sp = document.getElementById('sidePanel');
-  if (_mc && currentMode !== 'mix') _mc.innerHTML = '';
-  if (_sp && currentMode !== 'mix') _sp.innerHTML = '';
-  // В не-MIX режимах лента занимает всю ширину (нет мастер-колонки/панели).
-  const _mb = document.querySelector('.mix-body');
-  if (_mb) _mb.classList.toggle('fullwidth', currentMode !== 'mix');
+  // Мастер-колонка и боковая панель видны ВО ВСЕХ режимах (требование UX):
+  // фон не очищаем; мастер перерисовывается в каждом режиме ниже.
   const screen = screenFor(currentMode);
+
+  // SETTINGS — встроенный экран (работает и без запущенного движка).
+  if (settingsVisible) { renderSettingsScreen(); renderMasterRail(screenFor('mix')); return; }
 
   if (!session.ready) {
     deck.appendChild(notice('Движок не подключён', 'Нажмите «ПУСК», чтобы открыть устройство.'));
+    renderMasterRail(screenFor('mix'));
     return;
   }
-
-  if (routingVisible) { renderRoutingScreen(); return; }
 
   if (currentMode === 'mix') renderMix(screen);
   else if (currentMode === 'edit') {
@@ -591,8 +687,12 @@ function render() {
       if (si >= 0) editIndex = si;
     }
     renderEdit(screen);
+    renderMasterRail(screenFor('mix'));
   }
-  else if (currentMode === 'aux' || currentMode === 'fx') renderAuxFx(screen);
+  else if (currentMode === 'aux' || currentMode === 'fx') {
+    renderAuxFx(screen);
+    renderMasterRail(screenFor('mix'));
+  }
 
   lastMode = currentMode;
 }
@@ -677,6 +777,9 @@ async function renderRoutingScreen() {
       }),
       onOutputSet: guard(async (out, source, enabled) => {
         await api.outputSet(out, source, enabled);
+        // Перерисовываем сразу: иначе кросс-поинт помечается только после
+        // ручного обновления.
+        await refreshState(); render();
       }),
       onRefresh: guard(async () => { await refreshState(); render(); }),
     }
@@ -688,7 +791,77 @@ async function renderRoutingScreen() {
   deck.appendChild(host);
 }
 
-/* ---------- MIX ---------- */
+/* ---------- SETTINGS (встроенный экран с вкладками) ---------- */
+let _audioDevicesCache = null;
+async function renderSettingsScreen() {
+  // ROUTING-вкладке нужен снимок /api/routing.
+  let routing = null;
+  if (settingsTab === 'routing') {
+    try { routing = await api.routing(); } catch { routing = { channels: [], outs: [] }; }
+  }
+  // AUDIO-вкладке — список устройств (кэш).
+  if (settingsTab === 'audio' && !_audioDevicesCache) {
+    try { const r = await api.devices(); _audioDevicesCache = Array.isArray(r?.hw) ? r.hw.map(d => d.hw_num || d.id) : (r?.devices || []); }
+    catch { _audioDevicesCache = []; }
+  }
+  if (!deck.isConnected) return;
+  const ctx = {
+    session, routing,
+    audio: {
+      devices: _audioDevicesCache || [],
+      current: { in: lastCfg.in, out: lastCfg.out, rate: lastCfg.rate, period: lastCfg.period, inCh: lastCfg.inCh, outCh: lastCfg.outCh },
+      running, status: lastStatus,
+      onStart: guard(async (cfg) => { await api.startEngine(cfg); lastCfg = { ...lastCfg, ...cfg }; await pollStatus(); await refreshState(); }),
+      onStop: guard(async () => { await api.stopEngine(); await pollStatus(); }),
+    },
+    scenes: {
+      current: currentSession,
+      list: async () => { const r = await api.sessionList(); return r?.items || (r?.sessions || []).map(name => ({ name })); },
+      onSave: (name) => saveSession(name, true),
+      onLoad: (name) => loadSession(name),
+      onRename: async (oldN, newN) => { await api.sessionLoad(oldN); await saveSession(newN, true); await api.sessionRemove(oldN); },
+      onRemove: (name) => api.sessionRemove(name),
+    },
+    onAdd: guard(async (kind) => {
+      if (kind === 'channels') await addEntity('channels');
+      else if (kind === 'subgroup') await api.busAdd(`BUS ${session.buses.length + 1}`);
+      else if (kind === 'fx') await api.fxAdd(`FX ${session.fx.length + 1}`);
+      else if (kind === 'aux') await api.auxAdd(`AUX ${session.auxes.length + 1}`);
+      await refreshState(); render();
+    }),
+    onOpen: guard(async (kind, id) => {
+      const map = { channels: 'channels', subgroup: 'subgroup', fx: 'fx', aux: 'aux' };
+      selected = { kind: map[kind] || kind, id };
+      settingsVisible = false; renderSubtop();
+      currentMode = 'edit'; editor.screen = editorScreenFor('edit'); render();
+    }),
+    onRemove: guard(async (kind) => {
+      const k = kind === 'channels' ? 'strip' : kind === 'subgroup' ? 'bus' : kind;
+      await api.entityRemove(k); await refreshState(); render();
+    }),
+    onPatchInput: guard(async (ch, input) => {
+      await api.entityUpdate({ kind: 'strip', ch, input }); await refreshState(); render();
+    }),
+    onOutputSet: guard(async (out, source, enabled) => {
+      await api.outputSet(out, source, enabled); await refreshState(); render();
+    }),
+    reload: () => { render(); },
+    theme: {
+      current: (document.documentElement.getAttribute('data-theme') || 'ref'),
+      list: [
+        { id: 'ref',    name: 'Референс',  desc: '1:1 по approved-референсу', preview: { bg: '#14161a', accent: '#4fc3f7' } },
+        { id: 'aurora', name: 'Aurora',    desc: 'графит + циан, стекло',      preview: { bg: '#0e1116', accent: '#38bdf8' } },
+        { id: 'default',name: 'Стандарт',  desc: 'объёмный, зелёно-серый',        preview: { bg: '#1a1e24', accent: '#5bd6a4' } },
+        { id: 'live',   name: 'Live',      desc: 'плоская, янтарный акцент',    preview: { bg: '#14161a', accent: '#ab9c37' } },
+        { id: 'lmx',    name: 'LMX',       desc: 'плоская, синий акцент',       preview: { bg: '#14171b', accent: '#4ea3ff' } },
+      ],
+      onSet: (id) => { applyTheme(id); render(); },
+      touch: M.getTouchMode(),
+      onTouch: (mode) => { M.setTouchMode(mode); render(); },
+    },
+  };
+  deck.appendChild(renderSettingsTab(settingsTab, ctx));
+}
 const ZONE_LABELS = { channels:'Каналы', subgroup:'Сабгруппы', aux:'AUX', fx:'FX', master:'Мастер' };
 
 function zoneItems(kind) {
@@ -817,7 +990,7 @@ function openEditFor(kind, item) {
 }
 
 function renderMix(screen) {
-  // Высота полос = фактической высоте ленты: стрип заполняет 10/12 экрана
+  // Высоту полос = фактической высоте ленты: стрип заполняет 10/12 экрана
   // целиком, MUTE/имя прижаты к настоящему низу (а не к 30u, которое верно
   // только когда u=H/36; при узком окне u меньше и 30u короче ленты).
   const laneH = document.getElementById('lane')?.clientHeight || 0;
@@ -839,15 +1012,16 @@ function renderMix(screen) {
   const stage = document.createElement('div');
   stage.className = 'stage';
   const masterCol = document.getElementById('masterCol');
-  masterCol.innerHTML = '';
+  // Фильтр вида: какой вид → какие зоны показываем в MIX-экране.
+  const VIEW_ZONE = { mix: null, channels: 'channels', subgroup: 'subgroup', fx: 'fx', aux: 'aux' };
+  const onlyZone = VIEW_ZONE[viewFilter] || null;
   for (const z of screen.zones) {
+    if (onlyZone && z.kind !== onlyZone) continue;
+    if (z.kind === 'master') continue;   // мастер рисуем отдельно в его колонку
     const items = zoneItems(z.kind);
     if (!items.length) continue;
     const wrap = document.createElement('div');
     wrap.className = 'zone-wrap';
-    const lab = document.createElement('div');
-    lab.className = 'zone-label';
-    lab.textContent = ZONE_LABELS[z.kind] || z.kind;
     const tpl = M.templateFor(screen, z.kind);
     const zoneEl = renderZone(screen, z, items, tpl, item => ctxFor(z.kind, item), {
       // MIX — рабочая поверхность: полосы есть, но их НЕ добавляем отсюда.
@@ -862,52 +1036,70 @@ function renderMix(screen) {
       stripEl.dataset.stripId = items[i]?.id ?? i;
       stripEl.dataset.zone = z.kind;
     });
-    wrap.append(lab, zoneEl);
-    (z.kind === 'master' ? masterCol : stage).appendChild(wrap);
+    wrap.append(zoneEl);
+    stage.appendChild(wrap);
   }
 
-  // Мастер: мини-бары M/I (LUFS momentary + integrated) РЯДОМ С МЕТРАМИ,
-  // внутри стрипа (абсолютный блок справа от L/R-метра). TP — LED клипа.
-  if (masterCol.querySelector('[data-zone="master"]')) {
-    const rows = [
-      ['M',  'mt-lufs-m', 'mt-m-bar'],
-      ['I',  'mt-lufs-i', 'mt-i-bar']
-    ];
-    let html = '';
-    for (const [lbl, valCls, barCls] of rows) {
-      html += '<div class="mv-col ' + barCls + '-col">' +
-              '<div class="mv-val ' + valCls + '">−∞</div>' +
-              '<div class="mv-track"><div class="mv-bar ' + barCls + '"></div></div>' +
-              '<div class="mv-lbl">' + lbl + '</div></div>';
-    }
-    const bars = document.createElement('div');
-    bars.className = 'master-bars';
-    bars.innerHTML = html;
-    // Встраиваем бары ВНУТРЬ strip мастера, выравниваем по метру.
-    const stripEl = masterCol.querySelector('[data-zone="master"]');
-    if (stripEl) {
-      stripEl.appendChild(bars);
-      // Позицию считаем ЧЕРЕЗ rects относительно strip (offsetTop давал 0:
-      // .ch-meter лежит в .block, а не в strip). Отложенно — после раскладки.
-      const place = () => {
-        const meters = stripEl.querySelectorAll('.ch-meter');
-        if (!meters.length) return;
-        const sr = stripEl.getBoundingClientRect();
-        // Сразу справа от правого (R) метра — M/I стоят рядом с метрами.
-        const lastR = meters[meters.length - 1].getBoundingClientRect();
-        bars.style.left = (lastR.right - sr.left + 1) + 'px';
-        bars.style.top  = (lastR.top - sr.top) + 'px';
-        bars.style.height = lastR.height + 'px';
-      };
-      requestAnimationFrame(place);
-      window.addEventListener('resize', place);
-    }
-  }
+  renderMasterRail(screen);
 
   deck.appendChild(stage);
   // Применить ширину стрипов (1/12 окна) после рендера.
   fitStripWidths();
   bindEditorDom();
+}
+
+/* Мастер-рейл (правый столбец): мастер-стрип + мини-бары M/I (LUFS).
+   Рисуется ВО ВСЕХ режимах (EDIT/AUX/FX/SETTINGS) — мастер и панель справа
+   видны всегда. mixScreen — экран с шаблоном мастера. */
+function renderMasterRail(mixScreen) {
+  const masterCol = document.getElementById('masterCol');
+  if (!masterCol) return;
+  masterCol.innerHTML = '';
+  const z = (mixScreen.zones || []).find(zz => zz.kind === 'master');
+  const items = zoneItems('master');
+  if (!z || !items.length) return;
+  const wrap = document.createElement('div');
+  wrap.className = 'zone-wrap';
+  const tpl = M.templateFor(mixScreen, 'master');
+  const zoneEl = renderZone(mixScreen, z, items, tpl, item => ctxFor('master', item), {
+    selectedRef: selected ? `${selected.kind}:${selected.id}` : null,
+    onSelect: (ref, item, kind) => selectEntity(kind, item),
+    onOpen: (ref, item, kind) => openEditFor(kind, item)
+  });
+  zoneEl.querySelectorAll('.strip').forEach((stripEl, i) => {
+    stripEl.dataset.stripId = items[i]?.id ?? i;
+    stripEl.dataset.zone = 'master';
+  });
+  wrap.append(zoneEl);
+  masterCol.appendChild(wrap);
+
+  // Мини-бары M/I (LUFS momentary + integrated) рядом с метрами; TP — LED.
+  const rows = [['M', 'mt-lufs-m', 'mt-m-bar'], ['I', 'mt-lufs-i', 'mt-i-bar']];
+  let html = '';
+  for (const [lbl, valCls, barCls] of rows) {
+    html += '<div class="mv-col ' + barCls + '-col">' +
+            '<div class="mv-val ' + valCls + '">−∞</div>' +
+            '<div class="mv-track"><div class="mv-bar ' + barCls + '"></div></div>' +
+            '<div class="mv-lbl">' + lbl + '</div></div>';
+  }
+  const bars = document.createElement('div');
+  bars.className = 'master-bars';
+  bars.innerHTML = html;
+  const stripEl = masterCol.querySelector('[data-zone="master"]');
+  if (stripEl) {
+    stripEl.appendChild(bars);
+    const place = () => {
+      const meters = stripEl.querySelectorAll('.ch-meter');
+      if (!meters.length) return;
+      const sr = stripEl.getBoundingClientRect();
+      const lastR = meters[meters.length - 1].getBoundingClientRect();
+      bars.style.left = (lastR.right - sr.left + 1) + 'px';
+      bars.style.top  = (lastR.top - sr.top) + 'px';
+      bars.style.height = lastR.height + 'px';
+    };
+    requestAnimationFrame(place);
+    window.addEventListener('resize', place);
+  }
 }
 
 /* Ширина стрипа = 1/12 ширины окна. Плюс подгонка ВЫСОТЫ: полоса
@@ -946,8 +1138,10 @@ async function addEntity(zoneKind) {
 // В EDIT редактируются каналы, сабгруппы, AUX и FX — у всех есть слоты.
 // Мастер пока не включён: у него другая модель параметров.
 const EDIT_SOURCES = () => [
-  ...session.strips, ...session.buses, ...session.auxes, ...session.fx
-];  // мастер — отдельная правая колонка EDIT, не в полосе выбора
+  ...session.strips, ...session.buses, ...session.auxes, ...session.fx,
+  ...(session.master ? [session.master] : []),
+];  // мастер — в конце: его можно выбрать и редактировать как полосу
+    // (двойной клик по мастеру в MIX); в EDIT он ещё и в правой колонке.
 
 /* Тип сущности для /api/slot/* — определяется по принадлежности к списку. */
 function kindOf(item) {
@@ -978,7 +1172,7 @@ function renderEdit(screen) {
   const ed = renderEditScreen({
     screen,
     templateScreen: mixScreen,
-    session: { kind: activeZone, items, master: session.master },
+    session: { kind: activeZone, items, master: session.master, monoMaster: session.monoMaster },
     activeIndex: editIndex,
     onSelectIndex: i => {
       editIndex = i;
@@ -1032,6 +1226,12 @@ function renderEdit(screen) {
     onCfgChange: async (item, patch) => {
       const kind = kindOf(item);
       if (patch.color) { item.color = patch.color; return; }
+      // Режим моно-шины M/C (Оff/Sum/Diff) — fast-path, без пересборки.
+      if (patch.mono_mode !== undefined) {
+        try { await api.param('monomaster', 0, 'mode', patch.mono_mode); } catch (e) { toast(e.message, true); }
+        if (session.monoMaster) session.monoMaster.mode = patch.mono_mode;
+        return;
+      }
       if (patch.trim !== undefined) {
         try { await api.param('strip', item.id, 'trimDb', patch.trim); } catch (e) { toast(e.message, true); }
         item.trim = patch.trim;
@@ -1363,43 +1563,28 @@ async function openSettings(tab = 'show') {
 }
 
 document.addEventListener('keydown', e => {
-  if ((e.ctrlKey || e.metaKey) && e.key === ',') { e.preventDefault(); openSettings('show'); }
+  if ((e.ctrlKey || e.metaKey) && e.key === ',') { e.preventDefault(); toggleSettings(); }
 });
 
 /* ---------- Окно «Сабгруппы» ---------- */
 function showSubgroupsDialog() {
   showSubgroups({
-    buses: session.buses,
-    canAdd: session.buses.length < 16,     // kMaxBuses
+    getData: () => ({
+      buses: session.buses || [],
+      channels: (session.strips || []).map(s => ({ id: s.id, name: s.name, group: s.group })),
+    }),
+    canAdd: (n) => n < 16,     // kMaxBuses
     handlers: {
       onAdd: guard(async (name) => {
         await api.busAdd(name);
         await refreshState();
-        render();
         toast(`Сабгруппа «${name}» создана`);
       }),
-      onRename: guard(async (id, name) => {
-        await api.entityUpdate({ kind: 'bus', ch: id, name });
+      onAssign: guard(async (stripId, groupId) => {
+        // /api/route {strip, group}: group=-1 → мастер (снять с сабгруппы).
+        await api.route({ strip: stripId, group: groupId });
         await refreshState();
-        render();
       }),
-      onRemove: guard(async (id) => {
-        // Удаляется только последняя шина — индексы остальных не сдвигаются.
-        await api.entityRemove('bus');
-        await refreshState();
-        render();
-        toast('Сабгруппа удалена');
-      }),
-      onSelect: (id) => {
-        const bus = session.buses.find(b => b.id === id);
-        if (!bus) return;
-        // Выборе в окне открывает шину в EDIT.
-        lastMode = currentMode;
-        currentMode = 'edit';
-        selected = { kind: 'subgroup', id };
-        editor.screen = editorScreenFor('edit');
-        render();
-      }
     }
   });
 }

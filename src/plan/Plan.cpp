@@ -81,9 +81,12 @@ int Plan::run(const float* const* in, int numIn,
     }
 
     // Шины — в топологическом порядке (дети раньше родителей).
+    // Обрабатываем ВСЕ шины (и тап спектра для них), даже если шина не
+    // выведена в мастер (mainOn=false): вывод в мастер/другую шину внутри
+    // runBus управляется тем же флагом. Иначе RTA шины, не идущей в мастер,
+    // был бы пустым.
     for (const int id : busOrder) {
         BusNodeState& b = buses[static_cast<size_t>(id)];
-        if (!b.mainOn.load(std::memory_order_relaxed)) continue;
         float* destL = nullptr;
         float* destR = nullptr;
         detail::busDestination(*this, id, &destL, &destR);
@@ -233,6 +236,47 @@ int Plan::run(const float* const* in, int numIn,
         }
     }
 
+    // Моно-мастер (Main M/C, как в X32): из суммы L/R стерео-мастера
+    // (post). mode: 1 = sum (L+R)/2, 2 = diff (L−R)/2, 0 = выкл.
+    // Своя цепочка слотов + фейдер. Вывод — через выходную матрицу.
+    {
+        const int mode = monoMaster.mode.load(std::memory_order_relaxed);
+        if (monoMaster.mono && mode != 0) {
+            for (PFrames i = 0; i < n; ++i) {
+                const float m = (mode == 2)
+                    ? (masterL[i] - masterR[i]) * 0.5f
+                    : (masterL[i] + masterR[i]) * 0.5f;
+                monoMaster.mono[i] = m;
+            }
+            if (monoMaster.chainCount > 0)
+                detail::runChain(monoMaster.chain, monoMaster.chainCount,
+                                 monoMaster.mono, monoMaster.mono, n);
+            // Фейдер + mute (ramp по сэмплам, как у других узлов).
+            const float gT = dbToLin(monoMaster.gainDb.load(std::memory_order_relaxed));
+            const float mT = monoMaster.mute.load(std::memory_order_relaxed) ? 0.0f : 1.0f;
+            const float invN = 1.0f / static_cast<float>(n);
+            const float dG = (gT - monoMaster.curGain) * invN;
+            const float dM = (mT - monoMaster.curMute) * invN;
+            float g = monoMaster.curGain, gm = monoMaster.curMute;
+            float pk = 0.0f;
+            for (PFrames i = 0; i < n; ++i) {
+                g += dG; gm += dM;
+                float v = monoMaster.mono[i] * g * gm;
+                if (!std::isfinite(v)) v = 0.0f;
+                monoMaster.mono[i] = v;
+                const float a = std::fabs(v); if (a > pk) pk = a;
+            }
+            monoMaster.curGain = gT; monoMaster.curMute = mT;
+            // Метр (PPM 20 дБ/с).
+            const int rate = sampleRate > 0 ? sampleRate : 48000;
+            const float fall = 20.0f * static_cast<float>(n) / static_cast<float>(rate);
+            const float db = pk > 1e-6f ? 20.0f * std::log10(pk) : -120.0f;
+            monoMaster.meterSmooth = (db > monoMaster.meterSmooth) ? db
+                                    : std::max(-120.0f, monoMaster.meterSmooth - fall);
+            monoMaster.meterPeakDb.store(monoMaster.meterSmooth, std::memory_order_relaxed);
+        }
+    }
+
     // Выходная матрица: источник → физический канал.
     // Порядок источников задаёт PlanMatrix.h; источники НЕ пересекаются
     // (master, сабгруппы, AUX — разные буферы), поэтому суммирование простое.
@@ -242,6 +286,9 @@ int Plan::run(const float* const* in, int numIn,
 
         if (o.enable[outSrcMasterL(0)].load(std::memory_order_relaxed)) mixNoGain(dst, masterL, n);
         if (o.enable[outSrcMasterR(0)].load(std::memory_order_relaxed)) mixNoGain(dst, masterR, n);
+        if (monoMaster.mono && o.enable[outSrcMonoMaster(0)].load(std::memory_order_relaxed)
+            && monoMaster.mode.load(std::memory_order_relaxed) != 0)
+            mixNoGain(dst, monoMaster.mono, n);
 
         const int nb = std::min<int>(kMaxBuses, buses.size());
         for (int b = 0; b < nb; ++b) {
@@ -286,6 +333,14 @@ Plan::~Plan() {
         master.chain[k].desc = nullptr;
     }
     master.chainCount = 0;
+    // Моно-мастер: ядро цепочки + буфер.
+    for (int k = 0; k < monoMaster.chainCount; ++k) {
+        freeKernelState(monoMaster.chain[k].desc, monoMaster.chain[k].state);
+        monoMaster.chain[k].state = nullptr;
+        monoMaster.chain[k].desc = nullptr;
+    }
+    monoMaster.chainCount = 0;
+    delete[] monoMaster.mono; monoMaster.mono = nullptr;
     for (int i = 0; i < outs.size(); ++i) {
         delete[] outs[i].pdc.buf;
         outs[i].pdc.buf = nullptr;

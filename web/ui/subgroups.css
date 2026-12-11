@@ -79,3 +79,21 @@
 
 .sg-empty { padding: 14px 0; color: var(--faint, #67707e); font: 13px 'Segoe UI'; }
 .sg-foot { height: 4px; }
+
+/* ---- Новый UX: верх (создать + чипы сабгрупп), низ (каналы) ---- */
+.sg-body { padding: 6px 14px 12px; overflow-y: auto; max-height: min(70vh, 560px); }
+.sg-top { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 4px 0 10px; }
+.sg-chip {
+  font: 600 13px 'Segoe UI'; padding: 8px 12px; border-radius: 8px; cursor: pointer;
+  border: 1px solid var(--line, #2a3442); border-left: 3px solid var(--fc, #4fc3f7);
+  background: linear-gradient(180deg, var(--raised,#232833), var(--panel2,#1a1e26));
+  color: var(--dim, #9aa4b2); white-space: nowrap;
+}
+.sg-chip:hover { color: var(--txt, #dfe6ee); border-color: var(--lineHi, #3a4658); }
+.sg-chip.sel { color: #04222e; background: linear-gradient(180deg,#4fc3f7,#0288d1); border-color: #81d4fa; }
+.sg-chip.ch { border-left-width: 3px; }
+.sg-chip.ch.on { color: #04220f; background: linear-gradient(180deg,#3ddc84,#1f9b57); border-color: #63e5a0; }
+.sg-chgrid { display: flex; flex-wrap: wrap; gap: 8px; padding: 2px 0 6px; }
+
+/* Touch-профиль: кнопки сабгрупп крупнее */
+html.touch .sg-btn { min-height: 44px; padding: 0 16px; font-size: 14px; }

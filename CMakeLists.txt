@@ -14,6 +14,9 @@ option(MIXG_LSP_DSP   "Use lsp-dsp-units for EQ8 (fast path, static link)" OFF)
 # Путь к собранному lsp-dsp-units (см. tools/lsp/fetch_lsp.sh).
 set(MIXG_LSP_DSP_ROOT "/tmp/lsp-dspu" CACHE PATH "lsp-dsp-units build tree")
 option(MIXG_TSAN     "Build tests with thread sanitizer" OFF)
+# Точек в снимке спектра (лог-шкала 20 Гц…20 кГц). 512 по умолчанию; выше —
+# плотнее кривая RTA при том же объёме FFT (стоимость почти не растёт).
+set(MIXG_SPECTRUM_BINS 512 CACHE STRING "RTA snapshot bins (spectrum resolution)")
 
 find_package(PkgConfig REQUIRED)
 # PipeWire-транспорт
@@ -66,7 +69,7 @@ if(PIPEWIRE_FOUND)
 endif()
 if(ALSA_FOUND)
     target_link_libraries(mixg_rt PUBLIC ${ALSA_LIBRARIES})
-    target_compile_definitions(mixg_rt PUBLIC MIXG_HAVE_ALSA=1)
+    target_compile_definitions(mixg_rt PUBLIC MIXG_HAVE_ALSA=1 MIXG_SPECTRUM_BINS=${MIXG_SPECTRUM_BINS})
     message(STATUS "MIX.G: ALSA-транспорт включён")
 else()
     message(STATUS "MIX.G: ALSA не найден — только PipeWire")
@@ -321,6 +324,12 @@ mixg_add_test(mixg_sidechain_test tests/sidechain_test.cpp)
 mixg_add_test(mixg_sidechain_routing_test tests/sidechain_routing_test.cpp)
 mixg_add_test(mixg_dynband_test tests/dynband_test.cpp)
 mixg_add_test(mixg_spectrum_test tests/spectrum_test.cpp)
+mixg_add_test(mixg_stereo_path_test tests/stereo_path_test.cpp)
+# Бенчмарк «2×моно vs 1×стерео» — не в ctest (долгий), собирается как утилита.
+add_executable(mixg_mono_vs_stereo_bench tests/mono_vs_stereo_bench.cpp)
+target_link_libraries(mixg_mono_vs_stereo_bench PRIVATE mixg_rt)
+target_include_directories(mixg_mono_vs_stereo_bench PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_compile_options(mixg_mono_vs_stereo_bench PRIVATE -O2 -msse4.2)
 mixg_add_test(mixg_spectrum_tap_test tests/spectrum_tap_test.cpp)
 mixg_add_test(mixg_plan_test  tests/plan_test.cpp)
 mixg_add_test(mixg_fastpath_test tests/fastpath_test.cpp)

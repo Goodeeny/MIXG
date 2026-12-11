@@ -4,6 +4,7 @@
 #include "plan/BusFxRun.h"
 
 #include <algorithm>
+#include <cstring>
 
 namespace mixg::detail {
 namespace {
@@ -65,6 +66,10 @@ void runAux(AuxNodeState& a, float* masterL, float* masterR, int frames) noexcep
     if (!a.auxR) {
         runChainMono(a.chain, a.chainCount, a.auxL, n);
 
+        // Тап спектра после цепочки (моно).
+        if (a.tapBuf && a.tapSlot.load(std::memory_order_relaxed) >= 0)
+            std::memcpy(a.tapBuf, a.auxL, static_cast<size_t>(n) * sizeof(float));
+
         // Фейдер/mute/соло — тот же BusFxCore, но R не существует.
         // runBusCore требует c.R; отдаём тот же буфер и явно забираем только L
         // гейн, чтобы не применить его дважды.
@@ -110,6 +115,10 @@ void runAux(AuxNodeState& a, float* masterL, float* masterR, int frames) noexcep
     // ------------------------------------------------------------------
     runChain(a.chain, a.chainCount, a.auxL, a.auxR, n);
 
+    // Тап спектра после цепочки (стерео → моно-сумма).
+    if (a.tapBuf && a.tapSlot.load(std::memory_order_relaxed) >= 0)
+        for (PFrames i = 0; i < n; ++i) a.tapBuf[i] = 0.5f * (a.auxL[i] + a.auxR[i]);
+
     const bool toMaster = a.toMaster.load(std::memory_order_relaxed) != 0;
     runBusCore(core(a), toMaster ? masterL : nullptr, toMaster ? masterR : nullptr,
                /*soloAttn=*/1.0f, frames);
@@ -121,6 +130,10 @@ void runFx(FxNodeState& f, float* masterL, float* masterR, float soloAttn,
     const PFrames n = static_cast<PFrames>(frames);
 
     runChain(f.chain, f.chainCount, f.fxL, f.fxR, n);
+
+    // Тап спектра после цепочки (стерео → моно-сумма).
+    if (f.tapBuf && f.tapSlot.load(std::memory_order_relaxed) >= 0)
+        for (PFrames i = 0; i < n; ++i) f.tapBuf[i] = 0.5f * (f.fxL[i] + f.fxR[i]);
 
     const bool toMaster = f.toMaster.load(std::memory_order_relaxed) != 0;
     runBusCore(core(f), toMaster ? masterL : nullptr, toMaster ? masterR : nullptr,
@@ -144,10 +157,12 @@ void runFx(FxNodeState& f, float* masterL, float* masterR, float soloAttn,
 
 void freeAux(AuxNodeState& a) noexcept {
     freeBusFx(a.auxL, a.auxR, a.pdc, a.chain, a.chainCount);
+    delete[] a.tapBuf; a.tapBuf = nullptr;
 }
 
 void freeFx(FxNodeState& f) noexcept {
     freeBusFx(f.fxL, f.fxR, f.pdc, f.chain, f.chainCount);
+    delete[] f.tapBuf; f.tapBuf = nullptr;
 }
 
 } // namespace mixg::detail

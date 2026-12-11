@@ -98,25 +98,30 @@ void registerFrameRoutes(httplib::Server* svr, Session& session) {
         res.set_header("Cache-Control", "no-store");
         res.set_header("X-Accel-Buffering", "no");
         auto seq = std::make_shared<uint32_t>(0);
+        auto subscribed = std::make_shared<bool>(false);
+        const bool useTap = (ch >= 0 && slot >= 0);
         res.set_chunked_content_provider(
             "text/event-stream",
-            [&session, seq, hz, bins](size_t, httplib::DataSink& sink) {
-                return sseLoop(sink, hz, [&session, seq, bins]() {
-                    // Обновляем FFT и берём снимок тапа.
+            [&session, seq, bins, subscribed, useTap, hz](size_t, httplib::DataSink& sink) {
+                // Первый кадр — регистрируем подписчика (FFT включается только
+                // при наличии подписчиков и считается control-loop ~20 Гц).
+                if (!*subscribed) { *subscribed = true; session.spectrumSubscribe(); }
+                return sseLoop(sink, hz, [&session, seq, bins, useTap]() {
+                    // FFT считает control-loop; здесь только ЛЁГКИЙ снимок (read).
                     SpectrumAnalyzer& sa = session.spectrum();
                     static thread_local float sbuf[kSpectrumBins];
                     int n = 0;
                     if (sa.ready()) {
-                        SpectrumTap& t = sa.tap();
-                        t.update();
-                        n = t.read(sbuf, bins);
+                        if (useTap) n = sa.tap().read(sbuf, bins);
+                        else        n = sa.master().read(sbuf, bins);
                     }
                     return buildMeterFrame(session.plan(), (*seq)++, sbuf, n);
                 });
             },
-            [&session](bool) {
-                // Клиент отключился от спектра — снимаем тап.
+            [&session, subscribed](bool) {
+                // Клиент отключился — снимаем тап и уменьшаем счётчик.
                 session.clearSpectrumTap();
+                if (*subscribed) { *subscribed = false; session.spectrumUnsubscribe(); }
             });
     });
 }

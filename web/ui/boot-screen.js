@@ -42,15 +42,17 @@ export async function runBootScreen({ api, onReady }) {
   preLogo.innerHTML = '<span class="boot-logo-mix">MIX</span><span class="boot-logo-dot">.</span><span class="boot-logo-g">G</span>';
   stage.append(preLogo, el('div', 'boot-sub', 'headless live mixer'));
 
-  // Если движок уже играет НА УСТРОЙСТВЕ — не мешаем: сразу в микшер.
-  // running=true бывает и без устройства («ждём карту»), поэтому смотрим на
-  // device_out: пусто/имя узла PipeWire без реального PCM → показываем boot.
+  // Если движок уже ИГРАЕТ на устройстве — сразу в микшер.
+  // running=true бывает и без реального звука: start() выставляет running
+  // даже если openPcm() не удался (device_lost=true, device_out — стале).
+  // Поэтому пропускаем boot ТОЛЬКО если running && !device_lost && есть карта.
   try {
     const st = await api.status();
     const dev = (st && st.device_out) || '';
-    const playing = st && st.running && dev && !dev.includes('(out)');
+    const lost = !!(st && st.device_lost);
+    const playing = st && st.running && !lost && dev && !dev.includes('(out)');
     if (playing) { root.remove(); onReady && onReady(); return; }
-  } catch { /* движок может быть недоступен по началу — продолжаем */ }
+  } catch { /* движок недоступен — показываем стартовую страницу */ }
 
   stage.innerHTML = '';
 

@@ -100,6 +100,14 @@ void applyModelParams(const EngineModel& m, Plan& p) noexcept {
     p.master.emergencyMute.store(m.master.emergencyMute.load(std::memory_order_relaxed) ? 1 : 0,
                                  std::memory_order_relaxed);
 
+    // Моно-мастер (Main M/C): mode/gain/mute.
+    p.monoMaster.mode.store(m.monoMaster.mode.load(std::memory_order_relaxed),
+                            std::memory_order_relaxed);
+    p.monoMaster.gainDb.store(m.monoMaster.gainDb.value.load(std::memory_order_relaxed),
+                              std::memory_order_relaxed);
+    p.monoMaster.mute.store(m.monoMaster.mute.load(std::memory_order_relaxed) ? 1 : 0,
+                            std::memory_order_relaxed);
+
     // Параметры нативных ядер вставок — через fast-path.
     //
     // Иначе ЛЮБОЕ движение ручки (gain полосы EQ, порог гейта) шло бы
@@ -413,6 +421,8 @@ void Session::stopControlLoop() {
 }
 
 void Session::pushSpectrum(Plan& p, int frames) noexcept {
+    // Нет подписчиков спектра (UI/вкладка не открыты) — не копим вообще.
+    if (spectrumSubs_.load(std::memory_order_relaxed) <= 0) return;
     if (!spectrum_.ready() || !p.masterL || !p.masterR || frames <= 0) return;
     // Моно-сумма мастер-выхода: RTA по центру панорамы.
     const int n = frames > kMaxBlock ? kMaxBlock : frames;
@@ -424,24 +434,60 @@ void Session::pushSpectrum(Plan& p, int frames) noexcept {
     // (tapBuf/tapSlot) выставляет API при открытии эквалайзера; здесь
     // только забираем готовый блок.
     const int tapCh = tapCh_.load(std::memory_order_relaxed);
-    if (tapCh >= 0 && tapCh < static_cast<int>(p.strips.size())) {
-        const StripNodeState& s = p.strips[static_cast<size_t>(tapCh)];
-        if (s.tapBuf && s.tapSlot.load(std::memory_order_relaxed) >= 0) {
-            spectrum_.tap().pushBlock(s.tapBuf, n);
-        }
-    } else if (tapCh == -2) {   // мастер-цепочка
-        if (p.master.chainCount > 0) {
-            // Для мастера спектр после всей его цепочки — это уже мастер-выход,
-            // но до гейна/лимитера. Берём masterL/R до обработки негде,
-            // поэтому тап мастера не поддерживаем — только каналы/шины.
-        }
+    const int tapKind = tapKind_.load(std::memory_order_relaxed);
+    float* tapped = nullptr;
+    switch (tapKind) {
+        case 1: if (tapCh >= 0 && tapCh < (int)p.strips.size()) {
+                    const StripNodeState& s = p.strips[static_cast<size_t>(tapCh)];
+                    if (s.tapBuf && s.tapSlot.load(std::memory_order_relaxed) >= 0) tapped = s.tapBuf;
+                } break;
+        case 2: if (tapCh >= 0 && tapCh < (int)p.buses.size()) {
+                    const BusNodeState& s = p.buses[static_cast<size_t>(tapCh)];
+                    if (s.tapBuf && s.tapSlot.load(std::memory_order_relaxed) >= 0) tapped = s.tapBuf;
+                } break;
+        case 3: if (tapCh >= 0 && tapCh < (int)p.auxes.size()) {
+                    const AuxNodeState& s = p.auxes[static_cast<size_t>(tapCh)];
+                    if (s.tapBuf && s.tapSlot.load(std::memory_order_relaxed) >= 0) tapped = s.tapBuf;
+                } break;
+        case 4: if (tapCh >= 0 && tapCh < (int)p.fx.size()) {
+                    const FxNodeState& s = p.fx[static_cast<size_t>(tapCh)];
+                    if (s.tapBuf && s.tapSlot.load(std::memory_order_relaxed) >= 0) tapped = s.tapBuf;
+                } break;
+        default: break;
+    }
+    if (tapped) spectrum_.tap().pushBlock(tapped, n);
+    else if (tapCh == -2 && p.master.chainCount > 0) {
+        // (мастер-тап не поддерживаем: master() уже копится выше)
     }
 }
 
+namespace {
+// Снимок тапа в план: включить/выключить tapSlot у узла нужного вида.
+// kindCode: 1=strip, 2=bus, 3=aux, 4=fx. slot<0 или nodeIdx<0 — снять.
+void writeTapSlot(Plan* p, int kindCode, int nodeIdx, int slot) {
+    if (!p || nodeIdx < 0) return;
+    auto store = [slot](auto& node) {
+        const bool ok = (slot >= 0 && slot < node.chainCount) || slot < 0;
+        if (ok) node.tapSlot.store(slot, std::memory_order_relaxed);
+    };
+    switch (kindCode) {
+        case 1: if (nodeIdx < static_cast<int>(p->strips.size())) store(p->strips[static_cast<size_t>(nodeIdx)]); break;
+        case 2: if (nodeIdx < static_cast<int>(p->buses.size()))  store(p->buses[static_cast<size_t>(nodeIdx)]);  break;
+        case 3: if (nodeIdx < static_cast<int>(p->auxes.size()))  store(p->auxes[static_cast<size_t>(nodeIdx)]);  break;
+        case 4: if (nodeIdx < static_cast<int>(p->fx.size()))     store(p->fx[static_cast<size_t>(nodeIdx)]);     break;
+        default: break;
+    }
+}
+} // namespace
+
 bool Session::setSpectrumTap(const std::string& kind, int ch, int slot) {
-    // Тап живёт только у стрипа и шины: у AUX/FX/мастера своего tapBuf нет.
     if (ch < 0 || slot < 0) { clearSpectrumTap(); return true; }
-    if (kind != "strip" && kind != "bus") { clearSpectrumTap(); return false; }
+    int kindCode = 0;
+    if      (kind == "strip") kindCode = 1;
+    else if (kind == "bus")   kindCode = 2;
+    else if (kind == "aux")   kindCode = 3;
+    else if (kind == "fx")    kindCode = 4;
+    else { clearSpectrumTap(); return false; }   // master и прочее — через master()
 
     // pubMtx_ сериализует с controlLoop (recompileLocked публикует live_
     // под ним). Без лока tapSlot мог попасть в СТАРЫЙ план, который RT
@@ -455,59 +501,42 @@ bool Session::setSpectrumTap(const std::string& kind, int ch, int slot) {
     // снимали бы свой же активный тап и не ставили его обратно.
     const int prevCh   = tapCh_.load(std::memory_order_relaxed);
     const int prevSlot = tapSlot_.load(std::memory_order_relaxed);
-    if (prevCh == ch && prevSlot == slot && prevCh >= 0) return true;
+    const int prevKind = tapKind_.load(std::memory_order_relaxed);
+    if (prevKind == kindCode && prevCh == ch && prevSlot == slot) return true;
 
-    const int old = tapCh_.load(std::memory_order_relaxed);
-    if (old >= 0) {
-        if (old < static_cast<int>(p->strips.size())) p->strips[old].tapSlot.store(-1, std::memory_order_relaxed);
-        if (old < static_cast<int>(p->buses.size()))  p->buses[old].tapSlot.store(-1, std::memory_order_relaxed);
+    // Снять старый тап (любого вида) — по сохранённому tapKind_.
+    writeTapSlot(p, prevKind, prevCh, -1);
+
+    // Проверить, что у целевого узла есть такой слот.
+    int count = -1;
+    switch (kindCode) {
+        case 1: if (ch < (int)p->strips.size()) count = p->strips[ch].chainCount; break;
+        case 2: if (ch < (int)p->buses.size())  count = p->buses[ch].chainCount;  break;
+        case 3: if (ch < (int)p->auxes.size())  count = p->auxes[ch].chainCount;  break;
+        case 4: if (ch < (int)p->fx.size())     count = p->fx[ch].chainCount;     break;
+        default: break;
     }
+    if (count < 0 || slot >= count) return false;
 
-    StripNodeState*  st = nullptr;
-    BusNodeState*    bz = nullptr;
-    if (kind == "strip" && ch < static_cast<int>(p->strips.size()))
-        st = &p->strips[static_cast<size_t>(ch)];
-    else if (kind == "bus" && ch < static_cast<int>(p->buses.size()))
-        bz = &p->buses[static_cast<size_t>(ch)];
-    else
-        return false;
-
-    // Проверяем, что у узла есть слот и он в пределах цепочки.
-    const int count = st ? st->chainCount : bz->chainCount;
-    if (slot >= count) return false;
-
-    if (st) { st->tapSlot.store(slot, std::memory_order_relaxed); }
-    else    { bz->tapSlot.store(slot, std::memory_order_relaxed); }
+    writeTapSlot(p, kindCode, ch, slot);
 
     // Смена источника — старые накопления больше не про тот сигнал.
     spectrum_.tap().clear();
     tapCh_.store(ch, std::memory_order_release);
     tapSlot_.store(slot, std::memory_order_release);
-
-    // Под тем же локом записываем tapSlot в АКТУАЛЬНЫЙ live_ план — здесь
-    // он гарантированно тот, что видит RT (recompile тоже под pubMtx_).
-    if (Plan* lp = live_.load(std::memory_order_acquire)) {
-        if (kind == "strip" && ch < static_cast<int>(lp->strips.size())) {
-            StripNodeState& x = lp->strips[static_cast<size_t>(ch)];
-            if (slot < x.chainCount) x.tapSlot.store(slot, std::memory_order_relaxed);
-        } else if (kind == "bus" && ch < static_cast<int>(lp->buses.size())) {
-            BusNodeState& x = lp->buses[static_cast<size_t>(ch)];
-            if (slot < x.chainCount) x.tapSlot.store(slot, std::memory_order_relaxed);
-        }
-    }
+    tapKind_.store(kindCode, std::memory_order_release);
     return true;
 }
 
 void Session::clearSpectrumTap() {
     std::lock_guard<std::mutex> lk(pubMtx_);
     Plan* p = live_.load(std::memory_order_acquire);
-    const int old = tapCh_.load(std::memory_order_relaxed);
-    if (p && old >= 0) {
-        if (old < static_cast<int>(p->strips.size())) p->strips[old].tapSlot.store(-1, std::memory_order_relaxed);
-        if (old < static_cast<int>(p->buses.size()))  p->buses[old].tapSlot.store(-1, std::memory_order_relaxed);
-    }
+    const int oldCh   = tapCh_.load(std::memory_order_relaxed);
+    const int oldKind = tapKind_.load(std::memory_order_relaxed);
+    writeTapSlot(p, oldKind, oldCh, -1);
     tapCh_.store(-1, std::memory_order_release);
     tapSlot_.store(-1, std::memory_order_release);
+    tapKind_.store(0, std::memory_order_release);
     spectrum_.tap().clear();
 }
 
@@ -528,9 +557,16 @@ void Session::controlLoop() {
             recompileLocked(err);
         }
         deferred_.collect();
-        // FFT — вне RT: блок был положен в кольцо RT-потоком.
-        spectrum_.master().update();
-        spectrum_.tap().update();
+        // FFT — вне RT, и ТОЛЬКО когда есть подписчик спектра, не чаще ~20 Гц.
+        // Раньше считали ~500 Гц постоянно (каждый цикл) — зря грузили CPU.
+        if (spectrumSubs_.load(std::memory_order_relaxed) > 0) {
+            const auto now = std::chrono::steady_clock::now();
+            if (now - lastFft_ >= std::chrono::milliseconds(50)) {
+                lastFft_ = now;
+                spectrum_.master().update();
+                spectrum_.tap().update();
+            }
+        }
         std::this_thread::sleep_for(2ms);
     }
 }
@@ -554,6 +590,9 @@ Session::SlotRef Session::slotRef(const std::string& kind, int index) noexcept {
         // У мастера один экземпляр — index всегда 0.
         r.slots = &model_.master.slots;
         r.count = &model_.master.slotCount;
+    } else if (kind == "monomaster") {
+        r.slots = &model_.monoMaster.slots;
+        r.count = &model_.monoMaster.slotCount;
     }
     return r;
 }
@@ -566,6 +605,7 @@ ChainNode* Session::chainOf(const std::string& kind, int ch) noexcept {
     if (kind == "aux"   && ch < p->auxes.size())  return p->auxes[ch].chain;
     if (kind == "fx"    && ch < p->fx.size())     return p->fx[ch].chain;
     if (kind == "master")                        return p->master.chain;
+    if (kind == "monomaster")                    return p->monoMaster.mono ? p->monoMaster.chain : nullptr;
     return nullptr;
 }
 
@@ -576,6 +616,7 @@ static int chainCountOf(Plan* p, const std::string& kind, int ch) noexcept {
     if (kind == "aux"   && ch < p->auxes.size())  return p->auxes[ch].chainCount;
     if (kind == "fx"    && ch < p->fx.size())     return p->fx[ch].chainCount;
     if (kind == "master")                        return p->master.chainCount;
+    if (kind == "monomaster")                    return p->monoMaster.chainCount;
     return 0;
 }
 
@@ -697,10 +738,21 @@ bool Session::trySetMasterParam(const std::string& name, float v) noexcept {
     return true;
 }
 
+bool Session::trySetMonoMasterParam(const std::string& name, float v) noexcept {
+    if (name == "mode")         model_.monoMaster.mode.store(
+                                    static_cast<int>(v + 0.5f), std::memory_order_relaxed);
+    else if (name == "gainDb")  model_.monoMaster.gainDb.value.store(v, std::memory_order_relaxed);
+    else if (name == "mute")    model_.monoMaster.mute.store(v != 0.0f ? 1 : 0, std::memory_order_relaxed);
+    else return false;
+
+    std::lock_guard<std::mutex> lk(paramMtx_);
+    storeMonoMasterParam(live_.load(std::memory_order_acquire), name, v);
+    return true;
+}
+
 float Session::masterMeterDb() const noexcept {
     Plan* p = live_.load(std::memory_order_acquire);
     if (!p) return -60.0f;
-    // Мастер-метр: пик masterL/masterR последнего блока.
     return p->master.masterPeakDb.load(std::memory_order_relaxed);
 }
 
@@ -748,7 +800,10 @@ Session::Status Session::status() const {
     const Plan* p   = live_.load(std::memory_order_acquire);
 
     Status s;
-    s.running       = transport_ && transport_->isRunning();
+    // «Живой» только если транспорт реально играет И устройство не потеряно.
+    // start() выставляет running даже при неудачном openPcm (deviceLost=true,
+    // стале device_out) — без этой проверки UI решал бы, что звук идёт.
+    s.running = transport_ && transport_->isRunning() && !st.deviceLost;
     // Для PipeWire устройствами владеет граф: у нас нет «имени PCM».
     // Отдаём имя узла, чтобы UI показал, к чему подключён движок.
     if (cfg.transport == "pipewire") {

@@ -152,6 +152,14 @@ void registerMixerRoutes(httplib::Server* svr, Session& session) {
                 { "peak_db", p ? p->master.masterPeakDb.load() : -60.0f },
                 { "slots", slotsOf(m.master.slots, m.master.slotCount.load()) }
             } },
+            // Моно-мастер (Main M/C, X32): mode 0=off 1=sum 2=diff.
+            { "mono_master", {
+                { "mode", m.monoMaster.mode.load() },
+                { "gain_db", m.monoMaster.gainDb.value.load() },
+                { "mute", !!m.monoMaster.mute.load() },
+                { "peak_db", p ? p->monoMaster.meterPeakDb.load() : -60.0f },
+                { "slots", slotsOf(m.monoMaster.slots, m.monoMaster.slotCount.load()) }
+            } },
             { "revision", m.revision.load() },
             { "latency_samples", p ? p->latencySamples : 0 },
             { "solo_count", p ? p->master.soloCount.load() : 0 },
@@ -178,6 +186,7 @@ void registerMixerRoutes(httplib::Server* svr, Session& session) {
         else if (target == "aux")    ok = session.trySetAuxParam(ch, p, v);
         else if (target == "fx")     ok = session.trySetFxParam(ch, p, v);
         else if (target == "master") ok = session.trySetMasterParam(p, v);
+        else if (target == "monomaster") ok = session.trySetMonoMasterParam(p, v);
 
         if (!ok) {
             res.status = 400;

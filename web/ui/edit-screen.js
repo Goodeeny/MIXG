@@ -13,7 +13,7 @@
      СЛОТn  — плагин слота; пустой слот → «выбрать плагин» + «Пропустить»
    ========================================================================== */
 
-import { renderStrip, renderBlock, drawKnob } from './renderer.js';
+import { renderStrip } from './renderer.js';
 import { templateFor } from './layout-model.js';
 import { renderEq8 } from './native-eq8.js';
 import { renderGate } from './native-gate.js';
@@ -33,8 +33,6 @@ const el = (tag, cls, html) => {
   return e;
 };
 
-const cssColor = (name) => getComputedStyle(document.documentElement)
-  .getPropertyValue(name).trim() || '#4fc3f7';
 
 /* ---------- Нативные ядра: фиксированный UI (решение A) ---------- */
 const NATIVE_UI = {
@@ -128,25 +126,15 @@ function buildClapControl(p, onParam) {
     return { el: sel, val };
   }
 
-  // stepper и slider — числовой ввод/ползунок.
-  const range = el('input', 'clap-range');
-  range.type = 'range';
-  range.min = String(p.min); range.max = String(p.max);
-  range.step = (type === 'stepper')
-    ? '1'
-    : String((p.max - p.min) / 1000 || 0.001);
-  range.value = String(p.value);
-
-  const committed = () => {
-    const v = Number(range.value);
-    val.textContent = fmtParam(v);
-    onParam?.(v);
-  };
+  // stepper и slider — единый кноп (makeKnob), как во всех панелях.
+  // label не дублируем — имя уже в .clap-name строки.
+  const knob = makeKnob({
+    min: p.min, max: p.max, value: p.value, log: false, size: KNOB_SIZE,
+    label: '', unit: '', hint: p.name || '',
+    onChange: (v) => onParam?.(v),
+  });
   val.textContent = fmtParam(p.value);
-  range.addEventListener('input', () => { val.textContent = fmtParam(Number(range.value)); });
-  range.addEventListener('change', committed);
-  range.addEventListener('dblclick', () => { range.value = String(p.def); committed(); });
-  return { el: range, val };
+  return { el: knob, val };
 }
 
 /* ---------- Карточка CLAP-плагина ----------
@@ -246,58 +234,14 @@ function nativePluginCard(type, { slot, onParam, onBypass } = {}) {
     // pin — явный индекс параметра в дескрипторе (если ручки не совпадают
     // с порядком параметров, напр. AmpForge). Иначе — позиция в гриде.
     const paramIdx = (pin !== undefined && pin !== null) ? pin : i;
-    const w = el('div', 'mini-knob');
-    const cv = el('canvas', 'mini-knob-cv');
-    const lab = el('div', 'mini-knob-lab', name);
-    const val = el('div', 'mini-knob-val');
-    w.append(cv, lab, val);
-    grid.appendChild(w);
-
-    const toNorm = x => log
-      ? Math.log(Math.max(min, x) / min) / Math.log(max / min)
-      : (x - min) / (max - min);
-    const fromNorm = n => log
-      ? min * Math.pow(max / min, n)
-      : min + n * (max - min);
-
     // Реальное значение из модели, иначе — дефолт макета.
-    let cur = values[paramIdx] !== undefined ? values[paramIdx] : def;
-    const paint = () => {
-      drawKnob(cv, { size: 64, n: Math.max(0, Math.min(1, toNorm(cur))),
-                     color: cssColor('--a2') });
-      val.textContent = Math.abs(cur) >= 100 ? cur.toFixed(0) : cur.toFixed(1);
-    };
-    requestAnimationFrame(paint);
-
-    if (!onParam) return;      // только просмотр
-
-    const cvWrap = cv;
-    cvWrap.style.cursor = 'ns-resize';
-    cvWrap.style.touchAction = 'none';
-    let dragStart = null;
-    const onMove = (e) => {
-      if (!dragStart || (dragStart.id !== undefined && e.pointerId !== undefined && e.pointerId !== dragStart.id)) return;
-      // 200 px по вертикали = вся шкала; Shift — точная подстройка.
-      const scale = e.shiftKey ? 1000 : 200;
-      const n = Math.max(0, Math.min(1, dragStart.norm + (dragStart.y - e.clientY) / scale));
-      cur = fromNorm(n);
-      paint();
-      onParam(paramIdx, cur);
-    };
-    const onUp = () => {
-      if (!dragStart) return; dragStart = null;
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
-      window.removeEventListener('pointercancel', onUp);
-    };
-    cvWrap.addEventListener('pointerdown', e => {
-      if (e.button !== 0 && e.button !== undefined) return;
-      e.preventDefault();
-      dragStart = { y: e.clientY, norm: toNorm(cur), id: e.pointerId };
-      window.addEventListener('pointermove', onMove);
-      window.addEventListener('pointerup', onUp);
-      window.addEventListener('pointercancel', onUp);
+    const cur = values[paramIdx] !== undefined ? values[paramIdx] : def;
+    // Единый кноп (makeKnob) — тот же вид и поведение, что во всех панелях.
+    const knob = makeKnob({
+      min, max, value: cur, log: !!log, label: name, size: KNOB_SIZE,
+      onChange: onParam ? (v) => onParam(paramIdx, v) : null,
     });
+    grid.appendChild(knob);
   });
   card.appendChild(grid);
   return card;
@@ -476,7 +420,7 @@ function sidechainPane({ slot, kind, itemId, slotIdx, sources, onSc }) {
 }
 
 /* ---------- CFG: конфигурация канала ---------- */
-function cfgPane(item, kind, { onUpdate, busItems, onDelete } = {}) {
+function cfgPane(item, kind, { onUpdate, busItems, onDelete, monoMode } = {}) {
   const wrap = el('div', 'cfg');
   const grid = el('div', 'cfg-grid');
 
@@ -609,6 +553,18 @@ function cfgPane(item, kind, { onUpdate, busItems, onDelete } = {}) {
     field(kind === 'aux' ? 'Монитор' : 'Возврат', toMaster);
   }
 
+  // Моно-мастер (Main M/C, как в X32): режим суммы L/R.
+  if (kind === 'master') {
+    const mmMode = monoMode || 0;
+    const sel = el('select', 'cfg-select');
+    [['Выкл', 0], ['Моно (L+R)/2', 1], ['Разность (L−R)/2', 2]].forEach(([n, idv]) => {
+      const o = el('option', null, n); o.value = String(idv);
+      if (idv === mmMode) o.selected = true; sel.appendChild(o);
+    });
+    sel.addEventListener('change', () => onUpdate?.({ mono_mode: Number(sel.value) }));
+    field('Моно-шина (M/C)', sel);
+  }
+
   // Trim — только у каналов/шин/AUX/FX (у мастера его нет).
   if (kind !== 'master') {
     const trim = el('input', 'cfg-input');
@@ -681,6 +637,9 @@ export function renderEditScreen({
   const item = items[activeIndex] || items[0] || { name: '—' };
   // Тип сущности для CFG: канал/сабгруппа/AUX/FX определяет набор полей.
   const itemKind = cfgKindOf ? cfgKindOf(item) : 'strip';
+  // Id для API слотов: у мастера своего id нет — всегда 0 (иначе ch=undefined →
+  // /api/slot/* возвращает пусто: нет ни параметров, ни полос АЧХ).
+  const chId = (item && item.id != null) ? item.id : 0;
 
   // ---- каркас: [левый стрип] [центр: вкладки+панель+селектор] [мастер] ----
   const leftCol = el('div', 'edit-col-left');
@@ -748,20 +707,15 @@ export function renderEditScreen({
     makeCtx(item, itemKind === 'strip' ? 'channels' : kind === 'subgroup' ? 'subgroup' : kind)));
   leftCol.appendChild(leftStrip);
 
-  // ---- ПРАВЫЙ стрип: мастер ----
-  const masterItem = session.master;
-  if (masterItem) {
-    const mtpl = templateFor(templateScreen || screen, 'master');
-    const rightStrip = el('div', 'edit-strip');
-    rightStrip.appendChild(renderStrip(screen, mtpl, makeCtx(masterItem, 'master')));
-    rightCol.appendChild(rightStrip);
-  }
+  // ---- ПРАВЫЙ стрип мастера НЕ рисуем: мастер живёт в глобальной колонке
+  // #masterCol (видна во всех режимах). Иначе был бы дубль мастера. ----
 
   // содержимое выбранной вкладки
   const pane = el('div', 'edit-pane');
   if (activeTab === 0) {
     pane.appendChild(cfgPane(item, itemKind, {
       busItems: cfgBusItems,
+      monoMode: session.monoMaster ? session.monoMaster.mode : 0,
       onUpdate: patch => onCfgChange?.(item, patch),
       onDelete: onEntityDelete
     }));
@@ -785,7 +739,7 @@ export function renderEditScreen({
           holder.innerHTML = '';
           const card = renderAmpForge({ params: list || [], setParam,
             onBypass: onSlotToggleBypass ? on => onSlotToggleBypass(slotIdx, on) : null,
-            bypass: !!slot.bypass, kind: kindCode, ch: item.id, slotIdx, host: holder });
+            bypass: !!slot.bypass, kind: kindCode, ch: chId, slotIdx, host: holder });
           holder.appendChild(card);
         }).catch(() => { holder.innerHTML = ''; });
       } else {
@@ -833,7 +787,7 @@ export function renderEditScreen({
                          : renderLsp;
             holder.appendChild(render({ params, setParam,
               onBypass: onSlotToggleBypass ? on => onSlotToggleBypass(slotIdx, on) : null,
-              bypass: !!slot.bypass, kind: kindCode, ch: item.id, slotIdx, host: holder,
+              bypass: !!slot.bypass, kind: kindCode, ch: chId, slotIdx, host: holder,
               label: labels[slot.type] || 'LSP', type: slot.type }));
             // Сайдчейн-источник для детекторных LSP-ядер (комп, MB-комп).
             if (scSources && onSidechain && (slot.type === 'lspcomp' || slot.type === 'lspmbcomp')) {
@@ -856,7 +810,7 @@ export function renderEditScreen({
             holder.innerHTML = '';
             const params = (list || []).map(p => ({ ...p, value: p.value ?? p.def }));
             const common = { params, setParam, onBypass: bypassArg, bypass: !!slot.bypass,
-                             kind: itemKind, ch: item.id, slotIdx, host: holder, label: dfLabels[slot.type] };
+                             kind: itemKind, ch: chId, slotIdx, host: holder, label: dfLabels[slot.type] };
             holder.appendChild(slot.type === 'dfhall' ? renderDragonfly(common) : renderDragonflyGeneric(common));
           })
           .catch(() => { holder.innerHTML = ''; holder.appendChild(simpleNative()); });
@@ -875,14 +829,14 @@ export function renderEditScreen({
             let card;
             if (slot.type === 'eq8') {
               card = renderEq8({ params, setParam, onBypass: bypassArg,
-                  bypass: !!slot.bypass, kind: kindCode, ch: item.id, slotIdx, host: holder,
+                  bypass: !!slot.bypass, kind: kindCode, ch: chId, slotIdx, host: holder,
                   sc: slot.sc, scSources, onSidechain });
             } else if (slot.type === 'ampforge') {
               card = renderAmpForge({ params, setParam, onBypass: bypassArg,
-                  bypass: !!slot.bypass, kind: kindCode, ch: item.id, slotIdx, host: holder });
+                  bypass: !!slot.bypass, kind: kindCode, ch: chId, slotIdx, host: holder });
             } else {
               card = renderGate({ params, setParam, onBypass: bypassArg,
-                  bypass: !!slot.bypass, kind: kindCode, ch: item.id, slotIdx, host: holder });
+                  bypass: !!slot.bypass, kind: kindCode, ch: chId, slotIdx, host: holder });
             }
             holder.appendChild(card);
             // Сайдчейн — для детекторных ядер (gate/comp/MB-комп). У eq8
@@ -902,8 +856,11 @@ export function renderEditScreen({
   center.append(tabs, pane);
 
   // ---- лента выбора каналов/шин/AUX/FX (скроллится) ----
+  // Мастер (последний в items) в ленте не показываем: он — правая колонка
+  // (или большой стрип, когда выбран). В списке он нужен лишь как activeIndex.
   const strip = el('div', 'edit-ribbon');
   items.forEach((it, i) => {
+    if (it === session.master) return;
     const mini = el('div', 'edit-mini' + (i === activeIndex ? ' on' : ''));
     mini.style.setProperty('--fc', `var(${it.color})`);
     mini.append(

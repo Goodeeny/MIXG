@@ -394,6 +394,7 @@ bool SessionStore::load(const std::string& path, std::string& error) {
 
     // Выходы: «sources» — плоские индексы источников (PlanMatrix.h).
     if (j.contains("outputs") && j["outputs"].is_array()) {
+        int maxOut = 0;
         for (const auto& x : j["outputs"]) {
             const int id = x.value("id", -1);
             if (id < 0 || id >= kMaxOuts) continue;
@@ -408,7 +409,11 @@ bool SessionStore::load(const std::string& path, std::string& error) {
                     if (i >= 0 && i < kMaxOutSrc) o.enabled[i].store(1);
                 }
             }
+            if (id + 1 > maxOut) maxOut = id + 1;
         }
+        // Модель стартует пустой (outCount=0) — без этого openDevice/повторный
+        // save не увидят восстановленные выходы (save итерирует outCount).
+        m.outCount.store(maxOut);
     }
 
     if (j.contains("master") && j["master"].is_object()) {

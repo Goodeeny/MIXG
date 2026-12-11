@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <new>
 
@@ -185,8 +186,15 @@ SpectrumAnalyzer::~SpectrumAnalyzer() { destroy(); }
 
 bool SpectrumAnalyzer::init(int sampleRate) {
     destroy();
-    master_.init(sampleRate);
-    tap_.init(sampleRate);
+    // FFT-размер: по умолчанию 2048; можно задать env MIXG_FFT_SIZE (2048/4096)
+    // для экспериментов с разрешением/нагрузкой (тесты плотности RTA).
+    int fft = 2048;
+    if (const char* e = std::getenv("MIXG_FFT_SIZE")) {
+        const int v = std::atoi(e);
+        if (v >= 256 && v <= 8192) fft = v;
+    }
+    master_.init(sampleRate, fft);
+    tap_.init(sampleRate, fft);
     // Мастер обязан работать: без него UI нечего показывать на обзорных
     // экранах. Тап опционален (эквалайзер может быть не открыт).
     return master_.ready();

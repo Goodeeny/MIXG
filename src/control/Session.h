@@ -17,6 +17,7 @@
 #include "plan/PlanCompiler.h"
 
 #include <atomic>
+#include <chrono>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -82,6 +83,7 @@ public:
     bool trySetAuxParam(int aux, const std::string& name, float v) noexcept;
     bool trySetFxParam(int fx, const std::string& name, float v) noexcept;
     bool trySetMasterParam(const std::string& name, float v) noexcept;
+    bool trySetMonoMasterParam(const std::string& name, float v) noexcept;
 
     // Пересчитать битмаску мьют-групп из модели (mute любого участника
     // глушит всю группу) и записать в план. Вызывается при mute/muteGroup.
@@ -139,6 +141,12 @@ public:
     // Сброс тапа (UI закрыл эквалайзер).
     void clearSpectrumTap();
 
+    // Подписчик спектра (SSE/REST): пока есть хотя бы один — RT копит блоки
+    // в кольцо, а control-loop считает FFT не чаще ~20 Гц. Нет подписчиков —
+    // FFT НЕ считается и RT не копирует (экономим CPU). Возвращает новое число.
+    int  spectrumSubscribe()   noexcept { return ++spectrumSubs_; }
+    int  spectrumUnsubscribe() noexcept { int v = --spectrumSubs_; return v < 0 ? (spectrumSubs_ = 0) : v; }
+
     // Применить параметры модели к опубликованному плану без пересборки.
     // Дёшево: только атомарные записи + desc->set() для нативных ядер.
     void applyFastPath();
@@ -189,6 +197,13 @@ private:
     // Канал и слот, чей тап сейчас копируется в анализатор (−1 = выключен).
     std::atomic<int> tapCh_{-1};
     std::atomic<int> tapSlot_{-1};
+    // Вид источника тапа: 0 = нет, 1 = strip, 2 = bus, 3 = aux, 4 = fx.
+    // Нужен, т.к. индекс ch общий для разных коллекций (стрип/шина/...).
+    std::atomic<int> tapKind_{0};
+    // Число активных подписчиков спектра (SSE/REST). 0 — FFT не считается.
+    std::atomic<int> spectrumSubs_{0};
+    // Время последнего FFT-обновления (control-loop) — ограничение ~20 Гц.
+    std::chrono::steady_clock::time_point lastFft_{};
 };
 
 } // namespace mixg

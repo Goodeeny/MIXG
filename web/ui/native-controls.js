@@ -12,6 +12,19 @@
 
 import { api } from './api-client.js';
 import { subscribeMeterFrames } from './meter-frames.js';
+import { getTheme, getTokens, knobView, arcView } from './theme.js';
+import { knobBodySvg } from './views.js';
+
+/* Резолв CSS-цвета с элемента (учитывает var-цепочки) для canvas. */
+function resolveFc(el) {
+  let v = getComputedStyle(el).getPropertyValue('--fc').trim();
+  let guard = 0;
+  while (v.startsWith('var(') && guard++ < 8) {
+    const name = v.slice(4, -1).trim();
+    v = getComputedStyle(document.documentElement).getPropertyValue(name).trim() || v;
+  }
+  return v || '';
+}
 
 export const el = (tag, cls, html) => {
   const e = document.createElement(tag);
@@ -36,13 +49,18 @@ export function makeKnob({ min, max, value, label = '', unit = '', log = false,
 
   const root = el('div', 'nk');
   root.style.width = size + 'px';
-  const cv = el('canvas', 'nk-cv');
+  // Гибрид: SVG-корпус (снизу) + canvas (сверху, дуга/указатель/свечение).
+  const kb = el('div', 'kb-hybrid');
+  kb.style.width = size + 'px'; kb.style.height = size + 'px';
+  const bodySvg = knobBodySvg({ size, tokens: getTokens() });
+  const cv = el('canvas', 'knob-arc');
+  kb.append(bodySvg, cv);
   const dpr = Math.max(1, window.devicePixelRatio || 1);
   cv.width = size * dpr; cv.height = size * dpr;
   cv.style.width = size + 'px'; cv.style.height = size + 'px';
   const lbl = el('div', 'nk-lbl', label);
   const valEl = el('div', 'nk-val');
-  root.append(cv, lbl, valEl);
+  root.append(kb, lbl, valEl);
 
   const g = cv.getContext('2d');
   const fmt = format || ((x) => {
@@ -58,45 +76,22 @@ export function makeKnob({ min, max, value, label = '', unit = '', log = false,
   const draw = () => {
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, size, size);
-    const cx = size / 2, cy = size / 2, R = size / 2 - 4;
-    const a0 = Math.PI * 0.75, a1 = Math.PI * 2.25;
     const f = Math.max(0, Math.min(1, toFrac(v)));
-    const ang = a0 + (a1 - a0) * f;
-    const cs = getComputedStyle(document.documentElement);
-    const flat = ['live', 'lmx'].includes(document.documentElement.getAttribute('data-theme'));
-    const disc = cs.getPropertyValue('--faint').trim() || '#5b606a';
-    const ring = cs.getPropertyValue('--dim').trim() || '#8b909a';
-    const accent = cs.getPropertyValue('--a2').trim() || '#4fc3f7';
-    if (flat) {
-      // Плоский диск как у панорамы.
-      g.beginPath(); g.arc(cx, cy, R, 0, 7);
-      g.fillStyle = disc; g.fill();
-      g.strokeStyle = ring; g.lineWidth = 2.5; g.stroke();
-      // Дуга значения — ОТ НАЧАЛА (a0) ДО ТЕКУЩЕГО (ang) по часовой.
-      g.beginPath(); g.arc(cx, cy, R - 3, a0, ang);
-      g.strokeStyle = accent; g.lineWidth = 3; g.lineCap = 'round'; g.stroke();
-      // Насечка-указатель.
-      g.beginPath();
-      g.moveTo(cx + Math.cos(ang) * (R * 0.26), cy + Math.sin(ang) * (R * 0.26));
-      g.lineTo(cx + Math.cos(ang) * (R * 0.78), cy + Math.sin(ang) * (R * 0.78));
-      g.strokeStyle = ring; g.lineWidth = 2.5; g.lineCap = 'round'; g.stroke();
-    } else {
-      // Объёмный диск (стандарт).
-      g.beginPath(); g.arc(cx, cy, R, 0, 7);
-      const gr = g.createRadialGradient(cx - R * .3, cy - R * .35, 1, cx, cy, R);
-      gr.addColorStop(0, '#9a9fa6'); gr.addColorStop(.55, '#6f757d'); gr.addColorStop(1, '#4a4f56');
-      g.fillStyle = gr; g.fill();
-      g.strokeStyle = 'rgba(0,0,0,.55)'; g.lineWidth = 1.5; g.stroke();
-      // Дуга значения от начала до текущего.
-      g.beginPath(); g.arc(cx, cy, R - 3, a0, ang);
-      g.strokeStyle = accent; g.lineWidth = 3.5; g.lineCap = 'round'; g.stroke();
-      g.beginPath();
-      g.moveTo(cx + Math.cos(ang) * (R * 0.30), cy + Math.sin(ang) * (R * 0.30));
-      g.lineTo(cx + Math.cos(ang) * (R * 0.82), cy + Math.sin(ang) * (R * 0.82));
-      g.strokeStyle = '#afafaf'; g.lineWidth = 2.8; g.lineCap = 'round'; g.stroke();
-    }
+    const t = getTokens();
+    // Дуга/указатель (корпус — в SVG). 3/4 оборота от края, акцент темы.
+    arcView().draw(g, {
+      size, frac: f, fromCenter: false, accent: resolveFc(kb) || null, value: v, tokens: t,
+    });
     valEl.textContent = fmt(v);
   };
+  // Перерисовка при смене темы.
+  const onTheme = () => {
+    const old = kb.querySelector('svg');
+    const svg = knobBodySvg({ size, tokens: getTokens() });
+    if (old) kb.replaceChild(svg, old); else kb.prepend(svg);
+    draw();
+  };
+  document.addEventListener('mixg-theme', onTheme);
 
   let drag = null;
   const onMove = (e) => {
@@ -110,7 +105,7 @@ export function makeKnob({ min, max, value, label = '', unit = '', log = false,
     window.removeEventListener('pointerup', onUp);
     window.removeEventListener('pointercancel', onUp);
   };
-  cv.addEventListener('pointerdown', e => {
+  kb.addEventListener('pointerdown', e => {
     if (e.button !== 0 && e.button !== undefined) return;
     e.preventDefault();
     drag = { y: e.clientY, f: toFrac(v), id: e.pointerId };
@@ -118,7 +113,7 @@ export function makeKnob({ min, max, value, label = '', unit = '', log = false,
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onUp);
   });
-  cv.addEventListener('dblclick', () => { v = q(fromFrac(0.5)); draw(); onChange?.(v); });
+  kb.addEventListener('dblclick', () => { v = q(fromFrac(0.5)); draw(); onChange?.(v); });
 
   // Подсказка-описание: наведение/перетаскивание сообщает текст через глобальное
   // событие 'mixg-hint' (слушает EDIT-экран и показывает плашку внизу справа).
@@ -127,9 +122,9 @@ export function makeKnob({ min, max, value, label = '', unit = '', log = false,
   const emitHint = (show) => {
     document.dispatchEvent(new CustomEvent('mixg-hint', { detail: { text: show ? hintText : '' } }));
   };
-  cv.addEventListener('pointerenter', () => emitHint(true));
-  cv.addEventListener('pointerleave', () => { if (!drag) emitHint(false); });
-  cv.addEventListener('pointerdown', () => emitHint(true));
+  kb.addEventListener('pointerenter', () => emitHint(true));
+  kb.addEventListener('pointerleave', () => { if (!drag) emitHint(false); });
+  kb.addEventListener('pointerdown', () => emitHint(true));
   window.addEventListener('pointerup', () => { if (hintText) emitHint(false); });
   root.setHint = (t) => { hintText = t || ''; };
 
@@ -228,8 +223,9 @@ export const dB_MIN = -80, dB_MAX = 0;
 export const dbToFrac = (db) => ((Math.max(dB_MIN, Math.min(dB_MAX, db))) - dB_MIN) / (dB_MAX - dB_MIN);
 
 // Единый размер всех кнобов во всех плагинах (для сенсорного экрана).
+// Единый КРУПНЫЙ размер кнобов во всех плагинах = размеру кноба панорамы (72).
 // Меняется в одном месте — все нативные панели становятся одинаковыми.
-export const KNOB_SIZE = 60;
+export const KNOB_SIZE = 72;
 
 /* ---------- Кэш частоты дискретизации движка ---------- */
 // Для отрисовки форм отдельных полос (RBJ/APO) нужен SR. Берём из

@@ -273,6 +273,10 @@ struct AuxNodeState {
     float* auxL = nullptr;
     float* auxR = nullptr;
 
+    // Тап спектра после слота (RTA-эквалайзеры). Как у Strip/Bus.
+    float* tapBuf = nullptr;
+    std::atomic<int> tapSlot{-1};
+
     float curGain = 1.0f;
     float curMute = 1.0f;
 
@@ -311,6 +315,10 @@ struct FxNodeState {
 
     float* fxL = nullptr;
     float* fxR = nullptr;
+
+    // Тап спектра после слота (RTA-эквалайзеры). Как у Strip/Bus.
+    float* tapBuf = nullptr;
+    std::atomic<int> tapSlot{-1};
 
     float curGain = 1.0f;
     float curMute = 1.0f;
@@ -376,6 +384,24 @@ struct MasterNodeState {
     long   lufsIntCnt = 0;
 
     // Цепочка вставок мастера (до гейна/панорамы).
+    int       chainCount = 0;
+    ChainNode chain[kMaxSlots];
+};
+
+// Моно-мастер (Main M/C, как в X32): отдельная шина из суммы L/R
+// стерео-мастера (post). Имеет СВОЮ цепочку слотов и свой фейдер.
+// mode: 0 = выкл, 1 = sum (L+R)/2, 2 = diff (L−R)/2.
+struct MonoMasterNodeState {
+    std::atomic<int>   mode{0};
+    std::atomic<float> gainDb{0.0f};
+    std::atomic<uint8_t> mute{0};
+
+    float* mono = nullptr;      // моно-буфер (результат)
+    std::atomic<float> meterPeakDb{-60.0f};
+    float meterSmooth = -120.0f;
+    float curGain = 1.0f;
+    float curMute = 1.0f;
+
     int       chainCount = 0;
     ChainNode chain[kMaxSlots];
 };

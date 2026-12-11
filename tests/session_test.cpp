@@ -99,6 +99,12 @@ void buildLayout(Session& s) {
     fx.active.store(1);
 
     // Выход 0 — только AUX 0 (монитор), выход 1 — мастер R.
+    // Модель стартует пустой (0 выходов) — в фикстуре объявляем два.
+    m.outCount.store(2);
+    for (int o = 0; o < 2; ++o) {
+        m.outs[static_cast<size_t>(o)].physOutput.store(o);
+        m.outs[static_cast<size_t>(o)].active.store(1);
+    }
     m.outs[0].enabled[outSrcMasterL(0)].store(0);
     m.outs[0].enabled[outSrcAux(0)].store(1);
     m.outs[1].enabled[outSrcMasterR(0)].store(1);

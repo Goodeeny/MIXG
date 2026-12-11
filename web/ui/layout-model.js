@@ -28,7 +28,7 @@
 /* Версия КОДОВЫХ шаблонов. Повышайте при изменении геометрии шаблонов
    (channel/subgroup/aux/fx/master): сохранённые сессии со старой версией
    получат новые шаблоны из кода, а пользовательские зоны/правки сохранятся. */
-export const TEMPLATES_REV = 18;
+export const TEMPLATES_REV = 19;
 export const BLOCK_KINDS = {
   knob:   { label: 'Кноб',      component: 'knob',   minW: 2, minH: 4 },
   fader:  { label: 'Фейдер',    component: 'fader',  minW: 2, minH: 8 },
@@ -233,12 +233,42 @@ let _u = computeU();
 export const getU = () => _u;
 
 /** Пересчитать u (на старте и при resize/повороте) и раздать в CSS. */
+/* Профиль касания: 'auto' | 'on' | 'off'. Хранится в localStorage. */
+const TOUCH_KEY = 'mixg.touch';
+let _touchMode = (() => {
+  try { return localStorage.getItem(TOUCH_KEY) || 'auto'; } catch { return 'auto'; }
+})();
+if (_touchMode !== 'auto' && _touchMode !== 'on' && _touchMode !== 'off') _touchMode = 'auto';
+
+export const getTouchMode = () => _touchMode;
+/** Установить профиль ('auto'|'on'|'off'), сохранить и переприменить. */
+export function setTouchMode(mode) {
+  _touchMode = (mode === 'on' || mode === 'off') ? mode : 'auto';
+  try { localStorage.setItem(TOUCH_KEY, _touchMode); } catch { /* ignore */ }
+  applyU();
+  return _touchMode;
+}
+
+/** Нужен ли большой touch-профиль при текущей ширине/указателе. */
+function wantTouch() {
+  if (_touchMode === 'on') return true;
+  if (_touchMode === 'off') return false;
+  let coarse = false;
+  try { coarse = matchMedia('(pointer: coarse)').matches; } catch { /* нет matchMedia */ }
+  return coarse || window.innerWidth <= 1300 || window.innerHeight <= 820;
+}
+
 export function applyU() {
   _u = computeU();
   const r = document.documentElement;
   r.style.setProperty('--u', _u + 'px');
-  // Базовая типографика тоже ходит за u (1u ≈ 26px на 1920 — шрифт ~13-14px).
-  r.style.setProperty('--fs', (_u * 0.52) + 'px');
+  // Сенсор/узкий экран или принудительно (Settings → THEME) → touch-профиль.
+  r.classList.toggle('touch', wantTouch());
+  // Базовая типографика — за u, но не мельче 12px (10" планшет: читаемость).
+  const fs = Math.max(12, _u * 0.52);
+  r.style.setProperty('--fs', fs + 'px');
+  // --tap: минимальный размер пальцевой зоны (44px — стандарт; чуть больше с u).
+  r.style.setProperty('--tap', Math.max(44, _u * 2.4) + 'px');
   return _u;
 }
 
@@ -365,7 +395,7 @@ export function channelTemplate() {
     makeBlock('meter', { x: 1.5, y: 8.8, w: 0.34, h: 20, props: { fill: true, body: true },
                          bind: { target: 'channel', param: 'meter' } }),
     makeBlock('scale', { x: 1.95, y: 8.8, w: 1.05, h: 20, props: { body: true } }),
-    makeBlock('fader', { x: 3.0, y: 8.8, w: 2.6, h: 20, props: { body: true, neutral: true, plate: true },
+    makeBlock('fader', { x: 3.0, y: 8.8, w: 2.6, h: 20, props: { body: true },
                          bind: { target: 'channel', param: 'faderDb' } }),
     makeBlock('button', { x: 1.24, y: 0, w: 3.62, h: 1.6, offset: 2.8, anchor: 'bottom',
       props: { text: 'MUTE', style: 'mute' },
@@ -388,7 +418,7 @@ export function subgroupTemplate() {
     makeBlock('meter', { x: 1.75, y: 8.8, w: 0.34, h: 20, props: { fill: true, chan: 'R', body: true },
                          bind: { target: 'bus', param: 'meter' } }),
     makeBlock('scale', { x: 2.15, y: 8.8, w: 0.85, h: 20, props: { body: true } }),
-    makeBlock('fader', { x: 3.0, y: 8.8, w: 2.6, h: 20, props: { body: true, neutral: true, plate: true },
+    makeBlock('fader', { x: 3.0, y: 8.8, w: 2.6, h: 20, props: { body: true },
                          bind: { target: 'bus', param: 'faderDb' } }),
     makeBlock('button', { x: 1.24, y: 0, w: 3.62, h: 1.6, offset: 2.8, anchor: 'bottom',
       props: { text: 'MUTE', style: 'mute' }, bind: { target: 'bus', param: 'mute' } }),
@@ -408,7 +438,7 @@ export function auxTemplate() {
     makeBlock('meter', { x: 1.75, y: 8.8, w: 0.34, h: 20, props: { fill: true, chan: 'R', body: true },
                          bind: { target: 'aux', param: 'meter' } }),
     makeBlock('scale', { x: 2.15, y: 8.8, w: 0.85, h: 20, props: { body: true } }),
-    makeBlock('fader', { x: 3.0, y: 8.8, w: 2.6, h: 20, props: { body: true, neutral: true, plate: true },
+    makeBlock('fader', { x: 3.0, y: 8.8, w: 2.6, h: 20, props: { body: true },
                          bind: { target: 'aux', param: 'faderDb' } }),
     makeBlock('button', { x: 1.24, y: 0, w: 3.62, h: 1.6, offset: 2.8, anchor: 'bottom',
                           props: { text: 'MUTE', style: 'mute' },
@@ -429,7 +459,7 @@ export function fxTemplate() {
     makeBlock('meter', { x: 1.5, y: 8.8, w: 0.34, h: 20, props: { fill: true, body: true },
                          bind: { target: 'fx', param: 'meter' } }),
     makeBlock('scale', { x: 1.95, y: 8.8, w: 1.05, h: 20, props: { body: true } }),
-    makeBlock('fader', { x: 3.0, y: 8.8, w: 2.6, h: 20, props: { body: true, neutral: true, plate: true },
+    makeBlock('fader', { x: 3.0, y: 8.8, w: 2.6, h: 20, props: { body: true },
                          bind: { target: 'fx', param: 'faderDb' } }),
     makeBlock('button', { x: 1.24, y: 0, w: 3.62, h: 1.6, offset: 2.8, anchor: 'bottom',
                           props: { text: 'MUTE', style: 'mute' },
@@ -451,7 +481,7 @@ export function masterTemplate() {
     makeBlock('meter', { x: 1.62, y: 8.8, w: 0.34, h: 20, props: { fill: true, chan: 'R', body: true },
                          bind: { target: 'master', param: 'meter' } }),
     makeBlock('scale', { x: 2.95, y: 8.8, w: 0.75, h: 20, props: { body: true } }),
-    makeBlock('fader', { x: 3.75, y: 8.8, w: 2.0, h: 20, props: { body: true, neutral: true, plate: true },
+    makeBlock('fader', { x: 3.75, y: 8.8, w: 2.0, h: 20, props: { body: true },
                          bind: { target: 'master', param: 'faderDb' } }),
     makeBlock('button', { x: 0.3 * s, y: 0, w: 4.4 * s, h: 1.6, offset: 2.8, anchor: 'bottom',
       props: { text: 'MUTE', style: 'mute' }, bind: { target: 'master', param: 'mute' } }),

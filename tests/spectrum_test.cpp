@@ -86,7 +86,7 @@ int main() {
             if ((k % 3) == 0) tp.update();
         }
         tp.update();
-        float tb[128]; int tn = tp.read(tb, 128);
+        float tb[kSpectrumBins]; int tn = tp.read(tb, kSpectrumBins);
         int tp2 = 0; for (int i = 1; i < tn; ++i) if (tb[i] > tb[tp2]) tp2 = i;
         const float lo2 = sa.freqLow(), hi2 = sa.freqHigh();
         const float fTap = lo2 * std::pow(hi2 / lo2, (float)tp2 / (tn - 1));

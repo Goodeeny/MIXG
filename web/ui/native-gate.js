@@ -19,6 +19,7 @@ import { el, makeKnob, startSlotMeters, canvasDpr, dB_MIN, dB_MAX, dbToFrac, KNO
 const P = { THR: 0, RANGE: 1, ATK: 2, REL: 3, HOLD: 4, ZONE: 5, HYST: 6 };
 
 const KNOBS = [
+  { id: P.THR,   label: 'Thr',     unit: 'dB', step: 1 },
   { id: P.RANGE, label: 'Range',   unit: 'dB', step: 1 },
   { id: P.ATK,   label: 'Attack',  unit: 'ms' },
   { id: P.HOLD,  label: 'Hold',    unit: 'ms', step: 1 },
@@ -42,24 +43,8 @@ export function renderGate({ params, setParam, onBypass, bypass, kind, ch, slotI
   head.append(bypassBtn);
   card.append(head);
 
-  // --- тело: Threshold | график | кнобы ---
+  // --- тело: график | кнобы ---
   const body = el('div', 'gate-body');
-
-  // Верт. Threshold
-  const thrWrap = el('div', 'gate-thr');
-  const thrScale = el('div', 'gate-scale');
-  ['0','-20','-40','-60','-80'].forEach(t => thrScale.appendChild(el('span', null, t)));
-  const thrRange = el('input', 'gate-thr-range');
-  thrRange.type = 'range';
-  thrRange.min = String(dB_MIN); thrRange.max = String(dB_MAX); thrRange.step = '1';
-  thrRange.value = String(Math.round(v(P.THR)));
-  thrRange.setAttribute('orient', 'vertical');
-  thrRange.addEventListener('input', () => {
-    const x = Number(thrRange.value);
-    setParam(P.THR, x); params[P.THR].value = x; redraw();
-  });
-  thrWrap.append(thrScale, thrRange);
-  body.append(thrWrap);
 
   // График
   const graphBox = el('div', 'gate-graph');
@@ -75,7 +60,7 @@ export function renderGate({ params, setParam, onBypass, bypass, kind, ch, slotI
     const kn = makeKnob({
       min: p.min, max: p.max, value: v(k.id), label: k.label, unit: k.unit || '',
       log: !!p.log, size: KNOB_SIZE,
-      onChange: (x) => { setParam(k.id, k.step ? Math.round(x) / k.step * k.step : x); params[k.id].value = x; redraw(); }
+      onChange: (x) => { setParam(k.id, k.step ? Math.round(x) / k.step * k.step : x); if (params[k.id]) params[k.id].value = x; redraw(); }
     });
     if (k.step) kn.setStep(k.step);
     knobsHost.appendChild(kn);
@@ -133,7 +118,7 @@ export function renderGate({ params, setParam, onBypass, bypass, kind, ch, slotI
     ctx.save(); ctx.setLineDash([2, 4]); ctx.strokeStyle = '#2a2c34';
     ctx.beginPath(); ctx.moveTo(dx(-80), dy(-80)); ctx.lineTo(dx(0), dy(0)); ctx.stroke(); ctx.restore();
 
-    const thr = Number(thrRange.value);
+    const thr = knobRefs[P.THR]?.getValue() ?? params[P.THR]?.value ?? -40;
     const rng = knobRefs[P.RANGE]?.getValue() ?? 40;
     const zone = knobRefs[P.ZONE]?.getValue() ?? 0;
     const hyst = knobRefs[P.HYST]?.getValue() ?? 0;

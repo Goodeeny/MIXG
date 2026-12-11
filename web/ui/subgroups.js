@@ -1,13 +1,16 @@
 /* ==========================================================================
-   MIX.G — окно «Сабгруппы».
+   MIX.G — окно «Сабгруппы» (создание шин + ассиг каналов).
 
-   Открывается кнопкой «САБГРУППЫ» в верхней строке и показывает список
-   шин-сабгрупп: добавить, переименовать, удалить последнюю, назначить выход.
+   UX:
+     [ + Создать ]  [BUS 1] [BUS 2] ...        ← кнопки созданных сабгрупп
+     ─────────────────────────────────────
+     (при выборе сабгруппы)  Каналы → в BUS N:
+     [CH 1] [CH 2] [CH 3] ...                  ← кнопки всех каналов
+     клик по каналу ассигнит его в выбранную сабгруппу; если канал был в
+     другой группе — с прежней снимется (переназначение через groupAssign).
 
-   Отдельное окно, а не режим: сабгрупп обычно немного, и они настраиваются
-   редко — держать под них целый экран MIX не оправдано.
-
-   Окно не знает про движок: state приходит снимком, действия — колбэками.
+   Окно не знает про движок: getData() даёт актуальный снимок, действия —
+   колбэки; после действия окно само перестраивается.
    ========================================================================== */
 
 const el = (tag, cls, html) => {
@@ -18,90 +21,89 @@ const el = (tag, cls, html) => {
 };
 
 /**
- * @param {object} opts
- * @param {Array}  opts.buses    [{id, name, value, toMaster, color}]
- * @param {boolean} opts.canAdd  есть ли место (kMaxBuses)
- * @param {object} opts.handlers { onAdd(name), onRename(id,name),
- *                                onRemove(id), onSelect(id) }
+ * @param {object} o
+ * @param {() => {buses:Array, channels:Array}} o.getData
+ * @param {(count) => boolean} o.canAdd
+ * @param {object} o.handlers { onAdd(name), onAssign(stripId, groupId),
+ *                             onRename?(id,name), onRemove?(id) }
  */
-export function showSubgroups({ buses = [], canAdd = true, handlers = {} } = {}) {
+export function showSubgroups({ getData, canAdd = () => true, handlers = {} } = {}) {
   const backdrop = el('div', 'pk-backdrop');
   const dlg = el('div', 'pk-dialog sg-dialog');
-
   const head = el('div', 'pk-head');
   head.append(el('div', 'pk-title', 'Сабгруппы'));
   const closeBtn = el('button', 'pk-close', '×');
   head.appendChild(closeBtn);
-
   const err = el('div', 'pk-error');
+  const body = el('div', 'sg-body');
 
-  // ---- добавление новой сабгруппы (как у AUX: одна кнопка +) ----
-  const addRow = el('div', 'sg-add');
-  const addBtn = el('button', 'sg-btn primary', '+ Создать сабгруппу');
-  addBtn.disabled = !canAdd;
-  const doAdd = async () => {
-    try {
-      await handlers.onAdd?.(`BUS ${buses.length + 1}`);
-      closeAll();
-    } catch (e) { err.textContent = e?.message || String(e); }
-  };
-  addBtn.addEventListener('click', doAdd);
-  addRow.append(addBtn);
-
-  // ---- список существующих ----
-  const list = el('div', 'sg-list');
-  if (!buses.length) {
-    list.appendChild(el('div', 'sg-empty', 'Сабгрупп пока нет — создайте первую.'));
-  }
-  const lastId = buses.length ? buses[buses.length - 1].id : null;
-
-  buses.forEach(bus => {
-    const row = el('div', 'sg-row');
-    row.style.setProperty('--fc', `var(${bus.color || '--a1'})`);
-
-    const name = el('input', 'sg-name');
-    name.value = bus.name || `BUS ${bus.id + 1}`;
-    name.spellcheck = false;
-    name.addEventListener('change', async () => {
-      const v = name.value.trim();
-      if (!v) { name.value = bus.name; return; }
-      try { await handlers.onRename?.(bus.id, v); }
-      catch (e) { err.textContent = e?.message || String(e); }
-    });
-
-    const acts = el('div', 'sg-acts');
-    const openBtn = el('button', 'sg-btn', 'Изменить');
-    openBtn.addEventListener('click', () => { handlers.onSelect?.(bus.id); closeAll(); });
-
-    const del = el('button', 'sg-btn danger', 'Удалить');
-    let armed = false;
-    del.addEventListener('click', async () => {
-      // Удалять можно только последнюю: ссылки на индексы не сдвигаются.
-      if (bus.id !== lastId) { err.textContent = 'Удалять можно только последнюю сабгруппу'; return; }
-      if (!armed) {
-        armed = true; del.textContent = 'Точно?';
-        setTimeout(() => { if (del.isConnected) { armed = false; del.textContent = 'Удалить'; } }, 3000);
-        return;
-      }
-      try { await handlers.onRemove?.(bus.id); closeAll(); }
-      catch (e) { err.textContent = e?.message || String(e); }
-    });
-
-    acts.append(openBtn, del);
-    row.append(name, acts);
-    list.appendChild(row);
-  });
-
-  dlg.append(
-    head,
-    el('div', 'sg-section', 'Создать'),
-    addRow,
-    el('div', 'sg-section', 'Существующие'),
-    list,
-    err,
-    el('div', 'sg-foot')
-  );
+  dlg.append(head, body, err);
   backdrop.appendChild(dlg);
+
+  let selBus = null;   // выбранная сабгруппа (id)
+
+  const refresh = () => {
+    const { buses = [], channels = [] } = (getData ? getData() : {}) || {};
+    body.innerHTML = '';
+
+    // ---- Верх: создать + кнопки существующих сабгрупп ----
+    const top = el('div', 'sg-top');
+    const addBtn = el('button', 'sg-btn primary', '+ Создать');
+    addBtn.disabled = !canAdd(buses.length);
+    addBtn.addEventListener('click', async () => {
+      err.textContent = '';
+      try {
+        await handlers.onAdd?.(`BUS ${buses.length + 1}`);
+        refresh();
+      } catch (e) { err.textContent = e?.message || String(e); }
+    });
+    top.append(addBtn);
+
+    if (!buses.length) {
+      top.append(el('span', 'sg-empty', 'Сабгрупп пока нет — создайте первую.'));
+    }
+    for (const bus of buses) {
+      const b = el('button', 'sg-chip' + (bus.id === selBus ? ' sel' : ''),
+                   bus.name || `BUS ${bus.id + 1}`);
+      b.style.setProperty('--fc', `var(${bus.color || '--a1'})`);
+      b.addEventListener('click', () => {
+        selBus = (selBus === bus.id) ? null : bus.id;
+        refresh();
+      });
+      top.append(b);
+    }
+    body.append(top);
+
+    // ---- Низ: каналы для выбранной сабгруппы ----
+    if (selBus != null) {
+      const bus = buses.find(b => b.id === selBus);
+      const sec = el('div', 'sg-section',
+        `Каналы → ${bus ? (bus.name || ('BUS ' + (bus.id + 1))) : ('BUS ' + (selBus + 1))}`);
+      const grid = el('div', 'sg-chgrid');
+      if (!channels.length) {
+        grid.append(el('div', 'sg-empty', 'Каналов нет — создайте каналы (EDIT).'));
+      }
+      for (const ch of channels) {
+        const assignedHere = ch.group === selBus;
+        const inOther = ch.group != null && ch.group >= 0 && ch.group !== selBus;
+        const c = el('button', 'sg-chip ch' + (assignedHere ? ' on' : ''),
+                     (ch.name || `CH ${ch.id + 1}`) + (assignedHere ? ' ✓' : (inOther ? ' ↗' : '')));
+        c.title = assignedHere ? 'В этой сабгруппе (клик — убрать в мастер)'
+                               : 'Клик — ассигнить в эту сабгруппу';
+        c.addEventListener('click', async () => {
+          err.textContent = '';
+          try {
+            // Клик по уже назначенному в эту группу — снять (в мастер, -1).
+            const target = assignedHere ? -1 : selBus;
+            await handlers.onAssign?.(ch.id, target);
+            refresh();
+          } catch (e) { err.textContent = e?.message || String(e); }
+        });
+        grid.append(c);
+      }
+      body.append(sec, grid);
+    }
+  };
 
   const onKey = e => { if (e.key === 'Escape') closeAll(); };
   const closeAll = () => { backdrop.remove(); document.removeEventListener('keydown', onKey); };
@@ -109,6 +111,7 @@ export function showSubgroups({ buses = [], canAdd = true, handlers = {} } = {})
   backdrop.addEventListener('pointerdown', e => { if (e.target === backdrop) closeAll(); });
   document.addEventListener('keydown', onKey);
 
+  refresh();
   document.body.appendChild(backdrop);
-  return { close: closeAll };
+  return { close: closeAll, refresh };
 }

@@ -27,6 +27,7 @@ struct Plan final {
     PlanArray<OutputNodeState> outs;
 
     MasterNodeState master;
+    MonoMasterNodeState monoMaster;   // Main M/C (X32-подобная моно-шина)
 
     float* masterL = nullptr;
     float* masterR = nullptr;

@@ -1301,33 +1301,17 @@ function renderChipRail() {
     return;
   }
 
-  // --- MIX (и AUX/FX): выбранный чип закреплён слева (не скроллится),
-  // остальные — в скроллящемся треке; MASTER — в фикс. колонке. ---
+  // --- MIX (и AUX/FX): все чипы в скроллящемся треке под стрипами
+  // (выбранный подсвечен). MASTER — в фикс. колонке. ---
   const lane = document.createElement('div');
   lane.className = 'chip-lane';
-
-  // Найти выбранную сущность (для закреплённого чипа).
-  let selItem = null, selZone = null;
-  if (selected) {
-    if (selected.kind === 'master') { selItem = session.master; selZone = 'master'; }
-    else { selZone = selected.kind; selItem = zoneItems(selected.kind).find(it => (it.id ?? 0) === selected.id) || null; }
-  }
-
-  // Закреплённый чип выбранного — поверх слева, не скроллится.
-  if (selItem && selZone !== 'master') {
-    const sel = document.createElement('div');
-    sel.className = 'chip-sel';
-    sel.appendChild(mkChip(selItem, true, false));
-    lane.appendChild(sel);
-  }
 
   const track = document.createElement('div');
   track.className = 'chip-track';
   track.style.position = 'relative';
   // Чипы — в обычном flex-потоке: зона за зоной, как stage. Ширина чипа
   // = ширине стрипа (6u), разрыв между зонами = gap stage (0.4u). Так каждый
-  // чип стоит ровно под своим стрипом без хрупких замеров. Выбранный уже
-  // вынесен в .chip-sel — здесь его пропускаем (без дубля).
+  // чип стоит ровно под своим стрипом без хрупких замеров.
   const order = ['channels', 'subgroup', 'aux', 'fx'];
   let first = true;
   for (const zone of order) {
@@ -1338,8 +1322,7 @@ function renderChipRail() {
     if (!first) zc.style.marginLeft = 'calc(var(--u)*0.4)';
     first = false;
     for (const item of list) {
-      if (selItem === item) continue;
-      const chip = mkChip(item, false, false);
+      const chip = mkChip(item, selKey && keyOf(item) === selKey, false);
       chip.style.width = 'calc(var(--u)*6)';
       chip.style.padding = '0';
       zc.appendChild(chip);
@@ -1347,11 +1330,6 @@ function renderChipRail() {
     track.appendChild(zc);
   }
   lane.appendChild(track);
-  // Если есть закреплённый слот — сдвигаем трек на его ширину, чтобы первый
-  // остальной чип не уходил под него.
-  if (lane.querySelector('.chip-sel')) {
-    track.style.paddingLeft = 'calc(var(--u)*6 + var(--u)*0.4)';
-  }
   rail.append(lane, masterCell, panelCell);
   bindChipDrag(lane, track, 'deck');
 

@@ -28,7 +28,6 @@ pkg_check_modules(ALSA alsa)
 
 # ---------- RT-safe ядро: без исключений и RTTI ----------
 add_library(mixg_rt STATIC
-    src/transport/PwTransport.cpp
     src/transport/AlsaTransport.cpp
     src/alsa/AlsaEngine.cpp
     src/dsp/EQ8.cpp
@@ -66,6 +65,7 @@ target_link_libraries(mixg_rt PUBLIC ${CMAKE_DL_LIBS})
 if(PIPEWIRE_FOUND)
     target_link_libraries(mixg_rt PUBLIC ${PIPEWIRE_LIBRARIES})
     target_compile_definitions(mixg_rt PUBLIC MIXG_HAVE_PIPEWIRE=1)
+    target_sources(mixg_rt PRIVATE src/transport/PwTransport.cpp)
 endif()
 if(ALSA_FOUND)
     target_link_libraries(mixg_rt PUBLIC ${ALSA_LIBRARIES})

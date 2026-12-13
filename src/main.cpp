@@ -42,7 +42,12 @@ int main(int argc, char** argv) {
     int    periods = 0;           // 0 = дефолт транспорта (3)
     int    rtPrio  = -1;          // -1 = дефолт (80); 0 = без SCHED_FIFO
     std::string rtCpus, irqCpus;  // списки ядер "2,3" (пусто — не трогать)
-    std::string transport = "pipewire";   // pipewire | alsa
+    std::string transport =
+#ifdef MIXG_HAVE_PIPEWIRE
+        "pipewire";
+#else
+        "alsa";
+#endif
     std::string bind = "0.0.0.0";
     bool   startNow = true;
 

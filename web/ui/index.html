@@ -1345,13 +1345,27 @@ function renderChipRail() {
   if (session.master) {
     masterCell.appendChild(mkChip(session.master, selKey === 'master:0', true));
   }
-  // TAP — справа от MASTER-чипа (в той же ячейке, колонка 7u после 6u-чипа).
+  // TAP — tap-tempo справа от MASTER-чипа: по кликам считает BPM и мс
+  // задержки и применяет ко всем DELAY-слотам (type 'delay'/'delayfx', param 0 = time, мс).
   const tapBtn = document.createElement('button');
-  tapBtn.className = 'tap-btn' + (_tapOn ? ' on' : '');
+  tapBtn.className = 'tap-btn';
   tapBtn.textContent = 'TAP';
+  let tapTimes = [];
   tapBtn.addEventListener('click', () => {
-    _tapOn = !_tapOn;
-    tapBtn.classList.toggle('on', _tapOn);
+    const now = performance.now();
+    // Сброс, если пауза больше 3 с (новый отсчёт темпа).
+    if (tapTimes.length && now - tapTimes[tapTimes.length - 1] > 3000) tapTimes = [];
+    tapTimes.push(now);
+    if (tapTimes.length > 8) tapTimes.shift();
+    if (tapTimes.length < 2) { tapBtn.textContent = 'TAP…'; return; }
+    // Средний интервал по последним кликам → BPM и мс.
+    let sum = 0;
+    for (let i = 1; i < tapTimes.length; ++i) sum += tapTimes[i] - tapTimes[i - 1];
+    const avgMs = sum / (tapTimes.length - 1);
+    const bpm = Math.round(60000 / avgMs);
+    const delayMs = Math.round(60000 / bpm);
+    tapBtn.textContent = `${bpm} BPM · ${delayMs} мс`;
+    applyTapTempo(delayMs);
   });
   masterCell.appendChild(tapBtn);
 
@@ -1447,6 +1461,35 @@ function renderChipRail() {
   }
 }
 
+/* Tap-tempo: применить мс задержки ко всем DELAY-слотам (param 0 = time, мс).
+   Обходит все сущности (каналы/шины/AUX/FX/мастер) и их слоты. */
+async function applyTapTempo(delayMs) {
+  const groups = [
+    [session.strips, 'strip'],
+    [session.buses, 'bus'],
+    [session.auxes, 'aux'],
+    [session.fx, 'fx'],
+    [session.master ? [session.master] : [], 'master'],
+  ];
+  let applied = 0;
+  for (const [list, kind] of groups) {
+    for (const item of (list || [])) {
+      const slots = item.slots || [];
+      for (let si = 0; si < slots.length; ++si) {
+        const ty = slots[si] && slots[si].type;
+        if (ty !== 'delay' && ty !== 'delayfx') continue;
+        try {
+          await api.slotParam(slotCh(item), si, 0, delayMs, kind === 'strip' ? 'strip' : kind);
+          (slots[si].values ||= [])[0] = delayMs;
+          applied++;
+        } catch (e) { /* без тоста на каждый слот */ }
+      }
+    }
+  }
+  if (applied) toast(`Tap: ${delayMs} мс → ${applied} delay-слот(ов)`);
+  else toast('Нет delay-слотов для tap-tempo', true);
+}
+
 /* Драг-прокрутка ряда чипов. srcDeck — id ленты, чей scrollLeft двигаем
    (null — двигаем свой track через translateX, режим EDIT/риббон). */
 function bindChipDrag(lane, track, srcDeck) {
@@ -1499,10 +1542,8 @@ function bindChipDrag(lane, track, srcDeck) {
   lane.addEventListener('pointercancel', end);
 }
 
-/* Правая сервисная панель (7u): SENDFX, SENDAUX, MUTEGROUP, VIEWGROUP
-   и TAP (для эффектов, напр. delay) внизу. Пока — UI-заглушки;
-   логику (панели выбора) подключим позже. TAP — тоггл-состояние. */
-let _tapOn = false;
+/* Правая сервисная панель (7u): SENDFX, SENDAUX, MUTEGROUP, VIEWGROUP.
+   Пока — UI-заглушки; логику подключим позже. */
 function renderSideRail() {
   const rail = document.getElementById('sideRail');
   if (!rail) return;

@@ -53,7 +53,7 @@ export const api = {
   param: (target, ch, param, value) =>
     post('/api/param', { target, ch, param, value }),
 
-  stripAdd:    (name, input) => post('/api/strip/add', { name, input }),
+  stripAdd:    (name, input, stereo) => post('/api/strip/add', { name, input, stereo: !!stereo }),
   stripRemove: (ch)          => post('/api/strip/remove', { ch }),
   /** Добавить физический выход (пустой). */
   outAdd:      (phys)        => post('/api/out/add', { phys }),

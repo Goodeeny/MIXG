@@ -189,6 +189,18 @@ void runChainTapped(StripNodeState& s, PFrames n) noexcept {
 //   моно-AUX   — без панорамы (ни канала, ни посыла)
 //   сабгруппа  — стерео, но посыл в неё берёт панораму ПОСЫЛА (как AUX)
 // ---------------------------------------------------------------------------
+// Метр L/R (для стерео-канала): сохранение пиков в дБ с PPM-спадом 20 дБ/с.
+void storeMeterLR(StripNodeState& s, float pL, float pR, PFrames n, unsigned rate) noexcept {
+    const float dbl = pL > 1e-6f ? 20.0f * std::log10(pL) : -120.0f;
+    const float dbr = pR > 1e-6f ? 20.0f * std::log10(pR) : -120.0f;
+    const float decay = 20.0f * static_cast<float>(n) / static_cast<float>(rate > 0 ? rate : 48000);
+    float sl = s.meterSmoothL; if (dbl > sl) sl = dbl; else sl -= decay; if (sl < -120.0f) sl = -120.0f;
+    float sr = s.meterSmoothR; if (dbr > sr) sr = dbr; else sr -= decay; if (sr < -120.0f) sr = -120.0f;
+    s.meterSmoothL = sl; s.meterSmoothR = sr;
+    s.meterPeakL.store(sl, std::memory_order_relaxed);
+    s.meterPeakR.store(sr, std::memory_order_relaxed);
+}
+
 void runStrip(StripNodeState& s,
               const float* input,
               const float* inputR,
@@ -397,13 +409,15 @@ void runStrip(StripNodeState& s,
         s.meterSmooth = smDb;
         s.meterPeak.store(peak, std::memory_order_relaxed);
         s.meterPeakDb.store(smDb, std::memory_order_relaxed);
+        storeMeterLR(s, mPeakL, mPeakR, n, t.rate);
         if (peak > 1.0f) s.clip.store(1, std::memory_order_relaxed);
     } else {
         // main выключен (канал только в посылы) — метр post-fader.
         const float* pkL = stereo ? s.postL : s.postMono;
         const float* pkR = stereo ? s.postR : s.postMono;
-        float peak = peakOf(pkL, n);
-        if (stereo) { const float pr = peakOf(pkR, n); if (pr > peak) peak = pr; }
+        float pL = peakOf(pkL, n);
+        float pR = stereo ? peakOf(pkR, n) : pL;
+        float peak = pL > pR ? pL : pR;
         peak *= std::fabs(postMute);
         const float peakDb = peak > 1e-6f ? 20.0f * std::log10(peak) : -120.0f;
         float smDb = s.meterSmooth;
@@ -413,6 +427,8 @@ void runStrip(StripNodeState& s,
         s.meterSmooth = smDb;
         s.meterPeak.store(peak, std::memory_order_relaxed);
         s.meterPeakDb.store(smDb, std::memory_order_relaxed);
+        const float mute = std::fabs(postMute);
+        storeMeterLR(s, pL * mute, pR * mute, n, t.rate);
         if (peak > 1.0f) s.clip.store(1, std::memory_order_relaxed);
     }
 

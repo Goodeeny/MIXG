@@ -765,6 +765,16 @@ export function renderBlock(screen, b, ctx) {
         const src = ch === 'L' ? (ctx.levelL || ctx.level)
                   : ch === 'R' ? (ctx.levelR || ctx.level)
                   : (ctx.level || 0);
+        // Стерео-канал (два линкованных входа): два бара L/R в одном блоке.
+        if (!ch && ctx.item && ctx.item.stereo) {
+          const wrap = el('div', 'ch-meter-stereo');
+          const mL = renderMeter(ctx.levelL || 0); mL.dataset.chan = 'L';
+          const mR = renderMeter(ctx.levelR || 0); mR.dataset.chan = 'R';
+          mL.classList.add('fill'); mR.classList.add('fill');
+          wrap.append(mL, mR);
+          inner = wrap;
+          break;
+        }
         const meter = renderMeter(src || 0);
         if (ch) meter.dataset.chan = ch;
         // props.fill: метр заполняет ширину блока (а не 26% от него).
@@ -874,6 +884,11 @@ export function renderStrip(screen, template, ctx, opts = {}) {
     node.style.top = (y * gY) + 'px';
     node.style.height = (h * gY) + 'px';
     strip.appendChild(node);
+  }
+  // Значок стерео-канала (два линкованных входа) вверху справа.
+  if (ctx.item && ctx.item.stereo) {
+    const st = el('div', 'strip-st-badge', 'ST');
+    strip.appendChild(st);
   }
   return strip;
 }

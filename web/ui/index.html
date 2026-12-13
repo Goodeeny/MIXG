@@ -57,6 +57,9 @@
        width:calc(var(--u)*6);height:calc(var(--u)*2.8);cursor:pointer;padding:0 calc(var(--u)*0.23)}
   .chip-rail .block.chip .ch-name{align-self:stretch}
   .chip-rail .block.chip.on{outline:2px solid var(--info,#4fc3f7);outline-offset:-2px}
+  .chip-rail .block.chip .chip-st{position:absolute;top:calc(var(--u)*0.12);right:calc(var(--u)*0.2);
+       font:800 calc(var(--u)*0.34) 'Segoe UI';color:#04222e;background:var(--info);
+       border-radius:calc(var(--u)*0.16);padding:0 calc(var(--u)*0.16);pointer-events:none}
   /* MASTER-чип — той же ширины, что и мастер-стрип (6u), не на всю колонку. */
   .chip-rail .chip-mastercell .block.chip{width:calc(var(--u)*6);padding:0}
   .chip-rail .chip-add{align-self:center;margin-left:calc(var(--u)*0.4)}
@@ -123,6 +126,18 @@
   .toast div{background:rgba(20,22,26,.96);border:1px solid var(--edgeHi);color:var(--txt);
     padding:calc(var(--u)*0.35) calc(var(--u)*0.55);border-radius:calc(var(--u)*0.27);font:var(--fs) 'Segoe UI';box-shadow:0 8px 24px rgba(0,0,0,.5)}
   .toast div.err{border-color:#6e3438;color:#ffb0b0}
+  /* Диалог создания канала МОНО/СТЕРЕО */
+  .askchan-back{position:fixed;inset:0;z-index:300;display:flex;align-items:center;justify-content:center;
+    background:rgba(0,0,0,.55)}
+  .askchan{background:var(--panel);border:1px solid var(--edgeHi);border-radius:10px;
+    padding:calc(var(--u)*0.9);min-width:min(420px,86vw);box-shadow:0 18px 48px rgba(0,0,0,.6)}
+  .askchan-title{font:700 calc(var(--u)*0.8) 'Segoe UI';color:var(--txt);margin-bottom:calc(var(--u)*0.7)}
+  .askchan-row{display:flex;gap:calc(var(--u)*0.6)}
+  .askchan-b{flex:1;height:calc(var(--u)*2.6);border-radius:8px;cursor:pointer;
+    font:700 calc(var(--u)*0.8) 'Segoe UI';color:var(--txt);
+    background:linear-gradient(180deg,var(--raised),var(--panel2));border:1px solid var(--edgeHi)}
+  .askchan-b:hover{border-color:var(--info);color:var(--info)}
+  .askchan-cancel{color:var(--dim)}
   /* ==== Выделенная (активная для EDIT) полоса ====
      Не рамкой: живым свечением. Кружок в ручке фейдера мерцает цветом
      полосы, а сама ручка отмечается пульсирующим ореолом. Мерцание — на
@@ -830,7 +845,7 @@ async function renderRoutingScreen() {
         await api.stripRemove(id); await refreshState(); render();
       }),
       onAddChannel: guard(async () => {
-        await addEntity('channels'); await refreshState(); render();
+        askAddChannel();
       }),
       onAddBus: guard(async () => { await api.busAdd(`BUS ${session.buses.length + 1}`); await refreshState(); render(); }),
       onAddAux: guard(async () => { await api.auxAdd(`AUX ${session.auxes.length + 1}`); await refreshState(); render(); }),
@@ -900,7 +915,7 @@ async function renderSettingsScreen() {
       onRemove: (name) => api.sessionRemove(name),
     },
     onAdd: guard(async (kind) => {
-      if (kind === 'channels') await addEntity('channels');
+      if (kind === 'channels') { askAddChannel(); return; }
       else if (kind === 'subgroup') await api.busAdd(`BUS ${session.buses.length + 1}`);
       else if (kind === 'fx') await api.fxAdd(`FX ${session.fx.length + 1}`);
       else if (kind === 'aux') await api.auxAdd(`AUX ${session.auxes.length + 1}`);
@@ -1268,6 +1283,7 @@ function renderChipRail() {
     nm.textContent = item.name || (master ? 'MASTER' : 'CH');
     nm.style.color = `var(${item.color || '--a1'})`;
     box.appendChild(nm);
+    if (item.stereo) { const b = document.createElement('span'); b.className = 'chip-st'; b.textContent = 'ST'; box.appendChild(b); }
     box.addEventListener('click', () => {
       if (rail._suppress) return;
       const k = kindOf(item);
@@ -1322,7 +1338,7 @@ function renderChipRail() {
     const add = document.createElement('button');
     add.className = 'edit-mini-add chip-add';
     add.textContent = '+ Канал';
-    add.addEventListener('click', () => { addEntity('channels').then(() => refreshState()); });
+    add.addEventListener('click', () => askAddChannel());
     track.appendChild(add);
     // Если есть закреплённый слот — сдвигаем трек на его ширину.
     if (lane.querySelector('.chip-sel')) {
@@ -1453,14 +1469,18 @@ function fitStripWidths() {
 
 
 /* ---------- Добавление сущностей ---------- */
-async function addEntity(zoneKind) {
+async function addEntity(zoneKind, stereo = false) {
   try {
     if (zoneKind === 'channels') {
       // Новый вход — первый свободный канал карты (после назначенных).
+      // Стерео-канал занимает пару (N, N+1) — берём первую свободную ПАРУ.
       const used = new Set(session.strips.map(s => s.input));
+      // Стерео-стрипы уже заняли input+1 (движок берёт N+1). Учтём по .stereo.
+      for (const s of session.strips) if (s.stereo) used.add(s.input + 1);
       let inp = 0;
-      while (used.has(inp)) inp++;
-      await api.stripAdd(`CH ${session.strips.length + 1}`, inp);
+      if (stereo) { while (used.has(inp) || used.has(inp + 1)) inp++; }
+      else { while (used.has(inp)) inp++; }
+      await api.stripAdd(`CH ${session.strips.length + 1}`, inp, stereo);
     } else if (zoneKind === 'subgroup') {
       await api.busAdd(`BUS ${session.buses.length + 1}`);
     } else if (zoneKind === 'aux') {
@@ -1470,6 +1490,32 @@ async function addEntity(zoneKind) {
     } else return;
     await refreshState();
   } catch (e) { toast(e.message, true); }
+}
+
+/* Диалог «Моно / Стерео» при создании канала. Затем addEntity. */
+function askAddChannel() {
+  // Лёгкий модал в стиле REF.
+  const back = document.createElement('div');
+  back.className = 'askchan-back';
+  const dlg = document.createElement('div');
+  dlg.className = 'askchan';
+  dlg.innerHTML = '<div class="askchan-title">Новый канал</div>';
+  const mono = document.createElement('button');
+  mono.className = 'askchan-b'; mono.textContent = 'Моно';
+  const st = document.createElement('button');
+  st.className = 'askchan-b'; st.textContent = 'Стерео';
+  const cancel = document.createElement('button');
+  cancel.className = 'askchan-b askchan-cancel'; cancel.textContent = 'Отмена';
+  const row = document.createElement('div'); row.className = 'askchan-row';
+  row.append(mono, st, cancel);
+  dlg.append(row);
+  back.append(dlg);
+  const close = () => back.remove();
+  back.addEventListener('pointerdown', e => { if (e.target === back) close(); });
+  mono.addEventListener('click', () => { close(); addEntity('channels', false).then(render); });
+  st.addEventListener('click',   () => { close(); addEntity('channels', true).then(render); });
+  cancel.addEventListener('click', close);
+  document.body.append(back);
 }
 
 /* ---------- EDIT ---------- */
@@ -1668,11 +1714,7 @@ function renderEdit(screen) {
 
     // Каналы добавляются из EDIT: в MIX кнопок «+» нет.
     onAddChannel: async () => {
-      try {
-        await addEntity('channels');
-        await refreshState();
-        render();
-      } catch (e) { toast(e.message, true); }
+      askAddChannel();
     }
   });
   deck.appendChild(ed);

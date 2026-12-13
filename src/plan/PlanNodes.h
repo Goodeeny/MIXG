@@ -131,8 +131,13 @@ struct StripNodeState {
     // fast-path чтения из UI; обновляется RT один раз на блок.
     std::atomic<float>   meterPeak{0.0f};     // 0..1 линейный (мгновенный clip-пик)
     std::atomic<float>   meterPeakDb{-60.0f}; // для UI
+    // Стерео-канал: раздельные L/R (для двух-метрового индикатора).
+    std::atomic<float>   meterPeakL{-60.0f};
+    std::atomic<float>   meterPeakR{-60.0f};
     std::atomic<uint8_t> clip{0};             // 1 = перегруз, сбрасывается UI
     float                meterSmooth = 0.0f;  // RT-only: PPM ballistics (атака/спад)
+    float                meterSmoothL = -120.0f;  // RT-only L
+    float                meterSmoothR = -120.0f;  // RT-only R
 
     StereoDelay inputDelay;
     StereoDelay pdc;

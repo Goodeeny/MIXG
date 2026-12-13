@@ -222,6 +222,8 @@ void registerMixerRoutes(httplib::Server* svr, Session& session) {
             s.name = j.value("name", "CH " + std::to_string(idx + 1));
             // Вход НЕ назначается автоматом (только если явно задан input).
             s.physInput.store(j.value("input", -1));
+            // Моно/стерео при создании (стерео = два соседних входа N, N+1).
+            s.stereo.store(j.value("stereo", false) ? 1 : 0, std::memory_order_relaxed);
             s.active.store(1);
             s.mainSend.store(1);
             s.groupAssign.store(-1);
@@ -980,6 +982,8 @@ void registerMixerRoutes(httplib::Server* svr, Session& session) {
                 strips.push_back({
                     { "id", i },
                     { "db", s.meterPeakDb.load(std::memory_order_relaxed) },
+                    { "dbL", s.meterPeakL.load(std::memory_order_relaxed) },
+                    { "dbR", s.meterPeakR.load(std::memory_order_relaxed) },
                     { "peak", s.meterPeak.load(std::memory_order_relaxed) },
                     { "clip", s.clip.load(std::memory_order_relaxed) != 0 }
                 });

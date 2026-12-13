@@ -30,10 +30,10 @@
   /* Мастер-колонка и боковая панель видны ВО ВСЕХ режимах (требование UX):
      сетка всегда 3 колонки — лента(10) | мастер(1.5) | панель(1). */
   .mix-body{grid-row:3;min-height:0;display:grid;
-       grid-template-columns:10fr calc(var(--u)*13);gap:0}
+       grid-template-columns:10fr calc(var(--u)*20);gap:0}
   /* Нижний ряд чипов — те же колонки, что и mix-body, чтобы каждый чип
      стоял РОВНО под своим стрипом: [лента чипов][MASTER-чип]. */
-  .chip-rail{grid-row:4;display:grid;grid-template-columns:10fr calc(var(--u)*13);
+  .chip-rail{grid-row:4;display:grid;grid-template-columns:10fr calc(var(--u)*20);
        min-width:0;border-top:1px solid var(--edgeLo);background:var(--bg);z-index:8}
   /* лента чипов (синхронна с прокруткой стрипов) */
   .chip-rail .chip-lane{grid-column:1;min-width:0;overflow:hidden;position:relative;
@@ -94,11 +94,12 @@
     color:#2a0505}
 
   .deck{flex:1;min-height:0;overflow:auto;padding:0;display:block}
-  /* Мастер: зона/обёртка/стрип — по ширине стрипа (как каналы), не на всю колонку. */
-  .mix-master{overflow:hidden}
+  /* Мастер-колонка: flex-строка [мастер-стрип | сервисная панель 7u]. */
+  .mix-master{overflow:hidden;display:flex;flex-direction:row;align-items:stretch}
   .mix-master .zone-wrap{display:flex;flex-direction:column;align-items:flex-start}
   .mix-master .zone{display:flex}
   .mix-master .strip{width:auto}
+  .mix-master .master-strip-host{flex:1 1 auto;min-width:0;display:flex;flex-direction:column}
   /* Лента стрипов: клип по краю, свайп влево/вправо (мышь/палец). */
   .strip-lane{grid-column:1;min-width:0;min-height:0;overflow:hidden;
        position:relative;touch-action:pan-y;cursor:grab}
@@ -106,6 +107,19 @@
   .strip-lane .deck{height:100%;overflow:hidden}
   .mix-master{grid-column:2;min-width:0;min-height:0;overflow-y:auto;overflow-x:hidden;
        border-left:1px solid var(--edge);background:#111318}
+  /* Правая сервисная панель (7u) — ВНУТРИ #masterCol, справа от мастер-стрипа. */
+  .side-rail{flex:0 0 calc(var(--u)*7);min-width:0;min-height:0;overflow:hidden;
+       border-left:1px solid var(--edgeLo);background:#0f1115;
+       display:flex;flex-direction:column;gap:calc(var(--u)*0.5);
+       padding:calc(var(--u)*0.6)}
+  .side-rail .side-btn{width:100%;height:calc(var(--u)*2.4);border-radius:calc(var(--u)*0.45);
+       cursor:pointer;font:700 calc(var(--u)*0.7) 'Segoe UI';letter-spacing:.04em;
+       color:var(--dim);background:linear-gradient(180deg,var(--raised),var(--panel2));
+       border:1px solid var(--edgeHi)}
+  .side-rail .side-btn:hover{color:var(--txt);border-color:var(--info)}
+  .side-rail .side-btn.on{color:#04222e;background:linear-gradient(180deg,var(--info,#4fc3f7),#0288d1);border-color:#81d4fa}
+  .side-rail .side-spacer{flex:1}
+  .side-rail .side-btn.tap{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 60%,transparent)}
   /* Полосы прокрутки скрыты: прокрутка — колесом/жестами (UI на всё окно). */
   .deck{scrollbar-width:none;overscroll-behavior:contain}
   .deck::-webkit-scrollbar{width:0;height:0}
@@ -758,6 +772,7 @@ function render() {
     deck.appendChild(notice('Движок не подключён', 'Нажмите «ПУСК», чтобы открыть устройство.'));
     renderMasterRail(screenFor('mix'));
     renderChipRail();
+    renderSideRail();
     return;
   }
 
@@ -778,6 +793,7 @@ function render() {
   }
 
   renderChipRail();
+  renderSideRail();
   lastMode = currentMode;
 }
 
@@ -1185,9 +1201,14 @@ function renderMasterRail(mixScreen) {
   const masterCol = document.getElementById('masterCol');
   if (!masterCol) return;
   masterCol.innerHTML = '';
+  // Сервисная панель создаётся ВСЕГДА (даже если мастер-стрипа нет).
+  const sideRail = document.createElement('div');
+  sideRail.className = 'side-rail';
+  sideRail.id = 'sideRail';
+
   const z = (mixScreen.zones || []).find(zz => zz.kind === 'master');
   const items = zoneItems('master');
-  if (!z || !items.length) return;
+  if (!z || !items.length) { masterCol.appendChild(sideRail); return; }
 
   // Делегированный двойной клик по мастер-колонке → открыть EDIT мастера.
   // Надёжнее, чем dblclick на .strip: срабатывает на всём стрипе
@@ -1222,8 +1243,13 @@ function renderMasterRail(mixScreen) {
   // на всю колонку. fitStripWidths задаёт стрипу ту же ширину, что и каналам.
   zoneEl.style.alignItems = 'flex-start';
   zoneEl.style.width = 'auto';
+  // Мастер-стрип в левой части колонки, сервисная панель — справа (внутри #masterCol).
+  const stripHost = document.createElement('div');
+  stripHost.className = 'master-strip-host';
   wrap.append(zoneEl);
-  masterCol.appendChild(wrap);
+  stripHost.appendChild(wrap);
+  masterCol.appendChild(stripHost);
+  masterCol.appendChild(sideRail);
 
   // Мини-бары M/I (LUFS momentary + integrated) рядом с метрами; TP — LED.
   const rows = [['M', 'mt-lufs-m', 'mt-m-bar'], ['I', 'mt-lufs-i', 'mt-i-bar']];
@@ -1454,6 +1480,43 @@ function bindChipDrag(lane, track, srcDeck) {
   };
   lane.addEventListener('pointerup', end);
   lane.addEventListener('pointercancel', end);
+}
+
+/* Правая сервисная панель (7u): SENDFX, SENDAUX, MUTEGROUP, VIEWGROUP
+   и TAP (для эффектов, напр. delay) внизу. Пока — UI-заглушки;
+   логику (панели выбора) подключим позже. TAP — тоггл-состояние. */
+let _tapOn = false;
+function renderSideRail() {
+  const rail = document.getElementById('sideRail');
+  if (!rail) return;
+  rail.innerHTML = '';
+
+  const mkBtn = (label, cls, onClick) => {
+    const b = document.createElement('button');
+    b.className = 'side-btn' + (cls ? ' ' + cls : '');
+    b.textContent = label;
+    if (onClick) b.addEventListener('click', onClick);
+    return b;
+  };
+
+  // Заглушки: показываем тост-сообщение «позже».
+  const later = (name) => () => toast(`${name} — будет реализовано позже`);
+  rail.appendChild(mkBtn('SENDFX', '', later('SENDFX')));
+  rail.appendChild(mkBtn('SENDAUX', '', later('SENDAUX')));
+  rail.appendChild(mkBtn('MUTEGROUP', '', later('MUTEGROUP')));
+  rail.appendChild(mkBtn('VIEWGROUP', '', later('VIEWGROUP')));
+
+  const spacer = document.createElement('div');
+  spacer.className = 'side-spacer';
+  rail.appendChild(spacer);
+
+  // TAP — внизу, тоггл.
+  const tap = mkBtn('TAP', 'tap' + (_tapOn ? ' on' : ''), () => {
+    _tapOn = !_tapOn;
+    tap.classList.toggle('on', _tapOn);
+    toast(_tapOn ? 'TAP вкл' : 'TAP выкл');
+  });
+  rail.appendChild(tap);
 }
 
 /* Ширина стрипа = 1/12 ширины окна. Плюс подгонка ВЫСОТЫ: полоса

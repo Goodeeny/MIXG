@@ -394,7 +394,14 @@ select.sel option{background:#22252d;color:var(--txt)}
 
 /* Селектор каналов/шин/AUX/FX — внизу центральной колонки, скроллится */
 .edit-ribbon{flex:0 0 auto;display:flex;gap:2px;padding:calc(var(--u)*0.3) 0;overflow-x:auto;
-  border-top:1px solid var(--edge);background:var(--bg);scrollbar-width:thin}
+  border-top:1px solid var(--edge);background:var(--bg);scrollbar-width:thin;align-items:center}
+/* Чип выбора = как блок имени в полосе (.block + .ch-name), но в потоке
+   ленты: не absolute, ширина = стрипу (6u), высота = блоку имени (2.8u). */
+.edit-ribbon .block.edit-block{
+  position:relative;left:auto;top:auto;flex:0 0 auto;
+  width:calc(var(--u)*6);height:calc(var(--u)*2.8);cursor:pointer}
+.edit-ribbon .block.edit-block .ch-name{ margin:0; height:100%; }
+.edit-ribbon .block.edit-block.on{ outline:2px solid var(--info,#4fc3f7); outline-offset:-2px; }
 
 /* Плашка-подсказка параметра: внизу справа над лентой. Показывается при
    наведении/перетаскивании кноба (событие mixg-hint от native-controls). */

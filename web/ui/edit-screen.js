@@ -862,14 +862,15 @@ export function renderEditScreen({
   const strip = el('div', 'edit-ribbon');
   items.forEach((it, i) => {
     if (it === session.master) return;
-    const mini = el('div', 'edit-mini' + (i === activeIndex ? ' on' : ''));
-    mini.style.setProperty('--fc', `var(${it.color})`);
-    mini.append(
-      el('div', 'edit-mini-name', it.name),
-      el('div', 'edit-mini-meter')
-    );
-    mini.addEventListener('click', () => onSelectIndex && onSelectIndex(i));
-    strip.appendChild(mini);
+    // Такой же блок, как в полосе: .block + .ch-name (размер/цвет/вид 1:1).
+    // В ленте — flex-элемент (не absolute): .edit-ribbon .block{position:relative}.
+    const block = el('div', 'block edit-block' + (i === activeIndex ? ' on' : ''));
+    block.style.setProperty('--fc', `var(${it.color})`);
+    const nm = el('div', 'ch-name', it.name);
+    nm.style.color = `var(${it.color})`;
+    block.append(nm);
+    block.addEventListener('click', () => onSelectIndex && onSelectIndex(i));
+    strip.appendChild(block);
   });
   // «+ Канал» — создание канала живёт в EDIT (из MIX «+» убраны).
   if (onAddChannel) {

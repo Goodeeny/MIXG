@@ -558,6 +558,27 @@ void registerMixerRoutes(httplib::Server* svr, Session& session) {
                     s.stereo.store(j.value("stereo", false) ? 1 : 0, std::memory_order_relaxed);
                     structural = true;
                 }
+                if (j.contains("trim_db")) {
+                    const float v = j.value("trim_db", 0.0f);
+                    s.trimDb.value.store(v, std::memory_order_relaxed);
+                    if (Plan* p = session.planForWrite(); p && ch < p->strips.size())
+                        p->strips[ch].trimDb.store(v, std::memory_order_relaxed);
+                }
+                if (j.contains("input_db")) {
+                    const float v = j.value("input_db", 0.0f);
+                    s.inputDb.value.store(v, std::memory_order_relaxed);
+                    if (Plan* p = session.planForWrite(); p && ch < p->strips.size())
+                        p->strips[ch].inputDb.store(v, std::memory_order_relaxed);
+                }
+                if (j.contains("input_delay_ms")) {
+                    // Задержка входа применяется в buildStrip (сэмплы) →
+                    // нужна пересборка плана.
+                    float v = j.value("input_delay_ms", 0.0f);
+                    if (v < 0.0f) v = 0.0f;
+                    if (v > kMaxInputDelayMs) v = kMaxInputDelayMs;
+                    s.inputDelayMs.value.store(v, std::memory_order_relaxed);
+                    structural = true;
+                }
             } else if (kind == "bus" || kind == "aux" || kind == "fx") {
                 std::string* name = nullptr;
                 if (kind == "bus" && ch >= 0 && ch < m.busCount.load())

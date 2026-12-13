@@ -429,6 +429,22 @@ select.sel option{background:#22252d;color:var(--txt)}
 .edit-hint.on{opacity:1;transform:translateY(0)}
 
 /* CFG */
+.cfg{display:flex;flex-direction:column;gap:calc(var(--u)*0.6)}
+.cfg-section{display:flex;flex-direction:column;gap:calc(var(--u)*0.4);
+  padding:calc(var(--u)*0.5) calc(var(--u)*0.6);border:1px solid var(--edgeLo);
+  border-radius:calc(var(--u)*0.5);background:rgba(255,255,255,.015)}
+.cfg-section-title{font:700 calc(var(--u)*0.5) 'Segoe UI';letter-spacing:.12em;
+  color:var(--dim);text-transform:uppercase;opacity:.85}
+.cfg-delay{display:flex;align-items:center;gap:calc(var(--u)*0.6)}
+.cfg-delay-val{font:600 calc(var(--u)*0.55) ui-monospace,monospace;color:var(--dim);white-space:nowrap}
+.cfg-btnrow{display:flex;flex-wrap:wrap;gap:calc(var(--u)*0.35)}
+.cfg-btn{min-width:calc(var(--u)*3.4);height:calc(var(--u)*2.2);padding:0 calc(var(--u)*0.6);
+  border-radius:calc(var(--u)*0.4);cursor:pointer;font:700 calc(var(--u)*0.62) 'Segoe UI';
+  color:var(--dim);background:linear-gradient(180deg,var(--raised),var(--panel2));
+  border:1px solid var(--edgeHi)}
+.cfg-btn-sm{min-width:calc(var(--u)*2.4);padding:0 calc(var(--u)*0.4)}
+.cfg-btn:hover{color:var(--txt);border-color:var(--edgeHi)}
+.cfg-btn.on{color:#04222e;background:linear-gradient(180deg,var(--info,#4fc3f7),#0288d1);border-color:#81d4fa}
 .cfg-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px 22px}
 .cfg-field{display:flex;flex-direction:column;gap:6px}
 .cfg-label{font:600 10.5px 'Segoe UI';letter-spacing:1.3px;color:var(--faint);text-transform:uppercase}

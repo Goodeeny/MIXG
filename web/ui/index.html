@@ -1628,16 +1628,19 @@ function renderEdit(screen) {
     // Цвет — свойство раскладки UI, остальное уходит в движок.
     onCfgChange: async (item, patch) => {
       const kind = kindOf(item);
-      if (patch.color) { item.color = patch.color; return; }
+      if (patch.color) { item.color = patch.color; render(); return; }
       // Режим моно-шины M/C (Оff/Sum/Diff) — fast-path, без пересборки.
       if (patch.mono_mode !== undefined) {
         try { await api.param('monomaster', 0, 'mode', patch.mono_mode); } catch (e) { toast(e.message, true); }
         if (session.monoMaster) session.monoMaster.mode = patch.mono_mode;
         return;
       }
-      if (patch.trim !== undefined) {
-        try { await api.param('strip', item.id, 'trimDb', patch.trim); } catch (e) { toast(e.message, true); }
-        item.trim = patch.trim;
+      // Trim и задержка входа — через entity/update (движок: trimDb fast, inputDelay structural).
+      if (patch.trim !== undefined || patch.input_delay_ms !== undefined) {
+        const body = { kind, ch: item.id };
+        if (patch.trim !== undefined) { body.trim_db = patch.trim; item.trim = patch.trim; }
+        if (patch.input_delay_ms !== undefined) { body.input_delay_ms = patch.input_delay_ms; item.inputDelay = patch.input_delay_ms; }
+        try { await api.entityUpdate(body); } catch (e) { toast(e.message, true); }
         return;
       }
       try {

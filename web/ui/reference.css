@@ -303,10 +303,12 @@ select.sel option{background:#22252d;color:var(--txt)}
 .strip-block{position:relative}
 
 /* В сетке отступы полосы не нужны: позиция задаётся клетками.
-   Разделитель между полосами: слева 2px светлее фона, справа 2px чёрная. */
-.strip.grid-strip{padding:0;margin-left:4px;
-  border-left:2px solid color-mix(in srgb,var(--bg) 70%,#fff);
+   Разделитель справа 2px чёрный; слева margin/границу убрали. */
+.strip.grid-strip{padding:0;
   border-right:2px solid #000}
+/* Выделенная полоса — фон чуть светлее остальных. */
+.strip.grid-strip.selected{
+  background:color-mix(in srgb,var(--bg,#14161a) 82%,#fff)}
 
 /* ==========================================================================
    РЕДАКТОР (только в режиме редактирования; вид элементов не меняется)

@@ -706,7 +706,7 @@ export function renderEditScreen({
   const leftStrip = el('div', 'edit-strip');
   leftStrip.appendChild(renderStrip(screen, tpl,
     makeCtx(item, itemKind === 'strip' ? 'channels' : kind === 'subgroup' ? 'subgroup' : kind),
-    { hideName: true, stripH: Math.max(6, (tpl?.h ?? 0) - 2.8) }));
+    { hideName: true }));
   leftCol.appendChild(leftStrip);
 
   // ---- ПРАВЫЙ стрип мастера НЕ рисуем: мастер живёт в глобальной колонке

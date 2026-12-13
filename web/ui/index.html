@@ -37,11 +37,12 @@
        min-width:0;border-top:1px solid var(--edgeLo);background:var(--bg);z-index:8}
   /* лента чипов (синхронна с прокруткой стрипов) */
   .chip-rail .chip-lane{grid-column:1;min-width:0;overflow:hidden;position:relative;
-       padding:calc(var(--u)*0.3) 0;cursor:grab;touch-action:pan-y}
+       padding:calc(var(--u)*0.3) 0;cursor:grab;touch-action:pan-y;
+       min-height:calc(var(--u)*2.8 + var(--u)*0.6)}
   .chip-rail .chip-lane.ribbon-dragging{cursor:grabbing}
   .chip-rail .chip-lane.ribbon-dragging .chip{pointer-events:none}
   .chip-rail .chip-track{display:flex;align-items:flex-end;gap:0;width:max-content;
-       padding:0 calc(var(--u)*0.23)}
+       padding:0 calc(var(--u)*0.23);min-height:calc(var(--u)*2.8);position:relative}
   .chip-rail .chip-mastercell{grid-column:2;display:flex;align-items:flex-end;
        border-left:1px solid var(--edge);background:#111318;
        padding:calc(var(--u)*0.3) calc(var(--u)*0.23)}
@@ -1111,9 +1112,9 @@ function renderMix(screen) {
       selectedRef: selected ? `${selected.kind}:${selected.id}` : null,
       onSelect: (ref, item, kind) => selectEntity(kind, item),
       onOpen: (ref, item, kind) => openEditFor(kind, item),
-      // Имя канала вынесено в нижний общий ряд чипов → стрип без name
-      // (и короче на высоту name, чтобы низ стрипа = MUTE).
-      stripOpts: { hideName: true, stripH: Math.max(6, (tpl?.h ?? 0) - 2.8) }
+      // Имя канала вынесено в нижний общий ряд чипов → стрип без name;
+      // тело (метр/фейдер) тянется до низа — стрип на всю высоту.
+      stripOpts: { hideName: true }
     });
     // data-атрибуты для метров
     zoneEl.querySelectorAll('.strip').forEach((stripEl, i) => {
@@ -1168,7 +1169,7 @@ function renderMasterRail(mixScreen) {
     onSelect: (ref, item, kind) => selectEntity(kind, item),
     onOpen: (ref, item, kind) => openEditFor(kind, item),
     // Мастер — тоже без блока имени: чип MASTER живёт в нижнем общем ряду.
-    stripOpts: { hideName: true, stripH: Math.max(6, (tpl?.h ?? 0) - 2.8) }
+    stripOpts: { hideName: true }
   });
   zoneEl.querySelectorAll('.strip').forEach((stripEl, i) => {
     stripEl.dataset.stripId = items[i]?.id ?? i;
@@ -1288,16 +1289,16 @@ function renderChipRail() {
   rail.append(lane, masterCell, panelCell);
   bindChipDrag(lane, track, 'deck');
 
-  // Раскладка: ставим чип на x/ширину его стрипа. Идём по зонам в том же
-  // порядке, что и renderMix, и по стрипам внутри зоны.
+  // Раскладка: ставим чип на x/ширину его стрипа (1:1 с лентой).
   const layout = () => {
     const deckEl = document.getElementById('deck');
     if (!deckEl) return;
+    const strips = deckEl.querySelectorAll('.stage .strip[data-zone]');
+    if (!strips.length) return;
     const deckRect = deckEl.getBoundingClientRect();
     const baseLeft = deckRect.left - deckEl.scrollLeft;
-    const strips = deckEl.querySelectorAll('.stage .strip[data-zone]');
     track.innerHTML = '';
-    let maxW = 0;
+    let maxRight = 0;
     strips.forEach(sEl => {
       const zone = sEl.dataset.zone;
       const id = Number(sEl.dataset.stripId);
@@ -1305,20 +1306,22 @@ function renderChipRail() {
       const item = zoneItems(zone).find(it => (it.id ?? 0) === id);
       if (!item) return;
       const r = sEl.getBoundingClientRect();
+      if (r.width < 1) return;                 // ещё не разложено — повторим в rAF
       const left = r.left - baseLeft;
       const chip = mkChip(item, selKey && keyOf(item) === selKey, false);
       chip.style.position = 'absolute';
       chip.style.left = left + 'px';
       chip.style.width = r.width + 'px';
-      chip.style.padding = sEl.style.padding || '';
+      chip.style.padding = '0';
       track.appendChild(chip);
-      maxW = Math.max(maxW, left + r.width - (deckRect.left - deckEl.scrollLeft));
+      maxRight = Math.max(maxRight, left + r.width);
     });
-    track.style.width = Math.max(0, maxW) + 'px';
+    track.style.width = Math.max(0, maxRight) + 'px';
     track.style.transform = `translateX(${-deckEl.scrollLeft}px)`;
   };
 
-  // Пересчёт при изменении размера и при смене скролла ленты.
+  // Сразу + в rAF (на случай, если лента ещё не измерена в этот момент).
+  layout();
   requestAnimationFrame(layout);
   const deckEl = document.getElementById('deck');
   if (deckEl) {

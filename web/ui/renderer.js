@@ -803,8 +803,9 @@ export function renderStrip(screen, template, ctx, opts = {}) {
   const strip = el('div', 'strip grid-strip');
   strip.style.position = 'relative';
   strip.style.width = (template.w * gridX(screen)) + 'px';
-  // stripH — высота в u (например, без блока имени — на 2.8u короче).
-  const H = (opts.stripH != null) ? opts.stripH : template.h;
+  // Высота стрипа = высоте шаблона (не уменьшаем: без name тело тянется
+  // до самого низа — стрип заполняет всю высоту ленты).
+  const H = template.h;
   strip.style.height = (H * gridY(screen)) + 'px';
   strip.style.padding = '0';
   strip.style.setProperty('--fc', `var(${ctx.color || '--a1'})`);

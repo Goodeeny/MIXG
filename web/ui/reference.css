@@ -396,8 +396,10 @@ select.sel option{background:#22252d;color:var(--txt)}
 .edit-ribbon{flex:0 0 auto;display:flex;gap:2px;padding:calc(var(--u)*0.3) 0;
   overflow-x:auto;overflow-y:hidden;
   border-top:1px solid var(--edge);background:var(--bg);align-items:center;
-  scrollbar-width:none;-ms-overflow-style:none;touch-action:pan-x;overscroll-behavior-x:contain}
+  scrollbar-width:none;-ms-overflow-style:none;touch-action:pan-x;overscroll-behavior-x:contain;cursor:grab}
 .edit-ribbon::-webkit-scrollbar{width:0;height:0;display:none}
+.edit-ribbon.ribbon-dragging{cursor:grabbing}
+.edit-ribbon.ribbon-dragging .edit-block{pointer-events:none}
 /* Чип выбора = как блок имени в полосе (.block + .ch-name), но в потоке
    ленты: не absolute, ширина = стрипу (6u), высота = блоку имени (2.8u). */
 .edit-ribbon .block.edit-block{

@@ -860,6 +860,7 @@ export function renderEditScreen({
   // Мастер (последний в items) в ленте не показываем: он — правая колонка
   // (или большой стрип, когда выбран). В списке он нужен лишь как activeIndex.
   const strip = el('div', 'edit-ribbon');
+  const chipIndex = new Map();   // DOM-чип → индекс сущности (для pointerup)
   items.forEach((it, i) => {
     if (it === session.master) return;
     // Такой же блок, как в полосе: .block + .ch-name (размер/цвет/вид 1:1).
@@ -869,18 +870,49 @@ export function renderEditScreen({
     const nm = el('div', 'ch-name', it.name);
     nm.style.color = `var(${it.color})`;
     block.append(nm);
-    block.addEventListener('click', () => onSelectIndex && onSelectIndex(i));
+    chipIndex.set(block, i);
     strip.appendChild(block);
   });
-  // Колесо мыши: горизонтальная лента, а вертикальное колесо скроллит
-  // её по горизонтали (без видимой полосы прокрутки). Нативный граб/свайп
-  // остаётся для сенсорного экрана (touch-action:pan-x в CSS).
-  strip.addEventListener('wheel', (e) => {
-    if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
-      strip.scrollLeft += e.deltaY;
-      e.preventDefault();
+
+  // Прокрутка ленты ДРАГОМ (зажал — тянешь), как лента стрипов.
+  // Клик по чипу (без сдвига) = выбор канала. Порог 5px отделяет одно от
+  // другого: пока не сдвинули — не захватываем указатель (клик дойдёт нативно),
+  // после порога — захватываем и скроллим; тогда отпускание НЕ выбирает чип.
+  const drag = { x: 0, left: 0, id: -1, active: false, moved: false };
+  strip.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    drag.x = e.clientX; drag.left = strip.scrollLeft;
+    drag.id = e.pointerId; drag.active = false; drag.moved = false;
+  });
+  strip.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== drag.id) return;
+    const dx = e.clientX - drag.x;
+    if (!drag.active) {
+      if (Math.abs(dx) < 5) return;   // ещё не drag — клик по чипу возможен
+      drag.active = true;
+      strip.classList.add('ribbon-dragging');
+      strip.setPointerCapture?.(e.pointerId);
     }
-  }, { passive: false });
+    drag.moved = true;
+    strip.scrollLeft = drag.left - dx;
+  });
+  const endDrag = (e) => {
+    if (e.pointerId !== drag.id) return;
+    const wasActive = drag.active;
+    const moved = drag.moved;
+    drag.id = -1; drag.active = false; drag.moved = false;
+    strip.classList.remove('ribbon-dragging');
+    if (wasActive) strip.releasePointerCapture?.(e.pointerId);
+    // Не было drag — это клик: выбираем чип под указателем.
+    if (!moved && e.type === 'pointerup' && e.button === 0) {
+      const chip = e.target.closest?.('.edit-block');
+      if (chip && chipIndex.has(chip)) onSelectIndex && onSelectIndex(chipIndex.get(chip));
+    }
+  };
+  strip.addEventListener('pointerup', endDrag);
+  strip.addEventListener('pointercancel', endDrag);
+  // Гасим click после drag, чтобы отпускание не «докликало» соседний чип.
+  strip.addEventListener('click', (e) => { if (drag.moved) { e.stopPropagation(); e.preventDefault(); } }, true);
   // «+ Канал» — создание канала живёт в EDIT (из MIX «+» убраны).
   if (onAddChannel) {
     const add = el('button', 'edit-mini-add', '+ Канал');

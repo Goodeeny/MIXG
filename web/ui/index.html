@@ -1232,7 +1232,9 @@ function renderChipRail() {
     box.className = 'block edit-block chip' + (active ? ' on' : '');
     box.style.setProperty('--fc', `var(${item.color || '--a1'})`);
     if (item.id != null) box.dataset.ref = `${ZONE_KIND[kindOf(item)] || kindOf(item)}:${item.id}`;
-    const nm = document.createElement('div', 'ch-name', item.name || (master ? 'MASTER' : 'CH'));
+    const nm = document.createElement('div');
+    nm.className = 'ch-name';
+    nm.textContent = item.name || (master ? 'MASTER' : 'CH');
     nm.style.color = `var(${item.color || '--a1'})`;
     box.appendChild(nm);
     box.addEventListener('click', () => {

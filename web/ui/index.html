@@ -62,6 +62,14 @@
        border-radius:calc(var(--u)*0.16);padding:0 calc(var(--u)*0.16);pointer-events:none}
   /* MASTER-чип — той же ширины, что и мастер-стрип (6u), не на всю колонку. */
   .chip-rail .chip-mastercell .block.chip{width:calc(var(--u)*6);padding:0}
+  /* TAP — справа от MASTER-чипа, на оставшуюся ширину ячейки (7u). */
+  .chip-rail .tap-btn{flex:1 1 auto;min-width:calc(var(--u)*5);height:calc(var(--u)*2.8);
+       margin-left:calc(var(--u)*0.4);border-radius:calc(var(--u)*0.3);cursor:pointer;
+       font:700 calc(var(--u)*0.7) 'Segoe UI';letter-spacing:.06em;color:var(--warn);
+       background:linear-gradient(180deg,var(--raised),var(--panel2));
+       border:1px solid color-mix(in srgb,var(--warn) 55%,transparent)}
+  .chip-rail .tap-btn.on{color:#2a0505;background:linear-gradient(180deg,var(--warn),#c79a1c);
+       border-color:#ffd77a}
   .chip-rail .chip-add{align-self:center;margin-left:calc(var(--u)*0.4)}
   .brand{font:700 calc(var(--u)*0.9) 'Segoe UI';letter-spacing:.16em;color:var(--dim);margin-right:calc(var(--u)*0.6)}
   .modes{display:flex;gap:calc(var(--u)*0.24)}
@@ -1337,6 +1345,15 @@ function renderChipRail() {
   if (session.master) {
     masterCell.appendChild(mkChip(session.master, selKey === 'master:0', true));
   }
+  // TAP — справа от MASTER-чипа (в той же ячейке, колонка 7u после 6u-чипа).
+  const tapBtn = document.createElement('button');
+  tapBtn.className = 'tap-btn' + (_tapOn ? ' on' : '');
+  tapBtn.textContent = 'TAP';
+  tapBtn.addEventListener('click', () => {
+    _tapOn = !_tapOn;
+    tapBtn.classList.toggle('on', _tapOn);
+  });
+  masterCell.appendChild(tapBtn);
 
   if (currentMode === 'edit') {
     // --- EDIT: [выбранный — закреплён слева, не скроллится]
@@ -1505,18 +1522,10 @@ function renderSideRail() {
   rail.appendChild(mkBtn('SENDAUX', '', later('SENDAUX')));
   rail.appendChild(mkBtn('MUTEGROUP', '', later('MUTEGROUP')));
   rail.appendChild(mkBtn('VIEWGROUP', '', later('VIEWGROUP')));
-
   const spacer = document.createElement('div');
   spacer.className = 'side-spacer';
   rail.appendChild(spacer);
-
-  // TAP — внизу, тоггл.
-  const tap = mkBtn('TAP', 'tap' + (_tapOn ? ' on' : ''), () => {
-    _tapOn = !_tapOn;
-    tap.classList.toggle('on', _tapOn);
-    toast(_tapOn ? 'TAP вкл' : 'TAP выкл');
-  });
-  rail.appendChild(tap);
+  // TAP перенесён в chip-rail (справа от MASTER-чипа).
 }
 
 /* Ширина стрипа = 1/12 ширины окна. Плюс подгонка ВЫСОТЫ: полоса

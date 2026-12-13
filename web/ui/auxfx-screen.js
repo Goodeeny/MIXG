@@ -1,17 +1,13 @@
 /* ==========================================================================
-   MIX.G — режимы AUX и FX.
+   MIX.G — режимы AUX и FX (эк ран П О С Ы Л О В).
 
-   Оба устроены одинаково (по решению пользователя):
-     ┌ вкладки созданных AUX / FX-каналов ──────────────┐
-     │ фейдеры ПОСЫЛОВ каналов и шин в выбранную шину    │
-     └───────────────────────────────────────────────────┘
-
-   Разница только в назначении (монитор vs эффекты) и в том, что у FX-канала
-   свои 8 слотов (редактируются в EDIT, а не здесь).
-
-   Экран не знает про сеть: чтение/запись посыла и метры приходят колбэками
-   (sendLevel / onSend / meterFor). Так экран годен и для конструктора UI.
+   Отдельно от стрипов самих шин (те в MIX по топ-меню FX/AUX). Здесь:
+   вкладки шин + стрипы ПОСЫЛОВ каналов, оформленные как стрипы MIX
+   (метр / шкала / фейдер / имя).
    ========================================================================== */
+
+import { renderStrip } from './renderer.js';
+import { makeStripTemplate, makeBlock } from './layout-model.js';
 
 const el = (tag, cls, html) => {
   const e = document.createElement(tag);
@@ -21,6 +17,22 @@ const el = (tag, cls, html) => {
 };
 
 const SEND_MIN = -60, SEND_MAX = 6;
+
+/* Шаблон посыла = как канальный стрип, но без панорамы/SOLO/MUTE:
+   имя (низ), метр, шкала, фейдер = уровень посыла. */
+let _sendTpl = null;
+function sendTemplate() {
+  if (_sendTpl) return _sendTpl;
+  _sendTpl = makeStripTemplate([
+    makeBlock('meter', { x: 0, y: 0, w: 1.2, h: 20, props: { fill: true, body: true },
+                         bind: { target: 'send', param: 'meter' } }),
+    makeBlock('scale', { x: 1.2, y: 0, w: 1.1, h: 20, props: { body: true } }),
+    makeBlock('fader', { x: 2.2, y: 0, w: 2.4, h: 20, props: { body: true },
+                         bind: { target: 'send', param: 'faderDb' } }),
+    makeBlock('name', { x: 0, y: 0, w: 6, h: 2.8, offset: 0, anchor: 'bottom' }),
+  ], { w: 6, h: 22 });
+  return _sendTpl;
+}
 
 /* ---------- Один фейдер посыла ---------- */
 function sendStrip(source, level, { onChange, meterValue }) {
@@ -127,7 +139,7 @@ export function buildAuxTabs({ kind, busItems, activeBus, onSelectBus, onAddBus 
 
 /* ---------- Окно AUX / FX ---------- */
 export function renderAuxFxScreen({
-  kind, busItems, sourceItems, activeBus, onSelectBus,
+  screen, kind, busItems, sourceItems, activeBus, onSelectBus,
   onAddBus, sendLevel, onSend, meterFor, showTabs = true
 }) {
   const root = el('div', 'auxfx-screen');
@@ -149,24 +161,25 @@ export function renderAuxFxScreen({
   head.append(title, target);
   root.appendChild(head);
 
-  // ---- сетка фейдеров посылов ----
+  // ---- сетка стрипов посылов (как канальные стрипы MIX) ----
   const grid = el('div', 'send-grid');
+  const tpl = sendTemplate();
   for (const src of sourceItems) {
     const level = sendLevel ? sendLevel(src, bus) : -200;
-    const stripEl = sendStrip(src, level, {
-      onChange: v => onSend?.(src, bus, v),
-      meterValue: () => meterFor?.(src) ?? 0
-    });
-    grid.appendChild(stripEl);
+    // ctx полосы-посыла: значение фейдера = уровень посыла; метр = вход канала.
+    const ctx = {
+      scope: 'template', zone: 'send', item: src, color: src.color,
+      title: () => src.name,
+      titleColor: () => src.color,
+      value: (p) => (p === 'faderDb' ? (level <= SEND_MIN ? SEND_MIN : level) : 0),
+      set: (p, v) => { if (p === 'faderDb') onSend?.(src, bus, v); },
+      state: () => false,
+      toggle: () => {},
+      level: () => meterFor?.(src) ?? 0,
+    };
+    grid.appendChild(renderStrip(screen, tpl, ctx));
   }
   root.appendChild(grid);
-
-  // Экран перерисовывается целиком — останавливаем анимации старого.
-  const origRemove = root.remove.bind(root);
-  root.remove = () => {
-    grid.querySelectorAll('.send-strip').forEach(s => s._stop?.());
-    origRemove();
-  };
 
   return root;
 }

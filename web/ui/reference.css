@@ -384,8 +384,8 @@ select.sel option{background:#22252d;color:var(--txt)}
 .edit-col-left .edit-strip,.edit-col-right .edit-strip{flex:0 0 auto;transform-origin:top left}
 .edit-tabs{display:flex;gap:0;flex:0 0 auto;border-bottom:1px solid var(--edge);
   overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}
-.edit-tab{flex:0 1 auto;min-width:0;font:600 calc(var(--u)*0.42) 'Segoe UI';letter-spacing:.04em;
-  color:var(--faint);padding:calc(var(--u)*0.5) calc(var(--u)*0.35);border:0;border-right:1px solid var(--edgeLo);
+.edit-tab{flex:0 1 auto;min-width:0;font:600 calc(var(--u)*0.84) 'Segoe UI';letter-spacing:.04em;
+  color:var(--faint);padding:calc(var(--u)*1.0) calc(var(--u)*0.7);border:0;border-right:1px solid var(--edgeLo);
   background:var(--edgeLo);cursor:pointer;text-transform:uppercase;white-space:nowrap;
   overflow:hidden;text-overflow:ellipsis;user-select:none}
 .edit-tab:hover{color:var(--dim)}
@@ -1021,8 +1021,8 @@ body.gesturing .props-panel{pointer-events:none;opacity:.85}
 html.touch .mute-btn, /* в стрипах высота задаётся шаблоном — не форсим */
 html.touch .solo-btn{ font-size: calc(var(--fs)*1.05) }
 
-html.touch .edit-tab{ min-height: var(--tap); font-size: calc(var(--fs)*1.05);
-  padding-left: calc(var(--u)*0.5); padding-right: calc(var(--u)*0.5) }
+html.touch .edit-tab{ min-height: var(--tap); font-size: calc(var(--fs)*1.6);
+  padding-left: calc(var(--u)*0.7); padding-right: calc(var(--u)*0.7) }
 
 html.touch .mode,
 html.touch .top .mode{ height: max(44px, calc(var(--u)*2.2)); }

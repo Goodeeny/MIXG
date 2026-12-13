@@ -33,7 +33,9 @@ constexpr int kMix      = 2;   // 0..1
 constexpr int kMode     = 3;   // 0 stereo / 1 pingpong / 2 LR / 3 RL
 constexpr int kDamp     = 4;   // 0..1
 constexpr int kWidth    = 5;   // 0..1
-constexpr int kNumParams = 6;
+constexpr int kSync     = 6;   // 0/1 — синхронизация с глобальным темпом (tap-tempo)
+constexpr int kDiv      = 7;   // 0..4 = 1/1, 1/2, 1/4, 1/8, 1/16
+constexpr int kNumParams = 8;
 } // namespace delayfxparam
 
 const KernelDesc& delayFxDesc();

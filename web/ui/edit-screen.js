@@ -48,12 +48,12 @@ const NATIVE_UI = {
     ['THR', -60, 0, -18], ['RATIO', 1, 20, 4], ['ATTACK', 0.1, 200, 10, true],
     ['RELEASE', 1, 2000, 120, true], ['KNEE', 0, 30, 6], ['MAKEUP', 0, 24, 0]
   ]},
-  delay:{ label: 'Delay',     knobs: [['TIME', 0, 2000, 250, true]] },
+  delay:{ label: 'Delay',     knobs: [['TIME', 0, 2000, 250, true]], sync: 1, div: 2 },
   // Delay FX: time, feedback, mix, mode(0..3: stereo/ping-pong/LR/RL), damp, width.
   delayfx:{ label: 'Delay FX', knobs: [
     ['TIME', 1, 2000, 300, true], ['FEEDBK', 0, 0.95, 0.3], ['MIX', 0, 1, 0.3],
     ['MODE', 0, 3, 0], ['DAMP', 0, 1, 0], ['WIDTH', 0, 1, 1]
-  ]},
+  ], sync: 6, div: 7 },
   // Reverb: size, decay(s), damping, predelay(ms), width, mix, type(0..3).
   reverb:{ label: 'Reverb',  knobs: [
     ['SIZE', 0, 1, 0.5], ['DECAY', 0.2, 20, 2, true], ['DAMP', 0, 1, 0.5],
@@ -244,6 +244,32 @@ function nativePluginCard(type, { slot, onParam, onBypass } = {}) {
     grid.appendChild(knob);
   });
   card.appendChild(grid);
+
+  // Синхронизация с глобальным темпом (tap-tempo): кнопка SYNC + делитель.
+  if (ui?.sync != null && ui?.div != null) {
+    const syncIdx = ui.sync, divIdx = ui.div;
+    const syncOn = values[syncIdx] > 0.5;
+    const row = el('div', 'clap-field sync-row');
+    const toggle = el('button', 'clap-bypass-like sync-toggle' + (syncOn ? ' on' : ''),
+      syncOn ? 'SYNC: ON' : 'SYNC: OFF');
+    toggle.addEventListener('click', () => {
+      const on = !(values[syncIdx] > 0.5);
+      values[syncIdx] = on ? 1 : 0;
+      if (onParam) onParam(syncIdx, on ? 1 : 0);
+      toggle.textContent = on ? 'SYNC: ON' : 'SYNC: OFF';
+      toggle.classList.toggle('on', on);
+    });
+    const DIVS = [['1', 0], ['1/2', 1], ['1/4', 2], ['1/8', 3], ['1/16', 4]];
+    const sel = el('select', 'cfg-select');
+    DIVS.forEach(([label, val]) => { const o = el('option', null, label); o.value = String(val); if (Math.round(values[divIdx] ?? 2) === val) o.selected = true; sel.appendChild(o); });
+    sel.addEventListener('change', () => {
+      const v = Number(sel.value);
+      values[divIdx] = v;
+      if (onParam) onParam(divIdx, v);
+    });
+    row.append(el('span', 'clap-name', 'Делитель'), sel, toggle);
+    card.appendChild(row);
+  }
   return card;
 }
 

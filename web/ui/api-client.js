@@ -49,6 +49,9 @@ export const api = {
   startEngine: (cfg) => post('/api/engine/start', cfg),
   stopEngine:  () => post('/api/engine/stop'),
 
+  /** Глобальный темп (tap-tempo) для синхронизации эффектов. */
+  setTempo:    (bpm) => post('/api/tempo', { bpm }),
+
   /** Быстрый параметр: { target:'strip'|'bus'|'master', ch, param, value } */
   param: (target, ch, param, value) =>
     post('/api/param', { target, ch, param, value }),

@@ -4,6 +4,7 @@
 #include "control/Session.h"
 #include "control/RtCpus.h"
 #include "transport/TransportConfig.h"
+#include "dsp/GlobalTempo.h"
 
 #include <httplib.h>
 #include <nlohmann/json.hpp>
@@ -128,6 +129,21 @@ int probeMaxChannels(const std::string& name, bool playback) {
 } // namespace
 
 void registerEngineRoutes(httplib::Server* svr, Session& session) {
+    // POST /api/tempo {"bpm":128} — глобальный темп для tap-синхронизации.
+    svr->Post("/api/tempo", [](const httplib::Request& req, httplib::Response& res) {
+        try {
+            auto j = json::parse(req.body.empty() ? "{}" : req.body);
+            const float bpm = j.value("bpm", 0.0f);
+            dsp::setTempoBpm(bpm);
+            json r = { { "ok", true }, { "bpm", dsp::tempoBpm() } };
+            res.set_content(r.dump(), "application/json");
+        } catch (const std::exception&) { res.status = 400; }
+    });
+    // GET /api/tempo — текущий темп.
+    svr->Get("/api/tempo", [](const httplib::Request&, httplib::Response& res) {
+        json r = { { "bpm", dsp::tempoBpm() } };
+        res.set_content(r.dump(), "application/json");
+    });
     // GET /api/status — здоровье движка.
     svr->Get("/api/status", [&session](const httplib::Request&, httplib::Response& res) {
         auto st = session.status();

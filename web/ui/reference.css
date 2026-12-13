@@ -577,6 +577,17 @@ select.sel option{background:#22252d;color:var(--txt)}
   height:20px;padding:0 8px;border-radius:4px;cursor:pointer;
   background:linear-gradient(180deg,#262b34,#1a1e25);border:1px solid var(--edgeHi);
   color:var(--faint)}
+/* Строка синхронизации delay с темпом (SYNC + делитель). */
+.sync-row{display:flex;align-items:center;gap:calc(var(--u)*0.5);
+  margin-top:calc(var(--u)*0.5);padding-top:calc(var(--u)*0.4);
+  border-top:1px solid var(--edgeLo)}
+.sync-row .clap-name{font:600 calc(var(--u)*0.55) 'Segoe UI';color:var(--dim)}
+.sync-toggle{font:700 calc(var(--u)*0.5) 'Segoe UI';letter-spacing:.04em;margin-left:auto;
+  height:calc(var(--u)*1.8);padding:0 calc(var(--u)*0.7);border-radius:calc(var(--u)*0.35);
+  cursor:pointer;color:var(--faint);background:linear-gradient(180deg,var(--raised),var(--panel2));
+  border:1px solid var(--edgeHi)}
+.sync-toggle.on{color:#04222e;background:linear-gradient(180deg,var(--info,#4fc3f7),#0288d1);
+  border-color:#81d4fa}
 .slot-bypass.on{background:linear-gradient(180deg,#ffb74d,#e65100);border-color:#ffd180;
   color:#2a1500;box-shadow:0 0 10px rgba(255,183,77,.35)}
 .slot-bypass:disabled{opacity:.4;cursor:default}

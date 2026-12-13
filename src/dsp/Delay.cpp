@@ -1,4 +1,5 @@
 #include "dsp/Delay.h"
+#include "dsp/GlobalTempo.h"
 
 #include <algorithm>
 #include <cstring>
@@ -24,6 +25,8 @@ struct State {
 
     float timeMs   = 0.0f;
     int   delaySmp = 0;
+    int   sync     = 0;   // 1 — время от глобального темпа
+    int   div      = 2;   // 0..4 = 1/1,1/2,1/4,1/8,1/16
 
     // crossfade при смене задержки без щелчка.
     int prevDelay = 0;
@@ -40,8 +43,14 @@ inline int clampDelay(const State& s, int d) {
 // Пересчёт сэмплов задержки. Вызывается из set и из process (guard на изменение).
 // latency() после set возвращает точное значение — это нужно компилятору PDC.
 void refreshSamples(State& s) {
+    float effMs = s.timeMs;
+    if (s.sync) {
+        const float bpm = tempoBpm();
+        const float beatMs = 60000.0f / (bpm > 1.0f ? bpm : 120.0f);
+        effMs = beatMs * beatDividerFactor(s.div);
+    }
     const int want = clampDelay(
-        s, static_cast<int>(s.timeMs * 0.001f * static_cast<float>(s.sampleRate) + 0.5f));
+        s, static_cast<int>(effMs * 0.001f * static_cast<float>(s.sampleRate) + 0.5f));
     if (want == s.delaySmp) return;
     s.prevDelay = s.delaySmp;
     s.delaySmp  = want;
@@ -93,6 +102,8 @@ void reset(void* st) {
 void set(void* st, const float* v, bool /*bypass*/) {
     auto& s = *static_cast<State*>(st);
     s.timeMs = std::clamp(v[kTimeMs], 0.0f, kMaxDelayMs);
+    s.sync   = (v[kSync] > 0.5f) ? 1 : 0;
+    s.div    = static_cast<int>(std::clamp(v[kDiv], 0.f, 4.f) + 0.5f);
     refreshSamples(s);
 }
 
@@ -148,6 +159,8 @@ int latency(const void* st) {
 
 const ParamDesc kParams[kNumParams] = {
     { "time", 0.0f, kMaxDelayMs, 0.0f, 0, 1, "ms" },
+    { "sync", 0.0f, 1.0f, 0.0f, 1, 0, "", "Синхронизация с темпом (tap)" },
+    { "div",  0.0f, 4.0f, 2.0f, 1, 0, "", "Делитель: 1/1,1/2,1/4,1/8,1/16" },
 };
 
 // Моно-вариант: тот же буфер как L и R (стерео-линия не нужна).

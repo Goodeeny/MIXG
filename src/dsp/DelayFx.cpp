@@ -1,4 +1,5 @@
 #include "dsp/DelayFx.h"
+#include "dsp/GlobalTempo.h"
 
 #include <algorithm>
 #include <cmath>
@@ -51,6 +52,8 @@ struct State {
     int   mode     = 0;
     float damp     = 0.f;   // 0..1
     float width    = 1.f;
+    int   sync     = 0;     // 1 — время от глобального темпа (tap-tempo)
+    int   div      = 2;     // 0..4 = 1/1,1/2,1/4,1/8,1/16
 
     float delaySmp = 0.f;   // дробное время
     float dampCoef = 0.f;
@@ -68,8 +71,15 @@ inline float clampDelay(const State& s, float d) {
 }
 
 inline void refreshDelay(State& s) {
+    // Эффективное время: при sync — доля от глобального темпа (tap), иначе кноб time.
+    float effMs = s.timeMs;
+    if (s.sync) {
+        const float bpm = tempoBpm();
+        const float beatMs = 60000.0f / (bpm > 1.0f ? bpm : 120.0f);
+        effMs = beatMs * beatDividerFactor(s.div);
+    }
     const float want = clampDelay(
-        s, s.timeMs * 0.001f * static_cast<float>(s.sampleRate));
+        s, effMs * 0.001f * static_cast<float>(s.sampleRate));
     if (std::fabs(want - s.delaySmp) < 0.5f) return;
     s.prevDelaySmp = s.delaySmp;
     s.delaySmp = want;
@@ -112,6 +122,8 @@ void set(void* st, const float* v, bool /*bypass*/) {
     s.mode     = static_cast<int>(std::clamp(v[kMode], 0.f, 3.f) + 0.5f);
     s.damp     = std::clamp(v[kDamp], 0.f, 1.f);
     s.width    = std::clamp(v[kWidth], 0.f, 1.f);
+    s.sync     = (v[kSync] > 0.5f) ? 1 : 0;
+    s.div      = static_cast<int>(std::clamp(v[kDiv], 0.f, 4.f) + 0.5f);
     // Демпфирование: коэффициент one-pole в петле (больше damp → сильнее ВЧ-спад).
     s.dampCoef = std::clamp(s.damp * 0.7f, 0.f, 0.95f);
     refreshDelay(s);
@@ -196,6 +208,8 @@ const ParamDesc kParams[kNumParams] = {
     { "mode",     0.0f,    3.0f,   0.0f, 1, 0, "" },
     { "damp",     0.0f,    1.0f,   0.0f, 0, 0, "" },
     { "width",    0.0f,    1.0f,   1.0f, 0, 0, "" },
+    { "sync",     0.0f,    1.0f,   0.0f, 1, 0, "", "Синхронизация с темпом (tap)" },
+    { "div",      0.0f,    4.0f,   2.0f, 1, 0, "", "Делитель: 1/1,1/2,1/4,1/8,1/16" },
 };
 
 const KernelDesc kDesc = {

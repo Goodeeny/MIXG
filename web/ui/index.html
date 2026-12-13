@@ -1365,7 +1365,7 @@ function renderChipRail() {
     const bpm = Math.round(60000 / avgMs);
     const delayMs = Math.round(60000 / bpm);
     tapBtn.textContent = `${bpm} BPM · ${delayMs} мс`;
-    applyTapTempo(delayMs);
+    api.setTempo(bpm).catch(() => {});
   });
   masterCell.appendChild(tapBtn);
 
@@ -1459,35 +1459,6 @@ function renderChipRail() {
     rail._onScroll = sync;
     deckEl.addEventListener('scroll', rail._onScroll, { passive: true });
   }
-}
-
-/* Tap-tempo: применить мс задержки ко всем DELAY-слотам (param 0 = time, мс).
-   Обходит все сущности (каналы/шины/AUX/FX/мастер) и их слоты. */
-async function applyTapTempo(delayMs) {
-  const groups = [
-    [session.strips, 'strip'],
-    [session.buses, 'bus'],
-    [session.auxes, 'aux'],
-    [session.fx, 'fx'],
-    [session.master ? [session.master] : [], 'master'],
-  ];
-  let applied = 0;
-  for (const [list, kind] of groups) {
-    for (const item of (list || [])) {
-      const slots = item.slots || [];
-      for (let si = 0; si < slots.length; ++si) {
-        const ty = slots[si] && slots[si].type;
-        if (ty !== 'delay' && ty !== 'delayfx') continue;
-        try {
-          await api.slotParam(slotCh(item), si, 0, delayMs, kind === 'strip' ? 'strip' : kind);
-          (slots[si].values ||= [])[0] = delayMs;
-          applied++;
-        } catch (e) { /* без тоста на каждый слот */ }
-      }
-    }
-  }
-  if (applied) toast(`Tap: ${delayMs} мс → ${applied} delay-слот(ов)`);
-  else toast('Нет delay-слотов для tap-tempo', true);
 }
 
 /* Драг-прокрутка ряда чипов. srcDeck — id ленты, чей scrollLeft двигаем

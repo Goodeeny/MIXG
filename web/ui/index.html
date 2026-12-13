@@ -1264,14 +1264,24 @@ function renderChipRail() {
   panelCell.className = 'chip-panelcell';
 
   if (currentMode === 'edit') {
-    // --- EDIT: [выбранный][риббон остальных][+Канал] ---
+    // --- EDIT: [выбранный — закреплён слева, не скроллится]
+    //           [риббон остальных — скроллится][+Канал] ---
     const lane = document.createElement('div');
     lane.className = 'chip-lane';
-    const track = document.createElement('div');
-    track.className = 'chip-track';
     const items = EDIT_SOURCES();
     const act = items[editIndex];
-    if (act && act !== session.master) track.appendChild(mkChip(act, true, false));
+
+    // Закреплённый чип выбранного — поверх слева, не скроллится.
+    if (act && act !== session.master) {
+      const sel = document.createElement('div');
+      sel.className = 'chip-sel';
+      sel.appendChild(mkChip(act, true, false));
+      lane.appendChild(sel);
+    }
+
+    const track = document.createElement('div');
+    track.className = 'chip-track';
+    // Риббон остальных (без выбранного и без мастера).
     for (const it of items) {
       if (it === session.master || it === act) continue;
       track.appendChild(mkChip(it, selKey && keyOf(it) === selKey, false));
@@ -1281,6 +1291,10 @@ function renderChipRail() {
     add.textContent = '+ Канал';
     add.addEventListener('click', () => { addEntity('channels').then(() => refreshState()); });
     track.appendChild(add);
+    // Если есть закреплённый слот — сдвигаем трек на его ширину.
+    if (lane.querySelector('.chip-sel')) {
+      track.style.paddingLeft = 'calc(var(--u)*6 + var(--u)*0.4)';
+    }
     lane.appendChild(track);
     rail.append(lane, masterCell, panelCell);
     bindChipDrag(lane, track, null);

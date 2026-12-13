@@ -63,7 +63,7 @@ export const api = {
   /** route: {strip, group} | {strip, send, level_db, pre} | {bus, bus_out} */
   route: (body) => post('/api/route', body),
 
-  slotAdd:       (ch, type, kind = 'strip') => post('/api/slot/add', { ch, type, kind }),
+  slotAdd:       (ch, type, kind = 'strip', slot = -1) => post('/api/slot/add', { ch, type, kind, slot }),
   slotRemove:    (ch, slot, kind = 'strip') => post('/api/slot/remove', { ch, slot, kind }),
   slotBypass:    (ch, slot, bypass, kind = 'strip') => post('/api/slot/bypass', { ch, slot, bypass, kind }),
   slotParam:     (ch, slot, param, value, kind = 'strip') =>
@@ -85,8 +85,8 @@ export const api = {
   /** Сырой снимок ядра (волна/огибающая). */
   slotCapture:   (kind, ch, slot, max = 1024) =>
     j(`/api/slot/capture?kind=${encodeURIComponent(kind)}&ch=${ch}&slot=${slot}&max=${max}`),
-  slotAddPlugin: (ch, path, id, kind = 'strip') =>
-    post('/api/slot/add_plugin', { ch, kind, plugin: { path, id } }),
+  slotAddPlugin: (ch, path, id, kind = 'strip', slot = -1) =>
+    post('/api/slot/add_plugin', { ch, kind, slot, plugin: { path, id } }),
   /** Сайдчейн слота: {ch,kind,slot,enabled,source,key_mode,key_freq,key_q,gain_db}. */
   slotSidechain: (body) => post('/api/slot/sidechain', body),
 

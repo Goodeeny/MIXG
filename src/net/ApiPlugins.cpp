@@ -188,11 +188,21 @@ void registerPluginRoutes(httplib::Server* svr, Session& session) {
                 return;
             }
             const int n = ref.count->load();
-            if (n >= kMaxSlots) {
+            if (n >= kMaxSlots && !j.contains("slot")) {
                 res.status = 400;
                 res.set_content(R"({"ok":false,"error":"max slots"})", "application/json");
                 return;
             }
+            // Позиция: явный "slot" или первый свободный.
+            auto& slots = *ref.slots;
+            int pos = j.value("slot", -1);
+            if (pos < 0) {
+                for (int i = 0; i < kMaxSlots; ++i) {
+                    if (i < n && !slots[i].type.empty()) continue;
+                    pos = i; break;
+                }
+            }
+            if (pos < 0 || pos >= kMaxSlots) { res.status = 400; return; }
 
             // Плагин проверяем ДО модели: битый .clap не должен попадать в слот.
             std::string probeErr;
@@ -205,12 +215,12 @@ void registerPluginRoutes(httplib::Server* svr, Session& session) {
             }
             freeKernelState(&clap::clapKernelDesc(), probe);
 
-            SlotModel& slot = (*ref.slots)[n];
+            SlotModel& slot = (*ref.slots)[pos];
             slot.type = "clap:" + path + ":" + id;
             slot.pluginId = id;
             slot.bypass.store(0);
             slot.valueCount.store(0);
-            ref.count->store(n + 1);
+            if (pos + 1 > n) ref.count->store(pos + 1);
             m.bumpRevision();
             session.requestRecompile();
             json r = { { "ok", true }, { "slot", n } };

@@ -1745,11 +1745,13 @@ async function pickPlugin(slotIndex, item, replace = false) {
     slotLabel: `Слот ${slotIndex + 1}`,
     onPick: async (sel) => {
       const kind = kindOf(item);
+      // Слоты — фиксированные позиции: добавляем ровно в slotIndex.
+      // При замене сначала очищаем этот слот (на месте), потом ставим новый.
       if (replace) await api.slotRemove(slotCh(item), slotIndex, kind);
       if (sel.kind === 'native') {
-        await api.slotAdd(slotCh(item), sel.type, kind);
+        await api.slotAdd(slotCh(item), sel.type, kind, slotIndex);
       } else {
-        await api.slotAddPlugin(slotCh(item), sel.path, sel.id, kind);
+        await api.slotAddPlugin(slotCh(item), sel.path, sel.id, kind, slotIndex);
       }
       toast(`${sel.name} → слот ${slotIndex + 1}`);
       await refreshState();

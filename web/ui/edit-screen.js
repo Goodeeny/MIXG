@@ -749,7 +749,7 @@ export function renderEditScreen({
   } else {
     const slotIdx = activeTab - 1;
     const slot = (item.slots || [])[slotIdx];
-    if (!slot) {
+    if (!slot || !slot.type) {
       pane.appendChild(emptySlotCard(slotIdx,
         () => onSlotPick && onSlotPick(slotIdx),
         () => onSlotSkip && onSlotSkip(slotIdx)));

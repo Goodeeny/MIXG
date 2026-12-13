@@ -302,7 +302,18 @@ void registerMixerRoutes(httplib::Server* svr, Session& session) {
 
             const int n = ref.count->load();
             if (n >= kMaxSlots) { res.status = 400; res.set_content(R"({"error":"max slots"})", "application/json"); return; }
-            SlotModel& slot = (*ref.slots)[n];
+            // Позиция: явный "slot" (пользователь добавляет в конкретное место)
+            // или первый свободный слот.
+            auto& slots = *ref.slots;
+            int pos = j.value("slot", -1);
+            if (pos < 0) {
+                for (int i = 0; i < kMaxSlots; ++i) {
+                    if (i < n && !slots[i].type.empty()) continue;
+                    pos = i; break;
+                }
+            }
+            if (pos < 0 || pos >= kMaxSlots) { res.status = 400; return; }
+            SlotModel& slot = slots[pos];
             slot.type = type;
             slot.pluginId.clear();
             slot.bypass.store(0);
@@ -317,10 +328,11 @@ void registerMixerRoutes(httplib::Server* svr, Session& session) {
                     slot.values[q].value.store(kd->params[q].def, std::memory_order_relaxed);
             }
             slot.valueCount.store(static_cast<uint8_t>(nv));
-            ref.count->store(n + 1);
+            // count — не меньше позиции+1 (позиции выше сохраняются).
+            if (pos + 1 > n) ref.count->store(pos + 1);
             m.bumpRevision();
             session.requestRecompile();
-            res.set_content(R"({"ok":true})", "application/json");
+            res.set_content(json{ { "ok", true }, { "slot", pos } }.dump(), "application/json");
         } catch (const std::exception&) { res.status = 400; }
     });
 
@@ -467,6 +479,8 @@ void registerMixerRoutes(httplib::Server* svr, Session& session) {
     });
 
     // POST /api/slot/remove {"ch":0,"kind":"strip","slot":1}
+    // Очистка слота НА МЕСТЕ: слот остаётся пустым, остальные НЕ сдвигаются
+    // (слоты — фиксированные позиции обработки, а не уплотняемый список).
     svr->Post("/api/slot/remove", [&session](const httplib::Request& req, httplib::Response& res) {
         try {
             auto j = json::parse(req.body);
@@ -480,33 +494,14 @@ void registerMixerRoutes(httplib::Server* svr, Session& session) {
             const int n = ref.count->load();
             if (slot < 0 || slot >= n) { res.status = 400; return; }
 
-            // Сдвиг на месте: параметры едут вместе со слотом, иначе ручки
-            // «перепрыгивают» на чужие значения после удаления.
+            // Очищаем ТОЛЬКО этот слот; count не уменьшаем и не сдвигаем.
             auto& slots = *ref.slots;
-            for (int i = slot; i < n - 1; ++i) {
-                slots[i].type      = slots[i + 1].type;
-                slots[i].pluginId  = slots[i + 1].pluginId;
-                slots[i].bypass.store(slots[i + 1].bypass.load());
-                // Сайдчейн едет вместе со слотом.
-                slots[i].scEnabled.store(slots[i + 1].scEnabled.load());
-                slots[i].scSource.store(slots[i + 1].scSource.load());
-                slots[i].scDomain.store(slots[i + 1].scDomain.load());
-                slots[i].scKeyMode.store(slots[i + 1].scKeyMode.load());
-                slots[i].scKeyFreq.value.store(slots[i + 1].scKeyFreq.value.load());
-                slots[i].scKeyQ.value.store(slots[i + 1].scKeyQ.value.load());
-                slots[i].scGainDb.value.store(slots[i + 1].scGainDb.value.load());
-                const int nv = slots[i + 1].valueCount.load();
-                for (int q = 0; q < nv; ++q)
-                    slots[i].values[q].value.store(
-                        slots[i + 1].values[q].value.load(std::memory_order_relaxed));
-                slots[i].valueCount.store(static_cast<uint8_t>(nv));
-            }
-            SlotModel& last = slots[n - 1];
-            last.type.clear();
-            last.pluginId.clear();
-            last.resetSidechain();
-            last.valueCount.store(0);
-            ref.count->store(n - 1);
+            SlotModel& s = slots[slot];
+            s.type.clear();
+            s.pluginId.clear();
+            s.bypass.store(0, std::memory_order_relaxed);
+            s.resetSidechain();
+            s.valueCount.store(0, std::memory_order_relaxed);
             m.bumpRevision();
             session.requestRecompile();
             res.set_content(R"({"ok":true})", "application/json");

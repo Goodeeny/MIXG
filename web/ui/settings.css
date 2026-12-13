@@ -205,8 +205,10 @@ html.touch .set-theme-card{ min-height: 96px }
   padding:10px 12px 0; border-bottom:1px solid var(--edge,#2a3442);
   background:var(--panel2,#23262e);
 }
-.settings-title{ font:700 14px 'Segoe UI'; letter-spacing:.12em; color:var(--dim); padding:0 4px 10px }
-.settings-tabs{ display:flex; gap:2px; flex:1 1 auto; overflow-x:auto }
+.settings-title{ font:700 14px 'Segoe UI'; letter-spacing:.12em; color:var(--dim); padding:0 4px 10px; flex:0 0 auto }
+/* overflow:hidden — иначе полоса-акцент вкладки (::after) на 1px ниже
+   таба создаёт лишний overflow и в заголовке появляется скроллбар. */
+.settings-tabs{ display:flex; gap:2px; flex:1 1 auto; min-width:0; overflow:hidden }
 .settings-tab{
   font:700 13px 'Segoe UI'; letter-spacing:.05em; text-transform:uppercase;
   padding:10px 16px; cursor:pointer; color:var(--dim); background:transparent;
@@ -215,7 +217,7 @@ html.touch .set-theme-card{ min-height: 96px }
 }
 .settings-tab:hover{ color:var(--txt); background:rgba(255,255,255,.04) }
 .settings-tab.active{ color:var(--txt); background:var(--panel,#1c1e24); border-color:var(--edge,#2a3442) }
-.settings-tab.active::after{ content:''; position:absolute; left:0; right:0; bottom:-1px; height:2px;
+.settings-tab.active::after{ content:''; position:absolute; left:0; right:0; bottom:0; height:2px;
   background:var(--info,#4fc3f7); border-radius:2px 2px 0 0 }
 .settings-close{
   flex:0 0 auto; width:36px; height:36px; margin-bottom:6px; border-radius:8px; cursor:pointer;

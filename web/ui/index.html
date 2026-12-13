@@ -1301,13 +1301,10 @@ function renderChipRail() {
     return box;
   };
 
-  // MASTER-чип — в фиксированной колонке. В EDIT, если выбран сам мастер,
-  // его показываем в закреплённом слоте слева (без дубля справа).
-  const actIsMaster = currentMode === 'edit'
-    && EDIT_SOURCES()[editIndex] === session.master;
+  // MASTER-чип — ВСЕГДА в фиксированной колонке справа.
   const masterCell = document.createElement('div');
   masterCell.className = 'chip-mastercell';
-  if (session.master && !actIsMaster) {
+  if (session.master) {
     masterCell.appendChild(mkChip(session.master, selKey === 'master:0', true));
   }
   const panelCell = document.createElement('div');

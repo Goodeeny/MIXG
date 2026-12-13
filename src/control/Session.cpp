@@ -346,16 +346,31 @@ bool Session::recompileLocked(std::string& err) {
     live_.store(next.release(), std::memory_order_release);
 
     // Пересборка создаёт новые узлы с tapSlot = -1. Восстанавливаем тап
-    // спектра из control-состояния: иначе после любой пересборки (добавили
-    // слот, поменяли параметры структурно) RTA эквалайзера перестаёт
-    // копировать сигнал, хотя tapCh_/tapSlot_ говорят, что тап включён.
+    // спектра из control-состояния (иначе после пересборки RTA замирал).
+    // tapSlot_ хранит МОДЕЛЬНЫЙ слот — переводим в позицию chain.
     {
         const int tch = tapCh_.load(std::memory_order_relaxed);
         const int tsl = tapSlot_.load(std::memory_order_relaxed);
+        const int tkind = tapKind_.load(std::memory_order_relaxed);
         Plan* np = live_.load(std::memory_order_relaxed);
-        if (np && tch >= 0 && tsl >= 0 && tch < static_cast<int>(np->strips.size())) {
-            StripNodeState& ns = np->strips[static_cast<size_t>(tch)];
-            if (tsl < ns.chainCount) { ns.tapSlot.store(tsl, std::memory_order_relaxed); spectrum_.tap().clear(); }
+        if (np && tch >= 0 && tsl >= 0 && tkind >= 1 && tkind <= 4) {
+            const char* kk = (tkind == 1) ? "strip" : (tkind == 2) ? "bus"
+                           : (tkind == 3) ? "aux"   : "fx";
+            const int pos = chainIndexForSlot(kk, tch, tsl);
+            if (pos >= 0) {
+                switch (tkind) {
+                    case 1: if (tch < (int)np->strips.size() && pos < np->strips[tch].chainCount)
+                                np->strips[tch].tapSlot.store(pos, std::memory_order_relaxed); break;
+                    case 2: if (tch < (int)np->buses.size() && pos < np->buses[tch].chainCount)
+                                np->buses[tch].tapSlot.store(pos, std::memory_order_relaxed); break;
+                    case 3: if (tch < (int)np->auxes.size() && pos < np->auxes[tch].chainCount)
+                                np->auxes[tch].tapSlot.store(pos, std::memory_order_relaxed); break;
+                    case 4: if (tch < (int)np->fx.size() && pos < np->fx[tch].chainCount)
+                                np->fx[tch].tapSlot.store(pos, std::memory_order_relaxed); break;
+                    default: break;
+                }
+                spectrum_.tap().clear();
+            }
         }
     }
 
@@ -558,7 +573,12 @@ bool Session::setSpectrumTap(const std::string& kind, int ch, int slot) {
     // Снять старый тап (любого вида) — по сохранённому tapKind_.
     writeTapSlot(p, prevKind, prevCh, -1);
 
-    // Проверить, что у целевого узла есть такой слот.
+    // Модельный слот → позиция в плотной цепочке (пустые слоты не создают
+    // узлов, поэтому chain[slot] ≠ модельный slot при дырах).
+    const int pos = chainIndexForSlot(kind, ch, slot);
+    if (pos < 0) return false;
+
+    // Проверить, что у целевого узла есть такая позиция цепочки.
     int count = -1;
     switch (kindCode) {
         case 1: if (ch < (int)p->strips.size()) count = p->strips[ch].chainCount; break;
@@ -567,14 +587,14 @@ bool Session::setSpectrumTap(const std::string& kind, int ch, int slot) {
         case 4: if (ch < (int)p->fx.size())     count = p->fx[ch].chainCount;     break;
         default: break;
     }
-    if (count < 0 || slot >= count) return false;
+    if (count < 0 || pos >= count) return false;
 
-    writeTapSlot(p, kindCode, ch, slot);
+    writeTapSlot(p, kindCode, ch, pos);
 
     // Смена источника — старые накопления больше не про тот сигнал.
     spectrum_.tap().clear();
     tapCh_.store(ch, std::memory_order_release);
-    tapSlot_.store(slot, std::memory_order_release);
+    tapSlot_.store(slot, std::memory_order_release);   // храним МОДЕЛЬНЫЙ слот
     tapKind_.store(kindCode, std::memory_order_release);
     return true;
 }

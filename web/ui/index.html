@@ -344,38 +344,84 @@ for (const [v, label, icon, title] of VIEWS) {
   modesEl.appendChild(sb);
 }
 
-// Подшапка (subtop): в обычном режиме — кнопки СОЗДАНИЯ;
-// в режиме SETTINGS — вкладки CFG/ROUTING/AUDIO/SCENE.
+// Подшапка (subtop). В обычных режимах кнопки создания убраны (они в
+// SETTINGS → CFG); SETTINGS теперь — модальное окно. Subtop скрыт.
 function renderSubtop() {
   const sub = document.getElementById('subtop');
   if (!sub) return;
   sub.innerHTML = '';
-  sub.style.display = '';
-  if (settingsVisible) {
-    const tabs = [['cfg', 'CFG'], ['routing', 'ROUTING'], ['audio', 'AUDIO'], ['scene', 'SCENE'], ['theme', 'THEME']];
-    for (const [id, label] of tabs) {
-      const b = document.createElement('button');
-      b.className = 'st-tab subtop-tab' + (id === settingsTab ? ' active' : '');
-      b.textContent = label;
-      b.addEventListener('click', () => { settingsTab = id; renderSubtop(); render(); });
-      sub.appendChild(b);
-    }
-    const back = document.createElement('button');
-    back.className = 'st-tab subtop-tab subtop-back';
-    back.textContent = '× Закрыть';
-    back.addEventListener('click', () => toggleSettings(false));
-    sub.appendChild(back);
-    return;
-  }
-  // В обычных режимах добавление каналов/шин/FX/AUX — в SETTINGS → CFG.
-  // Subtop оставляем пустым (он используется вкладками SETTINGS).
   sub.style.display = 'none';
 }
 
 function toggleSettings(on) {
   settingsVisible = (on === undefined) ? !settingsVisible : on;
-  renderSubtop();
-  render();
+  const stb = document.getElementById('settingsBtn');
+  if (stb) stb.classList.toggle('active', settingsVisible);
+  if (settingsVisible) openSettingsModal();
+  else closeSettingsModal();
+}
+
+let _settingsModal = null;   // { backdrop, body }
+
+function closeSettingsModal() {
+  if (_settingsModal && _settingsModal.backdrop) _settingsModal.backdrop.remove();
+  _settingsModal = null;
+  const stb = document.getElementById('settingsBtn');
+  if (stb) stb.classList.remove('active');
+  settingsVisible = false;
+}
+
+function openSettingsModal() {
+  if (_settingsModal && _settingsModal.backdrop && _settingsModal.backdrop.isConnected) {
+    // Уже открыто — просто обновить содержание.
+    renderSettingsScreen();
+    return;
+  }
+  const backdrop = document.createElement('div');
+  backdrop.className = 'settings-backdrop';
+  const dlg = document.createElement('div');
+  dlg.className = 'settings-dialog';
+
+  // Заголовок с вкладками CFG/ROUTING/AUDIO/SCENE/THEME.
+  const head = document.createElement('div');
+  head.className = 'settings-head';
+  head.append(Object.assign(document.createElement('div'),
+    { className: 'settings-title', textContent: 'SETTINGS' }));
+  const tabs = document.createElement('div');
+  tabs.className = 'settings-tabs';
+  const TAB_DEFS = [['cfg','CFG'],['routing','ROUTING'],['audio','AUDIO'],['scene','SCENE'],['theme','THEME']];
+  const tabBtns = {};
+  for (const [id, label] of TAB_DEFS) {
+    const b = document.createElement('button');
+    b.className = 'settings-tab' + (id === settingsTab ? ' active' : '');
+    b.textContent = label;
+    b.dataset.tab = id;
+    b.addEventListener('click', () => {
+      settingsTab = id;
+      for (const [k, el] of Object.entries(tabBtns)) el.classList.toggle('active', k === id);
+      renderSettingsScreen();
+    });
+    tabBtns[id] = b;
+    tabs.append(b);
+  }
+  head.append(tabs);
+  const closeBtn = document.createElement('button');
+  closeBtn.className = 'settings-close';
+  closeBtn.textContent = '×';
+  closeBtn.title = 'Закрыть';
+  closeBtn.addEventListener('click', closeSettingsModal);
+  head.append(closeBtn);
+
+  const body = document.createElement('div');
+  body.className = 'settings-body';
+
+  dlg.append(head, body);
+  backdrop.append(dlg);
+  backdrop.addEventListener('pointerdown', (e) => { if (e.target === backdrop) closeSettingsModal(); });
+  document.body.append(backdrop);
+
+  _settingsModal = { backdrop, body, tabs: tabBtns };
+  renderSettingsScreen();
 }
 
 // Первичная отрисовка подшапки (кнопки создания).
@@ -660,8 +706,8 @@ function render() {
   // фон не очищаем; мастер перерисовывается в каждом режиме ниже.
   const screen = screenFor(currentMode);
 
-  // SETTINGS — встроенный экран (работает и без запущенного движка).
-  if (settingsVisible) { renderSettingsScreen(); renderMasterRail(screenFor('mix')); return; }
+  // SETTINGS — отдельное модальное окно (см. openSettingsModal); deck и
+  // subtop под ним НЕ меняются.
 
   if (!session.ready) {
     deck.appendChild(notice('Движок не подключён', 'Нажмите «ПУСК», чтобы открыть устройство.'));
@@ -801,7 +847,9 @@ async function renderSettingsScreen() {
     try { const r = await api.devices(); _audioDevicesCache = Array.isArray(r?.hw) ? r.hw.map(d => d.hw_num || d.id) : (r?.devices || []); }
     catch { _audioDevicesCache = []; }
   }
-  if (!deck.isConnected) return;
+  if (!_settingsModal || !_settingsModal.body) return;
+  // Обновить и фон (deck), и модальное окно — после изменений в SETTINGS.
+  const refreshAll = () => { render(); renderSettingsScreen(); };
   const ctx = {
     session, routing,
     audio: {
@@ -829,18 +877,18 @@ async function renderSettingsScreen() {
     onOpen: guard(async (kind, id) => {
       const map = { channels: 'channels', subgroup: 'subgroup', fx: 'fx', aux: 'aux' };
       selected = { kind: map[kind] || kind, id };
-      settingsVisible = false; renderSubtop();
+      closeSettingsModal();
       currentMode = 'edit'; editor.screen = editorScreenFor('edit'); render();
     }),
     onRemove: guard(async (kind) => {
       const k = kind === 'channels' ? 'strip' : kind === 'subgroup' ? 'bus' : kind;
-      await api.entityRemove(k); await refreshState(); render();
+      await api.entityRemove(k); await refreshState(); refreshAll();
     }),
     onPatchInput: guard(async (ch, input) => {
-      await api.entityUpdate({ kind: 'strip', ch, input }); await refreshState(); render();
+      await api.entityUpdate({ kind: 'strip', ch, input }); await refreshState(); refreshAll();
     }),
     onOutputSet: guard(async (out, source, enabled) => {
-      await api.outputSet(out, source, enabled); await refreshState(); render();
+      await api.outputSet(out, source, enabled); await refreshState(); refreshAll();
     }),
     onAddOutput: guard(async () => {
       // Новый выход — на следующий свободный физканал (берём текущее число
@@ -848,9 +896,9 @@ async function renderSettingsScreen() {
       let phys = 0;
       try { const r = await api.routing(); phys = (r?.outs || []).length; } catch { /* ignore */ }
       try { await api.outAdd(phys); } catch (e) { toast(e.message, true); }
-      await refreshState(); render();
+      await refreshState(); refreshAll();
     }),
-    reload: () => { render(); },
+    reload: () => { refreshAll(); },
     theme: {
       current: (document.documentElement.getAttribute('data-theme') || 'ref'),
       list: [
@@ -860,12 +908,13 @@ async function renderSettingsScreen() {
         { id: 'live',   name: 'Live',      desc: 'плоская, янтарный акцент',    preview: { bg: '#14161a', accent: '#ab9c37' } },
         { id: 'lmx',    name: 'LMX',       desc: 'плоская, синий акцент',       preview: { bg: '#14171b', accent: '#4ea3ff' } },
       ],
-      onSet: (id) => { applyTheme(id); render(); },
+      onSet: (id) => { applyTheme(id); render(); renderSettingsScreen(); },
       touch: M.getTouchMode(),
-      onTouch: (mode) => { M.setTouchMode(mode); render(); },
+      onTouch: (mode) => { M.setTouchMode(mode); render(); renderSettingsScreen(); },
     },
   };
-  deck.appendChild(renderSettingsTab(settingsTab, ctx));
+  _settingsModal.body.innerHTML = '';
+  _settingsModal.body.appendChild(renderSettingsTab(settingsTab, ctx));
 }
 const ZONE_LABELS = { channels:'Каналы', subgroup:'Сабгруппы', aux:'AUX', fx:'FX', master:'Мастер' };
 
@@ -1569,6 +1618,7 @@ async function openSettings(tab = 'show') {
 
 document.addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && e.key === ',') { e.preventDefault(); toggleSettings(); }
+  else if (e.key === 'Escape' && settingsVisible) { e.preventDefault(); toggleSettings(false); }
 });
 
 /* ---------- Окно «Сабгруппы» ---------- */

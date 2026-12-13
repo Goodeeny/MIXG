@@ -395,7 +395,7 @@ select.sel option{background:#22252d;color:var(--txt)}
 /* Селектор каналов/шин/AUX/FX — внизу центральной колонки, скроллится */
 .edit-ribbon{flex:0 0 auto;display:flex;gap:2px;padding:calc(var(--u)*0.3) 0;
   overflow-x:auto;overflow-y:hidden;
-  border-top:1px solid var(--edge);background:var(--bg);align-items:center;
+  border-top:1px solid var(--edge);background:var(--bg);align-items:flex-end;
   scrollbar-width:none;-ms-overflow-style:none;touch-action:pan-x;overscroll-behavior-x:contain;cursor:grab}
 .edit-ribbon::-webkit-scrollbar{width:0;height:0;display:none}
 .edit-ribbon.ribbon-dragging{cursor:grabbing}

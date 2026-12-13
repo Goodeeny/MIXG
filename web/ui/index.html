@@ -91,12 +91,11 @@
     color:#2a0505}
 
   .deck{flex:1;min-height:0;overflow:auto;padding:0;display:block}
-  /* Мастер: колонка на всю высоту; zone-wrap/zone/strip — одной ширины
-     (на всю колонку мастера). */
+  /* Мастер: зона/обёртка/стрип — по ширине стрипа (как каналы), не на всю колонку. */
   .mix-master{overflow:hidden}
-  .mix-master .zone-wrap{display:flex;flex-direction:column;align-items:stretch;width:100%}
-  .mix-master .zone{display:flex;width:100%}
-  .mix-master .strip{width:100%;}
+  .mix-master .zone-wrap{display:flex;flex-direction:column;align-items:flex-start}
+  .mix-master .zone{display:flex}
+  .mix-master .strip{width:auto}
   /* Лента стрипов: клип по краю, свайп влево/вправо (мышь/палец). */
   .strip-lane{grid-column:1;min-width:0;min-height:0;overflow:hidden;
        position:relative;touch-action:pan-y;cursor:grab}
@@ -1221,11 +1220,10 @@ function renderMasterRail(mixScreen) {
     stripEl.dataset.stripId = items[i]?.id ?? i;
     stripEl.dataset.zone = 'master';
   });
-  // Master занимает всю ширину колонки: renderZone ставит inline
-  // align-items:flex-start (нужно ленте), здесь перекрываем на stretch
-  // и width 100%, чтобы zone/zone-wrap/strip были одной ширины.
-  zoneEl.style.alignItems = 'stretch';
-  zoneEl.style.width = '100%';
+  // Зона мастера — по ширине стрипа (как канальный стрип 6u), не тянем
+  // на всю колонку. fitStripWidths задаёт стрипу ту же ширину, что и каналам.
+  zoneEl.style.alignItems = 'flex-start';
+  zoneEl.style.width = 'auto';
   wrap.append(zoneEl);
   masterCol.appendChild(wrap);
 

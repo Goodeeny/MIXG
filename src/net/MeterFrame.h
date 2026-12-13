@@ -98,12 +98,13 @@ inline std::vector<uint8_t> buildMeterFrame(const Plan* p, uint32_t seq,
         for (int i = 0; i < count; ++i) each(i);
     };
 
-    // Каналы: общий db в L и R (у стрипа отдельного L/R нет — как в /api/meters).
+    // Каналы: раздельные L/R (для стерео-канала два метра).
     emitSection(kMeterStrip, static_cast<int>(p->strips.size()), [&](int i) {
         const auto& s = p->strips[i];
-        const float db = s.meterPeakDb.load(std::memory_order_relaxed);
         const uint8_t fl = (s.clip.load(std::memory_order_relaxed) != 0) ? kFlagClip : 0;
-        putRecord(b, static_cast<uint16_t>(i), db, db, fl);
+        putRecord(b, static_cast<uint16_t>(i),
+                  s.meterPeakL.load(std::memory_order_relaxed),
+                  s.meterPeakR.load(std::memory_order_relaxed), fl);
     });
     emitSection(kMeterBus, static_cast<int>(p->buses.size()), [&](int i) {
         const auto& s = p->buses[i];

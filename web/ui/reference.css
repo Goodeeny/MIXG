@@ -400,12 +400,14 @@ select.sel option{background:#22252d;color:var(--txt)}
 .edit-ribbon::-webkit-scrollbar{width:0;height:0;display:none}
 .edit-ribbon.ribbon-dragging{cursor:grabbing}
 .edit-ribbon.ribbon-dragging .edit-block{pointer-events:none}
-/* Чип выбора = как блок имени в полосе (.block + .ch-name), но в потоке
-   ленты: не absolute, ширина = стрипу (6u), высота = блоку имени (2.8u). */
+/* Чип выбора = ровно как блок имени в полосе (.block + .ch-name), но
+   в потоке ленты: не absolute, ширина = стрипу (6u), высота = auto
+   (размер задаёт сам .ch-name как в канальном стрипе). */
 .edit-ribbon .block.edit-block{
   position:relative;left:auto;top:auto;flex:0 0 auto;
-  width:calc(var(--u)*6);height:calc(var(--u)*2.8);cursor:pointer}
-.edit-ribbon .block.edit-block .ch-name{ margin:0; height:100%; }
+  width:calc(var(--u)*6);height:auto;cursor:pointer}
+/* .ch-name в риббоне — ровно как в канальном стрипе: тот же класс задаёт
+   margin/height/шрифт/border/bg. Ничего не переопределяем. */
 .edit-ribbon .block.edit-block.on{ outline:2px solid var(--info,#4fc3f7); outline-offset:-2px; }
 
 /* Плашка-подсказка параметра: внизу справа над лентой. Показывается при

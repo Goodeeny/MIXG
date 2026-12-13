@@ -134,9 +134,10 @@ export function makeStripTemplate(blocks = [], over = {}) {
  *   • блоки с anchor:'bottom' (MUTE/имя) отсчитываются ОТ НИЗА: y = h − hBlock − offset.
  *   • tpl.h — фактическая высота (задаётся при рендере под 10/12).
  */
-export function resolveStrip(tpl) {
+export function resolveStrip(tpl, HOverride) {
   if (!tpl || !Array.isArray(tpl.blocks)) return [];
-  const H = tpl.h;
+  // H можно переопределить (например, стрип без блока имени — на 2.8u короче).
+  const H = (HOverride != null) ? HOverride : tpl.h;
   // Хвосты: прижатые к низу, отсортированы снизу вверх по offset.
   const tails = tpl.blocks.filter(b => b.anchor === 'bottom');
   // Сколько места занимают хвосты (максимум: самый высокий от низа).

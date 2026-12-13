@@ -18,9 +18,9 @@
   } catch (e) {}
 </script>
 <style>
-  /* Каркас окна: две верхние строки + тело. */
+  /* Каркас окна: топ + сабменю + тело(1fr) + нижний ряд чипов(auto). */
   html,body{margin:0;height:100%;overflow:hidden}
-  body{display:grid;grid-template-rows:auto auto 1fr;overflow:hidden}
+  body{display:grid;grid-template-rows:auto auto 1fr auto;overflow:hidden}
 
   .top{grid-row:1;display:flex;align-items:center;gap:calc(var(--u)*0.5);padding:0 calc(var(--u)*0.9);
        border-bottom:1px solid var(--edge);background:rgba(20,22,26,.86);z-index:10;min-height:calc(var(--u)*2.85)}
@@ -31,6 +31,23 @@
      сетка всегда 3 колонки — лента(10) | мастер(1.5) | панель(1). */
   .mix-body{grid-row:3;min-height:0;display:grid;
        grid-template-columns:10fr 1.5fr 1fr;gap:0}
+  /* Нижний общий ряд чипов-имён на всю ширину окна. */
+  .chip-rail{grid-row:4;display:flex;align-items:flex-end;gap:0;
+       min-width:0;overflow-x:auto;overflow-y:hidden;border-top:1px solid var(--edgeLo);
+       background:var(--bg);padding:calc(var(--u)*0.3) calc(var(--u)*0.4);
+       position:relative;z-index:8;scrollbar-width:none;touch-action:pan-x;
+       overscroll-behavior-x:contain;cursor:grab}
+  .chip-rail::-webkit-scrollbar{width:0;height:0;display:none}
+  .chip-rail.ribbon-dragging{cursor:grabbing}
+  .chip-rail.ribbon-dragging .chip{pointer-events:none}
+  /* Чип имени — как блок имени в стрипе (.ch-name), ширина 6u. */
+  .chip-rail .block.chip{position:relative;left:auto;top:auto;flex:0 0 auto;
+       width:calc(var(--u)*6);height:calc(var(--u)*2.8);cursor:pointer;margin-left:2px}
+  .chip-rail .block.chip .ch-name{align-self:stretch}
+  .chip-rail .block.chip.on{outline:2px solid var(--info,#4fc3f7);outline-offset:-2px}
+  /* MASTER — всегда прижат вправо. */
+  .chip-rail .block.chip-master{margin-left:auto}
+  .chip-rail .chip-add{margin-left:2px;margin-right:2px;align-self:center}
   .brand{font:700 calc(var(--u)*0.9) 'Segoe UI';letter-spacing:.16em;color:var(--dim);margin-right:calc(var(--u)*0.6)}
   .modes{display:flex;gap:calc(var(--u)*0.24)}
   .mode{font:700 calc(var(--fs)*1.2) 'Segoe UI';letter-spacing:.06em;height:calc(var(--u)*1.9);padding:0 calc(var(--u)*1.0);
@@ -161,12 +178,15 @@
 <!-- Вторая строка под шапкой (той же высоты; место под заголовки/инструменты). -->
 <div class="subtop" id="subtop"></div>
 
-<!-- Тело: лента (10/12) + мастер (1/12) + панель (1/12). -->
+<!-- Тело: [лента стрипов | мастер | панель] + нижний общий ряд чипов. -->
 <div class="mix-body">
   <div class="strip-lane" id="lane"><div class="deck" id="deck"></div></div>
   <div class="mix-master" id="masterCol"></div>
   <div class="mix-panel" id="sidePanel"></div>
 </div>
+<!-- Нижний общий ряд чипов-имён на всю ширину окна: слева — выбранный,
+     середина — риббон остальных, справа — MASTER. Отдельно от стрипов. -->
+<div class="chip-rail" id="chipRail"></div>
 <div class="hint" id="hint" style="display:none"></div>
 <div class="toast" id="toast"></div>
 
@@ -712,6 +732,7 @@ function render() {
   if (!session.ready) {
     deck.appendChild(notice('Движок не подключён', 'Нажмите «ПУСК», чтобы открыть устройство.'));
     renderMasterRail(screenFor('mix'));
+    renderChipRail();
     return;
   }
 
@@ -731,6 +752,7 @@ function render() {
     renderMasterRail(screenFor('mix'));
   }
 
+  renderChipRail();
   lastMode = currentMode;
 }
 
@@ -1083,7 +1105,10 @@ function renderMix(screen) {
       // (SUBGROUP/AUX/FX, канал — в EDIT), чтобы «+» не занимал место у сцены.
       selectedRef: selected ? `${selected.kind}:${selected.id}` : null,
       onSelect: (ref, item, kind) => selectEntity(kind, item),
-      onOpen: (ref, item, kind) => openEditFor(kind, item)
+      onOpen: (ref, item, kind) => openEditFor(kind, item),
+      // Имя канала вынесено в нижний общий ряд чипов → стрип без name
+      // (и короче на высоту name, чтобы низ стрипа = MUTE).
+      stripOpts: { hideName: true, stripH: Math.max(6, (tpl?.h ?? 0) - 2.8) }
     });
     // data-атрибуты для метров
     zoneEl.querySelectorAll('.strip').forEach((stripEl, i) => {
@@ -1136,7 +1161,9 @@ function renderMasterRail(mixScreen) {
   const zoneEl = renderZone(mixScreen, z, items, tpl, item => ctxFor('master', item), {
     selectedRef: selected ? `${selected.kind}:${selected.id}` : null,
     onSelect: (ref, item, kind) => selectEntity(kind, item),
-    onOpen: (ref, item, kind) => openEditFor(kind, item)
+    onOpen: (ref, item, kind) => openEditFor(kind, item),
+    // Мастер — тоже без блока имени: чип MASTER живёт в нижнем общем ряду.
+    stripOpts: { hideName: true, stripH: Math.max(6, (tpl?.h ?? 0) - 2.8) }
   });
   zoneEl.querySelectorAll('.strip').forEach((stripEl, i) => {
     stripEl.dataset.stripId = items[i]?.id ?? i;
@@ -1172,6 +1199,127 @@ function renderMasterRail(mixScreen) {
     requestAnimationFrame(place);
     window.addEventListener('resize', place);
   }
+}
+
+/* Нижний общий ряд чипов-имён на всю ширину окна.
+   EDIT: [выбранный][риббон остальных][MASTER]
+   MIX:  [все каналы/шины/AUX/FX][MASTER] (выбранный подсвечен)
+   Клик — выбрать сущность; в EDIT ещё и переключает редактируемый объект.
+   Ряд скроллится драгом (мышь/палец), без полосы прокрутки. */
+function renderChipRail() {
+  const rail = document.getElementById('chipRail');
+  if (!rail) return;
+  rail.innerHTML = '';
+  if (!session.ready) return;
+
+  const ZONE_KIND = { strip:'channels', bus:'subgroup', aux:'aux', fx:'fx', master:'master' };
+  const selKey = selected ? `${selected.kind}:${selected.id}` : null;
+  const keyOf = (item) => (() => {
+    const k = kindOf(item);
+    return `${ZONE_KIND[k] || k}:${item.id ?? 0}`;
+  })();
+
+  // Нужные чипы (по порядку): в EDIT — выбранный, затем остальные (без мастера),
+  // затем MASTER; в MIX — все стрипы зон по порядку зон + MASTER.
+  let list = [];
+  if (currentMode === 'edit') {
+    const items = EDIT_SOURCES();
+    const act = items[editIndex];
+    if (act && act !== session.master) list.push(act);
+    for (const it of items) {
+      if (it === session.master || it === act) continue;
+      list.push(it);
+    }
+  } else {
+    list = [...session.strips, ...session.buses, ...session.auxes, ...session.fx];
+  }
+
+  let suppressClick = false;
+
+  const mkChip = (item, active, master) => {
+    const box = document.createElement('div');
+    box.className = 'block edit-block chip' + (active ? ' on' : '') + (master ? ' chip-master' : '');
+    box.style.setProperty('--fc', `var(${item.color || '--a1'})`);
+    const nm = document.createElement('div', 'ch-name', item.name || (master ? 'MASTER' : 'CH'));
+    nm.style.color = `var(${item.color || '--a1'})`;
+    box.appendChild(nm);
+    box.addEventListener('click', () => {
+      if (suppressClick) return;
+      const k = kindOf(item);
+      const zone = (k === 'strip') ? 'channels' : (k === 'bus') ? 'subgroup' : k;
+      // В EDIT — переключаем редактируемый объект; в MIX — просто выделяем.
+      if (currentMode === 'edit') {
+        const i = EDIT_SOURCES().indexOf(item);
+        if (i >= 0) editIndex = i;
+      }
+      selectEntity(zone, item);
+      render();
+    });
+    return box;
+  };
+
+  for (const item of list) {
+    const active = selKey && keyOf(item) === selKey;
+    rail.appendChild(mkChip(item, active, false));
+  }
+
+  // Кнопка «+ Канал» — только в EDIT (создание каналов живёт там).
+  if (currentMode === 'edit') {
+    const add = document.createElement('button');
+    add.className = 'edit-mini-add chip-add';
+    add.textContent = '+ Канал';
+    add.addEventListener('click', () => { addEntity('channels').then(() => refreshState()); });
+    rail.appendChild(add);
+  }
+
+  // MASTER — всегда справа.
+  if (session.master) {
+    const active = selKey === 'master:0';
+    rail.appendChild(mkChip(session.master, active, true));
+  }
+
+  // Прокрутка ДРАГОМ.
+  const drag = { x: 0, left: 0, id: -1, active: false };
+  rail.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    drag.x = e.clientX; drag.left = rail.scrollLeft;
+    drag.id = e.pointerId; drag.active = false; suppressClick = false;
+  });
+  rail.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== drag.id) return;
+    const dx = e.clientX - drag.x;
+    if (!drag.active) {
+      if (Math.abs(dx) < 5) return;
+      drag.active = true;
+      rail.classList.add('ribbon-dragging');
+      rail.setPointerCapture?.(e.pointerId);
+    }
+    rail.scrollLeft = drag.left - dx;
+  });
+  const endDrag = (e) => {
+    if (e.pointerId !== drag.id) return;
+    const wasActive = drag.active;
+    drag.id = -1; drag.active = false;
+    rail.classList.remove('ribbon-dragging');
+    if (wasActive) {
+      rail.releasePointerCapture?.(e.pointerId);
+      suppressClick = true;
+      setTimeout(() => { suppressClick = false; }, 0);
+    }
+  };
+  rail.addEventListener('pointerup', endDrag);
+  rail.addEventListener('pointercancel', endDrag);
+
+  // Автопрокрутка к выбранному чипу.
+  requestAnimationFrame(() => {
+    const on = rail.querySelector('.edit-block.on');
+    if (!on) return;
+    const rr = rail.getBoundingClientRect();
+    const cr = on.getBoundingClientRect();
+    if (cr.left < rr.left || cr.right > rr.right) {
+      rail.scrollLeft += (cr.left - rr.left) - (rr.width - cr.width) / 2;
+    }
+  });
 }
 
 /* Ширина стрипа = 1/12 ширины окна. Плюс подгонка ВЫСОТЫ: полоса

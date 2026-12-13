@@ -799,16 +799,36 @@ export function renderBlock(screen, b, ctx) {
    Отрисовка полосы (шаблон, размноженный на объект)
    ========================================================================== */
 
-export function renderStrip(screen, template, ctx) {
+export function renderStrip(screen, template, ctx, opts = {}) {
   const strip = el('div', 'strip grid-strip');
   strip.style.position = 'relative';
   strip.style.width = (template.w * gridX(screen)) + 'px';
-  strip.style.height = (template.h * gridY(screen)) + 'px';
+  // stripH — высота в u (например, без блока имени — на 2.8u короче).
+  const H = (opts.stripH != null) ? opts.stripH : template.h;
+  strip.style.height = (H * gridY(screen)) + 'px';
   strip.style.padding = '0';
   strip.style.setProperty('--fc', `var(${ctx.color || '--a1'})`);
 
   const gX = gridX(screen), gY = gridY(screen);
-  const resolved = resolveStrip(template);
+  // Скрыть блок имени (имя вынесено в общий ряд чипов внизу).
+  // Заодно: name занимал нижнюю полосу (offset 0…2.8u) — убираем её и
+  // подтягиваем все bottom-якоря вниз на высоту name, чтобы MUTE и т.п.
+  // прижались к новому низу (и не осталось пустого зазора).
+  let tpl = template;
+  if (opts.hideName) {
+    const nameBlk = (template.blocks || []).find(b => b.kind === 'name');
+    const nameH = nameBlk ? (nameBlk.h || 2.8) : 0;
+    const blocks = (template.blocks || [])
+      .filter(b => b.kind !== 'name')
+      .map(b => {
+        if (b.anchor === 'bottom' && typeof b.offset === 'number' && b.offset >= nameH) {
+          return { ...b, offset: b.offset - nameH };
+        }
+        return b;
+      });
+    tpl = { ...template, blocks };
+  }
+  const resolved = resolveStrip(tpl, H);
 
   // Блоки с props.body (метр/шкала/фейдер) оборачиваем в ОДИН контейнер
   // с отступом (margin) от краёв — они визуально одна группа.
@@ -871,7 +891,7 @@ export function renderZone(screen, zone, items, template, makeCtx, opts = {}) {
   items.forEach((item, i) => {
     const ctx = makeCtx(item);
     ctx.zone = zone.kind;             // шаблон ищется по зоне
-    const s = renderStrip(screen, template, ctx);
+    const s = renderStrip(screen, template, ctx, opts.stripOpts || {});
     s.dataset.localIndex = i;
     const ref = `${zone.kind}:${item.id ?? i}`;
     s.dataset.ref = ref;

@@ -701,11 +701,12 @@ export function renderEditScreen({
     tabs.appendChild(t);
   });
 
-  // ---- ЛЕВЫЙ стрип: выбранный объект (как в MIX) ----
+  // ---- ЛЕВЫЙ стрип: выбранный объект (как в MIX). Имя вынесено в #chipRail. ----
   const tpl = templateFor(templateScreen || screen, kind);
   const leftStrip = el('div', 'edit-strip');
   leftStrip.appendChild(renderStrip(screen, tpl,
-    makeCtx(item, itemKind === 'strip' ? 'channels' : kind === 'subgroup' ? 'subgroup' : kind)));
+    makeCtx(item, itemKind === 'strip' ? 'channels' : kind === 'subgroup' ? 'subgroup' : kind),
+    { hideName: true, stripH: Math.max(6, (tpl?.h ?? 0) - 2.8) }));
   leftCol.appendChild(leftStrip);
 
   // ---- ПРАВЫЙ стрип мастера НЕ рисуем: мастер живёт в глобальной колонке
@@ -853,84 +854,10 @@ export function renderEditScreen({
       }
     }
   }
-  // Сборка центральной колонки: вкладки сверху, панель, селектор снизу.
+  // Сборка центральной колонки: вкладки сверху, панель снизу.
+  // Ряд чипов-имён вынесен в глобальный #chipRail (на всю ширину окна) —
+  // см. renderChipRail() в index.html. Здесь его больше нет.
   center.append(tabs, pane);
-
-  // ---- лента выбора каналов/шин/AUX/FX (скроллится) ----
-  // Мастер (последний в items) в ленте не показываем: он — правая колонка
-  // (или большой стрип, когда выбран). В списке он нужен лишь как activeIndex.
-  const strip = el('div', 'edit-ribbon');
-  // После drag подавляем следующий click (иначе отпускание «докликнет» чип).
-  let suppressClick = false;
-  items.forEach((it, i) => {
-    if (it === session.master) return;
-    // Такой же блок, как в полосе: .block + .ch-name (размер/цвет/вид 1:1).
-    // В ленте — flex-элемент (не absolute): .edit-ribbon .block{position:relative}.
-    const block = el('div', 'block edit-block' + (i === activeIndex ? ' on' : ''));
-    block.style.setProperty('--fc', `var(${it.color})`);
-    const nm = el('div', 'ch-name', it.name);
-    nm.style.color = `var(${it.color})`;
-    block.append(nm);
-    // Выбор — по нативному click (надёжно): после drag он подавлен флагом.
-    block.addEventListener('click', () => {
-      if (suppressClick) return;
-      onSelectIndex && onSelectIndex(i);
-    });
-    strip.appendChild(block);
-  });
-
-  // Прокрутка ленты ДРАГОМ (зажал — тянешь), как лента стрипов.
-  // Порог 5px: до него — это клик (pointerup НЕ захвачен → click дойдёт
-  // нативно до чипа); после — захватываем указатель и скроллим, а click гасим.
-  const drag = { x: 0, left: 0, id: -1, active: false };
-  strip.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0) return;
-    drag.x = e.clientX; drag.left = strip.scrollLeft;
-    drag.id = e.pointerId; drag.active = false; suppressClick = false;
-  });
-  strip.addEventListener('pointermove', (e) => {
-    if (e.pointerId !== drag.id) return;
-    const dx = e.clientX - drag.x;
-    if (!drag.active) {
-      if (Math.abs(dx) < 5) return;   // ещё не drag — клик по чипу возможен
-      drag.active = true;
-      strip.classList.add('ribbon-dragging');
-      strip.setPointerCapture?.(e.pointerId);
-    }
-    strip.scrollLeft = drag.left - dx;
-  });
-  const endDrag = (e) => {
-    if (e.pointerId !== drag.id) return;
-    const wasActive = drag.active;
-    drag.id = -1; drag.active = false;
-    strip.classList.remove('ribbon-dragging');
-    if (wasActive) {
-      strip.releasePointerCapture?.(e.pointerId);
-      suppressClick = true;   // был drag → ближайший click игнорируем
-      // Флаг снимаем после текущей задачи, чтобы click успел проскочить.
-      setTimeout(() => { suppressClick = false; }, 0);
-    }
-  };
-  strip.addEventListener('pointerup', endDrag);
-  strip.addEventListener('pointercancel', endDrag);
-  // «+ Канал» — создание канала живёт в EDIT (из MIX «+» убраны).
-  if (onAddChannel) {
-    const add = el('button', 'edit-mini-add', '+ Канал');
-    add.addEventListener('click', onAddChannel);
-    strip.appendChild(add);
-  }
-  center.appendChild(strip);
-  // Автопрокрутка ленты к выбранному чипу (после рендера, когда есть размеры).
-  // Иначе активный (выделенный) чип может быть за пределами видимой части.
-  requestAnimationFrame(() => {
-    const on = strip.querySelector('.edit-block.on');
-    if (!on) return;
-    const sr = strip.getBoundingClientRect();
-    const cr = on.getBoundingClientRect();
-    if (cr.left < sr.left || cr.right > sr.right) {
-      strip.scrollLeft += (cr.left - sr.left) - (sr.width - cr.width) / 2;
-    }
-  });
 
   // ---- плашка-подсказка параметра (внизу справа над лентой) ----
   // Кноб при наведении/перетаскивании шлёт глобальное событие 'mixg-hint';

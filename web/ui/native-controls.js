@@ -37,9 +37,10 @@ export const el = (tag, cls, html) => {
    opts: { min, max, value, label, unit, log, size, onChange(v) }
    Возвращает DOM-элемент с методами getValue()/setValue(v)/setStep(s). */
 export function makeKnob({ min, max, value, label = '', unit = '', log = false,
-                           size = KNOB_SIZE, onChange, hint = '', format = null } = {}) {
+                           size = KNOB_SIZE, onChange, hint = '', format = null,
+                           step: initStep = 0, pixelsForFull = 160 } = {}) {
   let v = Number.isFinite(value) ? value : min;
-  let step = 0;
+  let step = initStep || 0;
   const toFrac = (x) => log
     ? Math.log(Math.max(1e-6, x) / min) / Math.log(max / min)
     : (x - min) / (max - min);
@@ -96,7 +97,7 @@ export function makeKnob({ min, max, value, label = '', unit = '', log = false,
   let drag = null;
   const onMove = (e) => {
     if (!drag || (drag.id !== undefined && e.pointerId !== undefined && e.pointerId !== drag.id)) return;
-    const f = Math.max(0, Math.min(1, drag.f + (drag.y - e.clientY) / 160));
+    const f = Math.max(0, Math.min(1, drag.f + (drag.y - e.clientY) / pixelsForFull));
     v = q(fromFrac(f)); draw(); onChange?.(v);
   };
   const onUp = () => {

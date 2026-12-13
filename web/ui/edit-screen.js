@@ -577,10 +577,23 @@ function cfgPane(item, kind, { onUpdate, busItems, onDelete, monoMode } = {}) {
       delayVal.textContent = `${ms.toFixed(1)} мс · ${mDist(ms).toFixed(2)} м · ${ftDist(ms).toFixed(2)} фут`;
     };
     setDelayInfo(dMs);
+    // Энкодер: шаг 0.1 мс, растянутая чувствительность (pixelsForFull)
+    // для плавной регулировки; в движок — с троттлингом (пересборка плана).
+    let dSendTimer = 0, dLastSent = dMs;
+    const sendDelay = (ms) => {
+      clearTimeout(dSendTimer);
+      dSendTimer = setTimeout(() => {
+        if (Math.abs(ms - dLastSent) < 0.001) return;
+        dLastSent = ms;
+        onUpdate?.({ input_delay_ms: Math.round(ms * 10) / 10 });
+      }, 60);
+    };
     const delayKnob = makeKnob({
       min: 0, max: 500, value: dMs, size: KNOB_SIZE, label: 'Delay',
-      hint: 'Задержка входа (выравнивание/дилей-башня)',
-      onChange: (v) => { setDelayInfo(v); onUpdate?.({ input_delay_ms: Math.round(v * 10) / 10 }); },
+      step: 0.1, pixelsForFull: 1400,
+      format: (x) => `${x.toFixed(1)} мс`,
+      hint: 'Задержка входа (шаг 0.1 мс; перетаскивание — плавно)',
+      onChange: (v) => { setDelayInfo(v); sendDelay(v); },
     });
     const delayWrap = el('div', 'cfg-delay');
     delayWrap.append(delayKnob, delayVal);

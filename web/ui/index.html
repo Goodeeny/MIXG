@@ -1705,6 +1705,12 @@ function renderEdit(screen) {
         await api.slotParam(slotCh(item), slotIdx, paramIdx, value, kind);
         const slot = (item.slots || [])[slotIdx];
         if (slot) (slot.values ||= [])[paramIdx] = value;
+        // Sync/div у delay/delayfx меняют смысл кноба TIME → перестраиваем карточку.
+        if (slot && (slot.type === 'delay' || slot.type === 'delayfx')) {
+          const syncIdx = slot.type === 'delayfx' ? 6 : 1;
+          const divIdx  = slot.type === 'delayfx' ? 7 : 2;
+          if (paramIdx === syncIdx || paramIdx === divIdx) render();
+        }
       } catch (e) { toast(e.message, true); }
     },
 

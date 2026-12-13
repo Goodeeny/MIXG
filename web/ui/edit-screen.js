@@ -230,12 +230,32 @@ function nativePluginCard(type, { slot, onParam, onBypass } = {}) {
 
   const values = slot?.values || [];
   const grid = el('div', 'knob-grid');
+  const syncOnNow = ui?.sync != null && (values[ui.sync] > 0.5);
   (ui?.knobs || []).forEach(([name, min, max, def, log, pin], i) => {
     // pin — явный индекс параметра в дескрипторе (если ручки не совпадают
     // с порядком параметров, напр. AmpForge). Иначе — позиция в гриде.
     const paramIdx = (pin !== undefined && pin !== null) ? pin : i;
     // Реальное значение из модели, иначе — дефолт макета.
     const cur = values[paramIdx] !== undefined ? values[paramIdx] : def;
+
+    // TIME при SYNC: кноб read-only, показывает эффективное время от BPM × делителя.
+    if (syncOnNow && paramIdx === 0 && ui.div != null) {
+      const DIVF = [1, 0.5, 0.25, 0.125, 0.0625];
+      const divIdx = Math.round(values[ui.div] ?? 2);
+      let bpm = 120;
+      const eff = () => Math.round(60000 / bpm * (DIVF[divIdx] ?? 0.25) * 10) / 10;
+      const knob = makeKnob({ min, max, value: eff(), log: !!log, label: name + ' (SYNC)',
+        size: KNOB_SIZE, onChange: null, format: (x) => `${x.toFixed(1)} мс` });
+      fetch('/api/tempo').then(r => r.json()).then(j => { if (j && j.bpm) { bpm = j.bpm; knob.setValue(eff()); } }).catch(() => {});
+      // Живое обновление при смене темпа (tap) — опрос, пока карточка в DOM.
+      const timer = setInterval(() => {
+        if (!knob.isConnected) { clearInterval(timer); return; }
+        fetch('/api/tempo').then(r => r.json()).then(j => { if (j && j.bpm) { bpm = j.bpm; knob.setValue(eff()); } }).catch(() => {});
+      }, 400);
+      grid.appendChild(knob);
+      return;
+    }
+
     // Единый кноп (makeKnob) — тот же вид и поведение, что во всех панелях.
     const knob = makeKnob({
       min, max, value: cur, log: !!log, label: name, size: KNOB_SIZE,

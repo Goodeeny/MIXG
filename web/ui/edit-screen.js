@@ -590,9 +590,9 @@ function cfgPane(item, kind, { onUpdate, busItems, onDelete, monoMode } = {}) {
     };
     const delayKnob = makeKnob({
       min: 0, max: 500, value: dMs, size: KNOB_SIZE, label: 'Delay',
-      step: 0.1, pixelsForFull: 1400,
+      step: 0.1, pixelsForFull: 1400, curve: 2.2,
       format: (x) => `${x.toFixed(1)} мс`,
-      hint: 'Задержка входа (шаг 0.1 мс; перетаскивание — плавно)',
+      hint: 'Задержка входа (шаг 0.1 мс; ниже — точнее, выше — быстрее)',
       onChange: (v) => { setDelayInfo(v); sendDelay(v); },
     });
     const delayWrap = el('div', 'cfg-delay');

@@ -38,15 +38,21 @@ export const el = (tag, cls, html) => {
    Возвращает DOM-элемент с методами getValue()/setValue(v)/setStep(s). */
 export function makeKnob({ min, max, value, label = '', unit = '', log = false,
                            size = KNOB_SIZE, onChange, hint = '', format = null,
-                           step: initStep = 0, pixelsForFull = 160 } = {}) {
+                           step: initStep = 0, pixelsForFull = 160, curve = 1 } = {}) {
   let v = Number.isFinite(value) ? value : min;
   let step = initStep || 0;
-  const toFrac = (x) => log
-    ? Math.log(Math.max(1e-6, x) / min) / Math.log(max / min)
-    : (x - min) / (max - min);
-  const fromFrac = (f) => log
-    ? min * Math.pow(max / min, f)
-    : min + f * (max - min);
+  // curve — нелинейность (pow): curve>1 — мелкий шаг у НИЗА (первые единицы
+  // на большем ходе), крупнее к верху. curve=1 — линейно. log — собственный лог.
+  const toFrac = (x) => {
+    if (log) return Math.log(Math.max(1e-6, x) / min) / Math.log(max / min);
+    const t = Math.max(0, Math.min(1, (x - min) / (max - min)));
+    return curve === 1 ? t : Math.pow(t, 1 / curve);
+  };
+  const fromFrac = (f) => {
+    if (log) return min * Math.pow(max / min, f);
+    const t = curve === 1 ? f : Math.pow(f, curve);
+    return min + t * (max - min);
+  };
 
   const root = el('div', 'nk');
   root.style.width = size + 'px';

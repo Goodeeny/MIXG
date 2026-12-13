@@ -469,6 +469,7 @@ async function refreshState() {
       peakDb: st.mono_master?.peak_db ?? -60,
       slots: st.mono_master?.slots || []
     };
+    session.outs = (st.outs || []).map((o, i) => ({ id: o.id ?? i, phys: o.phys ?? i }));
     session.ready = true;
     renderTopMeters();
     render();
@@ -781,6 +782,12 @@ async function renderRoutingScreen() {
         // ручного обновления.
         await refreshState(); render();
       }),
+      onAddOutput: guard(async () => {
+        let phys = 0;
+        try { const r = await api.routing(); phys = (r?.outs || []).length; } catch { /* ignore */ }
+        try { await api.outAdd(phys); } catch (e) { toast(e.message, true); }
+        await refreshState(); render();
+      }),
       onRefresh: guard(async () => { await refreshState(); render(); }),
     }
   });
@@ -844,6 +851,14 @@ async function renderSettingsScreen() {
     }),
     onOutputSet: guard(async (out, source, enabled) => {
       await api.outputSet(out, source, enabled); await refreshState(); render();
+    }),
+    onAddOutput: guard(async () => {
+      // Новый выход — на следующий свободный физканал (берём текущее число
+      // выходов из /api/routing: в /api/state списка outs нет).
+      let phys = 0;
+      try { const r = await api.routing(); phys = (r?.outs || []).length; } catch { /* ignore */ }
+      try { await api.outAdd(phys); } catch (e) { toast(e.message, true); }
+      await refreshState(); render();
     }),
     reload: () => { render(); },
     theme: {

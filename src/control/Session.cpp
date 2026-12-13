@@ -250,6 +250,23 @@ bool Session::openDevice(const TransportConfig& cfg, std::string& err) {
 
     const bool deviceOk = transport_->open(err);
 
+    // Физические выходы под каналы карты: если модель пустая (0 выходов),
+    // создаём outCount = число выходов устройства. БЕЗ автопатчинга (master
+    // пользователь роутит сам в ROUTING). Не трогаем, если выходы уже есть
+    // (сохранённая сессия/ручной патч) — иначе сбрасывали бы раскладку.
+    if (model_.outCount.load(std::memory_order_relaxed) == 0 && cfg.outCh > 0) {
+        int need = static_cast<int>(cfg.outCh);
+        if (need > kMaxOuts) need = kMaxOuts;
+        for (int o = 0; o < need; ++o) {
+            auto& out = model_.outs[static_cast<size_t>(o)];
+            out.physOutput.store(o, std::memory_order_relaxed);
+            out.active.store(1, std::memory_order_relaxed);
+            for (int e = 0; e < kMaxOutSrc; ++e) out.enabled[e].store(0, std::memory_order_relaxed);
+        }
+        model_.outCount.store(need, std::memory_order_relaxed);
+        model_.bumpRevision();
+    }
+
     // План собираем в любом случае: устройство может появиться позже.
     if (!recompileLocked(err)) {
         transport_->close();

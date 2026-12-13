@@ -67,6 +67,7 @@ function renderRoutingTab(ctx) {
     handlers: {
       onPatchInput: ctx.onPatchInput,
       onOutputSet: ctx.onOutputSet,
+      onAddOutput: ctx.onAddOutput,
       onRemoveChannel: () => {},
       onRefresh: ctx.reload,
     },

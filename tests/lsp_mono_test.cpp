@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <cstdint>
 #include <vector>
 using namespace mixg;
 
@@ -21,8 +22,13 @@ int main() {
     int fails = 0;
     for (auto& c : cases) {
         if (!c.desc) { printf("[%s] нет ядра (LSP выкл)\n", c.type); continue; }
-        alignas(16) unsigned char mem[4096]; std::memset(mem, 0, sizeof(mem));
-        void* st = mem; c.desc->init(st, 48000);
+        // State LSP-ядер БОЛЬШЕ 4096 байт (hist/curveIn/curveOut 512‑float), поэтому
+        // берём реальный размер state_bytes из дескриптора с выравниванием 16.
+        std::vector<unsigned char> mem(c.desc->state_bytes + 16);
+        void* st = reinterpret_cast<void*>(
+            (reinterpret_cast<uintptr_t>(mem.data()) + 15u) & ~uintptr_t(15u));
+        std::memset(st, 0, c.desc->state_bytes);
+        c.desc->init(st, 48000);
         std::vector<float> v(c.desc->n_params);
         for (int i = 0; i < c.desc->n_params; ++i) v[i] = c.desc->params[i].def;
         v[c.gainIdx] = c.gainDb;

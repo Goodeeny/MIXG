@@ -57,13 +57,15 @@ function renderCfg(ctx) {
 }
 
 /* ============================ ROUTING ============================ */
-// Переиспользуем общий экран патчинга (In | Out), бизнес-вкладку BUSES
-// скрываем — сабгруппы/посылы редактируются в CFG/SUBGROUP.
+// Запоминаем выбранную подвкладку IN/OUT между перерисовками (после патча
+// экран перерисовывается — не сбрасываем на IN).
+let routingSubTab = 'in';
 function renderRoutingTab(ctx) {
   return renderRouting({
     data: ctx.routing || {},
-    tab: 'in',
+    tab: routingSubTab,
     hideBuses: true,
+    onTab: (k) => { routingSubTab = k; },
     handlers: {
       onPatchInput: ctx.onPatchInput,
       onOutputSet: ctx.onOutputSet,

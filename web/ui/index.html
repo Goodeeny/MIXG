@@ -356,7 +356,7 @@ function renderSubtop() {
       const b = document.createElement('button');
       b.className = 'st-tab subtop-tab' + (id === settingsTab ? ' active' : '');
       b.textContent = label;
-      b.addEventListener('click', () => { settingsTab = id; render(); });
+      b.addEventListener('click', () => { settingsTab = id; renderSubtop(); render(); });
       sub.appendChild(b);
     }
     const back = document.createElement('button');

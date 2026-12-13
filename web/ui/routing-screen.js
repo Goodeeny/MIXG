@@ -67,7 +67,7 @@ function table(headRow, bodyRows) {
  * }
  * @param {string} opts.tab  'in'|'buses'|'out'
  */
-export function renderRouting({ data, handlers = {}, tab = 'in', hideBuses = false }) {
+export function renderRouting({ data, handlers = {}, tab = 'in', hideBuses = false, onTab = null }) {
   const root = el('div', 'routing-screen');
   const d = data || {};
   const chans = d.channels || [];
@@ -87,6 +87,7 @@ export function renderRouting({ data, handlers = {}, tab = 'in', hideBuses = fal
     b.addEventListener('click', () => {
       tabs.querySelectorAll('.patch-tab').forEach(x => x.classList.toggle('active', x.dataset.pt === k));
       Object.entries(panes).forEach(([pk, p]) => { p.style.display = pk === k ? 'block' : 'none'; });
+      if (onTab) onTab(k);
     });
     tabs.appendChild(b);
   });

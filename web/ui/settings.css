@@ -111,15 +111,29 @@
 
 /* ===== Встроенный экран SETTINGS (CFG/ROUTING/AUDIO/SCENE) ===== */
 .settings-screen { height:100%; overflow:auto; padding:14px 18px; box-sizing:border-box; }
+
+/* Вкладки SETTINGS в subtop — вид «закладок» (папки): верх скруглён,
+   низ сливается с линией subtop; активная вкладка «прикреплена» к содержимому. */
 .subtop-tab {
-  font:700 14px 'Segoe UI'; letter-spacing:.05em; text-transform:uppercase;
-  height:calc(var(--u)*1.9); padding:0 18px; border-radius:calc(var(--u)*0.35);
-  cursor:pointer; color:var(--dim); background:var(--panel2,#1a1e26);
-  border:1px solid var(--edge,#2a3442);
+  font:700 13px 'Segoe UI'; letter-spacing:.05em; text-transform:uppercase;
+  align-self:stretch; height:100%; padding:0 18px; margin:0;
+  cursor:pointer; color:var(--dim); background:transparent;
+  border:1px solid transparent; border-bottom:none;
+  border-radius:8px 8px 0 0; position:relative;
 }
-.subtop-tab:hover { color:var(--txt); }
-.subtop-tab.active { color:#04222e; background:linear-gradient(180deg,#4fc3f7,#0288d1); border-color:#81d4fa; }
-.subtop-back { margin-left:auto; color:#ffb0b0; border-color:#6e3438; }
+.subtop-tab:hover { color:var(--txt); background:var(--panel2,#1a1e26); }
+/* Активная: «прикреплена» — фон панели, боковые границы, перекрывает
+   нижнюю линию subtop (толщиной 2px, чтобы скрыть её под собой). */
+.subtop-tab.active {
+  color:var(--txt); background:var(--panel,#1c1e24);
+  border-color:var(--edge,#2a3442);
+}
+.subtop-tab.active::after {
+  content:''; position:absolute; left:0; right:0; bottom:-1px; height:2px;
+  background:var(--info,#4fc3f7); border-radius:2px 2px 0 0;
+}
+.subtop-back { margin-left:auto; color:#ffb0b0; border-color:transparent; background:transparent; }
+.subtop-back:hover { background:rgba(198,40,40,.15); }
 
 /* CFG: 4 колонки */
 .set-cfg { display:grid; grid-template-columns:repeat(4,1fr); gap:14px; align-items:start; }

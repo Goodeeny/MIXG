@@ -30,10 +30,10 @@
   /* Мастер-колонка и боковая панель видны ВО ВСЕХ режимах (требование UX):
      сетка всегда 3 колонки — лента(10) | мастер(1.5) | панель(1). */
   .mix-body{grid-row:3;min-height:0;display:grid;
-       grid-template-columns:10fr 1.5fr 1fr;gap:0}
-  /* Нижний ряд чипов — те же 3 колонки, что и mix-body, чтобы каждый чип
-     стоял РОВНО под своим стрипом: [лента чипов][MASTER-чип][пусто/панель]. */
-  .chip-rail{grid-row:4;display:grid;grid-template-columns:10fr 1.5fr 1fr;
+       grid-template-columns:10fr 1.5fr;gap:0}
+  /* Нижний ряд чипов — те же колонки, что и mix-body, чтобы каждый чип
+     стоял РОВНО под своим стрипом: [лента чипов][MASTER-чип]. */
+  .chip-rail{grid-row:4;display:grid;grid-template-columns:10fr 1.5fr;
        min-width:0;border-top:1px solid var(--edgeLo);background:var(--bg);z-index:8}
   /* лента чипов (синхронна с прокруткой стрипов) */
   .chip-rail .chip-lane{grid-column:1;min-width:0;overflow:hidden;position:relative;
@@ -52,13 +52,13 @@
   .chip-rail .chip-mastercell{grid-column:2;display:flex;align-items:flex-end;
        border-left:1px solid var(--edge);background:#111318;
        padding:calc(var(--u)*0.3) calc(var(--u)*0.23)}
-  .chip-rail .chip-panelcell{grid-column:3;background:#0f1115;border-left:1px solid var(--edgeLo)}
   /* Чип имени — как блок имени в стрипе (.ch-name), ширина = 6u (ширине стрипа). */
   .chip-rail .block.chip{position:relative;left:auto;top:auto;flex:0 0 auto;
        width:calc(var(--u)*6);height:calc(var(--u)*2.8);cursor:pointer;padding:0 calc(var(--u)*0.23)}
   .chip-rail .block.chip .ch-name{align-self:stretch}
   .chip-rail .block.chip.on{outline:2px solid var(--info,#4fc3f7);outline-offset:-2px}
-  .chip-rail .chip-mastercell .block.chip{width:100%;padding:0}
+  /* MASTER-чип — той же ширины, что и мастер-стрип (6u), не на всю колонку. */
+  .chip-rail .chip-mastercell .block.chip{width:calc(var(--u)*6);padding:0}
   .chip-rail .chip-add{align-self:center;margin-left:calc(var(--u)*0.4)}
   .brand{font:700 calc(var(--u)*0.9) 'Segoe UI';letter-spacing:.16em;color:var(--dim);margin-right:calc(var(--u)*0.6)}
   .modes{display:flex;gap:calc(var(--u)*0.24)}
@@ -103,8 +103,6 @@
   .strip-lane .deck{height:100%;overflow:hidden}
   .mix-master{grid-column:2;min-width:0;min-height:0;overflow-y:auto;overflow-x:hidden;
        border-left:1px solid var(--edge);background:#111318}
-  .mix-panel{grid-column:3;min-width:0;min-height:0;overflow:hidden;
-       border-left:1px solid var(--edgeLo);background:#0f1115}
   /* Полосы прокрутки скрыты: прокрутка — колесом/жестами (UI на всё окно). */
   .deck{scrollbar-width:none;overscroll-behavior:contain}
   .deck::-webkit-scrollbar{width:0;height:0}
@@ -195,7 +193,6 @@
 <div class="mix-body">
   <div class="strip-lane" id="lane"><div class="deck" id="deck"></div></div>
   <div class="mix-master" id="masterCol"></div>
-  <div class="mix-panel" id="sidePanel"></div>
 </div>
 <!-- Нижний общий ряд чипов-имён на всю ширину окна: слева — выбранный,
      середина — риббон остальных, справа — MASTER. Отдельно от стрипов. -->
@@ -1312,8 +1309,6 @@ function renderChipRail() {
   if (session.master) {
     masterCell.appendChild(mkChip(session.master, selKey === 'master:0', true));
   }
-  const panelCell = document.createElement('div');
-  panelCell.className = 'chip-panelcell';
 
   if (currentMode === 'edit') {
     // --- EDIT: [выбранный — закреплён слева, не скроллится]
@@ -1348,7 +1343,7 @@ function renderChipRail() {
       track.style.paddingLeft = 'calc(var(--u)*6 + var(--u)*0.4)';
     }
     lane.appendChild(track);
-    rail.append(lane, masterCell, panelCell);
+    rail.append(lane, masterCell);
     bindChipDrag(lane, track, null);
     return;
   }
@@ -1382,7 +1377,7 @@ function renderChipRail() {
     track.appendChild(zc);
   }
   lane.appendChild(track);
-  rail.append(lane, masterCell, panelCell);
+  rail.append(lane, masterCell);
   bindChipDrag(lane, track, 'deck');
 
   // Ширина чипа = реальной ширине стрипа (px), чтобы точно совпадать

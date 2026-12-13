@@ -1172,6 +1172,22 @@ function renderMasterRail(mixScreen) {
   const z = (mixScreen.zones || []).find(zz => zz.kind === 'master');
   const items = zoneItems('master');
   if (!z || !items.length) return;
+
+  // Делегированный двойной клик по мастер-колонке → открыть EDIT мастера.
+  // Надёжнее, чем dblclick на .strip: срабатывает на всём стрипе
+  // (фейдер/метр/кнопки), а не только на пустых участках.
+  if (!masterCol._dblBound) {
+    masterCol._dblBound = true;
+    masterCol.addEventListener('dblclick', (e) => {
+      if (currentMode === 'edit') return;      // уже в EDIT мастера
+      const mi = zoneItems('master')[0];
+      if (!mi) return;
+      // Панорама сама обрабатывает dblclick (сброс в центр) — не мешаем.
+      if (e.target.closest('.panner-cv, .panner-knob, .panner-fill, .pan-line, input')) return;
+      openEditFor('master', mi);
+    });
+  }
+
   const wrap = document.createElement('div');
   wrap.className = 'zone-wrap';
   const tpl = M.templateFor(mixScreen, 'master');
@@ -1257,6 +1273,13 @@ function renderChipRail() {
       }
       selectEntity(zone, item);
       render();
+    });
+    // Двойной клик по чипу — открыть EDIT этой сущности.
+    box.addEventListener('dblclick', (e) => {
+      e.preventDefault();
+      const k = kindOf(item);
+      const zone = (k === 'strip') ? 'channels' : (k === 'bus') ? 'subgroup' : k;
+      openEditFor(zone, item);
     });
     return box;
   };

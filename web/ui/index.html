@@ -1221,6 +1221,11 @@ function renderMasterRail(mixScreen) {
     stripEl.dataset.stripId = items[i]?.id ?? i;
     stripEl.dataset.zone = 'master';
   });
+  // Master занимает всю ширину колонки: renderZone ставит inline
+  // align-items:flex-start (нужно ленте), здесь перекрываем на stretch
+  // и width 100%, чтобы zone/zone-wrap/strip были одной ширины.
+  zoneEl.style.alignItems = 'stretch';
+  zoneEl.style.width = '100%';
   wrap.append(zoneEl);
   masterCol.appendChild(wrap);
 

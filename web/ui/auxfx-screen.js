@@ -106,14 +106,8 @@ function sendStrip(source, level, { onChange, meterValue }) {
   return s;
 }
 
-/* ---------- Окно AUX / FX ---------- */
-export function renderAuxFxScreen({
-  kind, busItems, sourceItems, activeBus, onSelectBus,
-  onAddBus, sendLevel, onSend, meterFor
-}) {
-  const root = el('div', 'auxfx-screen');
-
-  // ---- вкладки шин ----
+/* ---------- Вкладки шин (для subtop) ---------- */
+export function buildAuxTabs({ kind, busItems, activeBus, onSelectBus, onAddBus }) {
   const tabs = el('div', 'auxfx-tabs');
   if (!busItems.length) {
     tabs.appendChild(el('div', 'auxfx-empty',
@@ -128,7 +122,20 @@ export function renderAuxFxScreen({
   const add = el('button', 'auxfx-add', '+ ' + (kind === 'aux' ? 'AUX' : 'FX'));
   add.addEventListener('click', () => onAddBus?.());
   tabs.appendChild(add);
-  root.appendChild(tabs);
+  return tabs;
+}
+
+/* ---------- Окно AUX / FX ---------- */
+export function renderAuxFxScreen({
+  kind, busItems, sourceItems, activeBus, onSelectBus,
+  onAddBus, sendLevel, onSend, meterFor, showTabs = true
+}) {
+  const root = el('div', 'auxfx-screen');
+
+  // ---- вкладки шин (если не вынесены в subtop) ----
+  if (showTabs) {
+    root.appendChild(buildAuxTabs({ kind, busItems, activeBus, onSelectBus, onAddBus }));
+  }
 
   const bus = busItems[activeBus];
   if (!bus) return root;

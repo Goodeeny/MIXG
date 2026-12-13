@@ -276,7 +276,7 @@ import * as M from './layout-model.js';
 import { renderZone, meterClip } from './renderer.js';
 import { LayoutEditor, buildPropertyPanel } from './editor.js';
 import { renderEditScreen } from './edit-screen.js';
-import { renderAuxFxScreen } from './auxfx-screen.js';
+import { renderAuxFxScreen, buildAuxTabs } from './auxfx-screen.js';
 import { showPluginPicker } from './plugin-picker.js';
 import { showStartDialog } from './start-dialog.js';
 import { runBootScreen } from './boot-screen.js';
@@ -769,6 +769,7 @@ function render() {
 
   deck.innerHTML = '';
   deck.style.padding = '';
+  renderSubtop();   // очистить подшапку; SEND-режимы заполнят её вкладками
   // Мастер-колонка и боковая панель видны ВО ВСЕХ режимах (требование UX):
   // фон не очищаем; мастер перерисовывается в каждом режиме ниже.
   const screen = screenFor(currentMode);
@@ -1528,10 +1529,17 @@ function renderSideRail() {
     return b;
   };
 
-  // Заглушки: показываем тост-сообщение «позже».
+  // Заглушки для будущих панелей.
   const later = (name) => () => toast(`${name} — будет реализовано позже`);
-  rail.appendChild(mkBtn('SENDFX', '', later('SENDFX')));
-  rail.appendChild(mkBtn('SENDAUX', '', later('SENDAUX')));
+  // SENDFX/SENDAUX — открывают вью посылов (вкладки шин в subtop + стрипы посылов).
+  const sendView = (mode) => () => {
+    lastMode = currentMode;
+    currentMode = mode;
+    editor.screen = editorScreenFor('mix');
+    render();
+  };
+  rail.appendChild(mkBtn('SENDFX', currentMode === 'fx' ? 'on' : '', sendView('fx')));
+  rail.appendChild(mkBtn('SENDAUX', currentMode === 'aux' ? 'on' : '', sendView('aux')));
   rail.appendChild(mkBtn('MUTEGROUP', '', later('MUTEGROUP')));
   rail.appendChild(mkBtn('VIEWGROUP', '', later('VIEWGROUP')));
   const spacer = document.createElement('div');
@@ -1857,26 +1865,37 @@ function renderAuxFx(screen) {
   const targets = isAux ? session.auxes : session.fx;
   const active = isAux ? auxActive : fxActive;
 
+  const selectBus = i => { if (isAux) auxActive = i; else fxActive = i; render(); };
+  const addBus = async () => {
+    const n = targets.length + 1;
+    try {
+      if (isAux) await api.auxAdd(`AUX ${n}`);
+      else      await api.fxAdd(`FX ${n}`);
+      await refreshState();
+      if (isAux) auxActive = session.auxes.length - 1;
+      else       fxActive = session.fx.length - 1;
+      render();
+    } catch (e) { toast(e.message, true); }
+  };
+
+  // Вкладки шин — в subtop (SENDFX/SENDAUX view).
+  const sub = document.getElementById('subtop');
+  if (sub) {
+    sub.innerHTML = '';
+    sub.appendChild(buildAuxTabs({ kind: currentMode, busItems: targets,
+      activeBus: Math.min(active, Math.max(0, targets.length - 1)),
+      onSelectBus: selectBus, onAddBus: addBus }));
+  }
+
   const ed = renderAuxFxScreen({
     screen,
     kind: currentMode,
+    showTabs: false,      // вкладки уже в subtop
     busItems: targets,
     sourceItems: session.strips,
     activeBus: Math.min(active, Math.max(0, targets.length - 1)),
-    onSelectBus: i => { if (isAux) auxActive = i; else fxActive = i; render(); },
-
-    // Создание новой шины — только там, где действительно можно.
-    onAddBus: async () => {
-      const n = targets.length + 1;
-      try {
-        if (isAux) await api.auxAdd(`AUX ${n}`);
-        else      await api.fxAdd(`FX ${n}`);
-        await refreshState();
-        if (isAux) auxActive = session.auxes.length - 1;
-        else       fxActive = session.fx.length - 1;
-        render();
-      } catch (e) { toast(e.message, true); }
-    },
+    onSelectBus: selectBus,
+    onAddBus: addBus,
 
     // Чтение/запись посыла источника в выбранную шину.
     sendLevel: (src, bus) => {

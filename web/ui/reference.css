@@ -536,8 +536,9 @@ select.sel option{background:#22252d;color:var(--txt)}
 .auxfx-title{font:600 11px 'Segoe UI';letter-spacing:1.6px;color:var(--faint);text-transform:uppercase}
 .auxfx-target{font:700 16px 'Segoe UI';letter-spacing:1px}
 
-.send-grid{flex:0 0 auto;overflow:auto;padding:10px 20px 30px;
-  display:flex;gap:14px;align-items:flex-start;max-height:calc(100vh - 190px)}
+.send-grid{flex:1 1 auto;min-height:0;overflow:hidden;padding:10px 20px 0;
+  display:flex;gap:14px;align-items:stretch;scrollbar-width:none}
+.send-grid::-webkit-scrollbar{width:0;height:0}
 .send-strip{display:flex;flex-direction:column;align-items:center;gap:8px;
   padding:12px 8px;border-radius:10px;min-width:82px;height:420px;
   background:linear-gradient(180deg,#1e2128,#171a1f);border:1px solid var(--edge)}

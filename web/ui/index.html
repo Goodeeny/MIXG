@@ -1891,6 +1891,12 @@ function renderAuxFx(screen) {
     screen,
     kind: currentMode,
     showTabs: false,      // вкладки уже в subtop
+    // Высота стрипов по высоте доступной области ( как в MIX), чтобы не обрезались.
+    stripH: (() => {
+      const u = M.getU() || 16;
+      const H = deck.clientHeight || window.innerHeight * 0.6;
+      return Math.max(20, Math.floor((H - 8) / u) - 4);   // запас на имя/MUTE
+    })(),
     busItems: targets,
     sourceItems: session.strips,
     activeBus: Math.min(active, Math.max(0, targets.length - 1)),

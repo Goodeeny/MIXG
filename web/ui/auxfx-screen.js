@@ -21,13 +21,15 @@ const SEND_MIN = -60, SEND_MAX = 6;
 /* Шаблоны посыла:
    - стерео-шина: канальный шаблон целиком (панорама = ПАНОРАМА ПОСЫЛА);
    - моно-шина: без блока панорамы (панорама недоступна). */
-let _sendTplStereo = null, _sendTplMono = null;
-function sendTemplate(stereo) {
+let _sendTplStereo = null, _sendTplMono = null, _sendTplH = 0;
+function sendTemplate(stereo, hU) {
+  if (_sendTplH !== hU) { _sendTplStereo = null; _sendTplMono = null; _sendTplH = hU; }
   if (stereo && _sendTplStereo) return _sendTplStereo;
   if (!stereo && _sendTplMono) return _sendTplMono;
   let tpl = channelTemplate();
+  // Высота = высоте доступной области (как в MIX), чтобы стрип не обрезался.
+  if (hU && hU > 0) tpl = { ...tpl, h: hU };
   if (!stereo) {
-    // Убираем панораму и сдвигаем? Нет — просто фильтруем блок panner.
     tpl = { ...tpl, blocks: tpl.blocks.filter(b => b.kind !== 'panner') };
   }
   if (stereo) _sendTplStereo = tpl; else _sendTplMono = tpl;
@@ -141,7 +143,7 @@ export function buildAuxTabs({ kind, busItems, activeBus, onSelectBus, onAddBus 
 export function renderAuxFxScreen({
   screen, kind, busItems, sourceItems, activeBus, onSelectBus,
   onAddBus, sendLevel, sendPan, onSend, onSendPan, onSendToggle,
-  meterFor, meterForL, meterForR, showTabs = true
+  meterFor, meterForL, meterForR, stripH = 0, showTabs = true
 }) {
   const root = el('div', 'auxfx-screen');
 
@@ -166,7 +168,7 @@ export function renderAuxFxScreen({
   const grid = el('div', 'send-grid');
   // FX-шины всегда стерео; AUX может быть моно (тогда панорама недоступна).
   const busStereo = (kind === 'fx') ? true : !!bus.stereo;
-  const tpl = sendTemplate(busStereo);
+  const tpl = sendTemplate(busStereo, stripH);
   for (const src of sourceItems) {
     const level = sendLevel ? sendLevel(src, bus) : -200;
     const pan = sendPan ? (sendPan(src, bus) ?? 0) : 0;

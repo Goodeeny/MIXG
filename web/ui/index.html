@@ -1894,8 +1894,9 @@ function renderAuxFx(screen) {
     // Высота стрипов по высоте доступной области ( как в MIX), чтобы не обрезались.
     stripH: (() => {
       const u = M.getU() || 16;
-      const H = deck.clientHeight || window.innerHeight * 0.6;
-      return Math.max(20, Math.floor((H - 8) / u) - 4);   // запас на имя/MUTE
+      // Высота ЛЕНТЫ (как в MIX) — надёжнее, чем deck (он может быть ещё не разложен).
+      const H = document.getElementById('lane')?.clientHeight || deck.clientHeight || (window.innerHeight * 0.6);
+      return Math.max(24, Math.floor((H - 40) / u) - 3);   // запас на head/отступы
     })(),
     busItems: targets,
     sourceItems: session.strips,

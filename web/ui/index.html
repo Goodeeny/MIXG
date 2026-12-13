@@ -1510,6 +1510,12 @@ function slotCh(item) { return item && item.id != null ? item.id : 0; }
 function renderEdit(screen) {
   const items = EDIT_SOURCES();
   if (editIndex >= items.length) editIndex = 0;
+  // Если выделен мастер — форсим редактируемый индекс на мастера
+  // (надёжно при любом пути открытия EDIT), чтобы левый стрип был мастер.
+  if (selected && selected.kind === 'master') {
+    const mi = items.findIndex(it => it === session.master);
+    if (mi >= 0) editIndex = mi;
+  }
   // Шаблон полосы — из MIX-экрана: EDIT показывает ту же полосу, что MIX.
   const mixScreen = screenFor('mix');
   // Большой стрип должен отражать ЗОНУ выбранной сущности:

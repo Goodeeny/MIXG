@@ -42,7 +42,8 @@
   .chip-rail .chip-lane.ribbon-dragging{cursor:grabbing}
   .chip-rail .chip-lane.ribbon-dragging .chip{pointer-events:none}
   .chip-rail .chip-track{display:flex;align-items:flex-end;gap:0;width:max-content;
-       padding:0 calc(var(--u)*0.23);min-height:calc(var(--u)*2.8);position:relative}
+       padding:0;min-height:calc(var(--u)*2.8);position:relative}
+  .chip-rail .chip-zone{display:flex;align-items:flex-end;gap:0}
   .chip-rail .chip-mastercell{grid-column:2;display:flex;align-items:flex-end;
        border-left:1px solid var(--edge);background:#111318;
        padding:calc(var(--u)*0.3) calc(var(--u)*0.23)}
@@ -1285,52 +1286,48 @@ function renderChipRail() {
   const track = document.createElement('div');
   track.className = 'chip-track';
   track.style.position = 'relative';
+  // Чипы — в обычном flex-потоке: зона за зоной, как stage. Ширина чипа
+  // = ширине стрипа (6u), разрыв между зонами = gap stage (0.4u). Так каждый
+  // чип стоит ровно под своим стрипом без хрупких замеров.
+  const order = ['channels', 'subgroup', 'aux', 'fx'];
+  let first = true;
+  for (const zone of order) {
+    const list = zoneItems(zone);
+    if (!list.length) continue;
+    const zc = document.createElement('div');
+    zc.className = 'chip-zone';
+    if (!first) zc.style.marginLeft = 'calc(var(--u)*0.4)';
+    first = false;
+    for (const item of list) {
+      const chip = mkChip(item, selKey && keyOf(item) === selKey, false);
+      chip.style.width = 'calc(var(--u)*6)';
+      chip.style.padding = '0';
+      zc.appendChild(chip);
+    }
+    track.appendChild(zc);
+  }
   lane.appendChild(track);
   rail.append(lane, masterCell, panelCell);
   bindChipDrag(lane, track, 'deck');
 
-  // Раскладка: ставим чип на x/ширину его стрипа (1:1 с лентой).
-  const layout = () => {
-    const deckEl = document.getElementById('deck');
-    if (!deckEl) return;
-    const strips = deckEl.querySelectorAll('.stage .strip[data-zone]');
-    if (!strips.length) return;
-    const deckRect = deckEl.getBoundingClientRect();
-    const baseLeft = deckRect.left - deckEl.scrollLeft;
-    track.innerHTML = '';
-    let maxRight = 0;
-    strips.forEach(sEl => {
-      const zone = sEl.dataset.zone;
-      const id = Number(sEl.dataset.stripId);
-      if (zone === 'master') return;
-      const item = zoneItems(zone).find(it => (it.id ?? 0) === id);
-      if (!item) return;
-      const r = sEl.getBoundingClientRect();
-      if (r.width < 1) return;                 // ещё не разложено — повторим в rAF
-      const left = r.left - baseLeft;
-      const chip = mkChip(item, selKey && keyOf(item) === selKey, false);
-      chip.style.position = 'absolute';
-      chip.style.left = left + 'px';
-      chip.style.width = r.width + 'px';
-      chip.style.padding = '0';
-      track.appendChild(chip);
-      maxRight = Math.max(maxRight, left + r.width);
-    });
-    track.style.width = Math.max(0, maxRight) + 'px';
-    track.style.transform = `translateX(${-deckEl.scrollLeft}px)`;
-  };
+  // Ширина чипа = реальной ширине стрипа (px), чтобы точно совпадать
+  // с округлением fitStripWidths (устраняет накопление дрейфа по x).
+  const w0 = deck.querySelector('.stage .strip[data-zone]');
+  if (w0) {
+    const px = Math.round(w0.getBoundingClientRect().width);
+    if (px > 0) track.querySelectorAll('.chip').forEach(c => { c.style.width = px + 'px'; });
+  }
 
-  // Сразу + в rAF (на случай, если лента ещё не измерена в этот момент).
-  layout();
-  requestAnimationFrame(layout);
+  // Синхронизация: чип-лента едет вместе с прокруткой #deck.
+  const sync = () => {
+    const d = document.getElementById('deck');
+    if (d) track.style.transform = `translateX(${-d.scrollLeft}px)`;
+  };
+  sync();
   const deckEl = document.getElementById('deck');
   if (deckEl) {
     if (rail._onScroll) deckEl.removeEventListener('scroll', rail._onScroll);
-    rail._onScroll = () => {
-      const d = document.getElementById('deck');
-      const t = rail.querySelector('.chip-track');
-      if (d && t) t.style.transform = `translateX(${-d.scrollLeft}px)`;
-    };
+    rail._onScroll = sync;
     deckEl.addEventListener('scroll', rail._onScroll, { passive: true });
   }
 }

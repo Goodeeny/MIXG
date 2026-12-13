@@ -23,6 +23,9 @@ using json = nlohmann::json;
 namespace mixg::api {
 namespace {
 
+// Опережающее объявление (определение ниже): максимум каналов PCM.
+int probeMaxChannels(const std::string& name, bool playback);
+
 // Перечисление HW-устройств ALSA (только "hw:X,Y" — прямой доступ к карте,
 // без dmix/plug-слоёв: нам нужен эксклюзивный низколатентный путь).
 std::vector<json> listHwDevices() {
@@ -60,6 +63,12 @@ std::vector<json> listHwDevices() {
                     if (io == "Input")       dev["io"] = "in";
                     else if (io == "Output") dev["io"] = "out";
                     else                     dev["io"] = "both";
+                    // Число каналов устройства (из hw_params channels_max).
+                    // Устройство может быть любое — каналы задаёт карта.
+                    const int outCh = probeMaxChannels(n.c_str(), true);
+                    const int inCh  = probeMaxChannels(n.c_str(), false);
+                    if (outCh > 0) dev["out_ch"] = outCh;
+                    if (inCh  > 0) dev["in_ch"]  = inCh;
                     out.push_back(std::move(dev));
                 }
             }

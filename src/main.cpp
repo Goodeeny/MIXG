@@ -37,8 +37,8 @@ int main(int argc, char** argv) {
     std::string outDev = "default";
     int    port   = 8080;
     int    period = 64;
-    int    inCh   = 2;
-    int    outCh  = 2;
+    int    inCh   = 0;   // 0 = автоматически по устройству
+    int    outCh  = 0;   // 0 = автоматически по устройству
     int    periods = 0;           // 0 = дефолт транспорта (3)
     int    rtPrio  = -1;          // -1 = дефолт (80); 0 = без SCHED_FIFO
     std::string rtCpus, irqCpus;  // списки ядер "2,3" (пусто — не трогать)
@@ -59,8 +59,8 @@ int main(int argc, char** argv) {
         else if (a == "--port")   port   = std::stoi(next("8080"));
         else if (a == "--bind")   bind   = next("0.0.0.0");
         else if (a == "--period") period = std::stoi(next("64"));
-        else if (a == "--in-ch") inCh   = std::stoi(next("2"));
-        else if (a == "--out-ch") outCh = std::stoi(next("2"));
+        else if (a == "--in-ch") inCh   = std::stoi(next("0"));
+        else if (a == "--out-ch") outCh = std::stoi(next("0"));
         else if (a == "--periods") periods = std::stoi(next("3"));
         else if (a == "--rt-prio") rtPrio = std::stoi(next("80"));
         else if (a == "--transport") transport = next("pipewire");
@@ -72,8 +72,8 @@ int main(int argc, char** argv) {
                         "  --in <pcm>     ALSA capture device (default: default)\n"
                         "  --out <pcm>    ALSA playback device (default: default)\n"
                         "  --period <n>   frames per block (default: 64)\n"
-                        "  --in-ch <n>    input channels (default: 2, e.g. 4 for 4x4)\n"
-                        "  --out-ch <n>   output channels (default: 2)\n"
+                        "  --in-ch <n>    input channels (0 = auto from device)\n"
+                        "  --out-ch <n>   output channels (0 = auto from device)\n"
                         "  --periods <n>  buffer periods (default: 3)\n"
                         "  --rt-prio <n>  SCHED_FIFO priority, 0 = off (default: 80)\n"
                         "  --transport <t> audio transport: pipewire|alsa (default: pipewire)\n"

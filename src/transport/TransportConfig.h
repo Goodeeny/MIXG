@@ -17,8 +17,8 @@ struct TransportConfig {
     unsigned rate       = 48000;
     unsigned period     = 64;     // кадров на блок (для PipeWire — желаемый quantum)
     unsigned periods    = 3;      // периодов в буфере
-    int      inCh       = 18;
-    int      outCh      = 18;
+    int      inCh       = 0;   // 0 = авто по устройству (channels_max)
+    int      outCh      = 0;
 
     /// Имя узла в графе PipeWire (видно в pw-cli ls / helvum).
     std::string nodeName = "MIX.G";

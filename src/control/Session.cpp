@@ -13,8 +13,33 @@
 #include <chrono>
 #include <cstring>
 
+#if defined(MIXG_HAVE_ALSA)
+#include <alsa/asoundlib.h>
+#endif
+
 namespace mixg {
 namespace {
+
+// Максимум каналов PCM карты (capture/playback). -1 — недоступно.
+int probePcmChannels(const std::string& pcm, bool playback) {
+#if defined(MIXG_HAVE_ALSA)
+    if (pcm.empty()) return -1;
+    snd_pcm_t* pcmH = nullptr;
+    const auto stream = playback ? SND_PCM_STREAM_PLAYBACK : SND_PCM_STREAM_CAPTURE;
+    if (snd_pcm_open(&pcmH, pcm.c_str(), stream, SND_PCM_NONBLOCK) < 0) return -1;
+    int r = -1;
+    snd_pcm_hw_params_t* hwp = nullptr;
+    snd_pcm_hw_params_alloca(&hwp);
+    if (snd_pcm_hw_params_any(pcmH, hwp) >= 0) {
+        unsigned mc = 0;
+        if (snd_pcm_hw_params_get_channels_max(hwp, &mc) >= 0) r = static_cast<int>(mc);
+    }
+    snd_pcm_close(pcmH);
+    return r;
+#else
+    (void)pcm; (void)playback; return -1;
+#endif
+}
 
 constexpr int kDefaultStrips = 2;
 constexpr int kGraceBlocks   = 8;   // сколько блоков держать старый план
@@ -201,8 +226,13 @@ Session::~Session() {
     delete live_.exchange(nullptr, std::memory_order_acq_rel);
 }
 
-bool Session::openDevice(const TransportConfig& cfg, std::string& err) {
+bool Session::openDevice(const TransportConfig& cfgIn, std::string& err) {
     if (transport_) { transport_->stop(); transport_->close(); delete transport_; transport_ = nullptr; }
+    // Каналы задаёт карта: если inCh/outCh не заданы (<=0) — определяем по
+    // устройству (channels_max). Устройство может быть любое.
+    TransportConfig cfg = cfgIn;
+    if (cfg.inCh <= 0)  { const int c = probePcmChannels(cfg.pcmIn,  false); cfg.inCh  = c > 0 ? c : 2; }
+    if (cfg.outCh <= 0) { const int c = probePcmChannels(cfg.pcmOut, true);  cfg.outCh = c > 0 ? c : 2; }
     tcfg_ = cfg;
 
     model_.sampleRate = static_cast<int>(cfg.rate);

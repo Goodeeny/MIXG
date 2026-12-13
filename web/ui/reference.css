@@ -405,9 +405,10 @@ select.sel option{background:#22252d;color:var(--txt)}
    (размер задаёт сам .ch-name как в канальном стрипе). */
 .edit-ribbon .block.edit-block{
   position:relative;left:auto;top:auto;flex:0 0 auto;
-  width:calc(var(--u)*6);height:auto;cursor:pointer}
+  width:calc(var(--u)*6);height:calc(var(--u)*2.8);cursor:pointer}
 /* .ch-name в риббоне — ровно как в канальном стрипе: тот же класс задаёт
-   margin/height/шрифт/border/bg. Ничего не переопределяем. */
+   margin/height/шрифт/border/bg. Высота чипа = высоте блока имени в
+   шаблоне (2.8u): имя растягивается (stretch − margin), как в стрипе. */
 .edit-ribbon .block.edit-block.on{ outline:2px solid var(--info,#4fc3f7); outline-offset:-2px; }
 
 /* Плашка-подсказка параметра: внизу справа над лентой. Показывается при

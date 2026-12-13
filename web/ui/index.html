@@ -1053,6 +1053,19 @@ function selectEntity(kind, item) {
   document.querySelectorAll('.strip').forEach(e => {
     if (e.dataset.ref === ref) e.classList.add('selected');
   });
+  // Подсветить чип в нижнем ряду (MIX — .chip с data-ref, MASTER — master-cell).
+  document.querySelectorAll('.chip-rail .chip').forEach(e => e.classList.remove('on'));
+  document.querySelectorAll('.chip-rail .chip').forEach(e => {
+    if (e.dataset.ref === ref) e.classList.add('on');
+  });
+  // Мастер-чип: у него может не быть data-ref (нет id) — выделяем по колонке.
+  if (kind === 'master') {
+    const mc = document.querySelector('.chip-rail .chip-mastercell .chip');
+    if (mc) mc.classList.add('on');
+  } else {
+    const mc = document.querySelector('.chip-rail .chip-mastercell .chip');
+    if (mc) mc.classList.remove('on');
+  }
 }
 
 /** Индекс выбранной сущности в плоском списке EDIT, иначе -1.
@@ -1068,9 +1081,13 @@ function selectedEditIndex() {
   return items.findIndex(it => kindOf(it) === want && it.id === selected.id);
 }
 
-/** Двойной клик по полосе в MIX — открыть её в EDIT. */
+/** Двойной клик по полосе/чипу — открыть её в EDIT (в т.ч. мастера). */
 function openEditFor(kind, item) {
   selectEntity(kind, item);
+  // Явно выставить редактируемый индекс (в т.ч. при переходе внутри EDIT:
+  // render() сам его не пересчитывает, если режим уже был edit).
+  const si = selectedEditIndex();
+  if (si >= 0) editIndex = si;
   lastMode = currentMode;
   currentMode = 'edit';
   editor.screen = editorScreenFor('edit');

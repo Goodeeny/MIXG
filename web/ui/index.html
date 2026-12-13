@@ -1301,10 +1301,15 @@ function renderChipRail() {
     return box;
   };
 
-  // MASTER-чип — всегда в своей фиксированной колонке.
+  // MASTER-чип — в фиксированной колонке. В EDIT, если выбран сам мастер,
+  // его показываем в закреплённом слоте слева (без дубля справа).
+  const actIsMaster = currentMode === 'edit'
+    && EDIT_SOURCES()[editIndex] === session.master;
   const masterCell = document.createElement('div');
   masterCell.className = 'chip-mastercell';
-  if (session.master) masterCell.appendChild(mkChip(session.master, selKey === 'master:0', true));
+  if (session.master && !actIsMaster) {
+    masterCell.appendChild(mkChip(session.master, selKey === 'master:0', true));
+  }
   const panelCell = document.createElement('div');
   panelCell.className = 'chip-panelcell';
 
@@ -1316,11 +1321,11 @@ function renderChipRail() {
     const items = EDIT_SOURCES();
     const act = items[editIndex];
 
-    // Закреплённый чип выбранного — поверх слева, не скроллится.
-    if (act && act !== session.master) {
+    // Закреплённый чип выбранного (включая MASTER) — слева, не скроллится.
+    if (act) {
       const sel = document.createElement('div');
       sel.className = 'chip-sel';
-      sel.appendChild(mkChip(act, true, false));
+      sel.appendChild(mkChip(act, true, act === session.master));
       lane.appendChild(sel);
     }
 

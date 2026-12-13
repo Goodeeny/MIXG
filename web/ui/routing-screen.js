@@ -234,16 +234,11 @@ export function renderRouting({ data, handlers = {}, tab = 'in', hideBuses = fal
       handlers.onRefresh?.();
     });
     bar.append(p11, el('span', 'patch-hint', `${outs.length} вых. × источники`));
-    // Добавить физический выход (модель стартует пустой; выходы — по числу
-    // физканалов, но можно добавить вручную).
-    const addOut = el('button', 'patch-add', '+ Выход');
-    addOut.addEventListener('click', () => handlers.onAddOutput?.());
-    bar.append(addOut);
     outPane.appendChild(bar);
 
     if (!outs.length) {
       outPane.appendChild(el('div', 'patch-empty',
-        'Нет выходов — нажмите «+ Выход» (или перезапустите движок с картой).'));
+        'Нет выходов — карта не открыта или нет каналов выхода.'));
     } else {
       const hr = el('tr');
       hr.appendChild(el('th', 'rowlbl', 'SRC \\ OUT'));

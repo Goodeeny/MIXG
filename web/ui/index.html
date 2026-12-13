@@ -350,6 +350,7 @@ function renderSubtop() {
   const sub = document.getElementById('subtop');
   if (!sub) return;
   sub.innerHTML = '';
+  sub.style.display = '';
   if (settingsVisible) {
     const tabs = [['cfg', 'CFG'], ['routing', 'ROUTING'], ['audio', 'AUDIO'], ['scene', 'SCENE'], ['theme', 'THEME']];
     for (const [id, label] of tabs) {
@@ -366,20 +367,9 @@ function renderSubtop() {
     sub.appendChild(back);
     return;
   }
-  const mk = (label, fn, title) => {
-    const b = document.createElement('button');
-    b.className = 'subtop-add';
-    b.textContent = label;
-    if (title) b.title = title;
-    b.addEventListener('click', fn);
-    return b;
-  };
-  sub.append(
-    mk('+CHANNEL', guard(async () => { await addEntity('channels'); await refreshState(); render(); })),
-    mk('+SUBGROUP', guard(async () => { await api.busAdd(`BUS ${session.buses.length + 1}`); await refreshState(); render(); })),
-    mk('+FX', guard(async () => { await api.fxAdd(`FX ${session.fx.length + 1}`); await refreshState(); render(); })),
-    mk('+AUX', guard(async () => { await api.auxAdd(`AUX ${session.auxes.length + 1}`); await refreshState(); render(); })),
-  );
+  // В обычных режимах добавление каналов/шин/FX/AUX — в SETTINGS → CFG.
+  // Subtop оставляем пустым (он используется вкладками SETTINGS).
+  sub.style.display = 'none';
 }
 
 function toggleSettings(on) {

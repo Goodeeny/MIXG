@@ -91,9 +91,11 @@
     color:#2a0505}
 
   .deck{flex:1;min-height:0;overflow:auto;padding:0;display:block}
-  /* Мастер: колонка на всю высоту; высоту задаёт стрип (rows*u). */
+  /* Мастер: колонка на всю высоту; zone-wrap/zone/strip — одной ширины
+     (на всю колонку мастера). */
   .mix-master{overflow:hidden}
-  .mix-master .zone-wrap{display:flex;flex-direction:column;align-items:flex-start}
+  .mix-master .zone-wrap{display:flex;flex-direction:column;align-items:stretch;width:100%}
+  .mix-master .zone{display:flex;width:100%}
   .mix-master .strip{width:100%;}
   /* Лента стрипов: клип по краю, свайп влево/вправо (мышь/палец). */
   .strip-lane{grid-column:1;min-width:0;min-height:0;overflow:hidden;

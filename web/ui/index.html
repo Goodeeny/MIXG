@@ -344,13 +344,13 @@ for (const [v, label, icon, title] of VIEWS) {
   modesEl.appendChild(sb);
 }
 
-// Подшапка (subtop). В обычных режимах кнопки создания убраны (они в
-// SETTINGS → CFG); SETTINGS теперь — модальное окно. Subtop скрыт.
+// Подшапка (subtop). Кнопки создания убраны (они в SETTINGS → CFG), но
+// сама полоса ОСТАЁТСЯ видимой — пригодится позже (вкладки/действия).
 function renderSubtop() {
   const sub = document.getElementById('subtop');
   if (!sub) return;
   sub.innerHTML = '';
-  sub.style.display = 'none';
+  sub.style.display = '';
 }
 
 function toggleSettings(on) {

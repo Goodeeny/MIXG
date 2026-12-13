@@ -920,6 +920,17 @@ export function renderEditScreen({
     strip.appendChild(add);
   }
   center.appendChild(strip);
+  // Автопрокрутка ленты к выбранному чипу (после рендера, когда есть размеры).
+  // Иначе активный (выделенный) чип может быть за пределами видимой части.
+  requestAnimationFrame(() => {
+    const on = strip.querySelector('.edit-block.on');
+    if (!on) return;
+    const sr = strip.getBoundingClientRect();
+    const cr = on.getBoundingClientRect();
+    if (cr.left < sr.left || cr.right > sr.right) {
+      strip.scrollLeft += (cr.left - sr.left) - (sr.width - cr.width) / 2;
+    }
+  });
 
   // ---- плашка-подсказка параметра (внизу справа над лентой) ----
   // Кноб при наведении/перетаскивании шлёт глобальное событие 'mixg-hint';

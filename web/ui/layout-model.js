@@ -28,7 +28,7 @@
 /* Версия КОДОВЫХ шаблонов. Повышайте при изменении геометрии шаблонов
    (channel/subgroup/aux/fx/master): сохранённые сессии со старой версией
    получат новые шаблоны из кода, а пользовательские зоны/правки сохранятся. */
-export const TEMPLATES_REV = 19;
+export const TEMPLATES_REV = 20;
 export const BLOCK_KINDS = {
   knob:   { label: 'Кноб',      component: 'knob',   minW: 2, minH: 4 },
   fader:  { label: 'Фейдер',    component: 'fader',  minW: 2, minH: 8 },
@@ -449,7 +449,7 @@ export function auxTemplate() {
   return makeStripTemplate(out, { w: 6, h: STRIP_ROWS });
 }
 
-/** Шаблон FX — моно-метр, SOLO центр. */
+/** Шаблон FX — стерео-метр (L/R), SOLO центр. */
 export function fxTemplate() {
   const out = [
     makeBlock('panner', { x: 0, y: 0, w: 6, h: 4.8,
@@ -457,9 +457,11 @@ export function fxTemplate() {
     makeBlock('button', { x: 1.3, y: 4.8, w: 3.6, h: 1.5,
       props: { text: 'SOLO', style: 'solo' }, bind: { target: 'fx', param: 'solo' } }),
     makeBlock('led', { x: 1.1, y: 7.6, w: 2.6, h: 0.9, bind: { target: 'fx', param: 'clip' } }),
-    makeBlock('meter', { x: 1.5, y: 8.8, w: 0.34, h: 20, props: { fill: true, body: true },
+    makeBlock('meter', { x: 1.2, y: 8.8, w: 0.34, h: 20, props: { fill: true, chan: 'L', body: true },
                          bind: { target: 'fx', param: 'meter' } }),
-    makeBlock('scale', { x: 1.95, y: 8.8, w: 1.05, h: 20, props: { body: true } }),
+    makeBlock('meter', { x: 1.75, y: 8.8, w: 0.34, h: 20, props: { fill: true, chan: 'R', body: true },
+                         bind: { target: 'fx', param: 'meter' } }),
+    makeBlock('scale', { x: 2.15, y: 8.8, w: 0.85, h: 20, props: { body: true } }),
     makeBlock('fader', { x: 3.0, y: 8.8, w: 2.6, h: 20, props: { body: true },
                          bind: { target: 'fx', param: 'faderDb' } }),
     makeBlock('button', { x: 1.24, y: 0, w: 3.62, h: 1.6, offset: 2.8, anchor: 'bottom',

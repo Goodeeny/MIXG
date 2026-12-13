@@ -1902,6 +1902,10 @@ function renderAuxFx(screen) {
       const dest = bus.sendBase;
       return (src.sends || []).find(s => s.dest === dest)?.level_db ?? -200;
     },
+    sendPan: (src, bus) => {
+      const dest = bus.sendBase;
+      return (src.sends || []).find(s => s.dest === dest)?.pan ?? 0;
+    },
     onSend: async (src, bus, level) => {
       try {
         const body = isAux
@@ -1910,7 +1914,25 @@ function renderAuxFx(screen) {
         await api.route(body);
       } catch (e) { toast(e.message, true); }
     },
-    meterFor: src => meterOf(src)
+    // Панорама ПОСЫЛА (свой sendPan, не зависит от pan канала).
+    // /api/route затирает level_db, если его нет → передаём текущий уровень.
+    onSendPan: async (src, bus, pan) => {
+      const dest = bus.sendBase;
+      const cur = (src.sends || []).find(s => s.dest === dest)?.level_db ?? -200;
+      try {
+        const body = isAux
+          ? { strip: src.id, aux: bus.id, level_db: cur, pre: true, send_pan: pan }
+          : { strip: src.id, fx:  bus.id, level_db: cur, send_pan: pan };
+        await api.route(body);
+        const s = (src.sends || []).find(x => x.dest === dest);
+        if (s) s.pan = pan;
+      } catch (e) { toast(e.message, true); }
+    },
+    // MUTE/SOLO канала из окна посылов.
+    onSendToggle: (src, p, on) => sendParam(src, 'channels', p, on ? 1 : 0),
+    meterFor: src => meterOf(src),
+    meterForL: src => meterOf(src, 'L'),
+    meterForR: src => meterOf(src, 'R')
   });
   deck.appendChild(ed);
   deck.style.padding = '0';

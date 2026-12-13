@@ -7,7 +7,7 @@
    ========================================================================== */
 
 import { renderStrip } from './renderer.js';
-import { makeStripTemplate, makeBlock } from './layout-model.js';
+import { channelTemplate } from './layout-model.js';
 
 const el = (tag, cls, html) => {
   const e = document.createElement(tag);
@@ -18,20 +18,20 @@ const el = (tag, cls, html) => {
 
 const SEND_MIN = -60, SEND_MAX = 6;
 
-/* Шаблон посыла = как канальный стрип, но без панорамы/SOLO/MUTE:
-   имя (низ), метр, шкала, фейдер = уровень посыла. */
-let _sendTpl = null;
-function sendTemplate() {
-  if (_sendTpl) return _sendTpl;
-  _sendTpl = makeStripTemplate([
-    makeBlock('meter', { x: 0, y: 0, w: 1.2, h: 20, props: { fill: true, body: true },
-                         bind: { target: 'send', param: 'meter' } }),
-    makeBlock('scale', { x: 1.2, y: 0, w: 1.1, h: 20, props: { body: true } }),
-    makeBlock('fader', { x: 2.2, y: 0, w: 2.4, h: 20, props: { body: true },
-                         bind: { target: 'send', param: 'faderDb' } }),
-    makeBlock('name', { x: 0, y: 0, w: 6, h: 2.8, offset: 0, anchor: 'bottom' }),
-  ], { w: 6, h: 22 });
-  return _sendTpl;
+/* Шаблоны посыла:
+   - стерео-шина: канальный шаблон целиком (панорама = ПАНОРАМА ПОСЫЛА);
+   - моно-шина: без блока панорамы (панорама недоступна). */
+let _sendTplStereo = null, _sendTplMono = null;
+function sendTemplate(stereo) {
+  if (stereo && _sendTplStereo) return _sendTplStereo;
+  if (!stereo && _sendTplMono) return _sendTplMono;
+  let tpl = channelTemplate();
+  if (!stereo) {
+    // Убираем панораму и сдвигаем? Нет — просто фильтруем блок panner.
+    tpl = { ...tpl, blocks: tpl.blocks.filter(b => b.kind !== 'panner') };
+  }
+  if (stereo) _sendTplStereo = tpl; else _sendTplMono = tpl;
+  return tpl;
 }
 
 /* ---------- Один фейдер посыла ---------- */
@@ -140,7 +140,8 @@ export function buildAuxTabs({ kind, busItems, activeBus, onSelectBus, onAddBus 
 /* ---------- Окно AUX / FX ---------- */
 export function renderAuxFxScreen({
   screen, kind, busItems, sourceItems, activeBus, onSelectBus,
-  onAddBus, sendLevel, onSend, meterFor, showTabs = true
+  onAddBus, sendLevel, sendPan, onSend, onSendPan, onSendToggle,
+  meterFor, meterForL, meterForR, showTabs = true
 }) {
   const root = el('div', 'auxfx-screen');
 
@@ -163,19 +164,29 @@ export function renderAuxFxScreen({
 
   // ---- сетка стрипов посылов (как канальные стрипы MIX) ----
   const grid = el('div', 'send-grid');
-  const tpl = sendTemplate();
+  // FX-шины всегда стерео; AUX может быть моно (тогда панорама недоступна).
+  const busStereo = (kind === 'fx') ? true : !!bus.stereo;
+  const tpl = sendTemplate(busStereo);
   for (const src of sourceItems) {
     const level = sendLevel ? sendLevel(src, bus) : -200;
-    // ctx полосы-посыла: значение фейдера = уровень посыла; метр = вход канала.
+    const pan = sendPan ? (sendPan(src, bus) ?? 0) : 0;
+    // ctx полосы-посыла: фейдер = уровень посыла, панорама = ПАНОРАМА ПОСЫЛА
+    // (свой sendPan, не зависит от pan канала); mute/solo — канала; метры — канала.
     const ctx = {
       scope: 'template', zone: 'send', item: src, color: src.color,
       title: () => src.name,
       titleColor: () => src.color,
-      value: (p) => (p === 'faderDb' ? (level <= SEND_MIN ? SEND_MIN : level) : 0),
-      set: (p, v) => { if (p === 'faderDb') onSend?.(src, bus, v); },
-      state: () => false,
-      toggle: () => {},
-      level: () => meterFor?.(src) ?? 0,
+      value: (p) => p === 'pan' ? pan
+                  : p === 'faderDb' ? (level <= SEND_MIN ? SEND_MIN : level) : 0,
+      set: (p, v) => {
+        if (p === 'faderDb') onSend?.(src, bus, v);
+        else if (p === 'pan') onSendPan?.(src, bus, v);
+      },
+      state: (p) => (p === 'mute' ? !!src.mute : p === 'solo' ? !!src.solo : false),
+      toggle: (p, on) => onSendToggle?.(src, p, on),
+      level: ()=> meterFor?.(src) ?? 0,
+      levelL: () => meterForL?.(src) ?? (meterFor?.(src) ?? 0),
+      levelR: () => meterForR?.(src) ?? (meterFor?.(src) ?? 0),
     };
     grid.appendChild(renderStrip(screen, tpl, ctx));
   }

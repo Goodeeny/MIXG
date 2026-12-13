@@ -301,11 +301,12 @@ function renderFader(b, value, onChange, ctx, param) {
 
   const layout = () => {
     const H = f.clientHeight || 200, W = f.clientWidth || 100, pad = 10;
-    // Круглая ручка — КВАДРАТ, вписан по МИНИМАЛЬНОЙ стороне блока
-    // (высота и ширина), чтобы не искажаться в эллипс при ресайзе.
+    // Круглая ручка: размер по ВЫСОТЕ блока (одинаков у каналов/шин/мастера),
+    // без привязки к ширине колонки фейдера — иначе у мастера (узкая колонка)
+    // кап меньше, чем у каналов.
     const capH = plate
       ? Math.max(20, Math.min(56, H * 0.11))
-      : Math.max(22, Math.min(64, H * 0.22, W * 0.95));
+      : Math.max(22, Math.min(64, H * 0.22));
     const usable = H - 2 * pad;
     const pos = faderDbToPos(v);
     const frac = 1 - pos;           // 0 сверху (макс) … 1 снизу (тишина)

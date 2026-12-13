@@ -1100,6 +1100,24 @@ function renderMix(screen) {
   // Применить ширину стрипов (1/12 окна) после рендера.
   fitStripWidths();
   bindEditorDom();
+  // Фокус на активном канале/шине/FX/AUX: прокрутить ленту к выделенному
+  // стрипу (после прихода из EDIT deck прокручивается в начало).
+  scrollSelectedIntoView();
+}
+
+/** Прокрутить ленту deck так, чтобы выделенная полоса была видна. */
+function scrollSelectedIntoView() {
+  requestAnimationFrame(() => {
+    const sel = deck.querySelector('.strip.selected');
+    if (!sel) return;
+    const dr = deck.getBoundingClientRect();
+    const sr = sel.getBoundingClientRect();
+    // Если полоса целиком/частично вне видимой области — центрируем её.
+    if (sr.left < dr.left + 4 || sr.right > dr.right - 4) {
+      const delta = (sr.left - dr.left) - (dr.width - sr.width) / 2;
+      deck.scrollTo({ left: deck.scrollLeft + delta, behavior: 'smooth' });
+    }
+  });
 }
 
 /* Мастер-рейл (правый столбец): мастер-стрип + мини-бары M/I (LUFS).

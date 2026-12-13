@@ -649,6 +649,7 @@ export function renderEditScreen({
   const makeCtx = (it, zk) => ({
     scope: 'template',
     zone: zk,
+    item: it,
     color: it.color,
     title: () => it.name,
     titleColor: () => it.color,

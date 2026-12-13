@@ -29,6 +29,33 @@ function resolveCssColor(el, prop = '--fc') {
   return v || getComputedStyle(document.documentElement).getPropertyValue('--a1').trim() || '#3ddc84';
 }
 
+/* ---------- Синхронизация одинаковых контролов одного параметра ----------
+   Один объект (напр. мастер) может быть нарисован ДВУМЯ полосами
+   (левая в EDIT и правая master-рейл). Правка фейдера/панорамы в одной
+   должна сразу отражаться в другой. Реестр живёт НА ОБЪЕКТЕ (item), т.к.
+   обе полосы ссылаются на один и тот же session.master.
+   setter(v) — только обновляет ВИД (без onChange), чтобы не было рекурсии. */
+function ctrlReg(item, param, setter) {
+  if (!item) return () => {};
+  let m = item.__ctrl;
+  if (!m) { m = Object.create(null); try { Object.defineProperty(item, '__ctrl', { value: m, enumerable: false }); } catch { item.__ctrl = m; } }
+  let set = m[param];
+  if (!set) { set = new Set(); m[param] = set; }
+  set.add(setter);
+  return () => { set.delete(setter); };
+}
+function ctrlBroadcast(item, param, value, except) {
+  const m = item && item.__ctrl;
+  const set = m && m[param];
+  if (!set) return;
+  for (const fn of [...set]) {
+    if (fn === except) continue;
+    // Мёртвые замыкания (DOM удалён при перерисовке) — вычищаем.
+    if (fn.__dead && fn.__dead()) { set.delete(fn); continue; }
+    try { fn(value); } catch { set.delete(fn); }
+  }
+}
+
 /* ---------- Fader law (из Ardour: pbd/control_math.h) ------------------
    Линейная связка position↔dB «уводит в тишину срзу»: почти весь ход
    приходится на −60..−20 dB. Ardour использует IEC-подобную кривую:
@@ -233,7 +260,7 @@ function attachCapGlow(cap, cv) {
   try { ro.observe(cap); } catch (e) { /* ignore */ }
 }
 
-function renderFader(b, value, onChange) {
+function renderFader(b, value, onChange, ctx, param) {
   const f = el('div', 'fader-fill-wrap');
   const neutral = !!b.props?.neutral;
   const plate = !!b.props?.plate;   // широкая прямоугольная ручка (референс)
@@ -317,8 +344,19 @@ function renderFader(b, value, onChange) {
     v = faderPosToDb(1 - frac);
     if (!isFinite(v)) v = min;
     layout();
+    // Синхронно двигаем такой же фейдер того же параметра (напр. правый
+    // мастер-рейл, когда правим левый в EDIT) — без onChange у соседа.
+    ctrlBroadcast(ctx && ctx.item, param, v, applyExternal);
     if (onChange) onChange(v);
   };
+  // Внешнее обновление (правит СОСЕДНИЙ фейдер того же параметра):
+  // только перерисовать вид, без onChange (иначе рекурсия).
+  const applyExternal = (nv) => {
+    if (nv === undefined || nv === null || !isFinite(nv)) return;
+    v = nv; layout();
+  };
+  applyExternal.__dead = () => !f.isConnected;
+  ctrlReg(ctx && ctx.item, param, applyExternal);
   const onUp = (e) => {
     if (!drag) return;
     drag = null;
@@ -539,9 +577,9 @@ function renderSlider(b, onChange) {
   return s;
 }
 
-function renderPanner(b, value, onChange) {
+function renderPanner(b, value, onChange, ctx, param) {
   // Панорама-ЛИНИЯ: тонкий горизонтальный слайдер (0 в центре), без кноба.
-  if (b.props?.line) return renderPanLine(b, value, onChange);
+  if (b.props?.line) return renderPanLine(b, value, onChange, ctx, param);
   const wrap = el('div', 'panner-fill panner-col');
   const cv = el('div', 'panner-cv kb-hybrid');
   // SVG-корпус (снизу, статика) + canvas (сверху, дуга/указатель/свечение).
@@ -592,10 +630,18 @@ function renderPanner(b, value, onChange) {
   document.addEventListener('mixg-theme', onTheme);
 
   let drag = null;
+  // Внешнее обновление (правит СОСЕДНИЙ паннер того же параметра).
+  const applyExternal = (nv) => {
+    if (nv === undefined || nv === null || !isFinite(nv)) return;
+    pan = clamp(nv, -1, 1); draw();
+  };
+  applyExternal.__dead = () => !wrap.isConnected;
+  ctrlReg(ctx && ctx.item, param, applyExternal);
   const onMove = (e) => {
     if (!drag || (drag.id !== undefined && e.pointerId !== undefined && e.pointerId !== drag.id)) return;
     pan = clamp(drag.v + (drag.y - e.clientY) / 70, -1, 1);
     draw();
+    ctrlBroadcast(ctx && ctx.item, param, pan, applyExternal);
     if (onChange) onChange(pan);
   };
   const onUp = () => {
@@ -619,12 +665,13 @@ function renderPanner(b, value, onChange) {
     e.stopPropagation();   // не даём двойному клику дойти до стрипа (иначе открывался EDIT)
     pan = 0;
     draw();
+    ctrlBroadcast(ctx && ctx.item, param, 0, applyExternal);
     if (onChange) onChange(0);
   });
   return wrap;
 }
 
-function renderPanLine(b, value, onChange) {
+function renderPanLine(b, value, onChange, ctx, param) {
   const w = el('div', 'pan-line');
   const trk = el('div', 'pan-line-trk');
   const fill = el('div', 'pan-line-fill');
@@ -645,9 +692,17 @@ function renderPanLine(b, value, onChange) {
     return clamp((cx - r.left) / r.width * 2 - 1, -1, 1);
   };
   let drag = null;
+  const applyExternal = (nv) => {
+    if (nv === undefined || nv === null || !isFinite(nv)) return;
+    pan = clamp(nv, -1, 1); layout();
+  };
+  applyExternal.__dead = () => !w.isConnected;
+  ctrlReg(ctx && ctx.item, param, applyExternal);
   const onMove = (e) => {
     if (!drag || (drag.id !== undefined && e.pointerId !== undefined && e.pointerId !== drag.id)) return;
-    pan = fromX(e.clientX); layout(); if (onChange) onChange(pan);
+    pan = fromX(e.clientX); layout();
+    ctrlBroadcast(ctx && ctx.item, param, pan, applyExternal);
+    if (onChange) onChange(pan);
   };
   const onUp = () => {
     if (!drag) return; drag = null;
@@ -659,12 +714,15 @@ function renderPanLine(b, value, onChange) {
     if (e.button !== 0 && e.button !== undefined) return;
     e.preventDefault();
     drag = { id: e.pointerId };
-    pan = fromX(e.clientX); layout(); if (onChange) onChange(pan);
+    pan = fromX(e.clientX); layout();
+    ctrlBroadcast(ctx && ctx.item, param, pan, applyExternal);
+    if (onChange) onChange(pan);
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onUp);
   });
-  w.addEventListener('dblclick', (e) => { e.stopPropagation(); pan = 0; layout(); if (onChange) onChange(0); });
+  w.addEventListener('dblclick', (e) => { e.stopPropagation(); pan = 0; layout();
+    ctrlBroadcast(ctx && ctx.item, param, 0, applyExternal); if (onChange) onChange(0); });
   return w;
 }
 
@@ -696,7 +754,7 @@ export function renderBlock(screen, b, ctx) {
   let inner;
   switch (b.kind) {
     case 'knob':    inner = renderKnob(screen, b, ctx.value?.(p), v => ctx.set?.(p, v)); break;
-    case 'fader':   inner = renderFader(b, ctx.value?.(p), v => ctx.set?.(p, v)); break;
+    case 'fader':   inner = renderFader(b, ctx.value?.(p), v => ctx.set?.(p, v), ctx, p); break;
     case 'meter':
       // Передаём саму функцию: renderMeter сам тянет значение в кадре.
       // Блок с props.chan='L'|'R' — канал стерео-метра (шины/мастер всегда
@@ -720,7 +778,7 @@ export function renderBlock(screen, b, ctx) {
     case 'led':     inner = renderLed(ctx); break;
     case 'label':   inner = renderLabel(b); break;
     case 'slider':  inner = renderSlider(b, v => ctx.set?.(p, v)); break;
-    case 'panner':  inner = renderPanner(b, ctx.value?.(p), v => ctx.set?.(p, v)); break;
+    case 'panner':  inner = renderPanner(b, ctx.value?.(p), v => ctx.set?.(p, v), ctx, p); break;
     case 'name':    inner = renderName(b, ctx.title?.(), ctx.titleColor?.() || b.color); break;
     case 'tabs':    inner = el('div', 'tabs-inline'); break;
     case 'panel':   inner = renderPanel(b); break;

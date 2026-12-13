@@ -1480,7 +1480,7 @@ function renderAuxFx(screen) {
    ========================================================================== */
 function bindEditorDom(root) {
   if (!editor || !editor.enabled) return;
-  (root || deck).querySelectorAll('.block').forEach(box => {
+  (root || deck).querySelectorAll('.block:not(.edit-block)').forEach(box => {
     const found = editor.findBlockFor(box);
     if (!found || !found.block) return;
 
@@ -1822,7 +1822,10 @@ setInterval(pollStatus, 1000);
   let drag = null;
   lane.addEventListener('pointerdown', (e) => {
     // Клики по кнопкам/фейдерам не должны превращаться в панораму.
-    if (e.target.closest('button, input, select, textarea, .fader, .knob, .panner, .pan-line, canvas, .chk')) return;
+    // Лента EDIT (.edit-ribbon) скроллится сама (overflow-x) и принимает
+    // клики по чипам (.edit-block) — не перехватываем: иначе свайп #lane
+    // съедает клик и выбор канала мышью не срабатывает.
+    if (e.target.closest('button, input, select, textarea, .fader, .knob, .panner, .pan-line, canvas, .chk, .edit-ribbon')) return;
     // Не захватываем capture сразу: иначе двойной клик по стрипу
     // не генерирует dblclick (захват ленты перехватывает второй клик).
     // Запоминаем старт; drag начинаем только после сдвига > порога.
@@ -1850,8 +1853,9 @@ setInterval(pollStatus, 1000);
   lane.addEventListener('pointercancel', end);
   // Колесо мыши по горизонтали — листает ленту, кроме элементов управления.
   // Если курсор над органом управления (фейдер, крутилка, поле, кнопка, canvas),
-  // не перехватываем — там колесо может иметь свой смысл.
-  const CONTROL_SEL = 'button, input, select, textarea, .fader, .knob, .panner, .pan-line, canvas, [data-control]';
+  // не перехватываем — там колесо может иметь свой смысл. Лента EDIT
+  // (.edit-ribbon) скроллится сама — не перехватываем и её.
+  const CONTROL_SEL = 'button, input, select, textarea, .fader, .knob, .panner, .pan-line, canvas, [data-control], .edit-ribbon';
   lane.addEventListener('wheel', (e) => {
     if (e.target.closest?.(CONTROL_SEL)) return;
     if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) {

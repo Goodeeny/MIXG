@@ -872,6 +872,15 @@ export function renderEditScreen({
     block.addEventListener('click', () => onSelectIndex && onSelectIndex(i));
     strip.appendChild(block);
   });
+  // Колесо мыши: горизонтальная лента, а вертикальное колесо скроллит
+  // её по горизонтали (без видимой полосы прокрутки). Нативный граб/свайп
+  // остаётся для сенсорного экрана (touch-action:pan-x в CSS).
+  strip.addEventListener('wheel', (e) => {
+    if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+      strip.scrollLeft += e.deltaY;
+      e.preventDefault();
+    }
+  }, { passive: false });
   // «+ Канал» — создание канала живёт в EDIT (из MIX «+» убраны).
   if (onAddChannel) {
     const add = el('button', 'edit-mini-add', '+ Канал');

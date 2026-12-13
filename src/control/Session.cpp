@@ -4,6 +4,7 @@
 #include "control/Base64.h"
 
 #include "clap/PluginBridge.h"
+#include "plan/KernelRegistry.h"
 #include "transport/PwTransport.h"
 #include "transport/AlsaTransport.h"
 
@@ -647,6 +648,28 @@ Session::SlotRef Session::slotRef(const std::string& kind, int index) noexcept {
     return r;
 }
 
+// Позиция узла в плотной цепочке (chain) для модельного слота `slot`.
+// Пустые/невалидные слоты не создают узлы (fillChain их пропускает), поэтому
+// позиция chain = число валидных слотов ДО него. -1 — слот не создаёт узел.
+int Session::chainIndexForSlot(const std::string& kind, int ch, int slot) noexcept {
+    SlotRef r = slotRef(kind, ch);
+    if (!r.slots || slot < 0) return -1;
+    int pos = 0;
+    const int n = r.count ? r.count->load() : 0;
+    for (int j = 0; j < slot; ++j) {
+        if (j >= n) break;
+        const char* t = (*r.slots)[j].type.c_str();
+        if (!t || !t[0]) continue;
+        if (isClapSlotType(t) || findNativeKernel(t)) ++pos;
+    }
+    // Сам слот тоже должен создавать узел — иначе его нет в chain.
+    if (slot < n) {
+        const char* t = (*r.slots)[slot].type.c_str();
+        if (!t || !t[0] || !(isClapSlotType(t) || findNativeKernel(t))) return -1;
+    }
+    return pos;
+}
+
 ChainNode* Session::chainOf(const std::string& kind, int ch) noexcept {
     Plan* p = planForWrite();
     if (!p || ch < 0) return nullptr;
@@ -673,10 +696,11 @@ static int chainCountOf(Plan* p, const std::string& kind, int ch) noexcept {
 std::string Session::pluginStateBase64(const std::string& kind, int ch, int slot) const {
     Plan* p = live_.load(std::memory_order_acquire);
     if (!p || ch < 0 || slot < 0) return {};
-    if (slot >= chainCountOf(p, kind, ch)) return {};
+    const int pos = const_cast<Session*>(this)->chainIndexForSlot(kind, ch, slot);
+    if (pos < 0 || pos >= chainCountOf(p, kind, ch)) return {};
     ChainNode* node = const_cast<Session*>(this)->chainOf(kind, ch);
     if (!node) return {};
-    clap::Instance* inst = clap::instanceOf(node[slot].state);
+    clap::Instance* inst = clap::instanceOf(node[pos].state);
     if (!inst) return {};
     return toBase64(inst->saveState());
 }
@@ -684,10 +708,12 @@ std::string Session::pluginStateBase64(const std::string& kind, int ch, int slot
 bool Session::setPluginStateBase64(const std::string& kind, int ch, int slot,
                                    const std::string& b64) {
     Plan* p = planForWrite();
-    if (!p || ch < 0 || slot < 0 || slot >= chainCountOf(p, kind, ch)) return false;
+    if (!p || ch < 0 || slot < 0) return false;
+    const int pos = chainIndexForSlot(kind, ch, slot);
+    if (pos < 0 || pos >= chainCountOf(p, kind, ch)) return false;
     ChainNode* node = chainOf(kind, ch);
     if (!node) return false;
-    clap::Instance* inst = clap::instanceOf(node[slot].state);
+    clap::Instance* inst = clap::instanceOf(node[pos].state);
     if (!inst) return false;
     return inst->loadState(fromBase64(b64));
 }

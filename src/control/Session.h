@@ -43,6 +43,8 @@ public:
         std::atomic<uint8_t>*             count = nullptr;
     };
     SlotRef slotRef(const std::string& kind, int index) noexcept;
+    // Позиция модельного слота в плотной цепочке (chain) или -1 (пустой слот).
+    int chainIndexForSlot(const std::string& kind, int ch, int slot) noexcept;
     TransportConfig& transportConfig() noexcept { return tcfg_; }
     AudioTransport& engine() noexcept { return *transport_; }
     const Plan*  plan() const noexcept { return live_.load(std::memory_order_acquire); }

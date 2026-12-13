@@ -39,6 +39,8 @@ struct ScanState {
 ScanState& scanState() { static ScanState s; return s; }
 
 // Найти узел цепочки слота (control-поток) для динамических графиков.
+// slot — МОДЕЛЬНЫЙ индекс; в chain маппится через chainIndexForSlot (пустые
+// слоты не создают узлов — chain плотный).
 const ChainNode* slotNode(Session& session, const std::string& kind, int ch, int slot) {
     const Plan* p = session.plan();
     if (!p) return nullptr;
@@ -49,8 +51,10 @@ const ChainNode* slotNode(Session& session, const std::string& kind, int ch, int
     else if (kind == "fx" && ch < (int)p->fx.size()) { node = p->fx[ch].chain; count = p->fx[ch].chainCount; }
     else if (kind == "master") { node = p->master.chain; count = p->master.chainCount; }
     else if (kind == "monomaster") { if (!p->monoMaster.mono) return nullptr; node = p->monoMaster.chain; count = p->monoMaster.chainCount; }
-    if (!node || slot < 0 || slot >= count) return nullptr;
-    return &node[slot];
+    if (!node || slot < 0) return nullptr;
+    const int pos = session.chainIndexForSlot(kind, ch, slot);
+    if (pos < 0 || pos >= count) return nullptr;
+    return &node[pos];
 }
 
 } // namespace
@@ -256,9 +260,11 @@ void registerPluginRoutes(httplib::Server* svr, Session& session) {
             } else if (kind == "monomaster") {
                 node = p->monoMaster.chain;  count = p->monoMaster.chainCount;
             }
-            if (node && slot < count) {
+            if (node) {
+                const int pos = session.chainIndexForSlot(kind, ch, slot);
+                if (pos >= 0 && pos < count) {
                 if (isClapSlotType(sm.type.c_str())) {
-                    if (clap::Instance* inst = clap::instanceOf(node[slot].state)) {
+                    if (clap::Instance* inst = clap::instanceOf(node[pos].state)) {
                         int i = 0;
                         for (const auto& pi : inst->params()) {
                             list.push_back({ { "index", i++ }, { "id", pi.id },
@@ -268,9 +274,9 @@ void registerPluginRoutes(httplib::Server* svr, Session& session) {
                                              { "value", inst->getParam(pi.id) } });
                         }
                     }
-                } else if (node[slot].desc) {
+                } else if (node[pos].desc) {
                     // Нативное ядро — тот же формат, что у CLAP (универсально).
-                    const KernelDesc* kd = node[slot].desc;
+                    const KernelDesc* kd = node[pos].desc;
                     for (int i = 0; i < kd->n_params; ++i) {
                         const ParamDesc& pd = kd->params[i];
                         list.push_back({ { "index", i }, { "id", i },
@@ -284,6 +290,7 @@ void registerPluginRoutes(httplib::Server* svr, Session& session) {
                                          { "desc", pd.desc ? pd.desc : "" },
                                          { "value", i < smValues ? sm.values[i].value.load() : pd.def } });
                     }
+                }
                 }
             }
         }
@@ -307,10 +314,13 @@ void registerPluginRoutes(httplib::Server* svr, Session& session) {
             else if (kind == "fx"  && ch < p->fx.size())    { node = p->fx[ch].chain;    count = p->fx[ch].chainCount; }
             else if (kind == "master")                    { node = p->master.chain;    count = p->master.chainCount; }
             else if (kind == "monomaster")                { node = p->monoMaster.chain; count = p->monoMaster.chainCount; }
-            if (node && slot >= 0 && slot < count) {
-                const int mn = node[slot].meterCount.load(std::memory_order_relaxed);
-                for (int m = 0; m < mn; ++m)
-                    meters.push_back(node[slot].meterOut[m].load(std::memory_order_relaxed));
+            if (node) {
+                const int pos = session.chainIndexForSlot(kind, ch, slot);
+                if (pos >= 0 && pos < count) {
+                    const int mn = node[pos].meterCount.load(std::memory_order_relaxed);
+                    for (int m = 0; m < mn; ++m)
+                        meters.push_back(node[pos].meterOut[m].load(std::memory_order_relaxed));
+                }
             }
         }
         json r = { { "ok", true }, { "meters", meters } };

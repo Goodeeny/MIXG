@@ -196,20 +196,17 @@ int fillChain(ChainNode* out, int maxNodes, const SlotSpec* slots, int slotCount
     int count = 0;
     const int lim = std::min({ slotCount, maxNodes, kMaxSlots });
     for (int i = 0; i < lim; ++i) {
-        // КАЖДЫЙ слот занимает позицию в цепочке (chain[slot] == модельный слот),
-        // даже пустой: тогда API по индексу слота (param/meters/bypass) работает
-        // и удаление среднего слота не сдвигает остальные. Пустой/невосныё узел
-        // (desc==null) — runChain его пропускает (pass-through).
         ChainNode& node = out[count];
-        node.desc = nullptr;
-        node.state = nullptr;
 
-        if (!slots[i].type || !slots[i].type[0]) { ++count; continue; }
+        // Пустой тип — слот пропускается (не создаёт узел). Плотный chain:
+        // позиция узла не совпадает с индексом слота — API маппит через
+        // chainIndexForSlot (число непустых слотов до него).
+        if (!slots[i].type || !slots[i].type[0]) continue;
 
         // CLAP-плагин: "clap:<path>:<id>"
         if (isClapSlotType(slots[i].type)) {
             void* st = makeClapSlot(slots[i].type, sampleRate, period);
-            if (!st) { ++count; continue; }   // позиция сохраняется, узел пустой
+            if (!st) continue;          // не удалось — слот пропускается
             node.desc   = &clap::clapKernelDesc();
             node.state  = st;
             node.bypass = slots[i].bypass;
@@ -220,9 +217,9 @@ int fillChain(ChainNode* out, int maxNodes, const SlotSpec* slots, int slotCount
         }
 
         const KernelDesc* desc = findNativeKernel(slots[i].type);
-        if (!desc) { ++count; continue; }
+        if (!desc) continue;
         void* st = makeKernelState(desc, sampleRate);
-        if (!st) { ++count; continue; }
+        if (!st) continue;
 
         node.desc   = desc;
         node.state  = st;

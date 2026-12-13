@@ -365,8 +365,9 @@ void registerMixerRoutes(httplib::Server* svr, Session& session) {
                 } else if (kind == "master") {
                     start = p->master.chain;      count = p->master.chainCount;
                 }
-                if (start && slot < count)
-                    start[slot].bypass.store(on, std::memory_order_relaxed);
+                const int pos = session.chainIndexForSlot(kind, ch, slot);
+                if (start && pos >= 0 && pos < count)
+                    start[pos].bypass.store(on, std::memory_order_relaxed);
             }
             res.set_content(R"({"ok":true})", "application/json");
         } catch (const std::exception&) { res.status = 400; }
@@ -823,8 +824,9 @@ void registerMixerRoutes(httplib::Server* svr, Session& session) {
                 } else if (kind == "bus" && ch < p->buses.size()) {
                     node = p->buses[ch].chain; count = p->buses[ch].chainCount;
                 }
-                if (node && idx < count) {
-                    ChainNode& nd = const_cast<ChainNode&>(node[idx]);
+                const int pos = session.chainIndexForSlot(kind, ch, idx);
+                if (node && pos >= 0 && pos < count) {
+                    ChainNode& nd = const_cast<ChainNode&>(node[pos]);
                     nd.scKeyMode.store(slot.scKeyMode.load(), std::memory_order_relaxed);
                     nd.scKeyFreq.store(slot.scKeyFreq.value.load(), std::memory_order_relaxed);
                     nd.scKeyQ.store(slot.scKeyQ.value.load(), std::memory_order_relaxed);

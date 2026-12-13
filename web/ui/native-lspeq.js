@@ -18,7 +18,7 @@ import { attachEqGestures } from './eq-gestures.js';
 import { bandMagDb } from './eq-band-curves.js';
 
 const BAND_TYPES = [
-  'Off', 'Peak', 'Low Shelf', 'High Shelf', 'Hi-Pass', 'Lo-Pass', 'Notch', 'Band-Pass',
+  'Off', 'Peak', 'Low Shelf', 'High Shelf', 'Low Cut', 'High Cut', 'Notch', 'Band Pass',
 ];
 // Тип UI → тип для bandMagDb (eq-band-curves: 0 Peak,1 LShelf,2 HShelf,3 HP,4 LP,5 Notch,6 BP).
 const UI_TO_CURVE = [null, 0, 1, 2, 3, 4, 5, 6];
@@ -103,14 +103,28 @@ export function renderLspEq({ params, setParam, onBypass, bypass, kind, ch, slot
     ctx.clearRect(0, 0, w, h);
     ctx.fillStyle = '#0b0d12'; ctx.fillRect(0, 0, w, h);
 
-    // сетка
-    ctx.strokeStyle = '#1a1f29'; ctx.lineWidth = 1;
-    for (let db = DB_BOT; db <= DB_TOP; db += 6) {
-      const y = Y(db, h); ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+    // сетка — как в EQ8: горизонтали ±24/±12/0 с подписями, лог-частоты.
+    ctx.lineWidth = 1;
+    for (const db of [-24, -12, 0, 12, 24]) {
+      const y = Y(db, h);
+      ctx.strokeStyle = db === 0 ? '#3a3a48' : '#1e1e28';
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+      ctx.fillStyle = '#5b606a'; ctx.font = '10px sans-serif'; ctx.textAlign = 'left';
+      ctx.fillText((db > 0 ? '+' : '') + db, 1, y - 2);
     }
-    [30, 100, 300, 1000, 3000, 10000].forEach(f => {
-      const x = freqToX(f, w); ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
-    });
+    {
+      const lblF = new Set([20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000]);
+      for (let dec = f0; dec <= f1; dec *= 10) {
+        for (let m = 1; m <= 9; ++m) {
+          const f = dec * m; if (f < f0 || f > f1) continue;
+          const x = freqToX(f, w); const major = (m === 1);
+          ctx.strokeStyle = major ? '#2a2a36' : '#16161f';
+          ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+          if (lblF.has(f)) { ctx.fillStyle = '#7b818c';
+            ctx.fillText(f >= 1000 ? (f / 1000) + 'k' : String(f), x + 1, h - 3); }
+        }
+      }
+    }
 
     // RTA
     if (rta && rta.db && rta.db.length) {
@@ -134,11 +148,6 @@ export function renderLspEq({ params, setParam, onBypass, bypass, kind, ch, slot
     // нулевая линия
     ctx.strokeStyle = '#2c3546'; ctx.beginPath();
     ctx.moveTo(0, Y(0, h)); ctx.lineTo(w, Y(0, h)); ctx.stroke();
-    // подписи
-    ctx.fillStyle = '#5b606a'; ctx.font = '11px ui-monospace,monospace'; ctx.textAlign = 'center';
-    [100, 1000, 10000].forEach(f => {
-      const x = freqToX(f, w); ctx.fillText(f >= 1000 ? (f / 1000) + 'k' : String(f), x, h - 4);
-    });
 
     // кривые отдельных фильтров (вклад каждой включённой полосы)
     drawBandCurves(w, h);

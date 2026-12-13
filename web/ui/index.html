@@ -1093,22 +1093,8 @@ function openEditFor(kind, item) {
 }
 
 function renderMix(screen) {
-  // Высоту полос = фактической высоте ленты: стрип заполняет 10/12 экрана
-  // целиком, MUTE/имя прижаты к настоящему низу (а не к 30u, которое верно
-  // только когда u=H/36; при узком окне u меньше и 30u короче ленты).
+  fitTemplatesToLane(screen);
   const laneH = document.getElementById('lane')?.clientHeight || 0;
-  const u = M.getU();
-  if (laneH > 0 && u > 0) {
-    // Высота полосы = ВСЯ высота ленты минус подпись зоны (~0.85u).
-    // Дробное значение в u допустимо (координаты ×u) — стрип заполняет
-    // ленту без пустого зазора снизу (раньше rows=floor давал остаток).
-    const labelU = 0.85;
-    const rows = Math.max(20, laneH / u - labelU);
-    for (const k of ['channels', 'subgroup', 'aux', 'fx', 'master']) {
-      const tpl = screen.templates?.[k];
-      if (tpl) tpl.h = rows;
-    }
-  }
   document.documentElement.style.setProperty('--lane-h', (laneH > 0 ? laneH : 0) + 'px');
   // Лента: всё, кроме мастера — в #deck (свайп по горизонтали).
   // Мастер — отдельная закреплённая колонка справа (#masterCol).
@@ -1507,11 +1493,30 @@ function kindOf(item) {
 // Индекс сущности для API слотов. У мастера своего id нет — всегда 0.
 function slotCh(item) { return item && item.id != null ? item.id : 0; }
 
+/* Высота шаблонов полос = фактической высоте ленты: стрип заполняет
+   ленту целиком (MUTE прижат к низу). Вызывается в MIX и EDIT. */
+function fitTemplatesToLane(screen) {
+  const laneH = document.getElementById('lane')?.clientHeight || 0;
+  const u = M.getU();
+  if (laneH > 0 && u > 0) {
+    const labelU = 0.85;
+    const rows = Math.max(20, laneH / u - labelU);
+    for (const k of ['channels', 'subgroup', 'aux', 'fx', 'master']) {
+      const tpl = screen.templates?.[k];
+      if (tpl) tpl.h = rows;
+    }
+  }
+}
+
 function renderEdit(screen) {
   const items = EDIT_SOURCES();
   if (editIndex >= items.length) editIndex = 0;
   // Шаблон полосы — из MIX-экрана: EDIT показывает ту же полосу, что MIX.
   const mixScreen = screenFor('mix');
+  // Высота шаблонов полос под высоту ленты (стрип растянут, как в MIX).
+  fitTemplatesToLane(mixScreen);
+  document.documentElement.style.setProperty('--lane-h',
+    (document.getElementById('lane')?.clientHeight || 0) + 'px');
   // Большой стрип должен отражать ЗОНУ выбранной сущности:
   //  - канал → шаблон channels (с SOLO),
   //  - шина → subgroup, AUX → aux (без SOLO), FX → fx (с SOLO).

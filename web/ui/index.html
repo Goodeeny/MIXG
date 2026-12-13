@@ -30,10 +30,10 @@
   /* Мастер-колонка и боковая панель видны ВО ВСЕХ режимах (требование UX):
      сетка всегда 3 колонки — лента(10) | мастер(1.5) | панель(1). */
   .mix-body{grid-row:3;min-height:0;display:grid;
-       grid-template-columns:10fr 1.5fr;gap:0}
+       grid-template-columns:10fr calc(var(--u)*12);gap:0}
   /* Нижний ряд чипов — те же колонки, что и mix-body, чтобы каждый чип
      стоял РОВНО под своим стрипом: [лента чипов][MASTER-чип]. */
-  .chip-rail{grid-row:4;display:grid;grid-template-columns:10fr 1.5fr;
+  .chip-rail{grid-row:4;display:grid;grid-template-columns:10fr calc(var(--u)*12);
        min-width:0;border-top:1px solid var(--edgeLo);background:var(--bg);z-index:8}
   /* лента чипов (синхронна с прокруткой стрипов) */
   .chip-rail .chip-lane{grid-column:1;min-width:0;overflow:hidden;position:relative;

@@ -1,5 +1,6 @@
 // MIX.G — архитектурное решение.
-// Headless live-микшер: чистый ALSA, веб-управление, native-DSP + будущие CLAP/LV2/VST3.
+// Headless live-микшер: чистый ALSA, веб-управление, native-DSP + CLAP-хост.
+// Лицензия проекта: GPL-3.0-or-later (см. LICENSE и NOTICE).
 
 # MIX.G — архитектура
 
@@ -205,9 +206,9 @@ struct KernelDesc {
 | **M2** Plan | `Plan` + `PlanCompiler`, ctrl-поток, атомарная публикация | ✅ |
 | **M3** DSP | `KernelDesc` + `gate`/`eq8`; fader/pan/trim в стрипе | ✅ (base) |
 | **M4** Web | REST + UI (стрипы, фейдеры, метры), состояние | 🔄 |
-| **M5** CLAP | `PluginBackend`, скан out-of-process, insert в слот | ⏳ |
-| **M6** Stability | sandbox плагинов, watchdog, ramp-очередь параметров | ⏳ |
-| **M7** LV2/VST3 | по тому же `PluginBackend` | ⏳ |
+| **M5** CLAP | `PluginBridge`, скан, insert в слот, state/params/метры/графики | ✅ |
+| **M6** Stability | вынесенные модули (`.so` ABI), PDC, solo, sidechain | ✅ |
+| **M7** LV2/VST3 | по тому же `PluginBackend` | ⏳ (план) |
 
 ---
 

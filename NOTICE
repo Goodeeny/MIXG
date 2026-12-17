@@ -1,0 +1,22 @@
+MIX.G — headless live-микшер
+Copyright (C) 2026 goodeeny <goodeeny@ya.ru>
+
+Проект распространяется под лицензией GNU General Public License,
+версия 3 или (по вашему выбору) любая более поздняя версия.
+Полный текст: LICENSE (GPL-3.0).
+
+Лицензия GPL-3.0 выбрана как совместимая со всеми сторонними
+DSP-компонентами, входящими в проект:
+  - LSP Plugins / lsp-dsp-units — LGPL-3.0-or-later (тексты: licenses/LGPL-3.0-LSP.txt, licenses/GPL-3.0-LSP.txt);
+  - Calf Studio Gear — LGPL-2.1-or-later (текст: licenses/LGPL-2.1-Calf.txt);
+  - Dragonfly Reverb (freeverb) — GPL-3.0 (текст: licenses/GPL-3.0-Dragonfly.txt).
+
+Сторонние зависимости, приложенные к исходникам (extern/, заголовки),
+распространяются под своими лицензиями:
+  - CLAP SDK (extern/clap/include) — MIT;
+  - cpp-httplib — MIT;
+  - nlohmann/json — MIT.
+
+LSP-, Calf- и Dragonfly-ядра для MIX.G поставляются как отдельные загружаемые
+модули (mixg-lsp.so, mixg-calf.so, mixg-dragonfly.so) по C-ABI
+(include/mixg_plugin.h) и не линкуются в основной исполняемый файл mixg.

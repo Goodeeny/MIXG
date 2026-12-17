@@ -1,4 +1,6 @@
 // MIX.G — точка входа. Headless: движок + HTTP API. UI отдаётся из ./web.
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 goodeeny <goodeeny@ya.ru>
 #include "transport/TransportConfig.h"
 #include "control/Session.h"
 #include "control/RtCpus.h"

@@ -1,4 +1,5 @@
 // MIX.G — ABI внешнего нативного модуля плагинов (.so).
+// SPDX-License-Identifier: GPL-3.0-or-later
 //
 // Модуль экспортирует две C-функции:
 //   uint32_t mixg_plugin_abi(void);                          // версия ABI

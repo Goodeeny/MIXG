@@ -6,6 +6,10 @@ cmake-build-*/
 # --- внешние зависимости (подключаются при сборке) ---
 extern/*
 third_party/
+# Тексты лицензий сторонних DSP (копии из extern/ — нужны в репозитории)
+!extern/calf/COPYING
+!extern/dragonfly-reverb/LICENSE
+!extern/cpp-httplib/LICENSE
 
 # CLAP SDK заголовки: только include/, нужен для сборки без сети.
 # Источник: https://github.com/free-audio/clap (tag 1.2.2), MIT.
@@ -33,5 +37,7 @@ core.[0-9]*
 *.log
 # Временные ассеты/скриншоты в tools/ и разово лежащие в корне макеты UI
 /tools/_*.png
+/tools/lsp/COPYING
+/tools/lsp/COPYING.LESSER
 /Mix1.svg
 /UI.html

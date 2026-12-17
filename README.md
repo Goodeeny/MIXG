@@ -1,17 +1,52 @@
 # MIX.G
 
-Headless live-микшер: **чистый ALSA** (без JUCE и DPF), веб-управление, минимальная
-сквозная задержка, детерминированный RT-поток.
+**Headless live-микшер для цифровой консоли**: C++17-движок на чистом ALSA (без JUCE, DPF, PipeWire как обязательного слоя), веб-интерфейс для планшета/мыши, минимальная сквозная задержка и детерминированный real-time поток. Один бинарь — сервер HTTP + аудио-движок; интерфейс открывается в браузере.
+
+> Подробная архитектура — [ARCHITECTURE.md](ARCHITECTURE.md). Заметки по LSP/Calf/Dragonfly — [docs/](docs) и [tools/lsp/README.md](tools/lsp/README.md).
 
 ## Возможности
 
-- ALSA-движок: период 64 кадра, `FLOAT_LE`, non-interleaved, восстановление после xrun
-- Исполняемый план (`Plan`), публикуемый атомарно; RT-цикл без аллокаций и блокировок
-- Native-DSP: `eq8` (8 полос + динамическая), `gate`, `comp`
-- Матрица выходов, фейдеры, панорама, PDC-линии
-- HTTP/JSON API; плагины (CLAP/LV2/VST3) — в дорожной карте
+### Микшер (модель)
 
-Подробнее — [ARCHITECTURE.md](ARCHITECTURE.md).
+- **Каналы** (моно; стерео-канал = два линкованных моно входа, в UI — один стрип): вход, гейт/EQ/динамика в слотах, сабгруппы, мьют-группы, задержка входа (мс/м/футы, энкодер с шагом 0.1 мс), фейдер, панорама, соло.
+- **Сабгруппы (шины)** — посылы каналов, своя цепочка плагинов.
+- **AUX** (мониторы) — только в физический выход; стерео-режим; «режим матрицы» (`post_master`) — питается мастером после мастер-цепи и выдаётся на физвыходы.
+- **FX-шины** — посылы из каналов и сабгрупп, выход в мастер или физвыход, посыл в AUX.
+- **Мастер** + дискретный **мастер-моно** (M/C: сумму, разность или режим по аналогии с X32); meters TP/K/M/S/I/LUFS, индикатор клипа (2 с удержание).
+- **Правила посылов**: канал → сабгруппа/мастер/физвыход, канал → FX/AUX; сабгруппа → AUX; FX → AUX; AUX → никуда (только физвыход).
+- **PDC** (компенсация задержек цепочек), **solo** (включая solo-in-place), **sidechain** (в т.ч. от другой полосы/канала), **глобальный TAP/BPM** для синхронизации delay.
+- **Универсальный стрип**: один компонент работает в режимах канал / сабгруппа / FX / AUX / мастер / посыл (в т.ч. `sendFX`/`sendAUX` с независимыми уровнем и панорамой).
+- **Уровни/технические**: буфер 64/128/256, 32-bit float, 18×18 XR18, виртуальное устройство `snd-aloop` для стенда.
+
+### DSP
+
+**Встроенные нативные ядра** (контракт `KernelDesc`, `src/dsp`):
+
+| Ядро | Назначение |
+|---|---|
+| `eq8` | 8 полос + 9-я динамическая полоса (сайдчейн, кривая ключ-фильтра, RTA), опционально ускорение через `lsp-dsp-units` (`-DMIXG_LSP_DSP=ON`) |
+| `gate`, `comp`, `limiter`-подобные | динамика с независимыми attack/release/hold, sidechain |
+| `delay`, `delayfx` | задержка с sync/divider от глобального BPM/TAP |
+| `reverb` | алгоритмический реверб |
+| `gen` | генератор сигнала (синус/шум — для тестов) |
+| LSP-ядра: `lspgate`, `lspcomp`, `lsplimiter`, `lspeq16`, `lspgeq32`, `lspmbcomp`, `lspdeesser` | порты алгоритмов LSP в нашем `KernelDesc` |
+| Calf-ядра: `calfchorus`, `calfphaser` | хорус / фейзер |
+| Dragonfly-ядра: `dfhall`, `dfroom`, `dfearly`, `dfplate` | ревербы Dragonfly |
+
+**Внешние модули** (`plugins/*.so`, ABI `include/mixg_plugin.h`, версия 3): `mixg-lsp.so`, `mixg-calf.so`, `mixg-dragonfly.so` — собираются вместе с проектом и подхватываются при старте; регистрируются наравне со встроенными ядрами (параметры, метры, графики/PLOT для UI).
+
+**CLAP-хост** (`src/clap`): сканирование, загрузка, state/params, метры и графики от CLAP-плагинов (например AmpForge/Bass.G), динамические графики для UI.
+
+### UI (веб, `web/ui/`)
+
+- **Стартовый экран**: выбор HW-устройства (макс. число входов/выходов), частота/буфер, кнопка Start; прогресс сканирования плагинов (`boot-screen.js`, `start-dialog.js`).
+- **Верхнее меню**: `MIX`, `CHANNELS`, `SUBGROUP`, `FX`, `AUX`, `SETTINGS` (вкладки в subtop): `CFG` (создание/список сущностей), `ROUTING` (In|OUT патчинг), `AUDIO` (устройство, старт/стоп), `SCENE` (сохранение/загрузка), `THEME`.
+- **MIX / VIEW** — стрипы выбранного набора; **EDIT** — CFG выбранного стрипа + 8 слотов (единый стиль, пустые слоты не сдвигаются), универсальный стрип, чипы навигации (выбранный канал слева, остальные в риббоне, мастер справа), боковая панель.
+- **SENDFX / SENDAUX** — стрипы посылов каналов в выбранную шину, кнопки шин в subtop.
+- **Пикер плагинов**: двух колоночный (фильтры по типу: нативные/CLAP, категории, производителю + поиск), динамически подхватывает новые ядра.
+- **Графические UI плагинов**: EQ8/PEQ (RTA до 512 бинов, кривая АЧХ, GR-полоса от точки D, кривая ключ-фильтра, сайдчейн), GEQ (слайдеры на всю область), LSP/Calf/Dragonfly панели; кнобы, точки-ручки (drag = частота/гейн, pinch/колесо = добротность), единый размер и стиль.
+- **Темы**: `ref`, `aurora`, `default`, `live`, `lmx`, `zed` — View-слой отделён от логики (контракт: скелет элемента + визуал темы); каталоги `ui-theme-*.html`, макеты `mix-static*.html`.
+- Отключено контекстное меню (правый клик / долгий тап); управление мышью и пальцем; элементы умещаются в окне (без лишних скроллов).
 
 ## Сборка
 
@@ -20,62 +55,68 @@ Headless live-микшер: **чистый ALSA** (без JUCE и DPF), веб-�
 mkdir -p extern && git clone --depth 1 https://github.com/yhirose/cpp-httplib extern/cpp-httplib
 mkdir -p extern/json && git clone --depth 1 https://github.com/nlohmann/json /tmp/nlohmann-json \
   && cp -r /tmp/nlohmann-json/single_include/nlohmann extern/json/
+git clone --depth 1 https://github.com/free-audio/clap extern/clap   # заголовки CLAP (MIT)
+
+# опционально: внешние DSP-модули
+sh tools/fetch_calf.sh          # extern/calf (LGPL-2.1)
+sh tools/fetch_dragonfly.sh     # extern/dragonfly-reverb (GPL-3)
+sh tools/lsp/fetch_lsp.sh       # lsp-dsp-units в ~/.cache/mixg/lsp-dspu
 
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+# опционально: -DMIXG_LSP_DSP=ON -DMIXG_LSP_DSP_ROOT=~/.cache/mixg/lsp-dspu
 cmake --build build -j"$(nproc)"
 ```
 
-Требования: ALSA (`libasound2-dev`), GCC 11+ / Clang 14+, CMake ≥ 3.22.
+Требования: ALSA (`libasound2-dev`), GCC 11+ / Clang 14+, CMake ≥ 3.22, `pkg-config`. Для LSP-модуля — `libsndfile`, `expat`.
+Опции CMake: `MIXG_LSP_DSP` (ускорение EQ8 через lsp-dsp-units, статическая линковка), `MIXG_SPECTRUM_BINS` (бинов RTA, по умолчанию 512), `MIXG_SANITIZE`, `MIXG_TSAN`.
+
+Внешние DSP-модули собираются только при наличии `extern/*` (иначе статус-сообщение и пропуск).
 
 ## Запуск
 
 ```bash
 ./build/mixg --in default --out default --period 64 --port 8080
+# тормозной/безопасный старт без автозапуска движка:
+./build/mixg --no-start --port 8080
+# затем в браузере: http://localhost:8080/ui/index.html  (нужен http, не file://)
 ```
 
 | Флаг | Значение |
 |---|---|
-| `--in <pcm>` | ALSA capture-устройство (`default`, `hw:XR18`, `null`) |
-| `--out <pcm>` | ALSA playback-устройство |
+| `--in <pcm>` | ALSA capture (`default`, `hw:XR18`, `null`) |
+| `--out <pcm>` | ALSA playback |
 | `--period <n>` | кадров на блок (по умолчанию 64) |
-| `--rt-cpus <l>` | ядра для RT-потока — ДОЛЖНЫ быть isolcpus (пример `0,1`) |
+| `--periods <n>` | число периодов буфера (3) |
+| `--in-ch` / `--out-ch` | число каналов (0 = авто по устройству) |
+| `--transport <t>` | `alsa` (рекомендуется) или `pipewire` |
+| `--rt-prio <n>` | SCHED_FIFO приоритет RT-потока (0 = выкл, по умолчанию 80) |
+| `--rt-cpus <l>` | ядра для RT-потока (нужны `isolcpus`) |
+| `--irq-cpus <l>` | привязка ALSA-потоков к ядрам |
 | `--bind` / `--port` | адрес и порт HTTP |
-| `--no-start` | только HTTP; движок стартует через API |
+| `--no-start` | только HTTP; движок стартует через API/UI |
+
+В фоне:
+
+```bash
+sh run.sh                 # поднять
+sh run.sh restart         # перезапустить
+# XR18 (18×18, S32/48k):
+sh run.sh restart --in plughw:0,0 --out plughw:0,0 --in-ch 18 --out-ch 18 --period 256
+```
+
+> **Важно (XR18/USB):** на 128 периодах USB-бусы не успевают — underrun → recover EBUSY → цикл reconnect. Используйте `plughw` и период ≥ 256.
 
 ### RT-стабильность (обязательно для 64/96 сэмплов)
 
-Ключ к нулю xrun — RT-поток на **isolated ядрах** (`isolcpus`). В ядре:
+Ключ к нулю xrun — RT-поток на **isolated ядрах** (`isolcpus`) и отдельные ядра под IRQ. В `/proc/cmdline`:
 
 ```
 isolcpus=0,1 nohz_full=0,1 rcu_nocbs=0,1 irqaffinity=2,3
 ```
 
-Затем запуск с `--rt-cpus 0,1` (те же ядра, что isolcpus). Если RT-поток
-работает на неизолированных ядрах вместе с xHCI IRQ — периодические xrun
-(`snd_pcm_wait` ждёт 10–20 мс). На изолированных: max_wake ~3 мс, 0 xrun.
+Движок сам привязывает RT-поток к isolcpus (флаг `--rt-cpus` не обязателен). Если RT работает на неизолированных ядрах вместе с xHCI IRQ — периодические xrun (`snd_pcm_wait` ждёт 10–20 мс). Подробнее — [RT_TUNING_2026-12-10.md](RT_TUNING_2026-12-10.md), нагрузочные замеры — [LOADTEST_1H_2026-12-10.md](LOADTEST_1H_2026-12-10.md).
 
-Фоновый запуск (переживает закрытие терминала):
-
-```bash
-sh run.sh                 # поднять
-sh run.sh restart         # перезапустить
-```
-
-### Многоканальный вход (4×4)
-
-Движок работает с любым числом каналов входа: при `in_ch:4` сам создаёт
-4 канала (CH1…CH4) с физическими входами 0…3. В окне «Настройки → Аудио»
-есть селекторы «Входов/Выходов»; или через API:
-
-```bash
-curl -X POST localhost:8080/api/engine/start -H 'Content-Type: application/json' \
-  -d '{"in_device":"hw:Loopback,1,0","out_device":"default","rate":48000,"period":128,"in_ch":4}'
-```
-
-### Виртуальное устройство 4×4 (стенд без железа)
-
-`snd-aloop` + встроенный генератор `siggen`: CH1 синус 440 Гц −6 дБ,
-CH2 синус 1 кГц −18 дБ, CH3 kick, CH4 snare.
+### Стенд без железа (`snd-aloop`)
 
 ```bash
 sh tools/virtual-device.sh start      # нужен sudo: modprobe snd-aloop
@@ -83,42 +124,83 @@ MIXG_SESSIONS=/tmp/s sh run.sh restart --in plughw:Loopback,1,0 --in-ch 4 --out 
 sh tools/virtual-device.sh stop
 ```
 
-`hw:Loopback,0,0` — сюда пишет генератор, `hw:Loopback,1,0` — отсюда
-читает MIX.G (одни и те же 4 канала). Период держите равным буферу
-aloop (256): иначе `plughw` уходит в переподключение и на метрах тишина.
+Период держите равным буферу aloop (256), иначе `plughw` уходит в переподключение и на метрах тишина. Генераторы шума для нагрузочных тестов — `tools/loadtest_*.py`, `tools/full_load_18.py`, `tools/load_full.py`.
 
-## API
+## API (HTTP/JSON)
 
-| Метод | Endpoint |
+Все ответы — JSON; параметры POST — JSON-тело. Основные маршруты:
+
+| Группа | Endpoints |
 |---|---|
-| GET  | `/api/status`, `/api/devices`, `/api/state` |
-| POST | `/api/engine/start`, `/api/engine/stop` |
-| POST | `/api/strip/add`, `/api/strip/remove` |
-| POST | `/api/slot/add`, `/api/slot/remove` |
-| POST | `/api/param` |
+| Состояние | `GET /api/status`, `/api/state`, `/api/devices`, `/api/device/caps?id=`, `/api/routing`, `/api/plugins` |
+| Движок | `POST /api/engine/start`, `/api/engine/stop`; `POST /api/tempo`; `POST /api/plugins/scan`, `GET /api/plugins/scan/status` |
+| Модель | `POST /api/strip/add|remove`, `/api/bus/add`, `/api/aux/add`, `/api/fx/add`, `/api/entity/update|remove`, `/api/out/add`, `/api/output/patch`, `/api/output/set`, `/api/route` |
+| Параметры | `POST /api/param` (быстрый путь: `{target,ch,param,value}` — atomic без пересборки плана) |
+| Слоты | `POST /api/slot/add`, `/api/slot/add_plugin`, `/api/slot/remove`, `/api/slot/bypass`, `/api/slot/move`, `/api/slot/param`, `/api/slot/params`, `/api/slot/sidechain`, `/api/slot/state`, `/api/slot/state/upload`; `GET /api/slot/meters`, `/api/slot/plot`, `/api/slot/plots`, `/api/slot/capture`, `/api/slot/outputs` |
+| Метры/спектр | `GET /api/meters`; SSE `GET /api/frames?hz=20` (все метры одним потоком); `GET /api/spectrum`, SSE `/api/spectrum/stream?kind=&ch=&slot=&hz=&bins=`, `POST /api/spectrum/tap` |
+| Сессии/сцены | `POST /api/session/save|load|remove|list`, `GET /api/session/layout`, `POST /api/clip/clear` |
+
+Пример:
+
+```bash
+curl -X POST localhost:8080/api/engine/start -H 'Content-Type: application/json' \
+  -d '{"transport":"alsa","in_device":"hw:Loopback,1,0","out_device":"default","rate":48000,"period":128,"in_ch":4}'
+```
 
 ## Тесты
 
 ```bash
-cd build && ctest --output-on-failure
+cd build && ctest --output-on-failure          # движок: eq8, gate, comp, fx, routing, pdc, sidechain, solo,
+                                               # auxfx, slotmove/slotparams, plan, fastpath, spectrum, clap,
+                                               # session, cfgmodel, entityops, lsp_*, calf, dragonfly
+python3 tests/api_smoke.py                     # HTTP API на null-I/O
 ```
 
 Санитайзеры:
 
 ```bash
-cmake -S . -B build-asan -DMIXG_SANITIZE=ON -DCMAKE_BUILD_TYPE=Debug && cmake --build build-asan
-cd build-asan && ctest
+cmake -S . -B build-asan -DMIXG_SANITIZE=ON -DCMAKE_BUILD_TYPE=Debug && cmake --build build-asan && (cd build-asan && ctest)
 cmake -S . -B build-tsan -DMIXG_TSAN=ON -DCMAKE_BUILD_TYPE=Debug && cmake --build build-tsan
 ```
 
 ## Структура
 
 ```
-src/core      типы, DSP-утилиты, SPSC-очередь, отложенное освобождение
-src/alsa      движок (единственный syscall-слой)
-src/dsp       ядра: eq8, gate, comp (контракт KernelDesc)
-src/plan      модель, компилятор, узлы и их исполнение
-src/control   сессия: публикация плана, ctrl-поток
-src/net       HTTP API
-tests         поведенческие тесты и бенчмарк
+src/core      типы, DSP-утилиты, SPSC-очередь, отложенное освобождение, Spectrum (FFT/RTA)
+src/alsa      ALSA-движок (mmap, xrun recovery) — единственный syscall-слой аудио
+src/transport ALSA/PipeWire транспорт (PipeWire опционален)
+src/dsp       нативные ядра: eq8, gate, comp, delay, delayfx, reverb, gen;
+              LSP-ядра (Lsp*.cpp), Calf (Calf*.cpp), Dragonfly (Dragonfly*.cpp), GlobalTempo.h
+src/plan      модель, компилятор плана, узлы исполнения (StripRun, BusRun, BusFxRun, AuxFxRun,
+              SendMix, PlanRouting, PlanPdc), KernelRegistry (встроенные + внешние .so)
+src/control   сессия: публикация плана атомарно, ctrl-поток, EntityOps, FastPath, SessionStore
+src/net       HTTP/JSON API (Api*, ApiMixer, ApiEngine, ApiPlugins, ApiFrames, ApiSession, ApiClapState)
+src/clap      CLAP-хост: Scanner, PluginBridge, ClapKernel
+plugins/      внешние модули ABI (lsp, calf, dragonfly) → build/plugins/*.so
+include/      mixg_plugin.h — C ABI внешних DSP-модулей
+web/ui        веб-интерфейс (ES-модули + CSS тем), каталоги и макеты
+tests         C++ поведенческие тесты, бенчмарки, API smoke, loadtest-скрипты
+tools         нагрузочные тесты, виртуальное устройство, lsp/fetch, bench LSP
+docs          архитектурные заметки (sidechain, mono-stereo, lsp_catalog, dsp_lsp_port, …)
 ```
+
+## Лицензии и происхождение DSP
+
+Проект распространяется под **GNU GPL-3.0-or-later** (файл `LICENSE`, оговорки — `NOTICE`).
+GPL-3.0 выбрана как совместимая со всеми сторонними DSP-компонентами.
+
+| Компонент | Происхождение | Лицензия | Как поставляется |
+|---|---|---|---|
+| `src/`, `web/ui`, собственные ядра (`eq8`, `gate`, `comp`, `delay`, `delayfx`, `reverb`, `gen`) | MIX.G (goodeeny) | **GPL-3.0-or-later** | исходники в репо |
+| LSP-ядра (`Lsp*.cpp`) | LSP Plugins / `lsp-dsp-units` | **LGPL-3.0-or-later** (GPL-3.0) | отдельный модуль `mixg-lsp.so`; текст — `licenses/LGPL-3.0-LSP.txt` |
+| Calf-ядра (`CalfChorus`, `CalfPhaser`) | Calf Studio Gear (`extern/calf`) | **LGPL-2.1-or-later** | отдельный модуль `mixg-calf.so`; текст — `licenses/LGPL-2.1-Calf.txt` |
+| Dragonfly-ядра (`Dragonfly*`) | Dragonfly Reverb (`extern/dragonfly-reverb`) | **GPL-3.0** | отдельный модуль `mixg-dragonfly.so`; текст — `licenses/GPL-3.0-Dragonfly.txt` |
+| `extern/clap/include` | CLAP SDK (free-audio) | MIT | заголовки в репо |
+| `extern/cpp-httplib` | yhirose | MIT | заголовки (на этапе сборки) |
+| `extern/json` | nlohmann | MIT | заголовки (на этапе сборки) |
+
+Практика: LGPL/GPL-библиотеки не линкуются в основной бинарь `mixg`; каждая живёт в собственном `.so`-модуле, загружаемом по C-ABI (`include/mixg_plugin.h`). При распространении бинарных модулей сопровождайте их исходниками и текстами лицензий (они лежат в `licenses/` и в `extern/*/COPYING|LICENSE`). CLAP-плагины (AmpForge/Bass.G) — внешние, в проект не входят.
+
+---
+
+Подробнее об архитектуре, компиляторе плана (PDC, solo, routing) — [ARCHITECTURE.md](ARCHITECTURE.md); заметки по опыту — [LESSONS.md](LESSONS.md); LSP-каталог и порт DSP — [docs/lsp_catalog.md](docs/lsp_catalog.md), [docs/dsp_lsp_port.md](docs/dsp_lsp_port.md).

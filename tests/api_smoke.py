@@ -45,6 +45,17 @@ def main():
     try:
         if not wait_up():
             print('FAIL: движок не ответил на /api/status'); return 1
+        # Процесс запущен без --no-start, но с устройством null: аудио-поток
+        # стартует, но запросы /api/route пересобирают план только при работающем
+        # RT-цикле. Если движок ещё не запущен — поднимаем его через API.
+        try:
+            if not get('/api/status').get('running'):
+                post('/api/engine/start', {'transport': 'alsa', 'in_device': 'null',
+                                           'out_device': 'null', 'rate': 48000,
+                                           'period': 64, 'in_ch': 2, 'out_ch': 2})
+                time.sleep(0.4)
+        except Exception:
+            pass
 
         # 1. status: числовые поля.
         st = get('/api/status')
@@ -94,6 +105,46 @@ def main():
         time.sleep(0.4)
         xr = get('/api/status').get('xruns', -1)
         if xr != 0: fails.append(f'xruns != 0 на null ({xr})')
+
+        # 7. Правило маршрутизации посылов (POST /api/route).
+        #    канал → AUX/FX; сабгруппа и FX → только AUX; AUX → никуда.
+        for path, body in (('/api/bus/add', {'name': 'BUS 1'}),
+                           ('/api/aux/add', {'name': 'AUX 1'}),
+                           ('/api/fx/add',  {'name': 'FX 1'})):
+            post(path, body)
+        time.sleep(0.3)
+
+        def sends_of(kind, i):
+            return get('/api/state')[kind][i].get('sends', [])
+
+        def expect_400(body, label):
+            try:
+                post('/api/route', body)
+                fails.append(f'route: {label} принят (ожидали 400)')
+            except urllib.error.HTTPError as e:
+                if e.code != 400:
+                    fails.append(f'route: {label} код {e.code}, ждали 400')
+
+        post('/api/route', {'strip': 0, 'aux': 0, 'level_db': -6, 'pre': True, 'send_pan': 0.5})
+        post('/api/route', {'strip': 0, 'fx': 0, 'level_db': -12, 'send_pan': -0.25})
+        post('/api/route', {'bus': 0, 'aux': 0, 'level_db': -9, 'send_pan': 0.2})
+        post('/api/route', {'fx': 0, 'aux': 0, 'level_db': -15, 'send_pan': -0.5})
+        st0 = sends_of('strips', 0)
+        if not any(s['dest'] == 16 and abs(s['level_db'] + 6) < 1e-3 and abs(s['pan'] - 0.5) < 1e-3 for s in st0):
+            fails.append(f'route: strip→aux нет в state: {st0}')
+        if not any(s['dest'] == 32 and abs(s['level_db'] + 12) < 1e-3 for s in st0):
+            fails.append(f'route: strip→fx нет в state: {st0}')
+        if not any(s['dest'] == 16 and abs(s['level_db'] + 9) < 1e-3 and abs(s['pan'] - 0.2) < 1e-3 for s in sends_of('buses', 0)):
+            fails.append(f'route: bus→aux нет в state: {sends_of("buses", 0)}')
+        if not any(s['dest'] == 16 and abs(s['level_db'] + 15) < 1e-3 and abs(s['pan'] + 0.5) < 1e-3 for s in sends_of('fx', 0)):
+            fails.append(f'route: fx→aux нет в state: {sends_of("fx", 0)}')
+        expect_400({'bus': 0, 'fx': 0, 'level_db': -6}, 'bus→fx')
+        expect_400({'fx': 0, 'fx': 0, 'level_db': -6}, 'fx→fx')
+        expect_400({'bus': 0, 'send': 32, 'level_db': -6}, 'bus→send(FX)')
+        # Выключение посыла (−60 дБ = «−∞»): уровень не остаётся тихим.
+        post('/api/route', {'bus': 0, 'aux': 0, 'level_db': -60})
+        if any(s['level_db'] > -100 for s in sends_of('buses', 0) if s['dest'] == 16):
+            fails.append('route: bus→aux не выключился при -60 дБ')
     finally:
         try: os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
         except Exception: pass

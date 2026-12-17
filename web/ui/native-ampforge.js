@@ -480,30 +480,60 @@ export function renderAmpForge({ params, setParam, onBypass, bypass, kind, ch, s
 
   // Загрузка IR (.wav) / NAM (.nam) — грузим байты на сервер, затем пишем
   // серверный путь в state-ключ CLAP-плагина (cabinet_ir_path / nam_model_path).
+  // После записи читаем ключ обратно: плагин применяет путь только если файл
+  // реально загрузился (loadImpulseResponse/loadModel). Пусто → файл отклонён.
+  const stateStatus = el('div', 'af-statline');
+  const showState = async () => {
+    try {
+      const r = (k) => fetch(`/api/slot/state?kind=${encodeURIComponent(kind)}&ch=${ch}&slot=${slotIdx}&key=${k}`, { cache: 'no-store' }).then(x => x.json());
+      const [ir, nam] = await Promise.all([r('cabinet_ir_path'), r('nam_model_path')]);
+      const bn = (p) => p ? p.split('/').pop() : '';
+      stateStatus.textContent = 'IR: ' + (bn(ir.value) || '—') + '   ·   NAM: ' + (bn(nam.value) || '—');
+    } catch { /* ignore */ }
+  };
   const uploadStateFile = (accept, ext, stateKey) => {
     const inp = el('input'); inp.type = 'file'; inp.accept = accept;
     inp.onchange = async () => {
       const f = inp.files && inp.files[0]; if (!f) return;
+      flash('Загрузка ' + ext + '…');
       try {
-        const r = await fetch(`/api/slot/state/upload?ext=${encodeURIComponent(ext)}&name=${encodeURIComponent(f.name)}`,
-                              { method: 'POST', body: f }).then(x => x.json());
-        if (!r.ok) { flash('Загрузка не удалась'); return; }
+        const up = await fetch(`/api/slot/state/upload?ext=${encodeURIComponent(ext)}&name=${encodeURIComponent(f.name)}`,
+                               { method: 'POST', body: f }).then(x => x.json());
+        if (!up.ok) { flash('Загрузка не удалась'); return; }
         const s = await fetch('/api/slot/state', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ kind, ch, slot: slotIdx, key: stateKey, value: r.path }),
+          body: JSON.stringify({ kind, ch, slot: slotIdx, key: stateKey, value: up.path }),
         }).then(x => x.json());
-        flash(s.ok ? (ext.toUpperCase() + ' загружен') : 'Слот не принял файл');
+        if (!s.ok) { flash('Слот не принял файл'); return; }
+        // Проверяем, что плагин реально применил путь (иначе — невалидный файл).
+        const rb = await fetch(`/api/slot/state?kind=${encodeURIComponent(kind)}&ch=${ch}&slot=${slotIdx}&key=${stateKey}`, { cache: 'no-store' }).then(x => x.json());
+        if (rb && rb.value) { flash(ext.toUpperCase() + ' загружен: ' + f.name); }
+        else { flash('Файл отклонён (неверный формат ' + ext + ')'); }
+        showState();
       } catch { flash('Ошибка загрузки'); }
     };
     inp.click();
+  };
+  // Сброс модели/импульса (пустое значение принимает setState как «выгрузить»
+  // только для cabinet; для NAM пустая строка — no-op, поэтому шлём пусто).
+  const clearState = (stateKey, label) => async () => {
+    try {
+      await fetch('/api/slot/state', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ kind, ch, slot: slotIdx, key: stateKey, value: '' }) });
+      flash(label + ' сброшен'); showState();
+    } catch { flash('Ошибка'); }
   };
 
   presetBar.append(
     mkBtn('Save', savePreset), mkBtn('Load', loadPreset),
     mkBtn('Export', exportPreset), mkBtn('Import', importPreset),
     mkBtn('IR…', () => uploadStateFile('.wav,audio/wav', '.wav', 'cabinet_ir_path')),
-    mkBtn('NAM…', () => uploadStateFile('.nam', '.nam', 'nam_model_path'))
+    mkBtn('NAM…', () => uploadStateFile('.nam', '.nam', 'nam_model_path')),
+    mkBtn('IR✕', clearState('cabinet_ir_path', 'IR')),
+    mkBtn('NAM✕', clearState('nam_model_path', 'NAM'))
   );
+  head.appendChild(stateStatus);
+  showState();
 
   /* ---------- индикатор входа + тюнер (метры) ---------- */
   let visIn = 0, tunerHz = 0;

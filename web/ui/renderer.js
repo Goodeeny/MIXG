@@ -275,12 +275,15 @@ function renderFader(b, value, onChange, ctx, param) {
   } else {
     cap = el('div', 'fader-cap-svg' + (neutral ? ' neutral' : ''));
     // Гибрид: свечение выделения — canvas-слой ПОД SVG-корпусом (ореол из-за края).
-    const glowCv = el('canvas', 'fader-cap-glow');
-    cap.appendChild(glowCv);
+    // В flat-темах (knobStyle:flat — Zed/Live/LMX) ореол не нужен: canvas не создаём.
+    if (getTokens().knobStyle !== 'flat') {
+      const glowCv = el('canvas', 'fader-cap-glow');
+      cap.appendChild(glowCv);
+      attachCapGlow(cap, glowCv);
+    }
     cap.appendChild(faderCapSvg({
       size: 40, color: null, neutral, tokens: getTokens(),
     }));
-    attachCapGlow(cap, glowCv);
   }
   f.append(track, fill, zero, cap, val);
   // Обновление SVG-cap при смене темы (пересобрать с новыми токенами).

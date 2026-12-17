@@ -156,6 +156,18 @@ void buildStrip(const StripModel& src, StripNodeState& dst, int stripId,
 void buildBus(const BusModel& src, BusNodeState& dst, int busId,
               int sampleRate, int frames) {
     dst.busId = busId;
+    // Посылы сабгруппы: ТОЛЬКО в AUX (kAuxBase..kFxBase-1).
+    dst.sendCount = 0;
+    for (int b = kAuxBase; b < kFxBase && dst.sendCount < kMaxSends; ++b) {
+        const float level = paramValue(src.sends[b]);
+        if (level <= kSilenceDb) continue;
+        const int k = dst.sendCount++;
+        dst.sendBus[k] = static_cast<uint8_t>(b);
+        dst.sendPre[k] = paramFlag(src.sendPre[b]) ? 1 : 0;
+        dst.sendDb[k].store(level, std::memory_order_relaxed);
+        dst.sendPan[k].store(paramValue(src.sendPan[b]), std::memory_order_relaxed);
+        dst.curSend[k] = 0.0f;
+    }
     dst.faderDb.store(paramValue(src.faderDb), std::memory_order_relaxed);
     dst.pan.store(paramValue(src.pan), std::memory_order_relaxed);
     dst.mute.store(paramFlag(src.mute) ? 1 : 0, std::memory_order_relaxed);
@@ -200,7 +212,7 @@ void buildAux(const AuxModel& src, AuxNodeState& dst, int auxId,
     dst.faderDb.store(paramValue(src.faderDb), std::memory_order_relaxed);
     dst.pan.store(paramValue(src.pan), std::memory_order_relaxed);
     dst.mute.store(paramFlag(src.mute) ? 1 : 0, std::memory_order_relaxed);
-    dst.toMaster.store(paramFlag(src.toMaster) ? 1 : 0, std::memory_order_relaxed);
+    dst.postMaster.store(paramFlag(src.postMaster) ? 1 : 0, std::memory_order_relaxed);
     const bool auxStereo = src.stereo.load(std::memory_order_relaxed) != 0;
     dst.stereo.store(auxStereo ? 1 : 0, std::memory_order_relaxed);
 
@@ -223,6 +235,18 @@ void buildAux(const AuxModel& src, AuxNodeState& dst, int auxId,
 void buildFx(const FxModel& src, FxNodeState& dst, int fxId,
              int sampleRate, int frames) {
     dst.fxId = fxId;
+    // Посылы FX: ТОЛЬКО в AUX (kAuxBase..kFxBase-1).
+    dst.sendCount = 0;
+    for (int b = kAuxBase; b < kFxBase && dst.sendCount < kMaxSends; ++b) {
+        const float level = paramValue(src.sends[b]);
+        if (level <= kSilenceDb) continue;
+        const int k = dst.sendCount++;
+        dst.sendBus[k] = static_cast<uint8_t>(b);
+        dst.sendPre[k] = paramFlag(src.sendPre[b]) ? 1 : 0;
+        dst.sendDb[k].store(level, std::memory_order_relaxed);
+        dst.sendPan[k].store(paramValue(src.sendPan[b]), std::memory_order_relaxed);
+        dst.curSend[k] = 0.0f;
+    }
     dst.faderDb.store(paramValue(src.faderDb), std::memory_order_relaxed);
     dst.pan.store(paramValue(src.pan), std::memory_order_relaxed);
     dst.dryDb.store(paramValue(src.dryDb), std::memory_order_relaxed);

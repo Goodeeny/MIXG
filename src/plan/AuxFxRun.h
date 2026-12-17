@@ -6,17 +6,20 @@
 #pragma once
 
 #include "plan/PlanNodes.h"
+#include "plan/StripRun.h"
 
 namespace mixg::detail {
 
-// AUX: результат уходит в физические выходы через матрицу, и — если toMaster —
-// ещё и в мастер (это редкий случай: монитор, слышимый в зале).
-void runAux(AuxNodeState& a, float* masterL, float* masterR, int frames) noexcept;
+// AUX: результат уходит только в физические выходы через матрицу (в master
+// НИКОГДА не возвращается). feedFromMaster=true — «режим матрицы»: питается
+// сигналом мастера (post-master).
+void runAux(AuxNodeState& a, float* masterL, float* masterR, int frames,
+            bool feedFromMaster = false) noexcept;
 
 // FX: результат (wet) и прямой сигнал с dryDb суммируются в master.
 // soloAttn — приглушение от чужого соло (1.0 = без приглушения).
 void runFx(FxNodeState& f, float* masterL, float* masterR, float soloAttn,
-           int frames) noexcept;
+           int frames, const MixTargets* sends = nullptr) noexcept;
 
 void freeAux(AuxNodeState& a) noexcept;
 void freeFx(FxNodeState& f) noexcept;

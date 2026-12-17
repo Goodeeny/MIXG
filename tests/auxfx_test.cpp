@@ -186,24 +186,48 @@ int main() {
         }
     }
 
-    // 6) AUX в master по флагу toMaster (монитор, слышимый в зале).
+    // 6) AUX НИКОГДА не возвращается в мастер — только на физвыход.
     {
         EngineModel m;
         baseModel(m, 1);
         m.auxCount.store(1);
         m.auxes[0].active.store(1);
-        m.auxes[0].toMaster.store(1);
         m.strips[0].mainSend.store(0);
         m.strips[0].sends[kAuxBase].value.store(0.0f);
         m.strips[0].sendPre[kAuxBase].store(1);
         m.outs[0].enabled[outSrcMasterL(0)].store(0);
 
         auto p = compiler.compile(m, nullptr, &err);
-        CHECK(p != nullptr, "compile aux to master");
+        CHECK(p != nullptr, "compile aux no-master");
         if (p) {
             const Out y = runConst(*p, 0.5f);
-            // Моно-AUX в мастер: сигнал без панорамы в оба канала.
-            CHECK(std::fabs(y.mL - 0.5f) < 5e-3f, "aux routed to master when asked");
+            CHECK(std::fabs(y.mL) < 1e-4f, "aux never returns to master");
+        }
+    }
+
+    // 6b) AUX в режиме матрицы (postMaster): питается сигналом мастера
+    //     (post-master) и обрабатывается после него; на физвыход — как AUX.
+    {
+        EngineModel m;
+        baseModel(m, 1);
+        m.auxCount.store(1);
+        m.auxes[0].active.store(1);
+        m.auxes[0].postMaster.store(1);
+        m.master.gainDb.value.store(-6.0f);       // мастер −6 дБ
+        m.outs[0].enabled[outSrcMasterL(0)].store(0);
+        m.outs[0].enabled[outSrcAux(0)].store(1);  // выход 0 — только AUX
+
+        auto p = compiler.compile(m, nullptr, &err);
+        CHECK(p != nullptr, "compile aux post-master");
+        if (p) {
+            const Out y = runConst(*p, 0.5f);
+            // Моно-выход, моно-AUX: сигнал мастера (уже с gain −6 дБ) →
+            // AUX (фейдер 0 дБ) → в моно-выход без доп. веса.
+            const float expect = 0.5f * kPanCenter * 0.501187f;
+            CHECK(std::fabs(y.o0 - expect) < 5e-3f,
+                  "post-master AUX gets master signal (after master gain)");
+            CHECK(std::fabs(y.mL - 0.5f * kPanCenter * 0.501187f) < 5e-3f,
+                  "master itself unaffected by post-master AUX");
         }
     }
 
@@ -283,6 +307,84 @@ int main() {
             p->master.muteGroupMask.store(0);
             for (int i = 0; i < 8; ++i) y = runConst(*p, 0.5f);
             CHECK(std::fabs(y.mL) > 0.1f, "cleared group mask restores audio");
+        }
+    }
+
+    // 9) Правило маршрутизации посылов: сабгруппа → AUX и FX → AUX.
+    //    Сигнал канала → сабгруппу, сабгруппа посылает в AUX; AUX не идёт
+    //    в мастер (монитор), проверяем его буфер напрямую.
+    {
+        EngineModel m;
+        baseModel(m, 1);
+        m.busCount.store(1);
+        m.buses[0].active.store(1);
+        m.auxCount.store(1);
+        m.auxes[0].active.store(1);
+        m.auxes[0].stereo.store(0);            // моно-AUX
+        auto& s = m.strips[0];
+        s.groupAssign.store(0);                // канал → сабгруппа 0
+        m.buses[0].sends[kAuxBase].value.store(0.0f);
+        m.buses[0].sendPre[kAuxBase].store(0);
+
+        auto p = compiler.compile(m, nullptr, &err);
+        CHECK(p != nullptr, "compile bus→aux send");
+        if (p) {
+            CHECK(p->buses[0].sendCount == 1, "bus send registered in plan");
+            CHECK(p->buses[0].sendBus[0] == kAuxBase, "bus send targets AUX index");
+            runConst(*p, 0.5f);
+            // Моно-AUX: канал в центре → (L+R)/2, затем фейдер AUX 0 дБ.
+            // Сабгруппа стерео: по -3 дБ на канал, сумма /2 даёт 0.5*0.707.
+            const float aux = p->auxes[0].auxL[kBlock - 1];
+            CHECK(std::fabs(aux - 0.5f * kPanCenter) < 5e-3f,
+                  "bus post-fader send reaches AUX (mono sum)");
+            CHECK(std::fabs(p->masterL[kBlock - 1] - 0.5f * kPanCenter) < 5e-3f,
+                  "bus dry still reaches master");
+        }
+    }
+
+    // 10) FX → AUX: сигнал канала → FX (пост), FX посылает в AUX.
+    //     AUX обрабатывается ПОСЛЕ FX (порядок в Plan::run).
+    {
+        EngineModel m;
+        baseModel(m, 1);
+        m.fxCount.store(1);
+        m.fx[0].active.store(1);
+        m.auxCount.store(1);
+        m.auxes[0].active.store(1);
+        m.auxes[0].stereo.store(0);
+        m.strips[0].mainSend.store(0);
+        m.strips[0].sends[kFxBase].value.store(0.0f);   // канал → FX
+        m.fx[0].sends[kAuxBase].value.store(0.0f);      // FX → AUX
+        m.fx[0].sendPre[kAuxBase].store(0);
+
+        auto p = compiler.compile(m, nullptr, &err);
+        CHECK(p != nullptr, "compile fx→aux send");
+        if (p) {
+            CHECK(p->fx[0].sendCount == 1, "fx send registered in plan");
+            runConst(*p, 0.5f);
+            const float aux = p->auxes[0].auxL[kBlock - 1];
+            CHECK(std::fabs(aux - 0.5f * kPanCenter) < 5e-3f,
+                  "fx post-fader send reaches AUX");
+        }
+    }
+
+    // 11) Сабгруппа/FX не могут посылать в не-AUX (валидация плана).
+    {
+        EngineModel m;
+        baseModel(m, 1);
+        m.busCount.store(1);
+        m.buses[0].active.store(1);
+        m.fxCount.store(1);
+        m.fx[0].active.store(1);
+        // Индекс FX в полях sends сабгруппы — PlanBuild его игнорирует
+        // (только kAuxBase..kFxBase), поэтому count остаётся 0.
+        m.buses[0].sends[kFxBase].value.store(0.0f);
+        m.fx[0].sends[kFxBase].value.store(0.0f);
+        auto p = compiler.compile(m, nullptr, &err);
+        CHECK(p != nullptr, "compile forbids non-aux send");
+        if (p) {
+            CHECK(p->buses[0].sendCount == 0, "bus ignores non-AUX send");
+            CHECK(p->fx[0].sendCount == 0, "fx ignores non-AUX send");
         }
     }
 

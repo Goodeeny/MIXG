@@ -25,6 +25,7 @@ import { renderLspMb } from './native-lspmb.js';
 import { renderCalf } from './native-calf.js';
 import { renderDragonfly, renderDragonflyGeneric } from './native-dragonfly.js';
 import { makeKnob, KNOB_SIZE } from './native-controls.js';
+import { makeMixCtx } from './strip-descriptor.js';
 
 const el = (tag, cls, html) => {
   const e = document.createElement(tag);
@@ -565,7 +566,10 @@ function cfgPane(item, kind, { onUpdate, busItems, onDelete, monoMode } = {}) {
     grid = section('Режим');
     const mode = el('label', 'cfg-chk');
     const cb = el('span', 'chk' + (item.stereo ? ' on' : ''));
-    cb.append(el('span', 'chk-box'), document.createTextNode('Стерео (два линкованных входа)'));
+    cb.append(el('span', 'chk-box'),
+      document.createTextNode(kind === 'aux'
+        ? 'Стерео (два линкованных выхода)'
+        : 'Стерео (два линкованных входа)'));
     cb.addEventListener('click', () => {
       const on = !cb.classList.contains('on');
       cb.classList.toggle('on', on);
@@ -576,8 +580,9 @@ function cfgPane(item, kind, { onUpdate, busItems, onDelete, monoMode } = {}) {
     field('Вход', mode);
   }
 
-  // AUX/FX: слышимость в мастер — реальный флаг движка.
-  if (kind === 'aux' || kind === 'fx') {
+  // FX: слышимость в мастер — реальный флаг движка.
+  // AUX в мастер НИКОГДА не возвращается — только на физвыод.
+  if (kind === 'fx') {
     const toMaster = el('label', 'cfg-chk');
     const cb = el('span', 'chk' + (item.toMaster ? ' on' : ''));
     cb.append(el('span', 'chk-box'), document.createTextNode('Слышен в мастере'));
@@ -587,7 +592,27 @@ function cfgPane(item, kind, { onUpdate, busItems, onDelete, monoMode } = {}) {
       onUpdate?.({ to_master: on });
     });
     toMaster.appendChild(cb);
-    field(kind === 'aux' ? 'Монитор' : 'Возврат', toMaster);
+    field('Возврат', toMaster);
+  }
+
+  // AUX: «режим матрицы» — AUX питается сигналом мастера (post-master)
+  // и обрабатывается после него; на выход — как обычный AUX.
+  if (kind === 'aux') {
+    const row = el('label', 'cfg-chk');
+    const cb = el('span', 'chk' + (item.postMaster ? ' on' : ''));
+    cb.append(el('span', 'chk-box'), document.createTextNode('Режим матрицы (post-master)'));
+    cb.addEventListener('click', () => {
+      const on = !cb.classList.contains('on');
+      cb.classList.toggle('on', on);
+      onUpdate?.({ post_master: on });
+    });
+    row.appendChild(cb);
+    field('Монитор', row);
+    const hint = el('div', 'cfg-field');
+    hint.appendChild(el('span', 'cfg-label',
+      'Питается сигналом мастера (после его фейдера) — обрабатывается после мастера. ' +
+      'В мастер не возвращается (только физ. выход: SETTINGS → ROUTING → OUT).'));
+    grid.appendChild(hint);
   }
 
   // Моно-мастер (Main M/C, как в X32): режим суммы L/R.
@@ -692,65 +717,41 @@ function cfgPane(item, kind, { onUpdate, busItems, onDelete, monoMode } = {}) {
 }
 
 /* ---------- Окно EDIT ---------- */
-export function renderEditScreen({
-  screen, session, activeIndex, onSelectIndex, onSlotPick, onSlotSkip, onTabChange,
-  onSlotReplace, onSlotClear, onSlotToggleBypass, onSlotParam, onCfgChange,
-  cfgKindOf, cfgBusItems, clapParamLoader, onEntityDelete,
-  onSlotMoveLeft, onSlotMoveRight, meterOf, onEditParam,
-  templateScreen, onAddChannel, slotsEnabled = true,
-  scSources, onSidechain
-}) {
-  const root = el('div', 'edit-screen');
+/* Вкладки EDIT (CFG · СЛОТ1…N) — отдельно от содержимого, чтобы их можно было
+   рисовать в subtop (см. buildEditTabsSubtop). renderEditScreen зовёт эту же
+   функцию и вставляет в центр, если showTabsInline=true. */
+/* ---------- Короткие имена слотов ----------
+   Используются в заголовках вкладок EDIT: «1:Generator», «2:Gate», «3:Empty».
+   Типы — как в /api/plugins (natives[].type); CLAP — тип «clap:<id>». */
+export const SLOT_NAMES = {
+  gen: 'Generator', eq8: 'EQ8', gate: 'Gate', comp: 'Comp',
+  delay: 'Delay', delayfx: 'DelayFX', reverb: 'Reverb',
+  lspgate: 'LSP Gate', lspcomp: 'LSP Comp', lsplimiter: 'LSP Lim',
+  lspeq16: 'LSP PEQ', lspgeq32: 'LSP GEQ', lspmbcomp: 'LSP MBC',
+  lspdeesser: 'LSP DeEss', calfchorus: 'Calf Chorus', calfphaser: 'Calf Phaser',
+  dfhall: 'DF Hall', dfroom: 'DF Room', dfearly: 'DF Early', dfplate: 'DF Plate',
+  ampforge: 'AmpForge',
+};
 
-  // Активный объект и его зона
-  const kind = session.kind || 'channels';
-  const items = session.items || [];
-  const item = items[activeIndex] || items[0] || { name: '—' };
-  // Тип сущности для CFG: канал/сабгруппа/AUX/FX определяет набор полей.
-  const itemKind = cfgKindOf ? cfgKindOf(item) : 'strip';
-  // Id для API слотов: у мастера своего id нет — всегда 0 (иначе ch=undefined →
-  // /api/slot/* возвращает пусто: нет ни параметров, ни полос АЧХ).
-  const chId = (item && item.id != null) ? item.id : 0;
+export function slotShortName(slot) {
+  if (!slot || !slot.type) return 'Empty';
+  if (slot.type.startsWith('clap:')) {
+    // У CLAP-слотов есть плагин id — показываем его коротко (без префикса).
+    const id = slot.type.slice(5);
+    return slot.pluginName || id.split('.').pop() || 'CLAP';
+  }
+  return SLOT_NAMES[slot.type] || slot.type;
+}
 
-  // ---- каркас: [левый стрип] [центр: вкладки+панель+селектор] [мастер] ----
-  const leftCol = el('div', 'edit-col-left');
-  const center  = el('div', 'edit-col-center');
-  const rightCol = el('div', 'edit-col-right');
-  // Хелпер сборки живого ctx для стрипа (канал слева / мастер справа).
-  const makeCtx = (it, zk) => ({
-    scope: 'template',
-    zone: zk,
-    item: it,
-    color: it.color,
-    title: () => it.name,
-    titleColor: () => it.color,
-    value: (p) => p === 'pan' ? (it.pan ?? 0) : it.value,
-    set: (p, v) => {
-      if (p === 'pan') it.pan = v;
-      else if (p === 'faderDb') it.value = v;
-      onEditParam?.(it, p, v);
-    },
-    state: (p) => zk === 'master'
-      ? (p === 'mute' ? !!it.emergency : p === 'limiter' ? (it.limiter ?? 0) > 0 : false)
-      : !!it[p],
-    toggle: (p, on) => {
-      if (zk === 'master') {
-        if (p === 'limiter') { it.limiter = on ? -1 : 0; onEditParam?.(it, 'limiter', it.limiter); return; }
-        it.emergency = on; onEditParam?.(it, 'emergency', on ? 1 : 0); return;
-      }
-      it[p] = on;
-      onEditParam?.(it, p, on ? 1 : 0);
-    },
-    level:   () => meterOf?.(it, 'mono') ?? 0,
-    levelL:  () => meterOf?.(it, 'L') ?? 0,
-    levelR:  () => meterOf?.(it, 'R') ?? 0
-  });
-
-  // ---- вкладки ----
+export function buildEditTabs(screen, {
+  onTabChange, onSlotReplace, onSlotClear, onSlotToggleBypass,
+  onSlotMoveLeft, onSlotMoveRight, slotsEnabled = true, slots = []
+} = {}) {
   const tabs = el('div', 'edit-tabs');
-  // У мастера нет слотов (в модели их нет) — только CFG.
   const nSlots = slotsEnabled ? (screen.editSlots ?? 8) : 0;
-  const tabNames = ['CFG', ...Array.from({ length: nSlots }, (_, i) => `СЛОТ ${i + 1}`)];
+  // Заголовок слота — «<номер>:<Имя>» (1:Generator, 2:Gate, 3:Empty).
+  const tabNames = ['CFG', ...Array.from({ length: nSlots },
+    (_, i) => `${i + 1}:${slotShortName(slots[i])}`)];
   const activeTab = screen.editActiveTab ?? 0;
   tabNames.forEach((name, i) => {
     const t = el('button', 'edit-tab' + (i === activeTab ? ' active' : ''), name);
@@ -771,6 +772,57 @@ export function renderEditScreen({
     }
     tabs.appendChild(t);
   });
+  return tabs;
+}
+
+export function renderEditScreen({
+  screen, session, activeIndex, onSelectIndex, onSlotPick, onSlotSkip, onTabChange,
+  onSlotReplace, onSlotClear, onSlotToggleBypass, onSlotParam, onCfgChange,
+  cfgKindOf, cfgBusItems, clapParamLoader, onEntityDelete,
+  onSlotMoveLeft, onSlotMoveRight, meterOf, onEditParam,
+  templateScreen, onAddChannel, slotsEnabled = true,
+  scSources, onSidechain, showTabsInline = true
+}) {
+  const root = el('div', 'edit-screen');
+
+  // Активный объект и его зона
+  const kind = session.kind || 'channels';
+  const items = session.items || [];
+  const item = items[activeIndex] || items[0] || { name: '—' };
+  // Тип сущности для CFG: канал/сабгруппа/AUX/FX определяет набор полей.
+  const itemKind = cfgKindOf ? cfgKindOf(item) : 'strip';
+  // Id для API слотов: у мастера своего id нет — всегда 0 (иначе ch=undefined →
+  // /api/slot/* возвращает пусто: нет ни параметров, ни полос АЧХ).
+  const chId = (item && item.id != null) ? item.id : 0;
+
+  // ---- каркас: [левый стрип] [центр: вкладки+панель+селектор] [мастер] ----
+  const leftCol = el('div', 'edit-col-left');
+  const center  = el('div', 'edit-col-center');
+  const rightCol = el('div', 'edit-col-right');
+  // Хелпер сборки живого ctx для стрипа (канал слева / мастер справа).
+  // УНИВЕРСАЛЬНЫЙ СТРИП: ctx собирает дескриптор (KIND×VIEW=edit), а не
+  // ручная копия в edit-screen. Кэш живёт в makeMixCtx (liveCtx).
+  const liveCtx = new Map();
+  const makeCtx = (it, zk) => makeMixCtx({
+    item: it,
+    kind: zk,          // zone kind: channels|subgroup|aux|fx|master
+    liveCtx,
+    onParam: (item_, kind_, param, v) => onEditParam?.(item_, param, v),
+    meterOf,
+  });
+
+  // ---- вкладки ----
+  // Вкладки строятся всегда (нужна навигация по слотам в subtop-режиме
+  // их отдаёт buildEditTabs — с теми же колбэками). При showTabsInline=false
+  // эту копию не вставляем в DOM (она живёт только в subtop).
+  const tabs = buildEditTabs(screen, {
+    onTabChange, onSlotReplace, onSlotClear, onSlotToggleBypass,
+    onSlotMoveLeft, onSlotMoveRight, slotsEnabled,
+    slots: item.slots || []
+  });
+  // У мастера нет слотов (в модели их нет) — только CFG.
+  const nSlots = slotsEnabled ? (screen.editSlots ?? 8) : 0;
+  const activeTab = screen.editActiveTab ?? 0;
 
   // ---- ЛЕВЫЙ стрип: выбранный объект (как в MIX). Имя вынесено в #chipRail. ----
   const tpl = templateFor(templateScreen || screen, kind);
@@ -926,9 +978,10 @@ export function renderEditScreen({
     }
   }
   // Сборка центральной колонки: вкладки сверху, панель снизу.
-  // Ряд чипов-имён вынесен в глобальный #chipRail (на всю ширину окна) —
-  // см. renderChipRail() в index.html. Здесь его больше нет.
-  center.append(tabs, pane);
+  // При showTabsInline=false вкладки рисуются в subtop (см. buildEditTabs)
+  // — тогда здесь не дублируем их.
+  if (showTabsInline !== false) center.append(tabs, pane);
+  else center.append(pane);
 
   // ---- плашка-подсказка параметра (внизу справа над лентой) ----
   // Кноб при наведении/перетаскивании шлёт глобальное событие 'mixg-hint';

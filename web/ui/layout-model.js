@@ -28,7 +28,7 @@
 /* Версия КОДОВЫХ шаблонов. Повышайте при изменении геометрии шаблонов
    (channel/subgroup/aux/fx/master): сохранённые сессии со старой версией
    получат новые шаблоны из кода, а пользовательские зоны/правки сохранятся. */
-export const TEMPLATES_REV = 20;
+export const TEMPLATES_REV = 21;
 export const BLOCK_KINDS = {
   knob:   { label: 'Кноб',      component: 'knob',   minW: 2, minH: 4 },
   fader:  { label: 'Фейдер',    component: 'fader',  minW: 2, minH: 8 },

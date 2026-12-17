@@ -197,6 +197,13 @@ struct BusNodeState {
     int busId = -1;
     int outTarget = -1;           // -1 = мастер, иначе индекс шины (без петель)
 
+    // Посылы сабгруппы в AUX (структурные; правило маршрутизации — только AUX).
+    uint8_t sendCount = 0;
+    uint8_t sendBus[kMaxSends]{};
+    uint8_t sendPre[kMaxSends]{};
+    std::atomic<float>   sendDb[kMaxSends]{};
+    std::atomic<float>   sendPan[kMaxSends]{};
+
     std::atomic<float>   faderDb{0.0f};
     std::atomic<float>   pan{0.0f};        // −1..+1: шины всегда стерео
     std::atomic<uint8_t> mute{0};
@@ -232,6 +239,12 @@ struct BusNodeState {
     float curPanL = 1.0f;
     float curPanR = 1.0f;
 
+    // Сглаживание посылов (как у StripNodeState).
+    float curSend[kMaxSends]{};
+    float curSendPanL[kMaxSends]{};
+    float curSendPanR[kMaxSends]{};
+    bool  curSendPanInit = false;
+
     int       chainCount = 0;
     ChainNode chain[kMaxSlots];
 };
@@ -251,14 +264,16 @@ struct OutputNodeState {
 };
 
 // AUX-шина (монитор): собственная сумма + цепочка эффектов + фейдер.
-// В master не попадает, если toMaster=0; на физический выход — через
+// В мастер НИКОГДА не возвращается — только на физический выход через
 // матрицу OutputNodeState::enableAux.
+// postMaster=1 — «режим матрицы»: AUX питается сигналом мастера (post-master)
+// и обрабатывается ПОСЛЕ мастера (Plan::run).
 struct AuxNodeState {
     int auxId = -1;
 
     std::atomic<float>   faderDb{0.0f};
     std::atomic<uint8_t> mute{0};
-    std::atomic<uint8_t> toMaster{0};
+    std::atomic<uint8_t> postMaster{0};
 
     std::atomic<float>   meterPeak{0.0f};
     std::atomic<float>   meterPeakDb{-60.0f};
@@ -300,6 +315,13 @@ struct AuxNodeState {
 struct FxNodeState {
     int fxId = -1;
 
+    // Посылы FX в AUX (структурные; правило маршрутизации — только AUX).
+    uint8_t sendCount = 0;
+    uint8_t sendBus[kMaxSends]{};
+    uint8_t sendPre[kMaxSends]{};
+    std::atomic<float>   sendDb[kMaxSends]{};
+    std::atomic<float>   sendPan[kMaxSends]{};
+
     std::atomic<float>   faderDb{0.0f};
     std::atomic<float>   dryDb{-200.0f};
     std::atomic<uint8_t> mute{0};
@@ -332,6 +354,12 @@ struct FxNodeState {
     std::atomic<float>   pan{0.0f};
     float curPanL = 1.0f;
     float curPanR = 1.0f;
+
+    // Сглаживание посылов (как у StripNodeState).
+    float curSend[kMaxSends]{};
+    float curSendPanL[kMaxSends]{};
+    float curSendPanR[kMaxSends]{};
+    bool  curSendPanInit = false;
 
     int       chainCount = 0;
     ChainNode chain[kMaxSlots];

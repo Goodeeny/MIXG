@@ -27,8 +27,8 @@ html[data-theme="live"] body{background:var(--bg)}
 html[data-theme="live"] .top{background:var(--panel)}
 html[data-theme="live"] .subtop{background:var(--panel)}
 /* Полоса — панель --panel, между стрипами зазор 2px (фон виден) */
-html[data-theme="live"] .deck .zone,
-html[data-theme="live"] .stage .zone{ gap:2px }
+html[data-theme="live"] .strip.grid-strip{ margin-left:2px }
+html[data-theme="live"] .stage .strip.grid-strip:first-child{ margin-left:0 }
 html[data-theme="live"] .deck .strip,
 html[data-theme="live"] .stage .strip{
   background:var(--panel); border:none; border-radius:0; box-shadow:none;

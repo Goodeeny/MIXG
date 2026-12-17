@@ -284,17 +284,36 @@ function svgEl(name, attrs) {
   return e;
 }
 
-/* Круглый cap фейдера: градиентный корпус + цветная линза-шар. 1:1 эталон. */
+/* Круглый cap фейдера: градиентный корпус + цветная линза-шар. 1:1 эталон.
+   flat-тема (knobStyle:flat) — плоский корпус (панель + тонкая обводка)
+   и плоская цветная метка-индикатор, без бликов и глянца. */
 export function faderCapSvg({ size = 40, color = null, neutral = false, tokens } = {}) {
   const t = tokens || {};
   const s = Math.max(8, size);
   const r = s / 2;
+  const flat = t.knobStyle === 'flat';
   const svg = svgEl('svg', {
     viewBox: `0 0 ${s} ${s}`,
     class: 'fader-cap-svg__inner', 'aria-hidden': 'true',
     preserveAspectRatio: 'xMidYMid meet',
   });
   const uid = 'cap' + Math.random().toString(36).slice(2, 8);
+  if (flat) {
+    // Плоский корпус: светлее панели, тонкая обводка; внутри — плоская
+    // метка цвета полосы (как ручка в плоских темах).
+    const fill = neutral ? 'var(--panel2)' : 'var(--raised)';
+    svg.append(svgEl('circle', {
+      cx: r, cy: r, r: r - 1, fill,
+      stroke: 'var(--edgeHi)', 'stroke-width': 1.5,
+    }));
+    const lr = r * 0.40;
+    svg.append(svgEl('circle', {
+      cx: r, cy: r, r: lr,
+      fill: color || 'var(--fc)',
+      stroke: 'var(--edge)', 'stroke-width': 1,
+    }));
+    return svg;
+  }
   const defs = svgEl('defs');
   // Корпус: объемный радиальный градиент.
   const body = svgEl('radialGradient', { id: uid + 'b', cx: '34%', cy: '28%', r: '75%' });

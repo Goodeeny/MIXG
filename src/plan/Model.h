@@ -61,6 +61,9 @@ struct StripModel {
 };
 
 struct BusModel {
+    BusModel() {
+        for (int b = 0; b < kMaxSends; ++b) sends[b].value.store(kSendOffDb);
+    }
     std::string name;
     Param faderDb;
     Param pan;                          // −1..+1: шины всегда стерео
@@ -73,11 +76,17 @@ struct BusModel {
     ModelArray<SlotModel, kMaxSlots> slots;
     std::atomic<uint8_t> slotCount{0};
     ModelArray<Param, kMaxBuses>     interSends;
+    // Посылы сабгруппы: ТОЛЬКО в AUX (правило маршрутизации).
+    // Индекс — единое пространство назначений (Types.h): kAuxBase + a.
+    ModelArray<Param, kMaxSends>     sends;
+    ModelArray<Param, kMaxSends>     sendPan;
+    std::atomic<uint8_t> sendPre[kMaxSends]{};
 };
 
 // AUX-шина — мониторная: отдельная сущность, НЕ входит в master автоматически.
 // Задача: отправить туда пре-фейдерный сигнал с каналов и восстановить его
 // на физическом выходе (OutputModel). Своя цепочка эффектов (8 слотов).
+// Принимает посылы от каналов, сабгрупп и FX. Сама никуда не посылает.
 struct AuxModel {
     std::string name;
     Param faderDb;
@@ -87,14 +96,20 @@ struct AuxModel {
     std::atomic<uint8_t> stereo{0};
     std::atomic<uint8_t> mute{0};
     std::atomic<uint8_t> active{0};
-    std::atomic<uint8_t> toMaster{0};   // слышен в мастеру (по умолчанию нет)
+    // «Режим матрицы»: AUX питается сигналом мастера (post-master)
+    // и обрабатывается после него. На физический выход — как обычный AUX.
+    std::atomic<uint8_t> postMaster{0};
     ModelArray<SlotModel, kMaxSlots> slots;
     std::atomic<uint8_t> slotCount{0};
 };
 
 // FX-канал (`решение А`): принимает посылы, обрабатывает цепочкой и
 // возвращает результат в master с собственным фейдером (wet в main).
+// Может посылать ТОЛЬКО в AUX (правило маршрутизации).
 struct FxModel {
+    FxModel() {
+        for (int b = 0; b < kMaxSends; ++b) sends[b].value.store(kSendOffDb);
+    }
     std::string name;
     Param faderDb{std::atomic<float>(0.0f)};
     Param pan{std::atomic<float>(0.0f)}; // -1..+1
@@ -105,6 +120,10 @@ struct FxModel {
     std::atomic<uint8_t> toMaster{1};
     ModelArray<SlotModel, kMaxSlots> slots;
     std::atomic<uint8_t> slotCount{0};
+    // Посылы FX: ТОЛЬКО в AUX. Индекс — kAuxBase + a.
+    ModelArray<Param, kMaxSends>     sends;
+    ModelArray<Param, kMaxSends>     sendPan;
+    std::atomic<uint8_t> sendPre[kMaxSends]{};
 };
 
 struct OutputModel {

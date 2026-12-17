@@ -61,7 +61,8 @@ function renderCfg(ctx) {
 // экран перерисовывается — не сбрасываем на IN).
 let routingSubTab = 'in';
 function renderRoutingTab(ctx) {
-  return renderRouting({
+  const root = el('div', 'set-routing');
+  root.appendChild(renderRouting({
     data: ctx.routing || {},
     tab: routingSubTab,
     hideBuses: true,
@@ -73,7 +74,28 @@ function renderRoutingTab(ctx) {
       onRemoveChannel: () => {},
       onRefresh: ctx.reload,
     },
-  });
+  }));
+  // --- Мастер → матрица (режим post-master у AUX) ---
+  // Аналог «послать мастер в матрицу»: AUX питается сигналом мастера
+  // (после его фейдера) и обрабатывается после него. В мастер не возвращается.
+  const auxes = (ctx.routing && ctx.routing.auxes) || [];
+  const sec = el('div', 'patch-sends rt-matrix');
+  sec.appendChild(el('h4', 'patch-h', 'Мастер → матрица (AUX post-master)'));
+  if (!auxes.length) {
+    sec.appendChild(el('div', 'patch-empty', 'AUX-шин нет — создайте в SETTINGS → CFG.'));
+  } else {
+    const row = el('div', 'rt-matrix-row');
+    auxes.forEach(a => {
+      const on = !!a.post_master;
+      const b = el('button', 'rt-matrix-btn' + (on ? ' on' : ''), (a.name || ('AUX ' + (a.id + 1))) + (on ? '  ● пост-мастер' : ''));
+      b.title = (a.name || ('AUX ' + (a.id + 1))) + ' — режим матрицы (post-master): ' + (on ? 'вкл' : 'выкл');
+      b.addEventListener('click', () => ctx.onMasterToAux && ctx.onMasterToAux(a.id, !on));
+      row.appendChild(b);
+    });
+    sec.appendChild(row);
+  }
+  root.appendChild(sec);
+  return root;
 }
 
 /* ============================ AUDIO ============================ */

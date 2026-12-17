@@ -75,7 +75,8 @@ export function buildCatalog(themeLabel, themeId) {
                   '<a href="ui-theme-lmx.html">LMX (простая)</a>' +
                   '<a href="ui-theme-default.html">Стандарт</a>' +
                   '<a href="ui-theme-ref.html">Референс</a>' +
-                  '<a href="ui-theme-aurora.html">Aurora</a>';
+                  '<a href="ui-theme-aurora.html">Aurora</a>' +
+                  '<a href="ui-theme-zed.html">Zed</a>';
   page.root.append(nav);
 
   buildTop(page);

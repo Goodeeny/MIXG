@@ -82,15 +82,37 @@ void slotsFromJson(const json& arr, ModelArray<SlotModel, kMaxSlots>& slots,
 }
 
 // Посылы: пишем только включённые. Индекс b — единое пространство назначений.
-json sendsToJson(const StripModel& s) {
+// Панорама посыла хранится рядом (send_pan); pre — признак пре-фейдера.
+template <typename M>
+json sendsToJson(const M& s) {
     json arr = json::array();
     for (int b = 0; b < kMaxSends; ++b) {
         const float level = v(s.sends[b]);
         if (level <= kSilenceDb) continue;
         arr.push_back({ { "dest", b }, { "level_db", level },
-                        { "pre", f(s.sendPre[b]) } });
+                        { "pre", f(s.sendPre[b]) },
+                        { "send_pan", v(s.sendPan[b]) } });
     }
     return arr;
+}
+
+// Читает посылы из сохранённого снимка. Для сабгрупп и FX валиден
+// только диапазон AUX (правило маршрутизации), остальное игнорируется.
+template <typename M>
+void sendsFromJson(const json& arr, M& s, int loDest, int hiDest) {
+    for (int b = 0; b < kMaxSends; ++b) {
+        s.sends[b].value.store(kSendOffDb, std::memory_order_relaxed);
+        s.sendPre[b].store(0, std::memory_order_relaxed);
+        s.sendPan[b].value.store(0.0f, std::memory_order_relaxed);
+    }
+    if (!arr.is_array()) return;
+    for (const auto& x : arr) {
+        const int dest = x.value("dest", -1);
+        if (dest < loDest || dest >= hiDest) continue;
+        s.sends[dest].value.store(x.value("level_db", kSendOffDb), std::memory_order_relaxed);
+        s.sendPre[dest].store(x.value("pre", false) ? 1 : 0, std::memory_order_relaxed);
+        s.sendPan[dest].value.store(x.value("send_pan", 0.0f), std::memory_order_relaxed);
+    }
 }
 
 } // namespace
@@ -174,6 +196,7 @@ bool SessionStore::save(const std::string& path, std::string& error,
             { "mute_group", x.muteGroup.load(std::memory_order_relaxed) },
             { "out_target", x.outTarget.load(std::memory_order_relaxed) },
             { "add_to_master", f(x.addToMaster) },
+            { "sends", sendsToJson(x) },
             { "slots", slotsToJson(x.slots, x.slotCount.load()) },
             { "plugin_state", pluginStates(session_, "bus", b) }
         });
@@ -187,7 +210,7 @@ bool SessionStore::save(const std::string& path, std::string& error,
         auxes.push_back({
             { "id", a }, { "name", x.name },
             { "fader_db", v(x.faderDb) }, { "pan", v(x.pan) },
-            { "mute", f(x.mute) }, { "to_master", f(x.toMaster) },
+            { "mute", f(x.mute) }, { "post_master", f(x.postMaster) },
             { "slots", slotsToJson(x.slots, x.slotCount.load()) },
             { "plugin_state", pluginStates(session_, "aux", a) }
         });
@@ -203,6 +226,7 @@ bool SessionStore::save(const std::string& path, std::string& error,
             { "fader_db", v(x.faderDb) }, { "pan", v(x.pan) }, { "dry_db", v(x.dryDb) },
             { "mute", f(x.mute) }, { "to_master", f(x.toMaster) },
             { "solo", f(x.solo) },
+            { "sends", sendsToJson(x) },
             { "slots", slotsToJson(x.slots, x.slotCount.load()) },
             { "plugin_state", pluginStates(session_, "fx", k) }
         });
@@ -314,18 +338,7 @@ bool SessionStore::load(const std::string& path, std::string& error) {
             s.groupAssign.store(x.value("group", -1));
             s.muteGroup.store(x.value("mute_group", -1));
 
-            for (int b = 0; b < kMaxSends; ++b) {
-                s.sends[b].value.store(kSendOffDb);
-                s.sendPre[b].store(0);
-            }
-            if (x.contains("sends") && x["sends"].is_array()) {
-                for (const auto& sd : x["sends"]) {
-                    const int b = sd.value("dest", -1);
-                    if (b < 0 || b >= kMaxSends) continue;
-                    s.sends[b].value.store(sd.value("level_db", 0.0f));
-                    s.sendPre[b].store(sd.value("pre", false) ? 1 : 0);
-                }
-            }
+            sendsFromJson(x.value("sends", json()), s, 0, kMaxSends);
             if (x.contains("slots")) slotsFromJson(x["slots"], s.slots, s.slotCount);
             s.active.store(1);
             maxStrip = std::max(maxStrip, id);
@@ -347,6 +360,7 @@ bool SessionStore::load(const std::string& path, std::string& error) {
             b.muteGroup.store(x.value("mute_group", -1));
             b.outTarget.store(x.value("out_target", 0));
             b.addToMaster.store(x.value("add_to_master", true) ? 1 : 0);
+            sendsFromJson(x.value("sends", json()), b, kAuxBase, kFxBase);  // только AUX
             if (x.contains("slots")) slotsFromJson(x["slots"], b.slots, b.slotCount);
             b.active.store(1);
             maxBus = std::max(maxBus, id);
@@ -364,7 +378,7 @@ bool SessionStore::load(const std::string& path, std::string& error) {
             a.faderDb.value.store(x.value("fader_db", 0.0f));
             a.pan.value.store(x.value("pan", 0.0f));
             a.mute.store(x.value("mute", false) ? 1 : 0);
-            a.toMaster.store(x.value("to_master", false) ? 1 : 0);
+            a.postMaster.store(x.value("post_master", false) ? 1 : 0);
             if (x.contains("slots")) slotsFromJson(x["slots"], a.slots, a.slotCount);
             a.active.store(1);
             maxAux = std::max(maxAux, id);
@@ -385,6 +399,7 @@ bool SessionStore::load(const std::string& path, std::string& error) {
             k.mute.store(x.value("mute", false) ? 1 : 0);
             k.solo.store(x.value("solo", false) ? 1 : 0);
             k.toMaster.store(x.value("to_master", true) ? 1 : 0);
+            sendsFromJson(x.value("sends", json()), k, kAuxBase, kFxBase);  // только AUX
             if (x.contains("slots")) slotsFromJson(x["slots"], k.slots, k.slotCount);
             k.active.store(1);
             maxFx = std::max(maxFx, id);

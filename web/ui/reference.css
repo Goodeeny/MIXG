@@ -392,10 +392,10 @@ select.sel option{background:#22252d;color:var(--txt)}
 .edit-col-left .edit-strip,.edit-col-right .edit-strip{flex:0 0 auto;transform-origin:top left}
 .edit-tabs{display:flex;gap:0;flex:0 0 auto;border-bottom:1px solid var(--edge);
   overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}
-.edit-tab{flex:0 1 auto;min-width:0;font:600 calc(var(--u)*0.84) 'Segoe UI';letter-spacing:.04em;
-  color:var(--faint);padding:calc(var(--u)*1.0) calc(var(--u)*0.7);border:0;border-right:1px solid var(--edgeLo);
+.edit-tab{flex:0 0 auto;width:calc(var(--u)*6);min-width:0;font:600 calc(var(--u)*0.84) 'Segoe UI';letter-spacing:.04em;
+  color:var(--faint);padding:calc(var(--u)*1.0) calc(var(--u)*0.4);border:0;border-right:1px solid var(--edgeLo);
   background:var(--edgeLo);cursor:pointer;text-transform:uppercase;white-space:nowrap;
-  overflow:hidden;text-overflow:ellipsis;user-select:none}
+  overflow:hidden;text-overflow:ellipsis;user-select:none;text-align:center}
 .edit-tab:hover{color:var(--dim)}
 .edit-tab.active{color:var(--txt);background:var(--panel2)}
 .edit-pane{flex:1 1 auto;min-height:0;min-width:0;overflow:auto;background:var(--panel);padding:calc(var(--u)*0.6)}
@@ -518,27 +518,40 @@ select.sel option{background:#22252d;color:var(--txt)}
 /* ==========================================================================
    РЕЖИМЫ AUX / FX
    ========================================================================== */
-.auxfx-screen{display:flex;flex-direction:column;height:100%;min-height:0}
-.auxfx-tabs{display:flex;gap:4px;padding:10px 16px;border-bottom:1px solid var(--edge);
-  flex:0 0 auto;background:rgba(0,0,0,.15)}
-.auxfx-tab{font:700 12px 'Segoe UI';letter-spacing:1.2px;padding:9px 18px;border-radius:7px;
-  cursor:pointer;text-transform:uppercase;color:var(--faint);
-  background:linear-gradient(180deg,#1e2128,#171a1f);border:1px solid var(--edge)}
-.auxfx-tab:hover{color:var(--dim);border-color:var(--edgeHi)}
-.auxfx-tab.active{color:#08120c;background:linear-gradient(180deg,var(--fc),color-mix(in srgb,var(--fc) 65%,#000));
-  border-color:color-mix(in srgb,var(--fc) 80%,#fff);
-  box-shadow:0 0 14px color-mix(in srgb,var(--fc) 45%,transparent)}
-.auxfx-add{font:600 12px 'Segoe UI';padding:9px 14px;border-radius:7px;cursor:pointer;
-  color:var(--faint);background:transparent;border:1px dashed var(--edgeHi)}
-.auxfx-add:hover{color:var(--info);border-color:var(--info)}
-
+/* Режим посылов: #deck по умолчанию — block/auto-высота; чтобы шаблонные
+   стрипы тянулись на всю высоту ленты (как в MIX), #deck должен быть
+   flex-контейнером с min-height:0 (а #lane — тоже flex, чтобы deck получил
+   высоту, а не auto). */
+.strip-lane{display:flex;flex-direction:column}
+.strip-lane > #deck{flex:1 1 auto;min-height:0}
+/* ВАЖНО: overflow:hidden ленты нужен для клипа свайпа в MIX, но в режиме
+   посылов стрипы должны начинаться от самого верха — без горизонтального
+   скролла и без зазоров. */
+#deck:has(> .auxfx-screen){display:flex;flex-direction:column;min-height:0;
+  overflow:hidden}
+.auxfx-screen{display:flex;flex-direction:column;flex:1 1 auto;height:100%;min-height:0;
+  min-width:0}
 .auxfx-head{display:flex;align-items:baseline;gap:14px;padding:14px 20px 6px}
 .auxfx-title{font:600 11px 'Segoe UI';letter-spacing:1.6px;color:var(--faint);text-transform:uppercase}
 .auxfx-target{font:700 16px 'Segoe UI';letter-spacing:1px}
 
-.send-grid{flex:1 1 auto;min-height:0;overflow:hidden;padding:10px 20px 0;
-  display:flex;gap:14px;align-items:stretch;scrollbar-width:none}
+/* Стрипы посылов = те же renderStrip, что и в MIX: без лишних отступов и
+   зазоров, чтобы лента совпадала с MIX 1:1 (gap 0, padding 0). Высота
+   стрипа = высоте ленты (шаблон задан в renderAuxFx).
+   ШИРИНА: сетка — как .stage в MIX (width:max-content), чтобы она ВЫЛЕЗАЛА
+   за #deck и прокручивалась свайпом ленты (scrollLeft #deck). Раньше
+   сетка сжималась по ширине #deck + overflow:hidden → стрипы ужимались
+   (6u → сжатый), а scrollWidth #deck не превышал clientWidth — скролл
+   не работал. */
+.send-grid{flex:1 1 auto;min-height:0;overflow:visible;padding:0;
+  display:flex;gap:0;align-items:stretch;width:max-content;min-width:100%;
+  scrollbar-width:none}
 .send-grid::-webkit-scrollbar{width:0;height:0}
+/* Стрип посыла — flex-элемент ленты: НЕ сжимать (flex:none) и не расти.
+   Без этого 16 стрипов не влезали в ширину #deck, flex ужимал их
+   (156px → 99px), а по этой же причине лента не прокручивалась: grid.scrollWidth
+   уже не превышал ширину (стрипы сжались до суммы ширин контейнера). */
+.send-grid > .strip{flex:0 0 auto}
 .send-strip{display:flex;flex-direction:column;align-items:center;gap:8px;
   padding:12px 8px;border-radius:10px;min-width:82px;height:420px;
   background:linear-gradient(180deg,#1e2128,#171a1f);border:1px solid var(--edge)}
@@ -745,17 +758,31 @@ body.gesturing .props-panel{pointer-events:none;opacity:.85}
 .send-cell{padding:2px}
 .send-lvl{width:58px;height:26px;background:#1a1a22;border:1px solid #333;color:var(--txt);
   border-radius:5px;text-align:center;font:600 11px ui-monospace,monospace}
+/* Разделитель групп источников в матрице посылов: каналы / сабгруппы / FX. */
+.send-grp td.rowlbl{background:#171a1f;color:var(--faint);font:700 11px 'Segoe UI';
+  letter-spacing:.8px;text-transform:uppercase;padding:4px 10px}
+.send-grp .send-grp-td{background:#171a1f;border-bottom:1px solid #23262c}
+/* Ячейка, недоступная по правилу маршрутизации (сабгруппа/FX → FX). */
+.send-na{display:inline-block;color:var(--faint);font:600 13px ui-monospace,monospace;opacity:.55}
 
 /* ==========================================================================
    Нативный генератор сигналов (gen)
    ========================================================================== */
 .gen-body{display:flex;flex-direction:column;gap:6px;margin-top:6px}
-.gen-row{display:flex;align-items:center;gap:14px;
-  padding:4px 12px;background:var(--panel2);border:1px solid var(--edge);border-radius:6px}
-.gen-row .gen-name{flex:1 1 auto}
+/* Ряд генератора — компактный и предсказуемый: высота задаётся кнобом
+   (--knob-max), а не контентом. Все ряды одинаковой высоты. */
+.gen-row{display:flex;align-items:center;gap:12px;
+  padding:6px 12px;background:var(--panel2);border:1px solid var(--edge);border-radius:6px;
+  min-height:calc(var(--knob-max) + 50px)}
+.gen-row .gen-name{flex:1 1 auto;min-width:0}
 .gen-row .nk{flex:0 0 auto}
-.gen-row .nk-lbl{font-size:8.5px;letter-spacing:0}
-.gen-row .nk-val{font-size:10px}
+.gen-row .nk-lbl{font-size:9px;line-height:11px;letter-spacing:0}
+.gen-row .nk-val{font-size:11px;line-height:13px}
+/* Кноб в генераторе — тот же единый размер (--knob-max), что во всех
+   плагинах; высота строки (--knob-max + 50px) вмещает кноб + подпись +
+   значение без обрезки. Никаких max-width/height на .nk/канве — иначе
+   flex сжимает канву ниже размера (72 → 58). */
+.gen-row .kb-hybrid{flex:0 0 auto}
 .gen-name{font:700 12px 'Segoe UI';letter-spacing:.04em;color:var(--txt);text-transform:uppercase}
 /* чекбокс */
 .gen-chk{position:relative;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;width:20px;height:20px}
@@ -853,10 +880,13 @@ body.gesturing .props-panel{pointer-events:none;opacity:.85}
 .af-eknobs.off{opacity:.4}
 
 /* Пресетбар */
-.af-presetbar{display:flex;gap:4px;margin-left:auto;margin-right:6px}
+.af-presetbar{display:flex;gap:4px;flex-wrap:wrap;margin-left:auto;margin-right:6px}
 .af-pbtn{font:600 9.5px 'Segoe UI';letter-spacing:.04em;padding:3px 8px;border-radius:5px;
   border:1px solid var(--edge);background:var(--raised);color:var(--dim);cursor:pointer}
 .af-pbtn:hover{border-color:var(--edgeHi);color:var(--txt)}
+/* Строка статуса IR/NAM (имя загруженного файла) */
+.af-statline{font:600 9.5px ui-monospace,monospace;color:var(--dim);letter-spacing:.02em;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 6px;max-width:38vw}
 
 /* toggle On/Off/Bypass */
 .af-toggle{display:flex;align-items:center;gap:7px;font:600 10px 'Segoe UI';letter-spacing:.04em;
@@ -906,9 +936,11 @@ body.gesturing .props-panel{pointer-events:none;opacity:.85}
 .lsp-eq-chip.on{color:#bfe6ff;border-color:#2b6f93}
 .lsp-eq-chip.sel{color:#06121b;background:#4fc3f7;border-color:#4fc3f7}
 
-/* ---- LSP Graphic EQ x32: 32 вертикальных ползунка под АЧХ ---- */
-.lsp-geq-sliders{display:flex;gap:2px;align-items:flex-end;width:100%;max-width:560px;
-  height:clamp(120px,22vh,180px);padding:6px;background:var(--panel2);
+/* ---- LSP Graphic EQ x32: 32 вертикальных ползунка под АЧХ ----
+   Растянуты на доступное пространство: ширина = ширине карточки,
+   высота = остатку высоты EDIT (flex-цепочка edit-pane → native-wrap → card). */
+.lsp-geq-sliders{display:flex;gap:2px;align-items:flex-end;width:100%;
+  flex:1 1 auto;min-height:clamp(120px,22vh,180px);padding:6px;background:var(--panel2);
   border:1px solid var(--edge);border-radius:8px;overflow:hidden}
 .lsp-geq-col{flex:1 1 0;display:flex;flex-direction:column;align-items:center;gap:3px;min-width:0;height:100%}
 .lsp-geq-track{position:relative;flex:1 1 auto;width:100%;max-width:14px;background:var(--edgeLo, #0b0d12);
@@ -917,6 +949,16 @@ body.gesturing .props-panel{pointer-events:none;opacity:.85}
 .lsp-geq-thumb{position:absolute;left:-2px;right:-2px;height:5px;border-radius:2px;
   background:var(--view-fader-zero, var(--txt));box-shadow:0 0 4px rgba(0,0,0,.6)}
 .lsp-geq-cap{font:600 8px ui-monospace,monospace;color:var(--faint);white-space:nowrap}
+
+/* Высота карточки GEQ = вся доступная высота .edit-pane: цепочка
+   flex stretch, чтобы панель ползунков забрала остаток под графиком. */
+.edit-pane:has(.lsp-geq){display:flex;flex-direction:column}
+.edit-pane > .native-wrap:has(.lsp-geq){flex:1 1 auto;min-height:0}
+.slot-card.lsp-geq{flex:1 1 auto;min-height:0}
+.lsp-geq .lsp-geq-sliders{width:100%;max-width:none;padding:8px}
+.lsp-geq .lsp-geq-track{max-width:none}
+.lsp-geq .lsp-geq-col{gap:4px}
+.lsp-geq .lsp-geq-cap{font-size:9px}
 
 /* ---- Dragonfly Hall Reverb: слайдеры Dry/Early/Late + сетка ручек 6×3 ---- */
 .df-card .df-brand{font:800 12px 'Segoe UI';letter-spacing:.04em;color:var(--a2);
@@ -1103,3 +1145,85 @@ html.touch .nk-lbl{ font-size: 13px }
 html.touch .nk-val{ font-size: 14px }
 html.touch .gen-row .nk-lbl,
 html.touch .gen-row .nk-val{ font-size: 12px }
+
+/* ==========================================================================
+   ЕДИНЫЙ НАБОР РАЗМЕРОВ (все темы).
+   Принцип: одна шкала (через --u), все элементы одной высоты/размера,
+   всё умещается в окно (кастомные панели скроллятся, а не выталкивают UI
+   за пределы экрана). База для всех тем: темы меняют ТОЛЬКО вид (цвета,
+   градиенты), а не размеры.
+   ========================================================================== */
+:root{
+  /* Единая шкала размеров контролов (общая для всех тем). */
+  --ctl-h: clamp(28px, calc(var(--u)*1.32), 40px);   /* высота кнопок/селектов/полей */
+  --ctl-h-sm: clamp(24px, calc(var(--u)*1.05), 34px); /* мелкие кнопки */
+  --ctl-r: calc(var(--u)*0.34);                     /* радиус контролов */
+  --ctl-fs: clamp(11.5px, var(--fs), 15px);         /* текст контролов */
+  --ctl-pad: clamp(8px, calc(var(--u)*0.55), 14px);  /* горизонтальный отступ */
+  --panel-gap: clamp(6px, calc(var(--u)*0.4), 12px);  /* зазор в панелях */
+  --knob-max: clamp(40px, calc(var(--u)*3.6), 72px); /* макс диаметр кнобов */
+}
+
+/* --- Все кнопки управления — одна высота и одна типографика --- */
+.cfg-btn,
+.st-act,
+.patch-add,
+.sg-btn,
+.subtop-add,
+.af-pbtn,
+.btn-editor,
+.btn-start,
+.mode,
+.eq-rta-btn,
+.patch-tab{
+  min-height: var(--ctl-h);
+  font-size: var(--ctl-fs);
+}
+/* Закладки subtop и вкладки EDIT — это «табы», а не кнопки: держим их
+   высоту от родителя, только типографику уравниваем. */
+.subtop-tab{ font-size: var(--ctl-fs); }
+.edit-tab{ font-size: clamp(11px, calc(var(--u)*0.84), 15px); }
+.cfg-btn-sm{ min-height: var(--ctl-h-sm); font-size: clamp(10.5px, calc(var(--fs)*0.92), 13px) }
+
+/* --- Селекты и поля ввода — одна высота --- */
+.cfg-input,.cfg-select,
+.native-select,select.eq-select,select.slot-select,
+.config-select,.sd-select{
+  height: var(--ctl-h);
+  font-size: var(--ctl-fs);
+  border-radius: var(--ctl-r);
+}
+
+/* --- Чекбоксы — один размер во всех панелях --- */
+.chk-box,
+.gen-chk-mark,
+.native-chk input,
+.eq-chk input{
+  width: clamp(16px, calc(var(--u)*0.9), 24px);
+  height: clamp(16px, calc(var(--u)*0.9), 24px);
+}
+
+/* --- Кнобы: ограничиваем размер сверху, чтобы ряды не вылезали из окна ---
+   Только для .nk: канву не трогаем (иначе flex сжимает её ниже размера). */
+.nk{ max-width: var(--knob-max); }
+.nk .kb-hybrid{ flex: 0 0 auto; }
+
+/* --- Панели плагинов/настроек умещаются в окно: скролл ВНУТРИ панели --- */
+.edit-pane{ overflow: auto; }
+.slot-card{ max-width: 100%; }
+.knob-grid{
+  grid-template-columns: repeat(auto-fill, minmax(clamp(72px, calc(var(--u)*4.4), 92px), 1fr));
+  gap: clamp(10px, calc(var(--u)*0.7), 16px);
+}
+
+/* --- Ряд EQ/гейта/генератора не вылезает по ширине --- */
+.eq-panel{ flex-wrap: wrap; max-width: 100%; min-width: 0; }
+.eq-knobs{ flex-wrap: wrap; }
+.gen-row{ flex-wrap: wrap; gap: var(--panel-gap); }
+.gate-body{ flex-wrap: wrap; }
+
+/* --- CFG-сетка: колонки адаптивны и не вылезают при узком окне --- */
+.cfg-grid{
+  grid-template-columns: repeat(auto-fit, minmax(clamp(160px, calc(var(--u)*11), 240px), 1fr));
+  gap: var(--panel-gap) clamp(12px, calc(var(--u)*0.9), 22px);
+}

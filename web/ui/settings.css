@@ -190,41 +190,21 @@ html.touch .btn-start,
 html.touch .btn-editor{ min-height: 44px; font-size: calc(var(--fs)*1.05) }
 html.touch .set-theme-card{ min-height: 96px }
 
-/* ===== SETTINGS как отдельное МОДАЛЬНОЕ ОКНО (не влияет на основной UI) ===== */
-.settings-backdrop{
-  position:fixed; inset:0; z-index:8000; display:flex; align-items:center; justify-content:center;
-  background:rgba(0,0,0,.55); backdrop-filter:blur(2px);
-}
-.settings-dialog{
-  width:min(1100px,94vw); height:min(86vh,900px); display:flex; flex-direction:column;
-  background:var(--panel,#1c1e24); border:1px solid var(--edgeHi,#414755);
-  border-radius:12px; box-shadow:0 20px 60px rgba(0,0,0,.6); overflow:hidden;
-}
-.settings-head{
-  display:flex; align-items:center; gap:10px; flex:0 0 auto;
-  padding:10px 12px 0; border-bottom:1px solid var(--edge,#2a3442);
-  background:var(--panel2,#23262e);
-}
-.settings-title{ font:700 14px 'Segoe UI'; letter-spacing:.12em; color:var(--dim); padding:0 4px 10px; flex:0 0 auto }
-/* overflow:hidden — иначе полоса-акцент вкладки (::after) на 1px ниже
-   таба создаёт лишний overflow и в заголовке появляется скроллбар. */
-.settings-tabs{ display:flex; gap:2px; flex:1 1 auto; min-width:0; overflow:hidden }
-.settings-tab{
-  font:700 13px 'Segoe UI'; letter-spacing:.05em; text-transform:uppercase;
-  padding:10px 16px; cursor:pointer; color:var(--dim); background:transparent;
-  border:1px solid transparent; border-bottom:none; border-radius:8px 8px 0 0; white-space:nowrap;
-  position:relative;
-}
-.settings-tab:hover{ color:var(--txt); background:rgba(255,255,255,.04) }
-.settings-tab.active{ color:var(--txt); background:var(--panel,#1c1e24); border-color:var(--edge,#2a3442) }
-.settings-tab.active::after{ content:''; position:absolute; left:0; right:0; bottom:0; height:2px;
-  background:var(--info,#4fc3f7); border-radius:2px 2px 0 0 }
-.settings-close{
-  flex:0 0 auto; width:36px; height:36px; margin-bottom:6px; border-radius:8px; cursor:pointer;
-  font:400 22px 'Segoe UI'; line-height:1; color:var(--dim);
-  background:transparent; border:1px solid transparent;
-}
-.settings-close:hover{ color:#fff; background:rgba(198,40,40,.25); border-color:#6e3438 }
-.settings-body{ flex:1 1 auto; min-height:0; overflow:auto; background:var(--panel,#1c1e24) }
-/* Внутри модалки контент — без собственной рамки прокрутки */
-.settings-body .settings-screen{ height:auto; overflow:visible; padding:14px 16px }
+/* ===== SETTINGS как ОБЫЧНЫЙ (не модальный) экран: вкладки в subtop -
+   .subtop-tab (см. выше), контент — в deck (.settings-screen). ===== */
+.settings-screen { height:100%; overflow:auto; padding:14px 18px; box-sizing:border-box; }
+/* Внутри обычного экрана (в deck) — прокрутка как у контента, без рамки. */
+.deck .settings-screen { height:auto; min-height:100%; overflow:visible; }
+/* Старые классы модалки оставлены инертными (модалка больше не используется). */
+.settings-backdrop, .settings-dialog, .settings-head, .settings-tabs,
+.settings-tab, .settings-close, .settings-body, .settings-title { display:none !important; }
+
+/* ROUTING → секция «Мастер → матрица» (AUX post-master): кнопки-переключатели
+   с именем AUX (не квадратные .xpt). */
+.rt-matrix{margin-top:14px}
+.rt-matrix-row{display:flex;gap:8px;flex-wrap:wrap}
+.rt-matrix-btn{font:600 12.5px 'Segoe UI';letter-spacing:.03em;padding:7px 14px;border-radius:6px;
+  cursor:pointer;color:var(--dim);background:var(--panel);border:1px solid var(--edge)}
+.rt-matrix-btn:hover{color:var(--txt);border-color:var(--edgeHi)}
+.rt-matrix-btn.on{color:#04220e;background:linear-gradient(180deg,#3ddc84,#1f9b57);border-color:#63e5a0}
+html.touch .rt-matrix-btn{min-height:44px;font-size:14px;padding:0 16px}

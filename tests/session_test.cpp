@@ -87,7 +87,7 @@ void buildLayout(Session& s) {
     auto& aux = m.auxes[0];
     aux.name = "MON L";
     aux.faderDb.value.store(-10.0f);
-    aux.toMaster.store(0);
+    aux.postMaster.store(0);
     aux.active.store(1);
 
     m.fxCount.store(1);

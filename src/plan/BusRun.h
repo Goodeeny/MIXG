@@ -2,6 +2,7 @@
 #pragma once
 
 #include "plan/PlanNodes.h"
+#include "plan/StripRun.h"
 
 namespace mixg::detail {
 
@@ -13,6 +14,7 @@ void freeBus(BusNodeState& b) noexcept;
 // Стрипам не передаётся соло шины: в традиционном микшере соло шины
 // не соло-ит её содержимое автоматически — только сам выход группы.
 void runBus(BusNodeState& b, float* destL, float* destR,
-            float soloAttn, std::atomic<uint32_t>* mask, int frames) noexcept;
+            float soloAttn, std::atomic<uint32_t>* mask, int frames,
+            const MixTargets* sends = nullptr) noexcept;
 
 } // namespace mixg::detail

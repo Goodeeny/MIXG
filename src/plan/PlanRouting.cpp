@@ -132,6 +132,21 @@ bool layoutRouting(Plan& plan) noexcept {
         // main уходит только в сабгруппу или мастер, в AUX/FX — нет.
         if (s.mainIn >= n) return false;
     }
+    // Правило маршрутизации: сабгруппа и FX посылают ТОЛЬКО в AUX.
+    for (int b = 0; b < n; ++b) {
+        const BusNodeState& bus = plan.buses[b];
+        for (int k = 0; k < bus.sendCount; ++k) {
+            const int d = bus.sendBus[k];
+            if (d < kAuxBase || d >= kFxBase) return false;
+        }
+    }
+    for (int f = 0; f < plan.fx.size(); ++f) {
+        const FxNodeState& fx = plan.fx[f];
+        for (int k = 0; k < fx.sendCount; ++k) {
+            const int d = fx.sendBus[k];
+            if (d < kAuxBase || d >= kFxBase) return false;
+        }
+    }
 
     // --- Сайдчейн: топосортировка внутри доменов ---
     //
@@ -241,6 +256,40 @@ MixTargets stripTargets(const Plan& plan, int stripId, int soloCount,
         const uint32_t mask = plan.master.muteGroupMask.load(std::memory_order_relaxed);
         t.groupMuted = (mask & (1u << g)) != 0;
     }
+    return t;
+}
+
+// Посылы сабгруппы/AUX/FX → только AUX-назначения. Заполняет destL/destR/destPan/
+// destMono для AUX-индексов (kAuxBase..kFxBase-1).
+static void fillAuxSends(const Plan& plan, int sendCount, const uint8_t* sendBus,
+                         const std::atomic<float>* sendPan, MixTargets& t) noexcept {
+    for (int k = 0; k < sendCount; ++k) {
+        const int b = sendBus[k];
+        if (b < kAuxBase || b >= kFxBase) continue;
+        t.destL[b] = plan.destL[b];
+        t.destR[b] = plan.destR[b];
+        t.destPan[b] = sendPan[k].load(std::memory_order_relaxed);
+        const int a = b - kAuxBase;
+        if (a >= 0 && a < plan.auxes.size() && !plan.auxes[a].auxR)
+            t.destMono[b] = 1;
+    }
+}
+
+MixTargets busSendTargets(const Plan& plan, int busId) noexcept {
+    MixTargets t;
+    if (busId < 0 || busId >= plan.buses.size()) return t;
+    const BusNodeState& b = plan.buses[busId];
+    fillAuxSends(plan, b.sendCount, b.sendBus, b.sendPan, t);
+    t.rate = plan.sampleRate;
+    return t;
+}
+
+MixTargets fxSendTargets(const Plan& plan, int fxId) noexcept {
+    MixTargets t;
+    if (fxId < 0 || fxId >= plan.fx.size()) return t;
+    const FxNodeState& f = plan.fx[fxId];
+    fillAuxSends(plan, f.sendCount, f.sendBus, f.sendPan, t);
+    t.rate = plan.sampleRate;
     return t;
 }
 

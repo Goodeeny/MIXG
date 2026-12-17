@@ -163,7 +163,12 @@ export function renderRouting({ data, handlers = {}, tab = 'in', hideBuses = fal
       busPane.appendChild(table(hr, rows));
     }
 
-    // --- Посылы: каналы × AUX / FX (уровень + pre) ---
+    // --- Посылы: источники × AUX / FX ---
+    // Правило маршрутизации:
+    //   канал → AUX, FX
+    //   сабгруппа → AUX (только)
+    //   FX → AUX (только)
+    //   AUX → никуда
     const sends = el('div', 'patch-sends');
     sends.appendChild(el('h4', 'patch-h', 'Посылы в AUX / FX'));
     const targets = [
@@ -174,49 +179,100 @@ export function renderRouting({ data, handlers = {}, tab = 'in', hideBuses = fal
       sends.appendChild(el('div', 'patch-empty', 'Нет AUX/FX — создайте в кнопках выше.'));
     } else {
       const hr = el('tr');
-      hr.appendChild(el('th', 'rowlbl', 'CH \\ SEND'));
+      hr.appendChild(el('th', 'rowlbl', 'SRC \ SEND'));
       targets.forEach(t => {
         hr.appendChild(colHead(t.label, t.kind === 'aux' ? 'AUX' : 'FX',
           t.kind === 'aux' ? () => handlers.onRemoveAux?.(t.id) : () => handlers.onRemoveFx?.(t.id)));
       });
-      const rows = chans.map(c => {
+
+      // Строки-источники: MASTER (в AUX-матрицу = post-master), затем каналы,
+      // списки, FX.
+      const srcRows = [
+        { srcKind: 'master', src: { id: 0 }, label: 'MASTER', sends: [], allowFx: false },
+        ...chans.map(c => ({ srcKind: 'strip', src: c, label: c.name || ('CH ' + (c.id + 1)), sends: c.sends || [], allowFx: true })),
+        ...buses.map(b => ({ srcKind: 'bus', src: b, label: b.name || ('BUS ' + (b.id + 1)), sends: b.sends || [], allowFx: false })),
+        ...fx.map(f => ({ srcKind: 'fx', src: f, label: f.name || ('FX ' + (f.id + 1)), sends: f.sends || [], allowFx: false })),
+      ];
+
+      const mkCell = (src, t, td) => {
+        // --- МАСТЕР → матрица: для AUX это «режим матрицы» (post-master:
+        // AUX питается сигналом мастера, обрабатывается после него).
+        // В FX мастер послать нельзя.
+        if (src.srcKind === 'master') {
+          if (t.kind !== 'aux') {
+            td.appendChild(el('span', 'send-na', '—'));
+            td.title = 'Мастер можно послать только в AUX (режим матрицы)';
+            return;
+          }
+          const a = auxes.find(x => x.id === t.id);
+          const on = !!(a && a.post_master);
+          const b = el('button', 'xpt' + (on ? ' on' : ''), on ? 'M' : '·');
+          b.title = 'Мастер → матрица (AUX в режиме post-master): ' + (on ? 'вкл' : 'выкл');
+          b.addEventListener('click', () => handlers.onMasterToAux?.(t.id, !on));
+          td.appendChild(b);
+          return;
+        }
+        // Запрещённые сочетания: сабгруппа/FX → FX (только AUX).
+        if (t.kind === 'fx' && src.srcKind !== 'strip') {
+          td.appendChild(el('span', 'send-na', '—'));
+          td.title = 'В FX можно послать только канал';
+          return;
+        }
+        const cur = (src.sends || []).find(s =>
+          s.kind === t.kind && s.id === t.id);
+        const level = cur ? cur.level : -200;
+        const off = level <= -100;
+        const inp = el('input', 'send-lvl');
+        inp.type = 'number'; inp.min = '-60'; inp.max = '6'; inp.step = '0.5';
+        inp.value = off ? '-60' : String(level);
+        inp.title = 'Уровень посыла, дБ (низ = выкл)';
+        let panInp = null;
+        const fire = () => {
+          const v = Math.max(-60, Math.min(6, Number(inp.value)));
+          handlers.onSend?.(src.srcKind, src.src.id, t.kind, t.id, v, t.pre, panInp ? Number(panInp.value) : 0);
+        };
+        inp.addEventListener('change', fire);
+        td.appendChild(inp);
+
+        // Панорама посыла — только для AUX, только если AUX стерео.
+        const tgt = t.kind === 'aux' ? auxes.find(a => a.id === t.id) : null;
+        if (tgt && tgt.stereo) {
+          panInp = el('input', 'send-lvl');
+          panInp.type = 'number'; panInp.min = '-1'; panInp.max = '1';
+          panInp.step = '0.1';
+          panInp.value = cur && cur.pan != null ? String(cur.pan) : '0';
+          panInp.title = 'Панорама посыла (L−1 … R+1)';
+          panInp.addEventListener('change', fire);
+          td.appendChild(panInp);
+        }
+      };
+
+      // Группировка по типу источника: разделительная строка-подпись.
+      const rows = [];
+      let lastKind = null;
+      srcRows.forEach(src => {
+        if (src.srcKind !== lastKind) {
+          lastKind = src.srcKind;
+          const hdr = el('tr', 'send-grp');
+          const td = el('td', 'rowlbl');
+          td.textContent = src.srcKind === 'master' ? 'Мастер'
+            : src.srcKind === 'strip' ? 'Каналы'
+            : src.srcKind === 'bus' ? 'Сабгруппы' : 'FX';
+          hdr.appendChild(td);
+          targets.forEach(() => hdr.appendChild(el('td', 'send-grp-td')));
+          rows.push(hdr);
+        }
         const tr = el('tr');
-        tr.appendChild(el('td', 'rowlbl', c.name || ('CH ' + (c.id + 1))));
+        tr.appendChild(el('td', 'rowlbl', src.label));
         targets.forEach(t => {
           const td = el('td', 'send-cell');
-          const cur = (c.sends || []).find(s =>
-            s.kind === t.kind && s.id === t.id);
-          const level = cur ? cur.level : -200;
-          const off = level <= -100;
-          const inp = el('input', 'send-lvl');
-          inp.type = 'number'; inp.min = '-60'; inp.max = '6'; inp.step = '0.5';
-          inp.value = off ? '-60' : String(level);
-          inp.title = 'Уровень посыла, дБ (низ = выкл)';
-          const fire = () => {
-            const v = Math.max(-60, Math.min(6, Number(inp.value)));
-            handlers.onSend?.(c.id, t.kind, t.id, v, t.pre, panInp ? Number(panInp.value) : 0);
-          };
-          inp.addEventListener('change', fire);
-          td.appendChild(inp);
-
-          // Панорама посыла — только для AUX, только если AUX стерео.
-          // (в моно-AUX игнорируется движком, поэтому не показываем)
-          const tgt = t.kind === 'aux' ? auxes.find(a => a.id === t.id) : null;
-          let panInp = null;
-          if (tgt && tgt.stereo) {
-            panInp = el('input', 'send-lvl');
-            panInp.type = 'number'; panInp.min = '-1'; panInp.max = '1';
-            panInp.step = '0.1';
-            panInp.value = cur && cur.pan != null ? String(cur.pan) : '0';
-            panInp.title = 'Панорама посыла (L−1 … R+1)';
-            panInp.addEventListener('change', fire);
-            td.appendChild(panInp);
-          }
+          mkCell(src, t, td);
           tr.appendChild(td);
         });
-        return tr;
+        rows.push(tr);
       });
-      sends.appendChild(table(hr, rows));
+      if (!rows.length) sends.appendChild(el('div', 'patch-empty', 'Нет источников для посылов.'));
+      else sends.appendChild(table(hr, rows));
     }
     busPane.appendChild(sends);
   }
@@ -244,12 +300,15 @@ export function renderRouting({ data, handlers = {}, tab = 'in', hideBuses = fal
       hr.appendChild(el('th', 'rowlbl', 'SRC \\ OUT'));
       outs.forEach(o => hr.appendChild(colHead('OUT ' + (o.id + 1), 'phys ' + ((o.phys ?? o.id) + 1))));
       // Источники: MasterL, MasterR, шины, AUX.
+      // Индексы: PlanMatrix.h (outSrc*): 0/1 master, 2+b bus, 2+B+a aux,
+      // последний — моно-мастер.
+      const nb = d.numBusSrc || 16, na = d.numAuxSrc || 16;
       const srcs = [
         { s: 0, label: 'MASTER L' },
         { s: 1, label: 'MASTER R' },
         ...buses.map(b => ({ s: 2 + b.id, label: b.name || ('BUS ' + (b.id + 1)) })),
-        ...auxes.map(a => ({ s: 2 + (d.numBusSrc || 16) + a.id, label: a.name || ('AUX ' + (a.id + 1)) })),
-        { s: 2 + (d.numBusSrc || 16) + (d.numAuxSrc || 16), label: 'MONO (M/C)' },
+        ...auxes.map(a => ({ s: 2 + nb + a.id, label: a.name || ('AUX ' + (a.id + 1)) })),
+        { s: 2 + nb + na, label: 'MONO (M/C)' },
       ];
       const rows = srcs.map(src => {
         const tr = el('tr');

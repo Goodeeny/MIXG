@@ -1,0 +1,636 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MIX.G — окно MIX (статика, все полосы)</title>
+<link rel="stylesheet" href="reference.css">
+<link rel="stylesheet" href="theme-ref.css">
+<style>
+  /* ==========================================================================
+     СТАТИЧНЫЙ ЭТАЛОН окна MIX.
+     Полностью статичная страница (чистый HTML+CSS, без JS, без движка):
+     lента всех полос — каналы · сабгруппы · AUX · FX + мастер справа + чипы.
+
+     Геометрия 1:1 приложения:
+       • u = min(vw/72, vh/36) — через CSS (clamp на vw/vh), чтобы полосы
+         сами масштабировались без JS;
+       • полоса 6u; блоки — те же координаты, что в layout-model.js:
+           PAN 0,0,6,4.8 · SOLO 1.3,4.8,3.6,1.5 · CLIP 1.1,7.6,2.6,0.9
+           ТЕЛО (метр+шкала+фейдер) от 8.8u до низа; MUTE прижат к низу.
+     Вид 1:1: reference.css (компоненты) + theme-ref.css (палитра REF).
+     Метры — CSS-заливки (в приложении canvas), уровни заданы inline height.
+     ========================================================================== */
+
+  :root{
+    /* u = min(W/72, H/36); нижний порог 15px, верх 30px — для читаемости примера */
+    --u: clamp(15px, min(1.39vw, 2.78vh), 30px);
+    --fs: calc(var(--u) * 0.52);
+    --shell-w: calc(var(--u) * 72);   /* ширина «окна» = 12 полос */
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:#0b0d10;color:var(--txt);
+    font:16px 'Segoe UI',Roboto,Helvetica,Arial,sans-serif}
+
+  /* ---------- мета-строка примера ---------- */
+  .ex-bar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;
+    padding:10px 16px;color:var(--dim);font:600 12px 'Segoe UI';letter-spacing:.04em;
+    border-bottom:1px solid #060708;background:#161a1f}
+  .ex-bar b{color:var(--info);letter-spacing:.14em}
+  .ex-bar span{color:var(--faint)}
+
+  /* ============ «ОКНО» MIX — структура как index.html ============ */
+  .win{
+    width:min(100%, var(--shell-w));
+    margin:0 auto;display:grid;
+    grid-template-rows:calc(var(--u)*2.85) calc(var(--u)*2.85) 1fr auto;
+    height:calc(100vh - 40px);
+    background:var(--bg);
+    border-left:1px solid #060708;border-right:1px solid #060708;
+    overflow:hidden;
+  }
+
+  /* ---- 1) ТОП-МЕНЮ ---- */
+  .top{display:flex;align-items:center;gap:calc(var(--u)*0.5);padding:0 calc(var(--u)*0.9);
+    border-bottom:1px solid var(--edge);background:rgba(20,22,26,.86)}
+  .brand{font:700 calc(var(--u)*0.9) 'Segoe UI';letter-spacing:.16em;color:var(--dim);
+    margin-right:calc(var(--u)*0.6);white-space:nowrap}
+  .brand i{font-style:normal;color:var(--info)}
+  .modes{display:flex;gap:calc(var(--u)*0.24)}
+  .mode{font:700 calc(var(--fs)*1.2) 'Segoe UI';letter-spacing:.06em;height:calc(var(--u)*1.9);
+    padding:0 calc(var(--u)*1.0);border-radius:calc(var(--u)*0.35);cursor:pointer;
+    color:var(--faint);text-transform:uppercase;background:transparent;border:1px solid transparent;
+    display:flex;align-items:center;white-space:nowrap}
+  .mode.active{color:var(--info);border-color:rgba(79,195,247,.45);background:rgba(79,195,247,.08)}
+  .grow{flex:1}
+  .top-meter{display:flex;align-items:center;gap:calc(var(--u)*0.6)}
+  .top-meters{display:flex;gap:calc(var(--u)*0.1);align-items:center}
+  .top-meters i{display:block;width:calc(var(--u)*0.5);height:calc(var(--u)*1.6);position:relative;
+    border-radius:calc(var(--u)*0.1);background:rgba(255,255,255,.06);overflow:hidden;
+    box-shadow:inset 0 0 0 1px rgba(0,0,0,.4)}
+  .top-meters i b{position:absolute;left:0;right:0;bottom:0;display:block;
+    background:linear-gradient(0deg,#3ddc84 0%,#3ddc84 62%,#ffd54f 84%,#ff5252 100%)}
+  .tm-group{display:flex;align-items:center;gap:calc(var(--u)*0.27);
+    font:calc(var(--u)*0.48) ui-monospace,monospace;color:var(--faint)}
+  .tm-label{letter-spacing:.06em}
+  .tm-val{color:var(--dim)}
+
+  /* ---- 2) САБ-МЕНЮ ---- */
+  .subtop{display:flex;align-items:center;gap:calc(var(--u)*0.35);padding:0 calc(var(--u)*0.9);
+    border-bottom:1px solid var(--edgeLo);background:rgba(17,19,23,.9);overflow:hidden}
+  .subtab{height:calc(var(--u)*1.7);padding:0 calc(var(--u)*0.8);display:flex;align-items:center;
+    border:1px solid var(--edge);border-radius:calc(var(--u)*0.3);font:600 var(--fs) 'Segoe UI';
+    color:var(--dim);text-transform:uppercase;letter-spacing:.05em;white-space:nowrap}
+  .subtab.active{color:var(--info);border-color:var(--info);background:rgba(79,195,247,.08)}
+  .subadd{height:calc(var(--u)*1.7);padding:0 calc(var(--u)*0.7);display:flex;align-items:center;
+    border:1px dashed var(--edgeHi);border-radius:calc(var(--u)*0.3);font:700 var(--fs) 'Segoe UI';
+    color:var(--faint);white-space:nowrap}
+
+  /* ============ 3) ТЕЛО: [лента | мастер-колонка] ============ */
+  .body{display:grid;grid-template-columns:1fr calc(var(--u)*13);min-height:0;
+    overflow:hidden}
+
+  /* лента полос: клип + всё в один flex-ряд, каждая группа — со своим ярлыком */
+  .lane{min-width:0;min-height:0;overflow:hidden;position:relative}
+  .lane-scroll{height:100%;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;
+    cursor:grab}
+  .lane-scroll::-webkit-scrollbar{height:0}
+  .stage{display:flex;align-items:stretch;gap:calc(var(--u)*0.4);
+    width:max-content;height:100%;
+    padding:calc(var(--u)*0.2) calc(var(--u)*0.25) 0}
+
+  .zone-wrap{display:flex;flex-direction:column;height:100%;min-width:0}
+  .zone-label{height:calc(var(--u)*1.0);display:flex;align-items:center;gap:calc(var(--u)*0.22);
+    font:700 calc(var(--u)*0.46) 'Segoe UI';letter-spacing:.09em;color:var(--faint);
+    text-transform:uppercase;padding-left:calc(var(--u)*0.15);white-space:nowrap}
+  .zone-label::before{content:'';width:calc(var(--u)*0.16);height:calc(var(--u)*0.7);
+    border-radius:2px;background:var(--zl,var(--faint));flex:0 0 auto}
+  .zone{display:flex;align-items:stretch;gap:0;flex:1 1 auto;min-height:0}
+
+  /* ---- ПОЛОСА (1:1 reference.css .strip) ---- */
+  .strip{
+    position:relative;flex:0 0 auto;width:calc(var(--u)*6);height:100%;
+    padding:calc(var(--u)*0.23) calc(var(--u)*0.23) 0;--fc:var(--a1);
+  }
+  .strip.selected{background:linear-gradient(180deg,rgba(79,195,247,.06),rgba(79,195,247,.015));
+    box-shadow:inset 0 0 0 1px rgba(79,195,247,.28)}
+  .blk{position:absolute;display:flex;align-items:center;justify-content:center}
+
+  /* панорама */
+  .pan-col{width:100%;height:100%;display:flex;flex-direction:column;align-items:center;
+    justify-content:center;gap:calc(var(--u)*0.1);padding:0 calc(var(--u)*0.1)}
+  .pan-knob{width:min(calc(var(--u)*3.4),100%);aspect-ratio:1/1;flex:0 0 auto}
+  .pan-knob svg{width:100%;height:100%;display:block}
+  .pan-scale{display:flex;justify-content:space-between;width:100%;
+    padding:0 calc(var(--u)*0.3);font:600 calc(var(--u)*0.46) 'Segoe UI';color:var(--faint)}
+  .pan-scale span{position:relative;padding-top:calc(var(--u)*0.3);line-height:1}
+  .pan-scale span::before{content:'';position:absolute;left:50%;top:0;width:1px;
+    height:calc(var(--u)*0.24);background:var(--edgeHi)}
+  .pan-pos{font:600 calc(var(--u)*0.5) 'Segoe UI';letter-spacing:.4px;
+    color:color-mix(in srgb,var(--fc) 80%,#fff);
+    text-shadow:0 0 calc(var(--u)*0.35) color-mix(in srgb,var(--fc) 45%,transparent)}
+
+  .solo-btn,.mute-btn{width:100%;height:100%;border-radius:calc(var(--u)*0.25);
+    display:flex;align-items:center;justify-content:center;font:700 var(--fs) 'Segoe UI';
+    letter-spacing:.08em;color:var(--txt);cursor:pointer}
+
+  .clip-row{width:100%;height:100%;display:flex;align-items:center;justify-content:space-between;
+    gap:calc(var(--u)*0.2);padding:0 calc(var(--u)*0.18)}
+  .clip-led{width:calc(var(--u)*0.6);height:calc(var(--u)*0.6);border-radius:calc(var(--u)*0.12);
+    flex:0 0 auto;background:var(--view-led-off-bg, radial-gradient(circle at 35% 30%,#3a2020,#16181d));
+    box-shadow:inset 0 1px 2px rgba(0,0,0,.8),0 0 0 1px #0a0b0e}
+  .clip-led.on{background:radial-gradient(circle at 35% 30%,
+    color-mix(in srgb,var(--danger) 70%,#fff), var(--danger) 55%, #240808);
+    box-shadow:0 0 10px var(--danger)}
+  .clip-val{font:600 calc(var(--u)*0.44) ui-monospace,monospace;color:var(--txt);
+    white-space:nowrap;font-variant-numeric:tabular-nums}
+
+  /* группа тела: [метр | шкала | фейдер] */
+  .strip-group{width:100%;height:100%;display:flex;align-items:stretch}
+
+  /* МЕТР (CSS-заливка вместо canvas) */
+  .meters{flex:0 0 auto;display:flex;gap:calc(var(--u)*0.16);align-items:stretch}
+  .ch-meter{position:relative;height:100%;width:calc(var(--u)*0.34);border-radius:calc(var(--u)*0.12);
+    overflow:hidden;background:linear-gradient(90deg,#07080b,#101319 45%,#0b0d11);
+    box-shadow:inset 0 0 0 1px #000,inset 2px 0 4px rgba(0,0,0,.9),inset -2px 0 4px rgba(0,0,0,.9)}
+  .ch-meter-bar{position:absolute;left:2px;right:2px;bottom:2px;border-radius:calc(var(--u)*0.1);
+    background:linear-gradient(to top,var(--ok) 0%,var(--ok) 77.1%,var(--warn) 85.7%,var(--danger) 100%);
+    box-shadow:0 0 8px color-mix(in srgb,var(--ok) 55%,transparent)}
+  .ch-meter-peak{position:absolute;left:2px;right:2px;height:2px;border-radius:2px;background:#fff;
+    box-shadow:0 0 4px #fff}
+
+  /* ШКАЛА */
+  .ch-scale{position:relative;height:100%;font:calc(var(--u)*0.44) ui-monospace,monospace;
+    color:var(--faint);font-variant-numeric:tabular-nums}
+  .ch-scale i{position:absolute;left:0;right:0;transform:translateY(-50%);font-style:normal;
+    display:flex;align-items:center;justify-content:center;gap:3px;white-space:nowrap}
+  .ch-scale i::before,.ch-scale i::after{content:'';height:1px;background:var(--faint);
+    width:calc(var(--u)*0.18);flex:0 0 auto}
+  .ch-scale i.major{color:var(--dim);font-weight:600}
+  .ch-scale i.major::before,.ch-scale i.major::after{height:1.5px;background:var(--dim);
+
+    width:calc(var(--u)*0.3)}
+
+  /* ФЕЙДЕР */
+  .fader{position:relative;flex:1 1 auto;min-width:0;height:100%}
+  .fader-track{position:absolute;left:50%;top:0;bottom:0;width:calc(var(--u)*0.42);
+    margin-left:calc(var(--u)*-0.21);border-radius:calc(var(--u)*0.1);background:#0a0b0e;
+    box-shadow:inset 0 0 0 1px #000,inset 1px 0 2px rgba(0,0,0,.9),inset -1px 0 2px rgba(0,0,0,.9)}
+  .fader-fill{position:absolute;left:50%;width:calc(var(--u)*0.23);margin-left:calc(var(--u)*-0.115);
+    border-radius:calc(var(--u)*0.115);
+    background:linear-gradient(180deg,color-mix(in srgb,var(--fc) 78%,#fff) 0%,var(--fc) 18%,
+      color-mix(in srgb,var(--fc) 72%,#000) 100%);
+    box-shadow:0 0 8px color-mix(in srgb,var(--fc) 60%,transparent)}
+  .fader-zero{position:absolute;left:50%;width:calc(var(--u)*1.1);margin-left:calc(var(--u)*-0.55);
+    height:2px;border-radius:1px;background:var(--fc);opacity:.9;box-shadow:0 0 8px var(--fc)}
+  .fader-cap{position:absolute;left:50%;width:calc(var(--u)*2.2);height:calc(var(--u)*2.2);
+    margin-left:calc(var(--u)*-1.1);border-radius:50%;display:flex;align-items:center;
+    justify-content:center;
+    background:var(--view-fader-cap-bg, radial-gradient(circle at 34% 28%,#3c4250 0%,#2b2f3a 38%,#242731 62%,#13151a 100%));
+    box-shadow:0 6px 14px rgba(0,0,0,.85),0 0 0 1px rgba(0,0,0,.7),
+      inset 0 1px 1px rgba(255,255,255,.18),inset 0 -3px 7px rgba(0,0,0,.75)}
+  .fader-cap::after{content:'';width:calc(var(--u)*1.0);height:calc(var(--u)*1.0);border-radius:50%;
+    background:radial-gradient(circle at 36% 30%,color-mix(in srgb,var(--fc) 55%,#fff),var(--fc) 58%,
+      color-mix(in srgb,var(--fc) 55%,#000));
+    box-shadow:0 0 0 2px rgba(0,0,0,.5),0 2px 5px rgba(0,0,0,.7),
+      0 0 12px color-mix(in srgb,var(--fc) 70%,transparent),
+      inset 0 2px 3px rgba(255,255,255,.45)}
+  .fader-val{position:absolute;left:50%;transform:translateX(-50%);
+    font:600 calc(var(--u)*0.56) 'Segoe UI';color:var(--txt);white-space:nowrap}
+
+  /* ---- мастер-колонка ---- */
+  .master-col{display:flex;align-items:stretch;min-height:0;
+    border-left:1px solid var(--edge);background:#111318;overflow:hidden}
+  .master-host{flex:0 0 calc(var(--u)*6);display:flex;flex-direction:column;min-height:0}
+  .master-host .zone-wrap{height:100%}
+  .master-host .zone{flex:1 1 auto;min-height:0}
+  .master-host .strip{width:100%}
+  .side-rail{flex:0 0 calc(var(--u)*7);display:flex;flex-direction:column;gap:calc(var(--u)*0.5);
+    padding:calc(var(--u)*0.6);border-left:1px solid var(--edgeLo);background:#0f1115}
+  .side-btn{width:100%;height:calc(var(--u)*2.4);border-radius:calc(var(--u)*0.45);
+    font:700 calc(var(--u)*0.66) 'Segoe UI';letter-spacing:.04em;color:var(--dim);
+    background:linear-gradient(180deg,var(--raised),var(--panel2));border:1px solid var(--edgeHi);
+    display:flex;align-items:center;justify-content:center;cursor:pointer}
+  .side-spacer{flex:1}
+  /* M/I мини-бары — узкая колонка СЛЕВА от фейдера мастера (в группе тела). */
+  .m-bars{flex:0 0 auto;display:flex;gap:calc(var(--u)*0.08);align-items:stretch;
+    margin:0 calc(var(--u)*0.12)}
+  .mv-col{display:flex;flex-direction:column;align-items:center;width:calc(var(--u)*0.42)}
+  .mv-val{font:calc(var(--u)*0.26) ui-monospace,monospace;color:var(--dim);height:calc(var(--u)*0.9);
+    overflow:hidden;text-align:center;line-height:calc(var(--u)*0.9)}
+  .mv-track{flex:1;width:calc(var(--u)*0.28);min-height:calc(var(--u)*2);background:rgba(255,255,255,.08);
+    border-radius:calc(var(--u)*0.1);overflow:hidden;display:flex;align-items:flex-end;
+    margin:calc(var(--u)*0.2) 0}
+  .mv-bar{width:100%;border-radius:inherit;background:#7bd88f}
+  .mv-lbl{font:calc(var(--u)*0.3) ui-monospace,monospace;color:var(--faint)}
+
+  /* ============ 4) РЯД ЧИПОВ ============ */
+  .chip-rail{display:grid;grid-template-columns:1fr calc(var(--u)*13);
+    border-top:1px solid var(--edgeLo);background:var(--bg);min-height:0}
+  .chip-lane{min-width:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;
+    padding:calc(var(--u)*0.3) 0;cursor:grab}
+  .chip-lane::-webkit-scrollbar{height:0}
+  .chip-track{display:flex;align-items:flex-end;width:max-content;
+    padding:0 calc(var(--u)*0.25);min-height:calc(var(--u)*2.8)}
+  .chip-zone{display:flex;align-items:flex-end}
+  .chip-zone + .chip-zone{margin-left:calc(var(--u)*0.4)}
+  .chip{width:calc(var(--u)*6);height:calc(var(--u)*2.8);padding:0 calc(var(--u)*0.23);
+    position:relative;flex:0 0 auto;cursor:pointer}
+  .chip .ch-name{height:100%}
+  .chip.on .ch-name{outline:2px solid var(--info);outline-offset:-2px}
+  .chip-st{position:absolute;top:calc(var(--u)*0.12);right:calc(var(--u)*0.2);
+    font:800 calc(var(--u)*0.34) 'Segoe UI';color:#04222e;background:var(--info);
+    border-radius:calc(var(--u)*0.16);padding:0 calc(var(--u)*0.16)}
+  .chip-mastercell{display:flex;align-items:flex-end;
+    border-left:1px solid var(--edge);background:#111318;padding:calc(var(--u)*0.3) calc(var(--u)*0.23)}
+  .chip-mastercell .chip{width:calc(var(--u)*6);padding:0}
+  .tap-btn{flex:1 1 auto;min-width:calc(var(--u)*5);height:calc(var(--u)*2.8);
+    margin-left:calc(var(--u)*0.4);border-radius:calc(var(--u)*0.3);cursor:pointer;
+    font:700 calc(var(--u)*0.7) 'Segoe UI';letter-spacing:.06em;color:var(--warn);
+    background:linear-gradient(180deg,var(--raised),var(--panel2));
+    border:1px solid color-mix(in srgb,var(--warn) 55%,transparent);
+    display:flex;align-items:center;justify-content:center}
+</style>
+</head>
+<body>
+
+<div class="ex-bar">
+  <b>MIX.G</b> — окно MIX · статичный эталон
+  <span>все полосы: каналы · сабгруппы · AUX · FX · мастер</span>
+</div>
+
+<div class="win">
+
+  <!-- ============ 1) ТОП-МЕНЮ ============ -->
+  <header class="top">
+    <span class="brand">MIX<i>.</i>G</span>
+    <nav class="modes">
+      <div class="mode active">MIX</div>
+      <div class="mode">CHANNELS</div>
+      <div class="mode">SUBGROUP</div>
+      <div class="mode">FX</div>
+      <div class="mode">AUX</div>
+      <div class="mode">SETTINGS</div>
+    </nav>
+    <span class="grow"></span>
+    <div class="top-meter">
+      <div class="top-meters">
+        <i><b style="height:62%"></b></i><i><b style="height:70%"></b></i>
+        <i><b style="height:66%"></b></i><i><b style="height:58%"></b></i>
+        <i><b style="height:72%"></b></i><i><b style="height:64%"></b></i>
+        <i><b style="height:60%"></b></i><i><b style="height:68%"></b></i>
+        <i><b style="height:55%"></b></i><i><b style="height:63%"></b></i>
+        <i><b style="height:70%"></b></i><i><b style="height:58%"></b></i>
+        <i><b style="height:66%"></b></i><i><b style="height:62%"></b></i>
+        <i><b style="height:71%"></b></i><i><b style="height:56%"></b></i>
+        <i><b style="height:65%"></b></i><i><b style="height:59%"></b></i>
+      </div>
+      <div class="tm-group"><span class="tm-label">DSP</span><span class="tm-val">23%</span></div>
+      <div class="tm-group"><span class="tm-label">XRUN</span><span class="tm-val">0</span></div>
+    </div>
+  </header>
+
+  <!-- ============ 2) САБ-МЕНЮ ============ -->
+  <div class="subtop">
+    <div class="subtab active">MIX</div>
+    <div class="subtab">CH 1</div>
+    <div class="subtab">DRUMS</div>
+    <div class="subtab">AUX 1</div>
+    <div class="subtab">FX 1</div>
+    <span class="grow"></span>
+    <div class="subadd">+ CHANNEL</div>
+    <div class="subadd">+ SUBGROUP</div>
+    <div class="subadd">+ AUX</div>
+    <div class="subadd">+ FX</div>
+  </div>
+
+  <!-- ============ 3) ТЕЛО ============ -->
+  <div class="body">
+
+    <!-- ---------- лента полос ---------- -->
+    <div class="lane">
+      <div class="lane-scroll">
+        <div class="stage">
+
+          <!-- ========== CHANNELS ========== -->
+          <div class="zone-wrap">
+            <div class="zone-label" style="--zl:var(--a1)">CHANNELS</div>
+            <div class="zone">
+              <!-- CH 1 KICK (выбран) -->
+              <div class="strip selected" style="--fc:var(--a1)">
+                <div class="blk" style="left:calc(var(--u)*0);top:calc(var(--u)*0);width:calc(var(--u)*6);height:calc(var(--u)*4.8)"><div class="pan-col">
+                  <svg class="pan-knob" viewBox="0 0 100 100"></svg>
+                  <div class="pan-scale"><span>L</span><span>C</span><span>R</span></div>
+                  <div class="pan-pos">C</div>
+                </div></div>
+                <div class="blk" style="left:calc(var(--u)*1.3);top:calc(var(--u)*4.8);width:calc(var(--u)*3.6);height:calc(var(--u)*1.5)"><button class="solo-btn">SOLO</button></div>
+                <div class="blk" style="left:calc(var(--u)*1.1);top:calc(var(--u)*7.6);width:calc(var(--u)*2.6);height:calc(var(--u)*0.9)"><div class="clip-row"><div class="clip-led"></div><span class="clip-val">-3.0</span></div></div>
+                <div class="blk" style="left:calc(var(--u)*1.5);top:calc(var(--u)*8.8);right:calc(var(--u)*0.2);bottom:calc(var(--u)*2.2)">
+                  <div class="strip-group">
+                    <div class="meters"><div class="ch-meter"><div class="ch-meter-bar" style="height:80%"></div><div class="ch-meter-peak" style="bottom:20%"></div></div></div>
+                    <div class="ch-scale" style="flex:0 0 calc(var(--u)*1.05);margin:0 calc(var(--u)*0.14)"></div>
+                    <div class="fader"></div>
+                  </div>
+                </div>
+                <div class="blk" style="left:calc(var(--u)*1.24);bottom:calc(var(--u)*0.4);width:calc(var(--u)*3.62);height:calc(var(--u)*1.6)"><button class="mute-btn">MUTE</button></div>
+              </div>
+              <!-- CH 2 SNARE -->
+              <div class="strip" style="--fc:var(--a2)">
+                <div class="blk" style="left:0;top:calc(var(--u)*0);width:calc(var(--u)*6);height:calc(var(--u)*4.8)"><div class="pan-col"><svg class="pan-knob" viewBox="0 0 100 100"></svg><div class="pan-scale"><span>L</span><span>C</span><span>R</span></div><div class="pan-pos">C</div></div></div>
+                <div class="blk" style="left:calc(var(--u)*1.3);top:calc(var(--u)*4.8);width:calc(var(--u)*3.6);height:calc(var(--u)*1.5)"><button class="solo-btn">SOLO</button></div>
+                <div class="blk" style="left:calc(var(--u)*1.1);top:calc(var(--u)*7.6);width:calc(var(--u)*2.6);height:calc(var(--u)*0.9)"><div class="clip-row"><div class="clip-led"></div><span class="clip-val">-5.5</span></div></div>
+                <div class="blk" style="left:calc(var(--u)*1.5);top:calc(var(--u)*8.8);right:calc(var(--u)*0.2);bottom:calc(var(--u)*2.2)"><div class="strip-group"><div class="meters"><div class="ch-meter"><div class="ch-meter-bar" style="height:72%"></div><div class="ch-meter-peak" style="bottom:28%"></div></div></div><div class="ch-scale" style="flex:0 0 calc(var(--u)*1.05);margin:0 calc(var(--u)*0.14)"></div><div class="fader"></div></div></div>
+                <div class="blk" style="left:calc(var(--u)*1.24);bottom:calc(var(--u)*0.4);width:calc(var(--u)*3.62);height:calc(var(--u)*1.6)"><button class="mute-btn">MUTE</button></div>
+              </div>
+              <!-- CH 3 HATS (pan L) -->
+              <div class="strip" style="--fc:var(--a3)">
+                <div class="blk" style="left:0;top:calc(var(--u)*0);width:calc(var(--u)*6);height:calc(var(--u)*4.8)"><div class="pan-col"><svg class="pan-knob" viewBox="0 0 100 100"></svg><div class="pan-scale"><span>L</span><span>C</span><span>R</span></div><div class="pan-pos">L 39</div></div></div>
+                <div class="blk" style="left:calc(var(--u)*1.3);top:calc(var(--u)*4.8);width:calc(var(--u)*3.6);height:calc(var(--u)*1.5)"><button class="solo-btn">SOLO</button></div>
+                <div class="blk" style="left:calc(var(--u)*1.1);top:calc(var(--u)*7.6);width:calc(var(--u)*2.6);height:calc(var(--u)*0.9)"><div class="clip-row"><div class="clip-led"></div><span class="clip-val">-9.0</span></div></div>
+                <div class="blk" style="left:calc(var(--u)*1.5);top:calc(var(--u)*8.8);right:calc(var(--u)*0.2);bottom:calc(var(--u)*2.2)"><div class="strip-group"><div class="meters"><div class="ch-meter"><div class="ch-meter-bar" style="height:63%"></div><div class="ch-meter-peak" style="bottom:37%"></div></div></div><div class="ch-scale" style="flex:0 0 calc(var(--u)*1.05);margin:0 calc(var(--u)*0.14)"></div><div class="fader"></div></div></div>
+                <div class="blk" style="left:calc(var(--u)*1.24);bottom:calc(var(--u)*0.4);width:calc(var(--u)*3.62);height:calc(var(--u)*1.6)"><button class="mute-btn">MUTE</button></div>
+              </div>
+              <!-- CH 4 BASS DI -->
+              <div class="strip" style="--fc:var(--a4)">
+                <div class="blk" style="left:0;top:calc(var(--u)*0);width:calc(var(--u)*6);height:calc(var(--u)*4.8)"><div class="pan-col"><svg class="pan-knob" viewBox="0 0 100 100"></svg><div class="pan-scale"><span>L</span><span>C</span><span>R</span></div><div class="pan-pos">C</div></div></div>
+                <div class="blk" style="left:calc(var(--u)*1.3);top:calc(var(--u)*4.8);width:calc(var(--u)*3.6);height:calc(var(--u)*1.5)"><button class="solo-btn">SOLO</button></div>
+                <div class="blk" style="left:calc(var(--u)*1.1);top:calc(var(--u)*7.6);width:calc(var(--u)*2.6);height:calc(var(--u)*0.9)"><div class="clip-row"><div class="clip-led"></div><span class="clip-val">-4.0</span></div></div>
+                <div class="blk" style="left:calc(var(--u)*1.5);top:calc(var(--u)*8.8);right:calc(var(--u)*0.2);bottom:calc(var(--u)*2.2)"><div class="strip-group"><div class="meters"><div class="ch-meter"><div class="ch-meter-bar" style="height:78%"></div><div class="ch-meter-peak" style="bottom:22%"></div></div></div><div class="ch-scale" style="flex:0 0 calc(var(--u)*1.05);margin:0 calc(var(--u)*0.14)"></div><div class="fader"></div></div></div>
+                <div class="blk" style="left:calc(var(--u)*1.24);bottom:calc(var(--u)*0.4);width:calc(var(--u)*3.62);height:calc(var(--u)*1.6)"><button class="mute-btn">MUTE</button></div>
+              </div>
+              <!-- CH 5 GTR L/R — СТЕРЕО (ST) -->
+              <div class="strip" style="--fc:var(--a5)">
+                <div class="blk" style="left:0;top:calc(var(--u)*0);width:calc(var(--u)*6);height:calc(var(--u)*4.8)"><div class="pan-col"><svg class="pan-knob" viewBox="0 0 100 100"></svg><div class="pan-scale"><span>L</span><span>C</span><span>R</span></div><div class="pan-pos">C</div></div></div>
+                <div class="blk" style="left:calc(var(--u)*1.3);top:calc(var(--u)*4.8);width:calc(var(--u)*3.6);height:calc(var(--u)*1.5)"><button class="solo-btn on">SOLO</button></div>
+                <div class="blk" style="left:calc(var(--u)*1.1);top:calc(var(--u)*7.6);width:calc(var(--u)*2.6);height:calc(var(--u)*0.9)"><div class="clip-row"><div class="clip-led"></div><span class="clip-val">-6.0</span></div></div>
+                <div class="blk" style="left:calc(var(--u)*1.2);top:calc(var(--u)*8.8);right:calc(var(--u)*0.2);bottom:calc(var(--u)*2.2)"><div class="strip-group"><div class="meters"><div class="ch-meter"><div class="ch-meter-bar" style="height:70%"></div><div class="ch-meter-peak" style="bottom:30%"></div></div><div class="ch-meter"><div class="ch-meter-bar" style="height:68%"></div><div class="ch-meter-peak" style="bottom:32%"></div></div></div><div class="ch-scale" style="flex:0 0 calc(var(--u)*0.85);margin:0 calc(var(--u)*0.14)"></div><div class="fader"></div></div></div>
+                <div class="blk" style="left:calc(var(--u)*1.24);bottom:calc(var(--u)*0.4);width:calc(var(--u)*3.62);height:calc(var(--u)*1.6)"><button class="mute-btn">MUTE</button></div>
+                <span class="chip-st" style="top:calc(var(--u)*0.35);right:calc(var(--u)*0.35)">ST</span>
+              </div>
+              <!-- CH 6 KEYS -->
+              <div class="strip" style="--fc:var(--a6)">
+                <div class="blk" style="left:0;top:calc(var(--u)*0);width:calc(var(--u)*6);height:calc(var(--u)*4.8)"><div class="pan-col"><svg class="pan-knob" viewBox="0 0 100 100"></svg><div class="pan-scale"><span>L</span><span>C</span><span>R</span></div><div class="pan-pos">R 20</div></div></div>
+                <div class="blk" style="left:calc(var(--u)*1.3);top:calc(var(--u)*4.8);width:calc(var(--u)*3.6);height:calc(var(--u)*1.5)"><button class="solo-btn">SOLO</button></div>
+                <div class="blk" style="left:calc(var(--u)*1.1);top:calc(var(--u)*7.6);width:calc(var(--u)*2.6);height:calc(var(--u)*0.9)"><div class="clip-row"><div class="clip-led"></div><span class="clip-val">-1.0</span></div></div>
+                <div class="blk" style="left:calc(var(--u)*1.5);top:calc(var(--u)*8.8);right:calc(var(--u)*0.2);bottom:calc(var(--u)*2.2)"><div class="strip-group"><div class="meters"><div class="ch-meter"><div class="ch-meter-bar" style="height:88%"></div><div class="ch-meter-peak" style="bottom:12%"></div></div></div><div class="ch-scale" style="flex:0 0 calc(var(--u)*1.05);margin:0 calc(var(--u)*0.14)"></div><div class="fader"></div></div></div>
+                <div class="blk" style="left:calc(var(--u)*1.24);bottom:calc(var(--u)*0.4);width:calc(var(--u)*3.62);height:calc(var(--u)*1.6)"><button class="mute-btn">MUTE</button></div>
+              </div>
+              <!-- CH 7 VOX 1 (mute) -->
+              <div class="strip" style="--fc:var(--a7)">
+                <div class="blk" style="left:0;top:calc(var(--u)*0);width:calc(var(--u)*6);height:calc(var(--u)*4.8)"><div class="pan-col"><svg class="pan-knob" viewBox="0 0 100 100"></svg><div class="pan-scale"><span>L</span><span>C</span><span>R</span></div><div class="pan-pos">C</div></div></div>
+                <div class="blk" style="left:calc(var(--u)*1.3);top:calc(var(--u)*4.8);width:calc(var(--u)*3.6);height:calc(var(--u)*1.5)"><button class="solo-btn">SOLO</button></div>
+                <div class="blk" style="left:calc(var(--u)*1.1);top:calc(var(--u)*7.6);width:calc(var(--u)*2.6);height:calc(var(--u)*0.9)"><div class="clip-row"><div class="clip-led on"></div><span class="clip-val">-2.5</span></div></div>
+                <div class="blk" style="left:calc(var(--u)*1.5);top:calc(var(--u)*8.8);right:calc(var(--u)*0.2);bottom:calc(var(--u)*2.2)"><div class="strip-group"><div class="meters"><div class="ch-meter"><div class="ch-meter-bar" style="height:74%"></div><div class="ch-meter-peak" style="bottom:26%"></div></div></div><div class="ch-scale" style="flex:0 0 calc(var(--u)*1.05);margin:0 calc(var(--u)*0.14)"></div><div class="fader"></div></div></div>
+                <div class="blk" style="left:calc(var(--u)*1.24);bottom:calc(var(--u)*0.4);width:calc(var(--u)*3.62);height:calc(var(--u)*1.6)"><button class="mute-btn on">MUTE</button></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- ========== SUBGROUPS ========== -->
+          <div class="zone-wrap">
+            <div class="zone-label" style="--zl:var(--a4)">SUBGROUPS</div>
+            <div class="zone">
+              <div class="strip" style="--fc:var(--a1)">
+                <div class="blk" style="left:0;top:calc(var(--u)*0);width:calc(var(--u)*6);height:calc(var(--u)*4.8)"><div class="pan-col"><svg class="pan-knob" viewBox="0 0 100 100"></svg><div class="pan-scale"><span>L</span><span>C</span><span>R</span></div><div class="pan-pos">C</div></div></div>
+                <div class="blk" style="left:calc(var(--u)*1.3);top:calc(var(--u)*4.8);width:calc(var(--u)*3.6);height:calc(var(--u)*1.5)"><button class="solo-btn">SOLO</button></div>
+                <div class="blk" style="left:calc(var(--u)*1.1);top:calc(var(--u)*7.6);width:calc(var(--u)*2.6);height:calc(var(--u)*0.9)"><div class="clip-row"><div class="clip-led"></div><span class="clip-val">-2.0</span></div></div>
+                <div class="blk" style="left:calc(var(--u)*1.2);top:calc(var(--u)*8.8);right:calc(var(--u)*0.2);bottom:calc(var(--u)*2.2)"><div class="strip-group"><div class="meters"><div class="ch-meter"><div class="ch-meter-bar" style="height:76%"></div><div class="ch-meter-peak" style="bottom:24%"></div></div><div class="ch-meter"><div class="ch-meter-bar" style="height:72%"></div><div class="ch-meter-peak" style="bottom:28%"></div></div></div><div class="ch-scale" style="flex:0 0 calc(var(--u)*0.85);margin:0 calc(var(--u)*0.14)"></div><div class="fader"></div></div></div>
+                <div class="blk" style="left:calc(var(--u)*1.24);bottom:calc(var(--u)*0.4);width:calc(var(--u)*3.62);height:calc(var(--u)*1.6)"><button class="mute-btn">MUTE</button></div>
+              </div>
+              <div class="strip" style="--fc:var(--a6)">
+                <div class="blk" style="left:0;top:calc(var(--u)*0);width:calc(var(--u)*6);height:calc(var(--u)*4.8)"><div class="pan-col"><svg class="pan-knob" viewBox="0 0 100 100"></svg><div class="pan-scale"><span>L</span><span>C</span><span>R</span></div><div class="pan-pos">C</div></div></div>
+                <div class="blk" style="left:calc(var(--u)*1.3);top:calc(var(--u)*4.8);width:calc(var(--u)*3.6);height:calc(var(--u)*1.5)"><button class="solo-btn">SOLO</button></div>
+                <div class="blk" style="left:calc(var(--u)*1.1);top:calc(var(--u)*7.6);width:calc(var(--u)*2.6);height:calc(var(--u)*0.9)"><div class="clip-row"><div class="clip-led"></div><span class="clip-val">-3.0</span></div></div>
+                <div class="blk" style="left:calc(var(--u)*1.2);top:calc(var(--u)*8.8);right:calc(var(--u)*0.2);bottom:calc(var(--u)*2.2)"><div class="strip-group"><div class="meters"><div class="ch-meter"><div class="ch-meter-bar" style="height:72%"></div><div class="ch-meter-peak" style="bottom:28%"></div></div><div class="ch-meter"><div class="ch-meter-bar" style="height:70%"></div><div class="ch-meter-peak" style="bottom:30%"></div></div></div><div class="ch-scale" style="flex:0 0 calc(var(--u)*0.85);margin:0 calc(var(--u)*0.14)"></div><div class="fader"></div></div></div>
+                <div class="blk" style="left:calc(var(--u)*1.24);bottom:calc(var(--u)*0.4);width:calc(var(--u)*3.62);height:calc(var(--u)*1.6)"><button class="mute-btn">MUTE</button></div>
+              </div>
+              <div class="strip" style="--fc:var(--a7)">
+                <div class="blk" style="left:0;top:calc(var(--u)*0);width:calc(var(--u)*6);height:calc(var(--u)*4.8)"><div class="pan-col"><svg class="pan-knob" viewBox="0 0 100 100"></svg><div class="pan-scale"><span>L</span><span>C</span><span>R</span></div><div class="pan-pos">C</div></div></div>
+                <div class="blk" style="left:calc(var(--u)*1.3);top:calc(var(--u)*4.8);width:calc(var(--u)*3.6);height:calc(var(--u)*1.5)"><button class="solo-btn">SOLO</button></div>
+                <div class="blk" style="left:calc(var(--u)*1.1);top:calc(var(--u)*7.6);width:calc(var(--u)*2.6);height:calc(var(--u)*0.9)"><div class="clip-row"><div class="clip-led"></div><span class="clip-val">-1.5</span></div></div>
+                <div class="blk" style="left:calc(var(--u)*1.2);top:calc(var(--u)*8.8);right:calc(var(--u)*0.2);bottom:calc(var(--u)*2.2)"><div class="strip-group"><div class="meters"><div class="ch-meter"><div class="ch-meter-bar" style="height:74%"></div><div class="ch-meter-peak" style="bottom:26%"></div></div><div class="ch-meter"><div class="ch-meter-bar" style="height:71%"></div><div class="ch-meter-peak" style="bottom:29%"></div></div></div><div class="ch-scale" style="flex:0 0 calc(var(--u)*0.85);margin:0 calc(var(--u)*0.14)"></div><div class="fader"></div></div></div>
+                <div class="blk" style="left:calc(var(--u)*1.24);bottom:calc(var(--u)*0.4);width:calc(var(--u)*3.62);height:calc(var(--u)*1.6)"><button class="mute-btn">MUTE</button></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- ========== AUX (без SOLO) ========== -->
+          <div class="zone-wrap">
+            <div class="zone-label" style="--zl:var(--a3)">AUX</div>
+            <div class="zone">
+              <!-- AUX 1 — стерео -->
+              <div class="strip" style="--fc:var(--a3)">
+                <div class="blk" style="left:0;top:calc(var(--u)*0);width:calc(var(--u)*6);height:calc(var(--u)*4.8)"><div class="pan-col"><svg class="pan-knob" viewBox="0 0 100 100"></svg><div class="pan-scale"><span>L</span><span>C</span><span>R</span></div><div class="pan-pos">C</div></div></div>
+                <div class="blk" style="left:calc(var(--u)*1.1);top:calc(var(--u)*7.6);width:calc(var(--u)*2.6);height:calc(var(--u)*0.9)"><div class="clip-row"><div class="clip-led"></div><span class="clip-val">-6.0</span></div></div>
+                <div class="blk" style="left:calc(var(--u)*1.2);top:calc(var(--u)*8.8);right:calc(var(--u)*0.2);bottom:calc(var(--u)*2.2)"><div class="strip-group"><div class="meters"><div class="ch-meter"><div class="ch-meter-bar" style="height:60%"></div><div class="ch-meter-peak" style="bottom:40%"></div></div><div class="ch-meter"><div class="ch-meter-bar" style="height:58%"></div><div class="ch-meter-peak" style="bottom:42%"></div></div></div><div class="ch-scale" style="flex:0 0 calc(var(--u)*0.85);margin:0 calc(var(--u)*0.14)"></div><div class="fader"></div></div></div>
+                <div class="blk" style="left:calc(var(--u)*1.24);bottom:calc(var(--u)*0.4);width:calc(var(--u)*3.62);height:calc(var(--u)*1.6)"><button class="mute-btn">MUTE</button></div>
+                <span class="chip-st" style="top:calc(var(--u)*0.35);right:calc(var(--u)*0.35)">ST</span>
+              </div>
+              <!-- AUX 2 — моно (без панорамы) -->
+              <div class="strip" style="--fc:var(--a4)">
+                <div class="blk" style="left:calc(var(--u)*1.1);top:calc(var(--u)*4.8);width:calc(var(--u)*2.6);height:calc(var(--u)*0.9)"><div class="clip-row"><div class="clip-led"></div><span class="clip-val">-8.0</span></div></div>
+                <div class="blk" style="left:calc(var(--u)*0.6);top:calc(var(--u)*6);right:calc(var(--u)*0.2);bottom:calc(var(--u)*2.2)"><div class="strip-group"><div class="meters"><div class="ch-meter"><div class="ch-meter-bar" style="height:55%"></div><div class="ch-meter-peak" style="bottom:45%"></div></div></div><div class="ch-scale" style="flex:0 0 calc(var(--u)*1.05);margin:0 calc(var(--u)*0.14)"></div><div class="fader"></div></div></div>
+                <div class="blk" style="left:calc(var(--u)*1.24);bottom:calc(var(--u)*0.4);width:calc(var(--u)*3.62);height:calc(var(--u)*1.6)"><button class="mute-btn">MUTE</button></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- ========== FX (стерео) ========== -->
+          <div class="zone-wrap">
+            <div class="zone-label" style="--zl:var(--a2)">FX</div>
+            <div class="zone">
+              <div class="strip" style="--fc:var(--a2)">
+                <div class="blk" style="left:0;top:calc(var(--u)*0);width:calc(var(--u)*6);height:calc(var(--u)*4.8)"><div class="pan-col"><svg class="pan-knob" viewBox="0 0 100 100"></svg><div class="pan-scale"><span>L</span><span>C</span><span>R</span></div><div class="pan-pos">C</div></div></div>
+                <div class="blk" style="left:calc(var(--u)*1.3);top:calc(var(--u)*4.8);width:calc(var(--u)*3.6);height:calc(var(--u)*1.5)"><button class="solo-btn">SOLO</button></div>
+                <div class="blk" style="left:calc(var(--u)*1.1);top:calc(var(--u)*7.6);width:calc(var(--u)*2.6);height:calc(var(--u)*0.9)"><div class="clip-row"><div class="clip-led"></div><span class="clip-val">-4.0</span></div></div>
+                <div class="blk" style="left:calc(var(--u)*1.2);top:calc(var(--u)*8.8);right:calc(var(--u)*0.2);bottom:calc(var(--u)*2.2)"><div class="strip-group"><div class="meters"><div class="ch-meter"><div class="ch-meter-bar" style="height:62%"></div><div class="ch-meter-peak" style="bottom:38%"></div></div><div class="ch-meter"><div class="ch-meter-bar" style="height:60%"></div><div class="ch-meter-peak" style="bottom:40%"></div></div></div><div class="ch-scale" style="flex:0 0 calc(var(--u)*0.85);margin:0 calc(var(--u)*0.14)"></div><div class="fader"></div></div></div>
+                <div class="blk" style="left:calc(var(--u)*1.24);bottom:calc(var(--u)*0.4);width:calc(var(--u)*3.62);height:calc(var(--u)*1.6)"><button class="mute-btn">MUTE</button></div>
+              </div>
+              <div class="strip" style="--fc:var(--a5)">
+                <div class="blk" style="left:0;top:calc(var(--u)*0);width:calc(var(--u)*6);height:calc(var(--u)*4.8)"><div class="pan-col"><svg class="pan-knob" viewBox="0 0 100 100"></svg><div class="pan-scale"><span>L</span><span>C</span><span>R</span></div><div class="pan-pos">C</div></div></div>
+                <div class="blk" style="left:calc(var(--u)*1.3);top:calc(var(--u)*4.8);width:calc(var(--u)*3.6);height:calc(var(--u)*1.5)"><button class="solo-btn">SOLO</button></div>
+                <div class="blk" style="left:calc(var(--u)*1.1);top:calc(var(--u)*7.6);width:calc(var(--u)*2.6);height:calc(var(--u)*0.9)"><div class="clip-row"><div class="clip-led"></div><span class="clip-val">-5.0</span></div></div>
+                <div class="blk" style="left:calc(var(--u)*1.2);top:calc(var(--u)*8.8);right:calc(var(--u)*0.2);bottom:calc(var(--u)*2.2)"><div class="strip-group"><div class="meters"><div class="ch-meter"><div class="ch-meter-bar" style="height:58%"></div><div class="ch-meter-peak" style="bottom:42%"></div></div><div class="ch-meter"><div class="ch-meter-bar" style="height:56%"></div><div class="ch-meter-peak" style="bottom:44%"></div></div></div><div class="ch-scale" style="flex:0 0 calc(var(--u)*0.85);margin:0 calc(var(--u)*0.14)"></div><div class="fader"></div></div></div>
+                <div class="blk" style="left:calc(var(--u)*1.24);bottom:calc(var(--u)*0.4);width:calc(var(--u)*3.62);height:calc(var(--u)*1.6)"><button class="mute-btn">MUTE</button></div>
+              </div>
+            </div>
+          </div>
+
+        </div><!-- /stage -->
+      </div><!-- /lane-scroll -->
+    </div><!-- /lane -->
+
+    <!-- ---------- МАСТЕР-КОЛОНКА ---------- -->
+    <div class="master-col">
+      <div class="master-host">
+        <div class="zone-wrap">
+          <div class="zone-label" style="--zl:var(--a8)">MASTER</div>
+          <div class="zone">
+            <div class="strip" style="--fc:var(--a8)">
+              <div class="blk" style="left:0;top:calc(var(--u)*0);width:calc(var(--u)*6);height:calc(var(--u)*4.8)"><div class="pan-col"><svg class="pan-knob" viewBox="0 0 100 100"></svg><div class="pan-scale"><span>L</span><span>C</span><span>R</span></div><div class="pan-pos">C</div></div></div>
+              <div class="blk" style="left:calc(var(--u)*1.1);top:calc(var(--u)*7.6);width:calc(var(--u)*2.6);height:calc(var(--u)*0.9)"><div class="clip-row"><div class="clip-led"></div><span class="clip-val">-1.0</span></div></div>
+              <div class="blk" style="left:calc(var(--u)*1.2);top:calc(var(--u)*8.8);right:calc(var(--u)*0.2);bottom:calc(var(--u)*2.2)"><div class="strip-group"><div class="meters"><div class="ch-meter"><div class="ch-meter-bar" style="height:81%"></div><div class="ch-meter-peak" style="bottom:19%"></div></div><div class="ch-meter"><div class="ch-meter-bar" style="height:78%"></div><div class="ch-meter-peak" style="bottom:22%"></div></div></div><div class="ch-scale" style="flex:0 0 calc(var(--u)*0.75);margin:0 calc(var(--u)*0.14)"></div><div class="m-bars"></div><div class="fader"></div></div></div>
+              <div class="blk" style="left:calc(var(--u)*1.24);bottom:calc(var(--u)*0.4);width:calc(var(--u)*3.62);height:calc(var(--u)*1.6)"><button class="mute-btn">MUTE</button></div>
+              <!-- M/I мини-бары: вставляются в .m-bars через JS (над фейдером) -->
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="side-rail">
+        <button class="side-btn">SEND FX</button>
+        <button class="side-btn">SEND AUX</button>
+        <button class="side-btn">MUTE GROUP</button>
+        <button class="side-btn">VIEW GROUP</button>
+        <div class="side-spacer"></div>
+      </div>
+    </div>
+
+  </div><!-- /body -->
+
+  <!-- ============ 4) РЯД ЧИПОВ ============ -->
+  <div class="chip-rail">
+    <div class="chip-lane">
+      <div class="chip-track">
+        <div class="chip-zone">
+          <div class="chip on" style="--fc:var(--a1)"><div class="ch-name" style="color:var(--a1)">CH 1</div></div>
+          <div class="chip" style="--fc:var(--a2)"><div class="ch-name" style="color:var(--a2)">CH 2</div></div>
+          <div class="chip" style="--fc:var(--a3)"><div class="ch-name" style="color:var(--a3)">CH 3</div></div>
+          <div class="chip" style="--fc:var(--a4)"><div class="ch-name" style="color:var(--a4)">CH 4</div></div>
+          <div class="chip" style="--fc:var(--a5)"><div class="ch-name" style="color:var(--a5)">CH 5</div><span class="chip-st">ST</span></div>
+          <div class="chip" style="--fc:var(--a6)"><div class="ch-name" style="color:var(--a6)">CH 6</div></div>
+          <div class="chip" style="--fc:var(--a7)"><div class="ch-name" style="color:var(--a7)">CH 7</div></div>
+        </div>
+        <div class="chip-zone">
+          <div class="chip" style="--fc:var(--a1)"><div class="ch-name" style="color:var(--a1)">DRUMS</div></div>
+          <div class="chip" style="--fc:var(--a6)"><div class="ch-name" style="color:var(--a6)">MUSIC</div></div>
+          <div class="chip" style="--fc:var(--a7)"><div class="ch-name" style="color:var(--a7)">VOX BUS</div></div>
+        </div>
+        <div class="chip-zone">
+          <div class="chip" style="--fc:var(--a3)"><div class="ch-name" style="color:var(--a3)">AUX 1</div><span class="chip-st">ST</span></div>
+          <div class="chip" style="--fc:var(--a4)"><div class="ch-name" style="color:var(--a4)">AUX 2</div></div>
+        </div>
+        <div class="chip-zone">
+          <div class="chip" style="--fc:var(--a2)"><div class="ch-name" style="color:var(--a2)">FX 1</div></div>
+          <div class="chip" style="--fc:var(--a5)"><div class="ch-name" style="color:var(--a5)">FX 2</div></div>
+        </div>
+      </div>
+    </div>
+    <div class="chip-mastercell">
+      <div class="chip" style="--fc:var(--a8)"><div class="ch-name" style="color:var(--a8)">MASTER</div></div>
+      <button class="tap-btn">TAP</button>
+    </div>
+  </div>
+
+</div><!-- /win -->
+
+<script>
+/* ==========================================================================
+   Только статика оформления — НЕ логика UI:
+   • рисуем SVG-панорамы (диск + дуга от центра + указатель);
+   • наполняем шкалу −60…+10 по fader-law (как renderScale в renderer.js);
+   • расставляем ручки/заливки фейдеров по значению dB (faderDbToPos).
+   Всё значения — демо (как цветные метры выше), вычислений по звуку нет.
+   ========================================================================== */
+
+/* faderDbToPos из renderer.js (Ardour control_math), 0..1 снизу (0) вверх (1). */
+function faderDbToPos(db){
+  if (!isFinite(db)) return 0;
+  const gain = Math.pow(10, db / 20);
+  if (gain <= 0) return 0;
+  return Math.min(1, Math.max(0, Math.pow((6 * Math.log2(gain) + 192) / 198, 8)));
+}
+const SCALE = [[10,'+10'],[6,'+6'],[2,'+2'],[0,'0'],[-2,'−2'],[-6,'−6'],
+               [-10,'−10'],[-20,'−20'],[-30,'−30'],[-40,'−40'],[-60,'−∞']];
+
+function scaleHtml(){
+  return SCALE.map(([db, lbl]) => {
+    const top = ((1 - faderDbToPos(db)) * 100).toFixed(2);
+    const major = (db === 10 || db === 0 || db === -60) ? ' class="major"' : '';
+    return `<i${major} style="top:${top}%"><span>${lbl}</span></i>`;
+  }).join('');
+}
+
+/* Панорама: диск + дорожка дуги + активная дуга (от центра) + указатель. */
+function pannerSvg(pan){
+  const a0 = 135, a1 = 405, mid = 270;
+  const ang = a0 + (a1 - a0) * ((pan + 1) / 2);
+  const R = 40, cx = 50, cy = 50;
+  const pt = (a, r) => [cx + Math.cos(a * Math.PI / 180) * r,
+                        cy + Math.sin(a * Math.PI / 180) * r];
+  const arc = (a, b) => {
+    const [x0, y0] = pt(a, R), [x1, y1] = pt(b, R);
+    return `M ${x0.toFixed(2)} ${y0.toFixed(2)} A ${R} ${R} 0 ${(b - a) > 180 ? 1 : 0} 1 `
+         + `${x1.toFixed(2)} ${y1.toFixed(2)}`;
+  };
+  const [dx, dy] = pt(ang, R * 0.72);
+  const [f0, f1] = pan >= 0 ? [mid, ang] : [ang, mid];
+  return `<svg viewBox="0 0 100 100" aria-hidden="true">
+    <defs>
+      <linearGradient id="d" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#454b57"/><stop offset=".5" stop-color="#2a2e38"/>
+        <stop offset="1" stop-color="#0e1014"/></linearGradient>
+      <radialGradient id="b" cx="34%" cy="30%" r="78%">
+        <stop offset="0" stop-color="#454b57"/><stop offset=".55" stop-color="#2a2e38"/>
+        <stop offset="1" stop-color="#0e1014"/></radialGradient>
+    </defs>
+    <circle cx="50" cy="50" r="44" fill="url(#d)"/>
+    <path d="${arc(a0, a1)}" fill="none" stroke="#0c0e11" stroke-width="3.4" stroke-linecap="round"/>
+    <path d="${arc(f0, f1)}" fill="none" stroke="var(--fc)" stroke-width="3.4" stroke-linecap="round"
+      style="filter:drop-shadow(0 0 3px var(--fc))"/>
+    <circle cx="50" cy="50" r="31" fill="url(#b)" stroke="rgba(0,0,0,.85)" stroke-width="1.3"/>
+    <line x1="50" y1="50" x2="${dx.toFixed(2)}" y2="${dy.toFixed(2)}"
+      stroke="var(--fc)" stroke-width="2.6" stroke-linecap="round"/>
+  </svg>`;
+}
+
+const PAN = { 'CH 1':0, 'CH 2':0, 'CH 3':-0.39, 'CH 4':0, 'CH 5':0, 'CH 6':0.20, 'CH 7':0 };
+const DB  = { 'CH 1':-3.0, 'CH 2':-5.5, 'CH 3':-9.0, 'CH 4':-4.0, 'CH 5':-6.0,
+              'CH 6':-1.0, 'CH 7':-2.5, 'DRUMS':-2.0, 'MUSIC':-3.0, 'VOX BUS':-1.5,
+              'AUX 1':-6.0, 'AUX 2':-8.0, 'FX 1':-4.0, 'FX 2':-5.0, 'MASTER':-1.0 };
+
+/* Раскладка всех полос: перебираем .strip по порядку и присваиваем имя по чипу. */
+const names = ['CH 1','CH 2','CH 3','CH 4','CH 5','CH 6','CH 7',
+               'DRUMS','MUSIC','VOX BUS','AUX 1','AUX 2','FX 1','FX 2','MASTER'];
+
+document.querySelectorAll('.strip').forEach((strip, idx) => {
+  const name = names[idx] || '';
+  const pan = PAN[name] ?? 0;
+  const db  = DB[name] ?? -6;
+
+  // Панорама
+  const psvg = strip.querySelector('.pan-knob');
+  if (psvg) psvg.outerHTML = pannerSvg(pan);
+
+  // Шкала (если есть контейнер .ch-scale)
+  strip.querySelectorAll('.ch-scale').forEach(s => { s.innerHTML = scaleHtml(); });
+
+  // Фейдер: расставить track/fill/zero/cap/val внутри каждого .fader
+  strip.querySelectorAll('.fader').forEach(f => {
+    const pos = faderDbToPos(db);
+    const frac = 1 - pos;           // 0 сверху … 1 снизу
+    const pad = 4;                  // запас под ручку (в %)
+    const capY = pad + frac * (100 - 2 * pad);
+    const zeroY = pad + (1 - faderDbToPos(0)) * (100 - 2 * pad);
+    const valTxt = (db > 0 ? '+' : '') + db.toFixed(1) + ' dB';
+    f.innerHTML = `
+      <div class="fader-track"></div>
+      <div class="fader-fill" style="top:${capY}%;bottom:1%"></div>
+      <div class="fader-zero" style="top:${zeroY}%"></div>
+      <div class="fader-cap" style="top:calc(${capY}% - var(--u)*1.1)"></div>
+      <div class="fader-val" style="top:calc(${capY}% - var(--u)*1.1 - var(--u)*0.85)">${valTxt}</div>`;
+  });
+});
+
+/* M/I мини-бары мастера — вставляем внутрь .m-bars (слева от фейдера). */
+document.querySelectorAll('.m-bars').forEach(box => {
+  box.innerHTML = [['M','−14.2',82],['I','−16.8',71]].map(([l,v,pc]) =>
+    `<div class="mv-col"><div class="mv-val">${v}</div>` +
+    `<div class="mv-track"><div class="mv-bar" style="height:${pc}%"></div></div>` +
+    `<div class="mv-lbl">${l}</div></div>`).join('');
+});
+
+/* Примечание: у мастера второй .fader — запасной, не заполняем. */
+</script>
+
+</body>
+</html>

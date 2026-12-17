@@ -92,6 +92,14 @@ void registerMixerRoutes(httplib::Server* svr, Session& session) {
         const int nb = m.busCount.load();
         for (int b = 0; b < nb; ++b) {
             auto& x = m.buses[b];
+            json bcSends = json::array();
+            for (int d = 0; d < kMaxSends; ++d) {
+                const float lvl = x.sends[d].value.load();
+                if (lvl <= kSilenceDb) continue;
+                bcSends.push_back({ { "dest", d }, { "level_db", lvl },
+                                    { "pre", !!x.sendPre[d].load() },
+                                    { "pan", x.sendPan[d].value.load() } });
+            }
             buses.push_back({
                 { "id", b }, { "name", x.name },
                 { "active", !!x.active.load() },
@@ -101,6 +109,7 @@ void registerMixerRoutes(httplib::Server* svr, Session& session) {
                 { "pan", x.pan.value.load() },
                 { "mute_group", x.muteGroup.load() },
                 { "out_target", x.outTarget.load() },   // 0 = мастер, b+1 = шина
+                { "sends", bcSends },
                 // Вставки шины — как у каналов: без них UI/нагрузочный стенд
                 // не видели цепочку и пытались добавлять слоты заново.
                 { "slots", slotsOf(x.slots, x.slotCount.load()) }
@@ -116,7 +125,7 @@ void registerMixerRoutes(httplib::Server* svr, Session& session) {
             auxes.push_back({ { "id", a }, { "name", x.name },
                               { "active", !!x.active.load() },
                               { "mute", !!x.mute.load() },
-                              { "to_master", !!x.toMaster.load() },
+                              { "post_master", !!x.postMaster.load() },
                               { "fader_db", x.faderDb.value.load() },
                               { "pan", x.pan.value.load() },
                               { "stereo", !!x.stereo.load() },
@@ -125,6 +134,14 @@ void registerMixerRoutes(httplib::Server* svr, Session& session) {
         json fx = json::array();
         for (int f = 0; f < m.fxCount.load(); ++f) {
             auto& x = m.fx[f];
+            json fxSends = json::array();
+            for (int d = 0; d < kMaxSends; ++d) {
+                const float lvl = x.sends[d].value.load();
+                if (lvl <= kSilenceDb) continue;
+                fxSends.push_back({ { "dest", d }, { "level_db", lvl },
+                                    { "pre", !!x.sendPre[d].load() },
+                                    { "pan", x.sendPan[d].value.load() } });
+            }
             fx.push_back({ { "id", f }, { "name", x.name },
                            { "active", !!x.active.load() },
                            { "mute", !!x.mute.load() },
@@ -133,6 +150,7 @@ void registerMixerRoutes(httplib::Server* svr, Session& session) {
                            { "fader_db", x.faderDb.value.load() },
                            { "pan", x.pan.value.load() },
                            { "dry_db", x.dryDb.value.load() },
+                           { "sends", fxSends },
                            { "slots", slotsOf(x.slots, x.slotCount.load()) } });
         }
 
@@ -586,9 +604,15 @@ void registerMixerRoutes(httplib::Server* svr, Session& session) {
                 if (!name) { res.status = 400; return; }
                 if (j.contains("name")) *name = j.value("name", *name);
 
-                if (kind == "aux" && j.contains("to_master"))
-                    m.auxes[static_cast<size_t>(ch)].toMaster.store(
-                        j.value("to_master", false) ? 1 : 0, std::memory_order_relaxed);
+                if (kind == "aux" && j.contains("post_master")) {
+                    const bool pm = j.value("post_master", false);
+                    m.auxes[static_cast<size_t>(ch)].postMaster.store(pm ? 1 : 0, std::memory_order_relaxed);
+                    // Fast-path: RT-поток читает postMaster из узла ПЛАНА
+                    // (Plan::run), а не из модели. Без этой записи переключение
+                    // через /api/entity/update не действовало до пересборки.
+                    if (Plan* p = session.planForWrite(); p && ch < static_cast<int>(p->auxes.size()))
+                        p->auxes[static_cast<size_t>(ch)].postMaster.store(pm ? 1 : 0, std::memory_order_relaxed);
+                }
                 if (kind == "aux" && j.contains("stereo")) {
                     // mono ↔ stereo: у моно-AUX нет правого буфера →
                     // нужно пересобрать план.
@@ -660,58 +684,113 @@ void registerMixerRoutes(httplib::Server* svr, Session& session) {
         } catch (const std::exception&) { res.status = 400; }
     });
 
-    // POST /api/route {"strip":0,"group":1} — main стрипа в группу (-1 = мастер).
-    // POST /api/route {"strip":0,"send":2,"level_db":-6,"pre":false} — посыл.
-    // POST /api/route {"strip":0,"aux":0,"level_db":-6,"pre":true} — посыл в AUX.
-    // POST /api/route {"strip":0,"fx":1,"level_db":-6,"pre":false} — посыл в FX.
+    // POST /api/route — источник: strip | bus | fx (у AUX посылов нет).
+    //   {strip:N, group:G}                     — main канала в сабгруппу (-1 = мастер)
+    //   {strip:N, send:B, level_db, pre}       — посыл канала по индексу пространства
+    //   {strip:N, aux:A, level_db, pre, send_pan} — посыл канала в AUX
+    //   {strip:N, fx:F,  level_db, send_pan}   — посыл канала в FX
+    //   {bus:B,   aux:A, level_db, pre, send_pan} — посыл сабгруппы в AUX
+    //   {fx:F,    aux:A, level_db, pre, send_pan} — посыл FX в AUX
+    //   {bus:B,   bus_out:T}                   — назначение шины (-1=мастер, b=шина)
     svr->Post("/api/route", [&session](const httplib::Request& req, httplib::Response& res) {
         try {
             auto j = json::parse(req.body);
             EngineModel& m = session.model();
-            const int ch = j.value("strip", -1);
-            if (ch < 0 || ch >= m.stripCount.load()) { res.status = 400; return; }
-            auto& s = m.strips[static_cast<size_t>(ch)];
+
+            // -- источник: strip (по умолчанию) / bus / fx --
+            enum SrcKind { kStrip, kBus, kFx };
+            SrcKind kind = kStrip;
+            int ch = j.value("strip", -1);
+            if (j.contains("strip")) { kind = kStrip; }
+            else if (j.contains("bus")) { kind = kBus; ch = j.value("bus", -1); }
+            else if (j.contains("fx"))  { kind = kFx;  ch = j.value("fx", -1); }
+            if (ch < 0) { res.status = 400; return; }
+
+            // Найдём хранилища sends для данного источника.
+            ModelArray<Param, kMaxSends>* sendsArr  = nullptr;
+            ModelArray<Param, kMaxSends>* sendPanArr = nullptr;
+            std::atomic<uint8_t>* sendPreArr = nullptr;
+            if (kind == kStrip) {
+                if (ch >= m.stripCount.load()) { res.status = 400; return; }
+                auto& s = m.strips[static_cast<size_t>(ch)];
+                sendsArr = &s.sends; sendPanArr = &s.sendPan; sendPreArr = s.sendPre;
+            } else if (kind == kBus) {
+                if (ch >= m.busCount.load()) { res.status = 400; return; }
+                auto& s = m.buses[static_cast<size_t>(ch)];
+                sendsArr = &s.sends; sendPanArr = &s.sendPan; sendPreArr = s.sendPre;
+            } else {
+                if (ch >= m.fxCount.load()) { res.status = 400; return; }
+                auto& s = m.fx[static_cast<size_t>(ch)];
+                sendsArr = &s.sends; sendPanArr = &s.sendPan; sendPreArr = s.sendPre;
+            }
+            auto& sends   = *sendsArr;
+            auto& sendPan = *sendPanArr;
 
             if (j.contains("group")) {
+                if (kind != kStrip) { res.status = 400; return; }
+                auto& s = m.strips[static_cast<size_t>(ch)];
                 const int g = j.value("group", -1);
                 if (g >= m.busCount.load()) { res.status = 400; return; }
                 s.groupAssign.store(g);
                 m.bumpRevision();
                 session.requestRecompile();   // меняет топологию → пересборка
             }
-            else if (j.contains("send")) {
-                const int b = j.value("send", -1);
-                if (b < 0 || b >= m.busCount.load()) { res.status = 400; return; }
-                s.sends[b].value.store(j.value("level_db", 0.0f));
-                s.sendPre[b].store(j.value("pre", false) ? 1 : 0);
-                // Панорама посыла: влияет на стерео-AUX. В моно-AUX игнорируется.
-                if (j.contains("send_pan"))
-                    s.sendPan[b].value.store(std::clamp(j.value("send_pan", 0.0f), -1.0f, 1.0f));
-                m.bumpRevision();
-                session.requestRecompile();   // посыл добавляет ветку → пересборка
-            }
-            else if (j.contains("aux") || j.contains("fx")) {
-                // Плоский индекс назначения — единое пространство Types.h.
-                const bool isAux = j.contains("aux");
-                const int idx = j.value(isAux ? "aux" : "fx", -1);
-                const int limit = isAux ? m.auxCount.load() : m.fxCount.load();
-                if (idx < 0 || idx >= limit) { res.status = 400; return; }
-                const int b = isAux ? (kAuxBase + idx) : (kFxBase + idx);
-                s.sends[b].value.store(j.value("level_db", 0.0f));
-                s.sendPre[b].store(j.value("pre", isAux) ? 1 : 0);
-                if (j.contains("send_pan"))
-                    s.sendPan[b].value.store(std::clamp(j.value("send_pan", 0.0f), -1.0f, 1.0f));
-                m.bumpRevision();
-                session.requestRecompile();
-            }
             else if (j.contains("bus_out")) {
-                // назначение шины: {"bus":0,"bus_out":-1|-2|...} (-1 = мастер, b = шина b)
-                const int b = j.value("bus", -1);
-                if (b < 0 || b >= m.busCount.load()) { res.status = 400; return; }
+                if (kind != kBus) { res.status = 400; return; }
                 const int target = j.value("bus_out", -1);
-                m.buses[static_cast<size_t>(b)].outTarget.store(target < 0 ? 0 : target + 1);
+                m.buses[static_cast<size_t>(ch)].outTarget.store(target < 0 ? 0 : target + 1);
                 m.bumpRevision();
                 session.requestRecompile();
+            }
+            else if (j.contains("aux") || j.contains("fx") || j.contains("send")) {
+                // Посыл. Индекс назначения в едином пространстве Types.h.
+                int b = -1;
+                bool wantPreDefault = false;
+                if (j.contains("send")) {
+                    // Только канал: произвольный индекс в пространстве назначений.
+                    if (kind != kStrip) { res.status = 400; return; }
+                    b = j.value("send", -1);
+                    if (b < 0 || b >= kMaxDestBuses) { res.status = 400; return; }
+                } else if (j.contains("aux")) {
+                    const int a = j.value("aux", -1);
+                    if (a < 0 || a >= m.auxCount.load()) { res.status = 400; return; }
+                    b = kAuxBase + a;
+                    wantPreDefault = (kind == kStrip);
+                } else { // fx
+                    if (kind != kStrip) { res.status = 400; return; }  // в FX — только канал
+                    const int f = j.value("fx", -1);
+                    if (f < 0 || f >= m.fxCount.load()) { res.status = 400; return; }
+                    b = kFxBase + f;
+                }
+                // Правило: сабгруппа и FX посылают ТОЛЬКО в AUX.
+                if (kind != kStrip && (b < kAuxBase || b >= kFxBase)) {
+                    res.status = 400;
+                    res.set_content(R"({"ok":false,"error":"only AUX destination"})", "application/json");
+                    return;
+                }
+                const float oldLevel = sends[b].value.load();
+                // Порог «посыл выключен»: UI шлёт −60 дБ как «−∞» (SEND_MIN),
+                // движок хранит выключенное состояние как kSendOffDb.
+                // kSilenceDb (−100) здесь слишком глубоко: −60 дБ — реальный уровень.
+                constexpr float kSendOffUiDb = -59.5f;
+                float newLevel = j.value("level_db", 0.0f);
+                if (newLevel <= kSendOffUiDb) newLevel = kSendOffDb;
+                sends[b].value.store(newLevel);
+                sendPreArr[b].store(j.value("pre", wantPreDefault) ? 1 : 0);
+                if (j.contains("send_pan"))
+                    sendPan[b].value.store(std::clamp(j.value("send_pan", 0.0f), -1.0f, 1.0f));
+                m.bumpRevision();
+                const bool wasOn = oldLevel > kSilenceDb;
+                const bool nowOn = newLevel > kSilenceDb;
+                if (wasOn != nowOn) {
+                    // Переход вкл/выкл — ветка посыла появляется/исчезает в плане →
+                    // пересборка. Индекс в модели и в PlanBuild адресует kAuxBase+a,
+                    // поэтому kSendOffDb здесь исключает «фантомный» посыл при remap.
+                    session.requestRecompile();
+                } else {
+                    // Изменение уровня/панорамы существующего посыла — fast-path.
+                    session.applyFastPath();
+                }
             }
             else { res.status = 400; return; }
 
@@ -854,7 +933,7 @@ void registerMixerRoutes(httplib::Server* svr, Session& session) {
             auto& a = m.auxes[static_cast<size_t>(idx)];
             a.name = j.value("name", "AUX " + std::to_string(idx + 1));
             a.active.store(1);
-            a.toMaster.store(0);      // монитор по умолчанию не в главный выход
+            a.postMaster.store(0);
             a.faderDb.value.store(0.0f);
             m.auxCount.store(idx + 1);
             m.bumpRevision();
@@ -963,9 +1042,10 @@ void registerMixerRoutes(httplib::Server* svr, Session& session) {
             buses.push_back({ { "id", b }, { "name", m.buses[static_cast<size_t>(b)].name } });
         }
         json auxes = json::array();
-        for (int a = 0; a < m.auxCount.load(); ++a) {
-            auxes.push_back({ { "id", a }, { "name", m.auxes[static_cast<size_t>(a)].name } });
-        }
+        for (int a = 0; a < m.auxCount.load(); ++a)
+            auxes.push_back({ { "id", a }, { "name", m.auxes[static_cast<size_t>(a)].name },
+                              { "stereo", !!m.auxes[static_cast<size_t>(a)].stereo.load() },
+                              { "post_master", !!m.auxes[static_cast<size_t>(a)].postMaster.load() } });
         json fx = json::array();
         for (int f = 0; f < m.fxCount.load(); ++f) {
             fx.push_back({ { "id", f }, { "name", m.fx[static_cast<size_t>(f)].name } });

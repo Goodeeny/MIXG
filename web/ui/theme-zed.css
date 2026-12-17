@@ -1,0 +1,672 @@
+/* ==========================================================================
+   MIX.G — тема ZED (редакторная, тёмная, спокойная).
+   Вдохновлена интерфейсом редактора Zed:
+     • фон — почти чёрный сине-серый (#1f2127), панели чуть светлее (#2c2d32);
+     • выделение — не неон, а подсветка на 2 тона светлее (#3e4043);
+     • разделители — тонкие, низкоконтрастные (#313337 / #3f4043);
+     • акцент — холодный голубой #5ac1fe, вторичный — тёплый песочный #bfa079;
+     • контролы — плоские прямоугольники с мягким радиусом (6px), без
+       объёмных градиентов и «железного» глянца;
+     • текст — #bfbdb6 (основной), #8c8a86 (вторичный), #6a6d74 (приглушённый).
+
+   Правила строго под html[data-theme="zed"], чтобы не влиять на другие темы.
+   Размеры/геометрия (--u) НЕ меняются — только вид.
+   ========================================================================== */
+html[data-theme="zed"]{
+  /* палитра поверхностей */
+  --bg:#1f2127;
+  --panel:#2c2d32;
+  --panel2:#26282e;
+  --raised:#333640;
+  --edge:#3a3d44;
+  --edgeHi:#4a4e58;
+  --edgeLo:#14161b;
+  /* текст */
+  --txt:#bfbdb6;
+  --dim:#8c8a86;
+  --faint:#6a6d74;
+  /* семантика */
+  --ok:#7fd88f;
+  --warn:#bfa079;
+  --danger:#ef7177;
+  --info:#5ac1fe;
+  /* акценты каналов: приглушённые, в редакторной гамме */
+  --a1:#7fd88f;
+  --a2:#5ac1fe;
+  --a3:#a99de0;
+  --a4:#d8b06a;
+  --a5:#d98ba5;
+  --a6:#6fc7c0;
+  --a7:#c9c08a;
+  --a8:#9aa5b1;
+}
+
+/* ---- фон/каркас ---- */
+html[data-theme="zed"] body{
+  background:var(--bg);
+  color:var(--txt);
+}
+html[data-theme="zed"] .top{
+  background:#24262c;
+  border-bottom:1px solid #313337;
+}
+html[data-theme="zed"] .subtop{
+  background:#1c1e23;
+  border-bottom:1px solid #313337;
+}
+html[data-theme="zed"] .chip-rail{
+  background:#1c1e23;
+  border-top:1px solid #313337;
+}
+html[data-theme="zed"] .chip-rail .chip-mastercell{
+  background:#1c1e23;
+  border-left:1px solid #313337;
+}
+
+/* ---- верхнее меню: плоские вкладки с подчёркиванием (как в редакторе) ---- */
+html[data-theme="zed"] .brand{color:#cfcfc8}
+html[data-theme="zed"] .brand-dot{color:#5ac1fe}
+html[data-theme="zed"] .mode{
+  color:var(--dim);
+  background:transparent;
+  border:1px solid transparent;
+  border-radius:6px;
+  box-shadow:none;
+}
+html[data-theme="zed"] .mode:hover{
+  color:var(--txt);
+  background:#2c2d32;
+  border-color:transparent;
+}
+html[data-theme="zed"] .mode.active{
+  color:#e6e6df;
+  background:#313337;
+  border-color:#4a4e58;
+  box-shadow:inset 0 -2px 0 #5ac1fe;
+}
+
+/* ---- полосы ---- */
+html[data-theme="zed"] .strip{
+  background:#26282e;
+}
+html[data-theme="zed"] .strip.grid-strip{
+  border-right:1px solid #313337;
+}
+html[data-theme="zed"] .strip.grid-strip.selected{
+  background:#30333a;
+}
+html[data-theme="zed"] .ch-name{
+  background:#2c2d32;
+  border:1px solid #3a3d44;
+  color:var(--txt);
+  border-radius:5px;
+  box-shadow:none;
+}
+html[data-theme="zed"] .ch-meter{
+  background:#15161b;
+  border-radius:4px;
+  box-shadow:inset 0 0 0 1px #0d0e12;
+}
+html[data-theme="zed"] .ch-meter-bar{
+  background:linear-gradient(to top,
+    #7fd88f 0%, #7fd88f 74%, #d8b06a 86%, #ef7177 100%);
+  box-shadow:none;
+  border-radius:3px;
+}
+html[data-theme="zed"] .ch-meter-peak{background:#e6e6df; box-shadow:none}
+html[data-theme="zed"] .ch-scale{color:#6a6d74}
+html[data-theme="zed"] .ch-scale i.major{color:#8c8a86}
+
+/* ---- фейдер: плоский трек, плоская ручка ---- */
+html[data-theme="zed"] .fader-track{
+  background:linear-gradient(180deg,#15161b,#1c1e23);
+  box-shadow:inset 0 0 0 1px #0d0e12;
+}
+html[data-theme="zed"] .fader-fill,
+html[data-theme="zed"] .fader-fill.neutral{
+  background:linear-gradient(180deg,
+    color-mix(in srgb,var(--fc,var(--a1)) 78%,#fff) 0%,
+    var(--fc,var(--a1)) 22%,
+    color-mix(in srgb,var(--fc,var(--a1)) 78%,#000) 100%);
+  box-shadow:none;
+  border-radius:3px;
+}
+html[data-theme="zed"] .fader-zero{background:var(--fc,var(--a1)); opacity:.75}
+html[data-theme="zed"] .fader-cap.plate{
+  background:linear-gradient(180deg,#4a4e58 0%,#33363d 45%,#24262c 100%);
+  border-radius:4px;
+  box-shadow:0 1px 3px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.08);
+}
+html[data-theme="zed"] .fader-cap-svg{
+  color:var(--fc,var(--a1));
+  /* плоский cap: без «железной» тени-подъёма, только мягкая тень */
+  filter:drop-shadow(0 1px 2px rgba(0,0,0,.5));
+}
+html[data-theme="zed"] .fader-cap-svg.neutral{color:var(--fc,var(--a1))}
+/* Свечение (ореол) под ручкой в Zed не рисуется. */
+html[data-theme="zed"] .fader-cap-svg .fader-cap-glow{display:none}
+html[data-theme="zed"] .fader-val{color:var(--dim)}
+/* Выделенная полоса: в Zed — спокойная подсветка, без неонового ореола. */
+html[data-theme="zed"] .deck .strip.selected .fader-cap.plate{
+  box-shadow:0 0 0 1px var(--fc,var(--a1)), 0 1px 3px rgba(0,0,0,.55);
+}
+html[data-theme="zed"] .deck .strip.selected .fader-fill{filter:none}
+html[data-theme="zed"] .deck .strip.selected .fader-cap.plate::after{
+  animation:none;
+  box-shadow:0 0 0 1px rgba(0,0,0,.5);
+}
+
+/* ---- кнопки SOLO/MUTE: плоские, подкрашенные, без объёма ---- */
+html[data-theme="zed"] .mute-btn,
+html[data-theme="zed"] .solo-btn{
+  background:#2c2d32;
+  border:1px solid #3a3d44;
+  color:var(--dim);
+  border-radius:5px;
+  box-shadow:none;
+  font-weight:600;
+}
+html[data-theme="zed"] .mute-btn:hover,
+html[data-theme="zed"] .solo-btn:hover{
+  background:#33363d;
+  color:var(--txt);
+  border-color:#4a4e58;
+}
+html[data-theme="zed"] .mute-btn.on{
+  background:color-mix(in srgb,#ef7177 30%,#2c2d32);
+  border-color:#ef7177;
+  color:#ffd9db;
+  box-shadow:none;
+}
+html[data-theme="zed"] .solo-btn.on{
+  background:color-mix(in srgb,#d8b06a 30%,#2c2d32);
+  border-color:#d8b06a;
+  color:#ffeccb;
+  box-shadow:none;
+}
+
+/* ---- прочие кнопки/табы ---- */
+html[data-theme="zed"] .btn,
+html[data-theme="zed"] .btn-editor,
+html[data-theme="zed"] .sg-btn,
+html[data-theme="zed"] .patch-add,
+html[data-theme="zed"] .st-act,
+html[data-theme="zed"] .subtop-add,
+html[data-theme="zed"] .subtop-tab,
+html[data-theme="zed"] .st-tab,
+html[data-theme="zed"] .patch-tab{
+  background:#2c2d32;
+  border:1px solid #3a3d44;
+  color:var(--txt);
+  border-radius:6px;
+  box-shadow:none;
+  font-weight:600;
+}
+html[data-theme="zed"] .subtop-add:hover,
+html[data-theme="zed"] .subtop-tab:hover,
+html[data-theme="zed"] .st-tab:hover,
+html[data-theme="zed"] .btn:hover,
+html[data-theme="zed"] .btn-editor:hover,
+html[data-theme="zed"] .sg-btn:hover,
+html[data-theme="zed"] .patch-add:hover,
+html[data-theme="zed"] .st-act:hover,
+html[data-theme="zed"] .patch-tab:hover{
+  background:#33363d;
+  border-color:#4a4e58;
+  color:#e6e6df;
+}
+html[data-theme="zed"] .btn-start,
+html[data-theme="zed"] .subtop-tab.active,
+html[data-theme="zed"] .st-tab.active,
+html[data-theme="zed"] .sg-btn.primary,
+html[data-theme="zed"] .sg-chip.sel,
+html[data-theme="zed"] .btn-editor.on,
+html[data-theme="zed"] .patch-tab.active{
+  background:color-mix(in srgb,#5ac1fe 22%,#2c2d32);
+  border-color:#5ac1fe;
+  color:#e6f4ff;
+  box-shadow:inset 0 -2px 0 #5ac1fe;
+}
+html[data-theme="zed"] .btn-start{
+  background:color-mix(in srgb,#7fd88f 24%,#2c2d32);
+  border-color:#7fd88f;
+  color:#e9ffe9;
+}
+
+/* ---- селекты / поля / чекбоксы ---- */
+html[data-theme="zed"] .native-select,
+html[data-theme="zed"] .cfg-select,
+html[data-theme="zed"] .eq-select,
+html[data-theme="zed"] .sd-select,
+html[data-theme="zed"] select.sel,
+html[data-theme="zed"] .cfg-input,
+html[data-theme="zed"] .patch-hint{
+  background:#1c1e23;
+  color:var(--txt);
+  border:1px solid #3a3d44;
+  border-radius:6px;
+  box-shadow:inset 0 1px 2px rgba(0,0,0,.35);
+}
+html[data-theme="zed"] .native-select:focus,
+html[data-theme="zed"] .cfg-select:focus,
+html[data-theme="zed"] .eq-select:focus,
+html[data-theme="zed"] .cfg-input:focus,
+html[data-theme="zed"] select.sel:focus{
+  outline:none;
+  border-color:#5ac1fe;
+}
+html[data-theme="zed"] .native-chk input,
+html[data-theme="zed"] .eq-chk input,
+html[data-theme="zed"] .chk-box{
+  background:#15161b;
+  border:1px solid #4a4e58;
+  border-radius:4px;
+  box-shadow:none;
+}
+html[data-theme="zed"] .native-chk input:checked,
+html[data-theme="zed"] .eq-chk input:checked,
+html[data-theme="zed"] .chk.on .chk-box{
+  background:#2b5c86;
+  border-color:#5ac1fe;
+}
+html[data-theme="zed"] .nk-lbl{color:var(--faint)}
+html[data-theme="zed"] .nk-val{color:var(--txt)}
+
+/* ---- окна/списки/плагины ---- */
+html[data-theme="zed"] .pk-dialog,
+html[data-theme="zed"] .st-dialog,
+html[data-theme="zed"] .sg-dialog,
+html[data-theme="zed"] .pk-backdrop ~ .pk-dialog{
+  background:#2c2d32;
+  border:1px solid #3a3d44;
+  border-radius:8px;
+  box-shadow:0 16px 48px rgba(0,0,0,.55);
+}
+html[data-theme="zed"] .pk-head,
+html[data-theme="zed"] .st-head{
+  border-bottom:1px solid #313337;
+}
+html[data-theme="zed"] .pk-close{
+  background:#2c2d32;
+  border:1px solid #3a3d44;
+  border-radius:6px;
+  color:var(--dim);
+}
+html[data-theme="zed"] .pk-close:hover{background:#3a3d44; color:var(--txt)}
+html[data-theme="zed"] .pk-item,
+html[data-theme="zed"] .st-item,
+html[data-theme="zed"] .sg-chip,
+html[data-theme="zed"] .set-cfg-item{
+  background:#26282e;
+  border:1px solid #3a3d44;
+  border-radius:6px;
+  color:var(--txt);
+}
+html[data-theme="zed"] .pk-item:hover,
+html[data-theme="zed"] .st-item:hover,
+html[data-theme="zed"] .set-cfg-item:hover{
+  background:#30333a;
+  border-color:#4a4e58;
+}
+html[data-theme="zed"] .st-item.cur,
+html[data-theme="zed"] .pk-item.sel,
+html[data-theme="zed"] .sg-chip.sel{
+  background:#30333a;
+  border-color:#5ac1fe;
+}
+html[data-theme="zed"] .xpt{
+  background:#1c1e23;
+  border:1px solid #3a3d44;
+  border-radius:4px;
+  color:var(--faint);
+}
+html[data-theme="zed"] .xpt.on{
+  background:color-mix(in srgb,#7fd88f 22%,#1c1e23);
+  border-color:#7fd88f;
+  color:#a8f0b4;
+}
+
+/* ---- панели CFG/EDIT/плагинов: спокойные секции ---- */
+html[data-theme="zed"] .cfg-section,
+html[data-theme="zed"] .eq-group,
+html[data-theme="zed"] .eq-sc,
+html[data-theme="zed"] .gen-row{
+  background:#25272d;
+  border:1px solid #313337;
+  border-radius:6px;
+  box-shadow:none;
+}
+html[data-theme="zed"] .cfg-btn{
+  background:#2c2d32;
+  border:1px solid #3a3d44;
+  border-radius:5px;
+  color:var(--dim);
+  box-shadow:none;
+}
+html[data-theme="zed"] .cfg-btn:hover{background:#33363d; color:var(--txt)}
+html[data-theme="zed"] .cfg-btn.on{
+  background:color-mix(in srgb,#5ac1fe 22%,#2c2d32);
+  border-color:#5ac1fe;
+  color:#e6f4ff;
+}
+html[data-theme="zed"] .edit-pane{
+  background:#1f2127;
+  border-left:1px solid #313337;
+}
+html[data-theme="zed"] .edit-tab,
+html[data-theme="zed"] .auxfx-tab{
+  background:#24262c;
+  color:var(--dim);
+  border-right:1px solid #313337;
+  border-bottom:1px solid #313337;
+}
+html[data-theme="zed"] .edit-tab:hover{color:var(--txt); background:#2c2d32}
+html[data-theme="zed"] .edit-tab.active,
+html[data-theme="zed"] .auxfx-tab.active{
+  background:#2c2d32;
+  color:#e6e6df;
+  box-shadow:inset 0 2px 0 #5ac1fe;
+}
+html[data-theme="zed"] .auxfx-empty{color:var(--faint)}
+html[data-theme="zed"] .edit-hint{
+  background:#2c2d32;
+  border:1px solid #3a3d44;
+  color:var(--txt);
+  border-radius:6px;
+  box-shadow:0 8px 24px rgba(0,0,0,.5);
+}
+
+/* ---- EQ-графики / RTA ---- */
+html[data-theme="zed"] .eq-graph{
+  background:#15161b;
+  border:1px solid #313337;
+  border-radius:6px;
+}
+html[data-theme="zed"] .eq-rta-btn{
+  background:#2c2d32;
+  border:1px solid #3a3d44;
+  border-radius:5px;
+  color:var(--dim);
+}
+html[data-theme="zed"] .eq-rta-btn.on{
+  background:color-mix(in srgb,#5ac1fe 22%,#2c2d32);
+  border-color:#5ac1fe;
+  color:#e6f4ff;
+}
+
+/* ---- сервисная панель справа ---- */
+html[data-theme="zed"] .side-rail{
+  background:#1c1e23;
+  border-left:1px solid #313337;
+}
+html[data-theme="zed"] .side-rail .side-btn{
+  background:#2c2d32;
+  border:1px solid #3a3d44;
+  border-radius:6px;
+  color:var(--dim);
+  box-shadow:none;
+}
+html[data-theme="zed"] .side-rail .side-btn:hover{
+  background:#33363d;
+  color:var(--txt);
+  border-color:#4a4e58;
+}
+html[data-theme="zed"] .side-rail .side-btn.on{
+  background:color-mix(in srgb,#5ac1fe 22%,#2c2d32);
+  border-color:#5ac1fe;
+  color:#e6f4ff;
+  box-shadow:inset 0 -2px 0 #5ac1fe;
+}
+html[data-theme="zed"] .tap-btn{
+  background:#2c2d32;
+  border:1px solid #3a3d44;
+  border-radius:6px;
+  color:var(--warn);
+}
+html[data-theme="zed"] .tap-btn.on{
+  background:color-mix(in srgb,#bfa079 30%,#2c2d32);
+  border-color:#bfa079;
+  color:#ffedcf;
+}
+
+/* ---- статус/метры в шапке ---- */
+html[data-theme="zed"] .top .tm-label{color:var(--faint)}
+html[data-theme="zed"] .top .tm-val{color:var(--dim)}
+html[data-theme="zed"] .top-meters i{background:#15161b}
+
+/* ==========================================================================
+   ДОПОЛНЕНИЕ: остальные панели приложения (SETTINGS, ROUTING, диалоги,
+   плагины) — в той же плоской редакторной манере, без «железных» градиентов.
+   ========================================================================== */
+
+/* Вкладки subtop (SETTINGS) — как вкладки редактора: фон не меняется,
+   активная подчёркнута снизу акцентом. */
+html[data-theme="zed"] .subtop-tab{
+  background:transparent;
+  border:1px solid transparent;
+  border-bottom:none;
+  border-radius:6px 6px 0 0;
+  color:var(--dim);
+  font-weight:600;
+  box-shadow:none;
+}
+html[data-theme="zed"] .subtop-tab:hover{color:var(--txt); background:#26282e}
+html[data-theme="zed"] .subtop-tab.active{
+  color:#e6e6df;
+  background:#1f2127;
+  border-color:#313337;
+  box-shadow:none;
+}
+html[data-theme="zed"] .subtop-tab.active::after{
+  background:#5ac1fe;
+  height:2px;
+}
+html[data-theme="zed"] .subtop-back{color:#ef7177; background:transparent; border-color:transparent}
+html[data-theme="zed"] .subtop-back:hover{background:rgba(239,113,119,.12)}
+
+/* ---- SETTINGS: секции/поля/кнопки ---- */
+html[data-theme="zed"] .settings-screen{background:#1f2127}
+html[data-theme="zed"] .st-section{color:var(--faint); opacity:.9}
+html[data-theme="zed"] .st-status{
+  background:#1c1e23;
+  border:1px solid #313337;
+  border-radius:6px;
+  color:var(--dim);
+}
+html[data-theme="zed"] .st-status.on{
+  color:#a8f0b4;
+  border-color:#3f7a4c;
+  background:rgba(127,216,143,.08);
+}
+html[data-theme="zed"] .st-act{
+  background:#2c2d32;
+  border:1px solid #3a3d44;
+  border-radius:5px;
+  color:var(--dim);
+  box-shadow:none;
+}
+html[data-theme="zed"] .st-act:hover{background:#33363d; color:#e6e6df; border-color:#4a4e58}
+html[data-theme="zed"] .st-act.danger{color:#ef7177; border-color:#6e3a3e}
+html[data-theme="zed"] .st-act.danger:hover{background:rgba(239,113,119,.15); border-color:#ef7177}
+html[data-theme="zed"] .st-tab{
+  background:transparent;
+  border:0;
+  border-bottom:2px solid transparent;
+  border-radius:0;
+  color:var(--dim);
+  box-shadow:none;
+}
+html[data-theme="zed"] .st-tab.active{
+  background:transparent;
+  color:#e6e6df;
+  border-bottom-color:#5ac1fe;
+  box-shadow:none;
+}
+
+/* ---- CFG (список сущностей) ---- */
+html[data-theme="zed"] .set-cfg-item{
+  background:#26282e;
+  border:1px solid #3a3d44;
+  border-left:3px solid var(--fc,#5ac1fe);
+  border-radius:5px;
+}
+html[data-theme="zed"] .set-cfg-item:hover{background:#30333a; border-color:#4a4e58; border-left-color:var(--fc,#5ac1fe)}
+html[data-theme="zed"] .set-cfg-del{color:#ef7177}
+html[data-theme="zed"] .set-cfg-empty{color:var(--faint)}
+
+/* ---- ROUTING: таблицы патчинга ---- */
+html[data-theme="zed"] .patch-tbl{font-size:12px}
+html[data-theme="zed"] .patch-tbl thead th{background:#24262c; border-bottom:1px solid #3a3d44}
+html[data-theme="zed"] .patch-tbl .rowlbl{background:#1c1e23; border-right:1px solid #313337; color:var(--txt)}
+html[data-theme="zed"] .patch-tbl tbody td{padding:1px 2px}
+html[data-theme="zed"] .patch-h{color:#5ac1fe}
+html[data-theme="zed"] .send-lvl{
+  background:#1c1e23;
+  border:1px solid #3a3d44;
+  border-radius:4px;
+  color:var(--txt);
+}
+html[data-theme="zed"] .patch-tab{
+  background:transparent;
+  border:1px solid transparent;
+  border-radius:5px;
+  color:var(--dim);
+  box-shadow:none;
+}
+html[data-theme="zed"] .patch-tab.active{
+  background:color-mix(in srgb,#5ac1fe 18%,#1c1e23);
+  border-color:#5ac1fe;
+  color:#e6f4ff;
+  box-shadow:none;
+}
+html[data-theme="zed"] .patch-add{
+  background:color-mix(in srgb,#7fd88f 20%,#2c2d32);
+  border:1px solid #7fd88f;
+  border-radius:5px;
+  color:#e9ffe9;
+}
+html[data-theme="zed"] .patch-hint{color:var(--faint); background:transparent; border:0; box-shadow:none}
+
+/* ---- THEME: карточки тем и профиль касания ---- */
+html[data-theme="zed"] .set-theme-card{
+  background:#26282e;
+  border:1px solid #3a3d44;
+  border-radius:6px;
+  box-shadow:none;
+}
+html[data-theme="zed"] .set-theme-card:hover{background:#30333a; border-color:#4a4e58}
+html[data-theme="zed"] .set-theme-card.on{
+  background:#30333a;
+  border-color:#5ac1fe;
+  box-shadow:inset 0 0 0 1px #5ac1fe;
+}
+html[data-theme="zed"] .set-theme-name{color:#e6e6df}
+html[data-theme="zed"] .set-theme-desc{color:var(--faint)}
+html[data-theme="zed"] .set-touch-btn{
+  background:#2c2d32;
+  border:1px solid #3a3d44;
+  border-radius:5px;
+  color:var(--dim);
+}
+html[data-theme="zed"] .set-touch-btn:hover{background:#33363d; color:#e6e6df; border-color:#4a4e58}
+html[data-theme="zed"] .set-touch-btn.on{
+  background:color-mix(in srgb,#5ac1fe 20%,#2c2d32);
+  border-color:#5ac1fe;
+  color:#e6f4ff;
+}
+html[data-theme="zed"] .set-touch-hint{color:var(--faint)}
+
+/* ---- Диалоги (выбор плагина, старт, сабгруппы) ---- */
+html[data-theme="zed"] .pk-backdrop{background:rgba(10,11,14,.65)}
+html[data-theme="zed"] .pk-dialog,
+html[data-theme="zed"] .st-dialog,
+html[data-theme="zed"] .sg-dialog{
+  background:#2c2d32;
+  border:1px solid #3a3d44;
+  border-radius:8px;
+  box-shadow:0 14px 40px rgba(0,0,0,.55);
+}
+html[data-theme="zed"] .pk-search{
+  background:#1c1e23;
+  border:1px solid #3a3d44;
+  border-radius:6px;
+  color:var(--txt);
+}
+html[data-theme="zed"] .pk-search:focus{outline:none; border-color:#5ac1fe}
+html[data-theme="zed"] .pk-item{
+  background:transparent;
+  border:1px solid transparent;
+  border-radius:5px;
+}
+html[data-theme="zed"] .pk-item:hover{background:#33363d; border-color:#4a4e58}
+html[data-theme="zed"] .pk-item.sel{background:#30333a; border-color:#5ac1fe}
+
+/* ---- Плагины: нативы (EQ8/PEQ/Gate/Comp/LSP/Calf/Dragonfly/AmpForge) ---- */
+html[data-theme="zed"] .native-wrap,
+html[data-theme="zed"] .slot-card{
+  background:#1f2127;
+}
+html[data-theme="zed"] .slot-card .slot-head,
+html[data-theme="zed"] .slot-empty{
+  border-color:#313337;
+}
+html[data-theme="zed"] .native-select{
+  background:#1c1e23;
+  border:1px solid #3a3d44;
+  border-radius:5px;
+  color:var(--txt);
+}
+html[data-theme="zed"] .slot-bypass{
+  background:#2c2d32;
+  border:1px solid #3a3d44;
+  border-radius:4px;
+  color:var(--dim);
+}
+html[data-theme="zed"] .slot-bypass.on{
+  background:color-mix(in srgb,#d8b06a 26%,#2c2d32);
+  border-color:#d8b06a;
+  color:#ffeccb;
+  box-shadow:none;
+}
+html[data-theme="zed"] .sync-toggle{
+  background:#2c2d32;
+  border:1px solid #3a3d44;
+  border-radius:5px;
+  color:var(--dim);
+}
+html[data-theme="zed"] .sync-toggle.on{
+  background:color-mix(in srgb,#5ac1fe 20%,#2c2d32);
+  border-color:#5ac1fe;
+  color:#e6f4ff;
+}
+html[data-theme="zed"] .gen-chk-mark{
+  background:#15161b;
+  border:1px solid #4a4e58;
+  border-radius:3px;
+}
+html[data-theme="zed"] .gen-name{color:var(--txt)}
+html[data-theme="zed"] .lsp-geq-track{background:#15161b}
+
+/* ---- Выбор плагина (двухколоночный): левая колонка фильтров ---- */
+html[data-theme="zed"] .pk-left{
+  background:#26282e;
+  border-right:1px solid #313337;
+}
+html[data-theme="zed"] .pk-fsection-title{color:var(--faint); opacity:.85}
+html[data-theme="zed"] .pk-fbtn{
+  color:var(--dim);
+  border:1px solid transparent;
+  border-radius:5px;
+}
+html[data-theme="zed"] .pk-fbtn:hover{background:#30333a; color:var(--txt)}
+html[data-theme="zed"] .pk-fbtn.on{
+  background:color-mix(in srgb,#5ac1fe 18%,#26282e);
+  border-color:#5ac1fe;
+  color:#e6f4ff;
+}
+html[data-theme="zed"] .pk-item.on{
+  background:#30333a;
+  border-color:#5ac1fe;
+}
+html[data-theme="zed"] .pk-right{background:#2c2d32}
+html[data-theme="zed"] .pk-body{background:#2c2d32}

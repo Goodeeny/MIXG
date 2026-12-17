@@ -90,18 +90,28 @@ int Plan::run(const float* const* in, int numIn,
         float* destL = nullptr;
         float* destR = nullptr;
         detail::busDestination(*this, id, &destL, &destR);
+        const MixTargets bt = detail::busSendTargets(*this, id);
         detail::runBus(b, destL, destR,
                        busSoloAttenuation(b, soloCount, soloMuteDb),
-                       &master.muteGroupMask, frames);
+                       &master.muteGroupMask, frames, &bt);
     }
 
     // AUX (мониторы) и FX (эффекты) — после сабгрупп: они не питают их.
-    // Их выходы идут прямо в мастер, поэтому порядок среди них не важен.
-    for (auto& a : auxes)        detail::runAux(a, masterL, masterR, frames);
-    for (auto& f : fx)
-        detail::runFx(f, masterL, masterR,
-                      soloAttenuation(f.solo.load(std::memory_order_relaxed) != 0,
-                                      soloCount, soloMuteDb), frames);
+    // FX может посылать в AUX, поэтому FX идут ДО AUX: их посылы успевают
+    // накопиться в буферах AUX, которые обрабатываются в runAux следом.
+    for (int i = 0; i < static_cast<int>(fx.size()); ++i) {
+        FxNodeState& fn = fx[static_cast<size_t>(i)];
+        const MixTargets ft = detail::fxSendTargets(*this, i);
+        detail::runFx(fn, masterL, masterR,
+                      soloAttenuation(fn.solo.load(std::memory_order_relaxed) != 0,
+                                      soloCount, soloMuteDb), frames, &ft);
+    }
+    // Обычные AUX (не «режим матрицы») — до мастера; FX идут раньше, чтобы
+    // их посылы успели накопиться в AUX-буферах.
+    for (auto& a : auxes) {
+        if (a.postMaster.load(std::memory_order_relaxed) == 0)
+            detail::runAux(a, masterL, masterR, frames, /*feedFromMaster=*/false);
+    }
 
     // Мастер: сначала цепочка вставок (EQ/комп/гейт мастера), затем gain,
     // панорама и клип. Параметры читаются один раз на блок.
@@ -234,6 +244,13 @@ int Plan::run(const float* const* in, int numIn,
                 }
             }
         }
+    }
+
+    // AUX в «режиме матрицы» (postMaster): питаются посчитанным мастером
+    // (post-master) и обрабатываются после него. В мастер не возвращаются.
+    for (auto& a : auxes) {
+        if (a.postMaster.load(std::memory_order_relaxed) != 0)
+            detail::runAux(a, masterL, masterR, frames, /*feedFromMaster=*/true);
     }
 
     // Моно-мастер (Main M/C, как в X32): из суммы L/R стерео-мастера

@@ -112,7 +112,7 @@ export const api = {
   sessionRemove: (name) => j(`/api/session/remove?name=${encodeURIComponent(name)}`,
                              { method: 'DELETE' }),
 
-  /** Метаданные сущности: {kind, ch, name?, input?, group?, main?, phase?, to_master?} */
+  /** Метаданные сущности: {kind, ch, name?, input?, group?, main?, phase?, post_master?} */
   entityUpdate: (body) => post('/api/entity/update', body),
   /** Удаление ПОСЛЕДНЕЙ сущности вида (индексы остальных не сдвигаются). */
   entityRemove: (kind) => post('/api/entity/remove', { kind }),

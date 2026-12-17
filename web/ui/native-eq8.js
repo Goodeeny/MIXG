@@ -155,6 +155,16 @@ export function renderEq8({ params, setParam, onBypass, bypass, kind, ch, slotId
   card.append(panel);
 
   let sel = 0;               // 0..7 или 'dyn'
+  // Состояние сайдчейна этого слота (из slot.sc). Живёт в замыкании карточки,
+  // а не в renderPanel(): иначе при перерисовке панели (вкл/выкл, смена
+  // фильтра/источника) оно сбрасывалось к устаревшему sc и поля гасли.
+  const scState = {
+    enabled: !!sc?.enabled,
+    source: Number.isFinite(sc?.source) ? sc.source : -1,
+    key_mode: sc?.key_mode ?? 0,
+    key_freq: sc?.key_freq ?? 1000,
+    key_q: sc?.key_q ?? 0.7,
+  };
   // Реестр кнобов панели: idx параметра → кноб. Нужен, чтобы при перетаскивании
   // точки на графике кноб в панели двигался СИНХРОННО (а не только после
   // перерисовки панели на следующем касании).
@@ -289,6 +299,44 @@ export function renderEq8({ params, setParam, onBypass, bypass, kind, ch, slotId
         }
         ctx.strokeStyle = '#ff6e6e'; ctx.lineWidth = 2.5; ctx.stroke();
       }
+
+      // Кривая ФИЛЬТРА КЛЮЧА (сайдчейна): показываем ту же форму, что
+      // применяет детектор в движке (EQ8.cpp updateKeyFilter):
+      // 1=BP, 2=LP, 3=HP (0 — широкополосный/без фильтра — не рисуем).
+      // Форма та же (RBJ, gain 0): bandMagDb(6=BP / 4=LP / 3=HP).
+      // Рисуем, когда сайдчейн включён (или ключ выбран) — приглушённый циан,
+      // чтобы не путать с АЧХ полос; подпись у точки максимума.
+      const km = scState.key_mode | 0;
+      if (scState.enabled && km >= 1 && km <= 3) {
+        const kf = scState.key_freq || 1000, kq = scState.key_q || 0.7;
+        const ktype = km === 1 ? 6 : km === 2 ? 4 : 3;   // BP / LP / HP
+        // Нормируем кривую ключа в «видимую» высоту: она не АЧХ (±24 дБ),
+        // а фильтр с 0 дБ пиком/полкой. Для BP/LP/HP — рисуем в верхней
+        // четверти графика, чтобы не перепутать с полосами.
+        const kTop = padB + plotH * 0.08;      // верхняя линия "0 дБ"
+        const kH = plotH * 0.42;                     // высота визуализации
+        const yOf = (db) => kTop + Math.max(0, Math.min(1, -db / 36)) * kH;
+        ctx.beginPath();
+        for (let px = 0; px <= plotW; ++px) {
+          const f = F.fMin * Math.pow(F.fMax / F.fMin, px / plotW);
+          const db = bandMagDb(ktype, SR, kf, 0, kq, f);
+          const y = yOf(db);
+          px === 0 ? ctx.moveTo(padL + px, y) : ctx.lineTo(padL + px, y);
+        }
+        ctx.strokeStyle = 'rgba(79,195,247,0.85)'; ctx.lineWidth = 1.5;
+        ctx.setLineDash([2, 3]); ctx.stroke(); ctx.setLineDash([]);
+        // Метка частоты ключа: вертикальная пунктирная линия + подпись.
+        const kx = G.x(kf);
+        ctx.strokeStyle = 'rgba(79,195,247,0.45)'; ctx.lineWidth = 1;
+        ctx.setLineDash([3, 4]); ctx.beginPath();
+        ctx.moveTo(kx, padB); ctx.lineTo(kx, padB + plotH); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = 'rgba(79,195,247,0.9)'; ctx.font = 'bold 9px ui-monospace,monospace';
+        ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+        const kl = km === 1 ? 'KEY BP' : km === 2 ? 'KEY LP' : 'KEY HP';
+        ctx.fillText(kl, Math.min(kx + 3, padL + plotW - 34), padB + 2);
+        ctx.textAlign = 'start'; ctx.textBaseline = 'alphabetic';
+      }
     }
 
     // Кривые отдельных фильтров (как в Pro-Q/LSP): тонкая линия формы
@@ -384,16 +432,8 @@ export function renderEq8({ params, setParam, onBypass, bypass, kind, ch, slotId
     const isDyn = sel === 'dyn';
     const base = isDyn ? DYN : sel * STRIDE;
 
-    // Состояние сайдчейна этого слота (из slot.sc). Для eq8 сайдчейн
-    // привязан к динамической полосе: включён = dyn_enabled И выбран
-    // источник. Меняется через onSidechain (API /api/slot/sidechain).
-    const scState = {
-      enabled: !!sc?.enabled,
-      source: Number.isFinite(sc?.source) ? sc.source : -1,
-      key_mode: sc?.key_mode ?? 0,
-      key_freq: sc?.key_freq ?? 1000,
-      key_q: sc?.key_q ?? 0.7,
-    };
+    // Состояние сайдчейна (scState — общее для карточки, см. выше).
+    // Меняется через onSidechain (API /api/slot/sidechain).
     // Послать состояние сайдчейна в движок (структурное → пересборка).
     const fireSc = (enabled, source) => {
       if (!onSidechain) return;
@@ -417,10 +457,15 @@ export function renderEq8({ params, setParam, onBypass, bypass, kind, ch, slotId
         if (onNow) {
           const src = (scState.source >= 0) ? scState.source
                     : (scSources && scSources.length ? pickDefaultSource() : -1);
-          if (src >= 0) fireSc(true, src);
+          if (src >= 0) {
+            scState.enabled = true;
+            fireSc(true, src);
+          }
         } else {
+          scState.enabled = false;
           fireSc(false, scState.source);
         }
+        redraw();
         renderPanel();  // перерисовать (enable source/filter поля)
       }
     });
@@ -521,10 +566,10 @@ export function renderEq8({ params, setParam, onBypass, bypass, kind, ch, slotId
 
         const fk = makeKnob({ min: 20, max: 20000, value: scState.key_freq, log: true,
           label: 'KFreq', unit: 'Hz', size: KNOB_SIZE,
-          onChange: (x) => { scState.key_freq = x; if (dynOn && scState.source >= 0) fireSc(true, Number(srcSel.value)); } });
+          onChange: (x) => { scState.key_freq = x; redraw(); if (dynOn && scState.source >= 0) fireSc(true, Number(srcSel.value)); } });
         const qk = makeKnob({ min: 0.1, max: 10, value: scState.key_q, log: true,
           label: 'KQ', unit: '', size: KNOB_SIZE,
-          onChange: (x) => { scState.key_q = x; if (dynOn && scState.source >= 0) fireSc(true, Number(srcSel.value)); } });
+          onChange: (x) => { scState.key_q = x; redraw(); if (dynOn && scState.source >= 0) fireSc(true, Number(srcSel.value)); } });
         const setKeyKnobs = () => {
           const dis = !(dynOn && scState.key_mode !== 0);
           fk.style.opacity = dis ? '0.35' : '1'; fk.style.pointerEvents = dis ? 'none' : '';
@@ -539,6 +584,7 @@ export function renderEq8({ params, setParam, onBypass, bypass, kind, ch, slotId
         modeSel.addEventListener('change', () => {
           scState.key_mode = Number(modeSel.value);
           setKeyKnobs();
+          redraw();
           if (dynOn && scState.source >= 0) fireSc(true, Number(srcSel.value));
         });
 

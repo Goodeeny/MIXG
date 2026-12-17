@@ -75,7 +75,7 @@ inline bool storeAuxParam(Plan* p, int aux, const std::string& name, float v) no
     if (name == "faderDb")       a.faderDb.store(v, std::memory_order_relaxed);
     else if (name == "pan")      a.pan.store(v, std::memory_order_relaxed);
     else if (name == "mute")     a.mute.store(v != 0.0f ? 1 : 0, std::memory_order_relaxed);
-    else if (name == "toMaster") a.toMaster.store(v != 0.0f ? 1 : 0, std::memory_order_relaxed);
+    else if (name == "postMaster") a.postMaster.store(v != 0.0f ? 1 : 0, std::memory_order_relaxed);
     else return false;
     return true;
 }

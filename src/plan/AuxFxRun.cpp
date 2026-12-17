@@ -2,6 +2,7 @@
 
 #include "core/Dsp.h"
 #include "plan/BusFxRun.h"
+#include "plan/SendMix.h"
 
 #include <algorithm>
 #include <cstring>
@@ -55,13 +56,26 @@ BusFxCore core(FxNodeState& f) {
 
 } // namespace
 
-void runAux(AuxNodeState& a, float* masterL, float* masterR, int frames) noexcept {
+void runAux(AuxNodeState& a, float* masterL, float* masterR, int frames,
+            bool feedFromMaster) noexcept {
     if (!a.auxL) return;
     const PFrames n = static_cast<PFrames>(frames);
 
+    // Режим матрицы (postMaster): AUX питается сигналом мастера (он уже
+    // посчитан — Plan::run зовёт такой AUX ПОСЛЕ мастера).
+    // В мастер AUX не возвращается НИКОГДА — только на физвыход.
+    if (feedFromMaster && masterL && masterR) {
+        if (a.auxR) {
+            mixNoGain(a.auxL, masterL, n);
+            mixNoGain(a.auxR, masterR, n);
+        } else {
+            // моно-AUX: (L+R)/2
+            for (PFrames i = 0; i < n; ++i) a.auxL[i] += 0.5f * (masterL[i] + masterR[i]);
+        }
+    }
+
     // ------------------------------------------------------------------
     // МОНО-AUX (auxR == nullptr): без панорамы, один буфер.
-    // Если toMaster — отдаём в оба канала мастера одинаково (моно-возврат).
     // ------------------------------------------------------------------
     if (!a.auxR) {
         runChainMono(a.chain, a.chainCount, a.auxL, n);
@@ -102,16 +116,13 @@ void runAux(AuxNodeState& a, float* masterL, float* masterR, int frames) noexcep
             if (peak > 1.0f) a.clip.store(1, std::memory_order_relaxed);
         }
 
-        if (a.toMaster.load(std::memory_order_relaxed) && masterL && masterR) {
-            mixNoGain(masterL, a.auxL, n);
-            mixNoGain(masterR, a.auxL, n);
-        }
+        // В мастер AUX не возвращается: только физвыход (выходная матрица).
         return;
     }
 
     // ------------------------------------------------------------------
-    // СТЕРЕО-AUX: обычный путь, pan — панорама СОБСТВЕННОГО монитора
-    // (точки съёма уже разложены по sendPan ранее, в runStrip).
+    // СТЕРЕО-AUX: pan — панорама СОБСТВЕННОГО монитора.
+    // В мастер не возвращается: только физвыход (выходная матрица).
     // ------------------------------------------------------------------
     runChain(a.chain, a.chainCount, a.auxL, a.auxR, n);
 
@@ -119,13 +130,11 @@ void runAux(AuxNodeState& a, float* masterL, float* masterR, int frames) noexcep
     if (a.tapBuf && a.tapSlot.load(std::memory_order_relaxed) >= 0)
         for (PFrames i = 0; i < n; ++i) a.tapBuf[i] = 0.5f * (a.auxL[i] + a.auxR[i]);
 
-    const bool toMaster = a.toMaster.load(std::memory_order_relaxed) != 0;
-    runBusCore(core(a), toMaster ? masterL : nullptr, toMaster ? masterR : nullptr,
-               /*soloAttn=*/1.0f, frames);
+    runBusCore(core(a), nullptr, nullptr, /*soloAttn=*/1.0f, frames);
 }
 
 void runFx(FxNodeState& f, float* masterL, float* masterR, float soloAttn,
-           int frames) noexcept {
+           int frames, const MixTargets* sends) noexcept {
     if (!f.fxL || !f.fxR) return;
     const PFrames n = static_cast<PFrames>(frames);
 
@@ -138,6 +147,17 @@ void runFx(FxNodeState& f, float* masterL, float* masterR, float soloAttn,
     const bool toMaster = f.toMaster.load(std::memory_order_relaxed) != 0;
     runBusCore(core(f), toMaster ? masterL : nullptr, toMaster ? masterR : nullptr,
                soloAttn, frames);
+
+    // Пост-фейдерные посылы FX в AUX (уровень из модели, ramp).
+    if (sends) {
+        for (int k = 0; k < f.sendCount; ++k) {
+            const int bd = f.sendBus[k];
+            const float tgt = dbToLin(f.sendDb[k].load(std::memory_order_relaxed));
+            mixSendStereo(*sends, bd, f.fxL, f.fxR, n,
+                          f.curSend[k], tgt,
+                          &f.curSendPanL[k], &f.curSendPanR[k], f.curSendPanInit);
+        }
+    }
 
     // Прямой сигнал FX-канала (обычно -200 дБ = выключен). Пишем после фейдера,
     // чтобы «FX-канал как параллельная шина» не зависел от wet-уровня.

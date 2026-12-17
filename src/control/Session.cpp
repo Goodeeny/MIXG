@@ -90,6 +90,14 @@ void applyModelParams(const EngineModel& m, Plan& p) noexcept {
                       std::memory_order_relaxed);
         dst.mute.store(src.mute.load(std::memory_order_relaxed) ? 1 : 0,
                        std::memory_order_relaxed);
+        // Посылы шины в AUX — fast-path (только если ветка есть в плане).
+        for (int k = 0; k < dst.sendCount; ++k) {
+            const int sb = dst.sendBus[k];
+            dst.sendDb[k].store(src.sends[sb].value.load(std::memory_order_relaxed),
+                                std::memory_order_relaxed);
+            dst.sendPan[k].store(src.sendPan[sb].value.load(std::memory_order_relaxed),
+                                 std::memory_order_relaxed);
+        }
     }
     for (int a = 0; a < p.auxes.size(); ++a) {
         auto& src = m.auxes[static_cast<size_t>(a)];
@@ -100,8 +108,8 @@ void applyModelParams(const EngineModel& m, Plan& p) noexcept {
                       std::memory_order_relaxed);
         dst.mute.store(src.mute.load(std::memory_order_relaxed) ? 1 : 0,
                        std::memory_order_relaxed);
-        dst.toMaster.store(src.toMaster.load(std::memory_order_relaxed) ? 1 : 0,
-                           std::memory_order_relaxed);
+        dst.postMaster.store(src.postMaster.load(std::memory_order_relaxed) ? 1 : 0,
+                             std::memory_order_relaxed);
     }
     for (int f = 0; f < p.fx.size(); ++f) {
         auto& src = m.fx[static_cast<size_t>(f)];
@@ -116,6 +124,14 @@ void applyModelParams(const EngineModel& m, Plan& p) noexcept {
                        std::memory_order_relaxed);
         dst.toMaster.store(src.toMaster.load(std::memory_order_relaxed) ? 1 : 0,
                            std::memory_order_relaxed);
+        // Посылы FX в AUX — fast-path.
+        for (int k = 0; k < dst.sendCount; ++k) {
+            const int sb = dst.sendBus[k];
+            dst.sendDb[k].store(src.sends[sb].value.load(std::memory_order_relaxed),
+                                std::memory_order_relaxed);
+            dst.sendPan[k].store(src.sendPan[sb].value.load(std::memory_order_relaxed),
+                                 std::memory_order_relaxed);
+        }
     }
     p.master.gainDb.store(m.master.gainDb.value.load(std::memory_order_relaxed),
                           std::memory_order_relaxed);
@@ -795,7 +811,7 @@ bool Session::trySetAuxParam(int aux, const std::string& name, float v) noexcept
     if (name == "faderDb")        m.faderDb.value.store(v, std::memory_order_relaxed);
     else if (name == "pan")       m.pan.value.store(v, std::memory_order_relaxed);
     else if (name == "mute")      m.mute.store(v != 0.0f ? 1 : 0, std::memory_order_relaxed);
-    else if (name == "toMaster")  m.toMaster.store(v != 0.0f ? 1 : 0, std::memory_order_relaxed);
+    else if (name == "postMaster") m.postMaster.store(v != 0.0f ? 1 : 0, std::memory_order_relaxed);
     else return false;
 
     std::lock_guard<std::mutex> lk(paramMtx_);
@@ -880,6 +896,11 @@ void Session::clearClips() noexcept {
     if (!p) return;
     for (int i = 0; i < p->strips.size(); ++i) p->strips[i].clip.store(0, std::memory_order_relaxed);
     for (int i = 0; i < p->buses.size(); ++i)  p->buses[i].clip.store(0, std::memory_order_relaxed);
+    for (int i = 0; i < p->auxes.size(); ++i)  p->auxes[i].clip.store(0, std::memory_order_relaxed);
+    for (int i = 0; i < p->fx.size(); ++i)     p->fx[i].clip.store(0, std::memory_order_relaxed);
+    // Мастер (включая true-peak клип). Раньше не сбрасывался — лампа залипала.
+    p->master.masterClip.store(0, std::memory_order_relaxed);
+    p->master.masterTpClip.store(0, std::memory_order_relaxed);
 }
 
 std::vector<float> Session::inputPeaks() const {

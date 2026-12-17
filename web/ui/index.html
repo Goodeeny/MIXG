@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="themes.css">
 <link rel="stylesheet" href="theme-ref.css">
 <link rel="stylesheet" href="theme-aurora.css">
+<link rel="stylesheet" href="theme-zed.css">
 <script>
   /* Тема — до отрисовки, чтобы не мигать. */
   try {
@@ -43,25 +44,26 @@
   .chip-rail .chip-lane.ribbon-dragging .chip{pointer-events:none}
   .chip-rail .chip-track{display:flex;align-items:flex-end;gap:0;width:max-content;
        padding:0;min-height:calc(var(--u)*2.8);position:relative}
-  .chip-rail .chip-zone{display:flex;align-items:flex-end;gap:0}
+  /* Группы чипов — без обёрток: разрыв между группами типов даёт .group-start. */
+  .chip-rail .block.chip.group-start{margin-left:calc(var(--u)*0.4)}
   /* Закреплённый чип выбранного — слева поверх скроллящегося трека. */
   .chip-rail .chip-sel{position:absolute;left:0;top:0;z-index:3;
        display:flex;align-items:flex-end;padding:calc(var(--u)*0.3) 0;
        background:var(--bg);pointer-events:auto}
-  .chip-rail .chip-sel .chip{width:calc(var(--u)*6);padding:0}
+  .chip-rail .chip-sel .chip{width:var(--strip-w, calc(var(--u)*6));padding:0}
   .chip-rail .chip-mastercell{grid-column:2;display:flex;align-items:flex-end;
        border-left:1px solid var(--edge);background:#111318;
        padding:calc(var(--u)*0.3) calc(var(--u)*0.23)}
   /* Чип имени — как блок имени в стрипе (.ch-name), ширина = 6u (ширине стрипа). */
   .chip-rail .block.chip{position:relative;left:auto;top:auto;flex:0 0 auto;
-       width:calc(var(--u)*6);height:calc(var(--u)*2.8);cursor:pointer;padding:0 calc(var(--u)*0.23)}
+       width:var(--strip-w, calc(var(--u)*6));height:calc(var(--u)*2.8);cursor:pointer;padding:0}
   .chip-rail .block.chip .ch-name{align-self:stretch}
   .chip-rail .block.chip.on{outline:2px solid var(--info,#4fc3f7);outline-offset:-2px}
   .chip-rail .block.chip .chip-st{position:absolute;top:calc(var(--u)*0.12);right:calc(var(--u)*0.2);
        font:800 calc(var(--u)*0.34) 'Segoe UI';color:#04222e;background:var(--info);
        border-radius:calc(var(--u)*0.16);padding:0 calc(var(--u)*0.16);pointer-events:none}
   /* MASTER-чип — той же ширины, что и мастер-стрип (6u), не на всю колонку. */
-  .chip-rail .chip-mastercell .block.chip{width:calc(var(--u)*6);padding:0}
+  .chip-rail .chip-mastercell .block.chip{width:var(--strip-w, calc(var(--u)*6));padding:0}
   /* TAP — справа от MASTER-чипа, на оставшуюся ширину ячейки (7u). */
   .chip-rail .tap-btn{flex:1 1 auto;min-width:calc(var(--u)*5);height:calc(var(--u)*2.8);
        margin-left:calc(var(--u)*0.4);border-radius:calc(var(--u)*0.3);cursor:pointer;
@@ -70,11 +72,10 @@
        border:1px solid color-mix(in srgb,var(--warn) 55%,transparent)}
   .chip-rail .tap-btn.on{color:#2a0505;background:linear-gradient(180deg,var(--warn),#c79a1c);
        border-color:#ffd77a}
-  .chip-rail .chip-add{align-self:center;margin-left:calc(var(--u)*0.4)}
   .brand{font:700 calc(var(--u)*0.9) 'Segoe UI';letter-spacing:.16em;color:var(--dim);margin-right:calc(var(--u)*0.6)}
   .modes{display:flex;gap:calc(var(--u)*0.24)}
-  .mode{font:700 calc(var(--fs)*1.2) 'Segoe UI';letter-spacing:.06em;height:calc(var(--u)*1.9);padding:0 calc(var(--u)*1.0);
-        border-radius:calc(var(--u)*0.35);cursor:pointer;color:var(--faint);text-transform:uppercase;
+  .mode{font:700 calc(var(--fs)*1.2) 'Segoe UI';letter-spacing:.06em;height:var(--ctl-h);padding:0 calc(var(--u)*1.0);
+        border-radius:var(--ctl-r);cursor:pointer;color:var(--faint);text-transform:uppercase;
         background:transparent;border:1px solid transparent}
   .mode:hover{color:var(--dim);background:rgba(255,255,255,.03)}
   .mode.active{color:var(--info);border-color:rgba(79,195,247,.45);
@@ -89,14 +90,14 @@
   .stat.live .stat-dot{background:#3ddc84;box-shadow:0 0 7px rgba(61,220,132,.75)}
   .stat.warn .stat-dot{background:var(--warn);box-shadow:0 0 7px rgba(255,183,77,.6)}
   .stat.bad  .stat-dot{background:var(--danger);box-shadow:0 0 7px rgba(255,107,107,.6)}
-  .btn-editor{font:700 var(--fs) 'Segoe UI';letter-spacing:.05em;height:calc(var(--u)*1.25);padding:0 calc(var(--u)*0.62);
-    border-radius:calc(var(--u)*0.25);cursor:pointer;text-transform:uppercase;
+  .btn-editor{font:700 var(--fs) 'Segoe UI';letter-spacing:.05em;height:var(--ctl-h);padding:0 calc(var(--u)*0.62);
+    border-radius:var(--ctl-r);cursor:pointer;text-transform:uppercase;
     background:linear-gradient(180deg,var(--raised),var(--panel2));
     border:1px solid var(--edgeHi);color:var(--dim)}
   .btn-editor.on{background:linear-gradient(180deg,#4fc3f7,#0288d1);border-color:#81d4fa;
     color:#04222e;box-shadow:0 0 16px rgba(79,195,247,.4)}
-  .btn-start{font:700 var(--fs) 'Segoe UI';letter-spacing:.05em;height:calc(var(--u)*1.25);padding:0 calc(var(--u)*0.62);
-    border-radius:calc(var(--u)*0.25);cursor:pointer;text-transform:uppercase;color:#04220f;
+  .btn-start{font:700 var(--fs) 'Segoe UI';letter-spacing:.05em;height:var(--ctl-h);padding:0 calc(var(--u)*0.62);
+    border-radius:var(--ctl-r);cursor:pointer;text-transform:uppercase;color:#04220f;
     background:linear-gradient(180deg,#3ddc84,#1f9b57);border:1px solid #63e5a0}
   .btn-start.stop{background:linear-gradient(180deg,#ff6b6b,#c62828);border-color:#ff9a9a;
     color:#2a0505}
@@ -131,12 +132,12 @@
   /* Полосы прокрутки скрыты: прокрутка — колесом/жестами (UI на всё окно). */
   .deck{scrollbar-width:none;overscroll-behavior:contain}
   .deck::-webkit-scrollbar{width:0;height:0}
-  /* Стадия MIX: зоны в строку; масштабируется JS'ом (fitStage). */
-  .stage{display:flex;align-items:stretch;gap:calc(var(--u)*0.4);width:max-content;height:100%;
+  /* Стадия MIX: стрипы ПЛОСКИМ списком (без обёрток на тип); разрыв между
+     группами типов даёт .group-start, внутри группы — 0. */
+  .stage{display:flex;align-items:stretch;gap:0;width:max-content;height:100%;
          will-change:transform}
-  .stage .zone-wrap{display:flex;flex-direction:column;align-items:flex-start;height:100%}
-  .stage .zone{display:flex}
-  .deck .zone{display:flex}
+  .stage .strip.grid-strip{flex:0 0 auto}
+  .stage .mix-strip.group-start{margin-left:calc(var(--u)*0.4)}
   .zone-label{font:600 calc(var(--u)*0.44) 'Segoe UI';letter-spacing:.06em;color:var(--faint);
               text-transform:uppercase;margin:0 0 calc(var(--u)*0.3) calc(var(--u)*0.16)}
   .zone-wrap{display:flex;flex-direction:column;align-items:flex-start;height:100%}
@@ -273,9 +274,9 @@
 
 <script type="module">
 import * as M from './layout-model.js';
-import { renderZone, meterClip } from './renderer.js';
+import { renderZone, renderStrip, meterClip } from './renderer.js';
 import { LayoutEditor, buildPropertyPanel } from './editor.js';
-import { renderEditScreen } from './edit-screen.js';
+import { renderEditScreen, buildEditTabs } from './edit-screen.js';
 import { renderAuxFxScreen, buildAuxTabs } from './auxfx-screen.js';
 import { showPluginPicker } from './plugin-picker.js';
 import { showStartDialog } from './start-dialog.js';
@@ -288,6 +289,7 @@ import { applyTheme } from './theme.js';
 import { renderRouting } from './routing-screen.js';
 import { api, startMeterPolling } from './api-client.js';
 import { subscribeMeterFrames } from './meter-frames.js';
+import { kindOfItem, zoneOfKind, makeMixCtx } from './strip-descriptor.js';
 
 /* ==========================================================================
    Состояние приложения
@@ -306,7 +308,7 @@ let selected = null;
 let routingVisible = false;
 // SETTINGS — встроенный экран с вкладками (кнопки в subtop, контент в теле).
 let settingsVisible = false;
-let settingsTab = 'cfg';   // cfg | routing | audio | scene
+let settingsTab = 'cfg';   // cfg | routing | audio | scene | theme
 
 /** Снимок сессии с сервера (пересобирается по /api/state). */
 let session = { strips: [], buses: [], auxes: [], fx: [], outs: [], master: {}, monoMaster: {}, ready: false };
@@ -377,11 +379,15 @@ const mkNavBtn = (label, iconKey, title) => {
   return b;
 };
 
-// Навигация-ВИДЫ: MIX (всё) · CHANNELS · SUBGROUP · FX · AUX. + ROUT/SETTINGS.
+// Навигация-ВИДЫ: MIX (всё) · CHANNELS · SUBGROUP · FX · AUX. + SETTINGS.
 // viewFilter ограничивает зоны, рисуемые в MIX-экране.
 let viewFilter = 'mix';   // mix | channels | subgroup | fx | aux
+// Какой вид был открыт до входа в SEND (возврат по повторному клику).
+let _sendPrevView = null;
 const goView = (v) => {
   viewFilter = v;
+  _sendPrevView = null;   // явный выбор вида сбрасывает «память» SEND
+  settingsVisible = false;   // SETTINGS — как обычный вид: выбор вида его закрывает
   routingVisible = false;
   currentMode = 'mix';          // все виды — это MIX-экран с фильтром зон
   editor.screen = editorScreenFor('mix');
@@ -422,74 +428,13 @@ function renderSubtop() {
 
 function toggleSettings(on) {
   settingsVisible = (on === undefined) ? !settingsVisible : on;
-  const stb = document.getElementById('settingsBtn');
-  if (stb) stb.classList.toggle('active', settingsVisible);
-  if (settingsVisible) openSettingsModal();
-  else closeSettingsModal();
+  if (settingsVisible) routingVisible = false;   // не совмещать с ROUTING
+  render();
+  if (settingsVisible) renderSettingsScreen();
 }
 
-let _settingsModal = null;   // { backdrop, body }
-
-function closeSettingsModal() {
-  if (_settingsModal && _settingsModal.backdrop) _settingsModal.backdrop.remove();
-  _settingsModal = null;
-  const stb = document.getElementById('settingsBtn');
-  if (stb) stb.classList.remove('active');
-  settingsVisible = false;
-}
-
-function openSettingsModal() {
-  if (_settingsModal && _settingsModal.backdrop && _settingsModal.backdrop.isConnected) {
-    // Уже открыто — просто обновить содержание.
-    renderSettingsScreen();
-    return;
-  }
-  const backdrop = document.createElement('div');
-  backdrop.className = 'settings-backdrop';
-  const dlg = document.createElement('div');
-  dlg.className = 'settings-dialog';
-
-  // Заголовок с вкладками CFG/ROUTING/AUDIO/SCENE/THEME.
-  const head = document.createElement('div');
-  head.className = 'settings-head';
-  head.append(Object.assign(document.createElement('div'),
-    { className: 'settings-title', textContent: 'SETTINGS' }));
-  const tabs = document.createElement('div');
-  tabs.className = 'settings-tabs';
-  const TAB_DEFS = [['cfg','CFG'],['routing','ROUTING'],['audio','AUDIO'],['scene','SCENE'],['theme','THEME']];
-  const tabBtns = {};
-  for (const [id, label] of TAB_DEFS) {
-    const b = document.createElement('button');
-    b.className = 'settings-tab' + (id === settingsTab ? ' active' : '');
-    b.textContent = label;
-    b.dataset.tab = id;
-    b.addEventListener('click', () => {
-      settingsTab = id;
-      for (const [k, el] of Object.entries(tabBtns)) el.classList.toggle('active', k === id);
-      renderSettingsScreen();
-    });
-    tabBtns[id] = b;
-    tabs.append(b);
-  }
-  head.append(tabs);
-  const closeBtn = document.createElement('button');
-  closeBtn.className = 'settings-close';
-  closeBtn.textContent = '×';
-  closeBtn.title = 'Закрыть';
-  closeBtn.addEventListener('click', closeSettingsModal);
-  head.append(closeBtn);
-
-  const body = document.createElement('div');
-  body.className = 'settings-body';
-
-  dlg.append(head, body);
-  backdrop.append(dlg);
-  backdrop.addEventListener('pointerdown', (e) => { if (e.target === backdrop) closeSettingsModal(); });
-  document.body.append(backdrop);
-
-  _settingsModal = { backdrop, body, tabs: tabBtns };
-  renderSettingsScreen();
-}
+function closeSettingsModal() { toggleSettings(false); }
+function openSettingsModal()  { toggleSettings(true);  }
 
 // Первичная отрисовка подшапки (кнопки создания).
 renderSubtop();
@@ -497,7 +442,17 @@ renderSubtop();
 /* ==========================================================================
    Загрузка состояния с сервера
    ========================================================================== */
-async function refreshState() {
+/* Найти/создать запись sends[] канала для dest (sendBase+id), чтобы локально
+   обновлять снимок без refreshState. Возвращает объект записи. */
+function findSend(src, dest, create = false) {
+  if (!src) return null;
+  if (!Array.isArray(src.sends)) src.sends = [];
+  let s = src.sends.find(x => x.dest === dest);
+  if (!s && create) { s = { dest, level_db: -200, pre: false, pan: 0 }; src.sends.push(s); }
+  return s;
+}
+
+async function refreshState(renderAfter = true) {
   try {
     const st = await api.state();
     session.strips = (st.strips || []).map((s, i) => ({
@@ -527,6 +482,7 @@ async function refreshState() {
       pan: b.pan ?? 0,
       muteGroup: b.mute_group ?? -1,
       mute: !!b.mute, solo: !!b.solo,
+      sends: b.sends || [],
       slots: b.slots || []
     }));
 
@@ -537,7 +493,7 @@ async function refreshState() {
       color: colorFor((a.id ?? i) + 20),
       value: a.fader_db ?? 0,
       pan: a.pan ?? 0,
-      toMaster: !!a.to_master,
+      postMaster: !!a.post_master,
       mute: !!a.mute,
       stereo: !!a.stereo,
       slots: a.slots || [],
@@ -552,8 +508,9 @@ async function refreshState() {
       dry: f.dry_db ?? -200,
       toMaster: !!f.to_master,
       mute: !!f.mute,
+      sends: f.sends || [],
       slots: f.slots || [],
-      sendBase: 24 + (f.id ?? i)          // kFxBase + id
+      sendBase: 32 + (f.id ?? i)          // kFxBase = kAuxLimit (16+16) — см. Types.h
     }));
     session.master = {
       name: 'MASTER', color: '--warn',
@@ -575,7 +532,7 @@ async function refreshState() {
     session.outs = (st.outs || []).map((o, i) => ({ id: o.id ?? i, phys: o.phys ?? i }));
     session.ready = true;
     renderTopMeters();
-    render();
+    if (renderAfter) render();
   } catch (e) {
     session.ready = false;
     setStat('движок не отвечает', 'bad');
@@ -585,6 +542,34 @@ async function refreshState() {
 /* ==========================================================================
    Метры с сервера → DOM
    ========================================================================== */
+/* Клип-LED с удержанием 2 секунды.
+   Движок выставляет clip один раз и не сбрасывает сам (так и задумано:
+   хост решает, сколько держать). UI: по фронту clip — зажигаем на 2 с,
+   по истечении — гасим и просим движок сбросить флаг (иначе лампа
+   залипнет навсегда). Состояние держим в WeakMap по элементу. */
+const CLIP_HOLD_MS = 2000;
+const _clipState = new WeakMap();   // led -> { until, armed }
+let _clipClearTimer = 0;
+function requestClipClear() {
+  if (_clipClearTimer) return;
+  // Батчим сбросы: ждём 50 мс, чтобы не долбить сервер при нескольких клипах.
+  _clipClearTimer = setTimeout(() => {
+    _clipClearTimer = 0;
+    fetch('/api/clip/clear', { method: 'POST' }).catch(() => {});
+  }, 50);
+}
+function setClipLed(led, clipNow, kind, id, now) {
+  let st = _clipState.get(led);
+  if (!st) { st = { until: 0, prev: false }; _clipState.set(led, st); }
+  // Фронт: в этом кадре появился клип → зажечь на 2 с и сбросить флаг в движке.
+  if (clipNow && !st.prev) {
+    st.until = now + CLIP_HOLD_MS;
+    requestClipClear();
+  }
+  st.prev = clipNow;
+  led.classList.toggle('on', now < st.until);
+}
+
 function applyMeters() {
   const byZone = {
     channels: meters.strips,
@@ -621,7 +606,7 @@ function applyMeters() {
     });
 
     const led = el.querySelector('.clip-led');
-    if (led) led.classList.toggle('on', !!m.clip);
+    if (led) setClipLed(led, !!m.clip, kind, id, now);
   });
 
   // Мастер: вертикальные бары TP/K/M/S/I + числа.
@@ -769,13 +754,38 @@ function render() {
 
   deck.innerHTML = '';
   deck.style.padding = '';
-  renderSubtop();   // очистить подшапку; SEND-режимы заполнят её вкладками
+  renderSubtop();   // очистить подшапку; SEND/EDIT/SETTINGS заполнят её своими вкладками
   // Мастер-колонка и боковая панель видны ВО ВСЕХ режимах (требование UX):
   // фон не очищаем; мастер перерисовывается в каждом режиме ниже.
   const screen = screenFor(currentMode);
 
-  // SETTINGS — отдельное модальное окно (см. openSettingsModal); deck и
-  // subtop под ним НЕ меняются.
+  // SETTINGS — встроенный экран (вкладки в subtop, контент в deck).
+  // MIX/EDIT/посылы под ним не рисуем; мастер-колонка и чипы остаются.
+  if (settingsVisible) {
+    // Вкладки в subtop (перерисовать после очистки renderSubtop).
+    const sub = document.getElementById('subtop');
+    if (sub) {
+      sub.innerHTML = '';
+      sub.style.display = '';
+      for (const [id, label] of [['cfg','CFG'],['routing','ROUTING'],['audio','AUDIO'],['scene','SCENE'],['theme','THEME']]) {
+        const b = document.createElement('button');
+        b.className = 'subtop-tab' + (id === settingsTab ? ' active' : '');
+        b.textContent = label;
+        b.dataset.tab = id;
+        b.addEventListener('click', () => {
+          settingsTab = id;
+          document.querySelectorAll('.subtop-tab').forEach(x => x.classList.toggle('active', x.dataset.tab === id));
+          renderSettingsScreen();
+        });
+        sub.appendChild(b);
+      }
+    }
+    renderMasterRail(screenFor('mix'));
+    renderChipRail();
+    renderSideRail();
+    renderSettingsScreen();
+    return;
+  }
 
   if (!session.ready) {
     deck.appendChild(notice('Движок не подключён', 'Нажмите «ПУСК», чтобы открыть устройство.'));
@@ -792,6 +802,17 @@ function render() {
     if (currentMode !== lastMode || !selected) {
       const si = selectedEditIndex();
       if (si >= 0) editIndex = si;
+    }
+    // Вкладки EDIT (CFG · 1:Generator · 2:Gate …) — в subtop (как SETTINGS).
+    const sub = document.getElementById('subtop');
+    if (sub) {
+      sub.innerHTML = '';
+      sub.style.display = '';
+      const activeObj = editList()[editIndex];
+      sub.appendChild(buildEditTabs(screen, {
+        ...editTabCallbacks(),
+        slots: activeObj?.slots || []
+      }));
     }
     renderEdit(screen);
     renderMasterRail(screenFor('mix'));
@@ -826,14 +847,16 @@ let routingTab = 'in';
 let renderGen = 0;   // поколение асинхронного рендера (защита от поздних ответов)
 
 // Формирует sends в виде {kind,id,level} из strip.sends (dest = sendBase+id).
+// kAuxBase=16, kFxBase=32 (см. src/core/Types.h). Не менять без синхронизации.
 function routingChannel(c) {
+  const K_AUX = 16, K_FX = 32;
   const sends = (c.sends || []).map(s => {
     const dest = s.dest;
-    if (dest >= 16 && dest < 16 + session.auxes.length) {
-      return { kind: 'aux', id: dest - 16, level: s.level_db };
+    if (dest >= K_AUX && dest < K_AUX + session.auxes.length) {
+      return { kind: 'aux', id: dest - K_AUX, level: s.level_db };
     }
-    if (dest >= 24 && dest < 24 + session.fx.length) {
-      return { kind: 'fx', id: dest - 24, level: s.level_db };
+    if (dest >= K_FX && dest < K_FX + session.fx.length) {
+      return { kind: 'fx', id: dest - K_FX, level: s.level_db };
     }
     return null;
   }).filter(Boolean);
@@ -878,10 +901,25 @@ async function renderRoutingScreen() {
       onRemoveBus: guard(async (id) => { await api.entityRemove('bus'); await refreshState(); render(); }),
       onRemoveAux: guard(async (id) => { await api.entityRemove('aux'); await refreshState(); render(); }),
       onRemoveFx:  guard(async (id) => { await api.entityRemove('fx'); await refreshState(); render(); }),
-      onSend: guard(async (ch, kind, destId, level, pre, pan) => {
-        const body = kind === 'aux'
-          ? { strip: ch, aux: destId, level_db: level, pre: !!pre, send_pan: pan ?? 0 }
-          : { strip: ch, fx: destId, level_db: level, send_pan: pan ?? 0 };
+      // Мастер → матрица: AUX включается в «режиме матрицы» (post-master)
+      // — питается сигналом мастера и обрабатывается после него.
+      onMasterToAux: guard(async (auxId, on) => {
+        await api.entityUpdate({ kind: 'aux', ch: auxId, post_master: !!on });
+        await refreshState(); render();
+      }),
+      onSend: guard(async (srcKind, srcId, kind, destId, level, pre, pan) => {
+        // srcKind: strip|bus|fx.
+        let body;
+        if (srcKind === 'strip') {
+          body = kind === 'aux'
+            ? { strip: srcId, aux: destId, level_db: level, pre: !!pre, send_pan: pan ?? 0 }
+            : { strip: srcId, fx: destId, level_db: level, send_pan: pan ?? 0 };
+        } else if (srcKind === 'bus') {
+          // сабгруппа → только AUX
+          body = { bus: srcId, aux: destId, level_db: level, pre: !!pre, send_pan: pan ?? 0 };
+        } else { // fx → только AUX
+          body = { fx: srcId, aux: destId, level_db: level, pre: !!pre, send_pan: pan ?? 0 };
+        }
         await api.route(body); await refreshState();
       }),
       onOutputSet: guard(async (out, source, enabled) => {
@@ -909,6 +947,7 @@ async function renderRoutingScreen() {
 /* ---------- SETTINGS (встроенный экран с вкладками) ---------- */
 let _audioDevicesCache = null;
 async function renderSettingsScreen() {
+  const gen = renderGen;              // защита от позднего ответа после render()
   // ROUTING-вкладке нужен снимок /api/routing.
   let routing = null;
   if (settingsTab === 'routing') {
@@ -919,8 +958,8 @@ async function renderSettingsScreen() {
     try { const r = await api.devices(); _audioDevicesCache = Array.isArray(r?.hw) ? r.hw.map(d => d.hw_num || d.id) : (r?.devices || []); }
     catch { _audioDevicesCache = []; }
   }
-  if (!_settingsModal || !_settingsModal.body) return;
-  // Обновить и фон (deck), и модальное окно — после изменений в SETTINGS.
+  if (!settingsVisible || gen !== renderGen) return;
+  // Обновить и фон (deck), и экран настроек — после изменений в SETTINGS.
   const refreshAll = () => { render(); renderSettingsScreen(); };
   const ctx = {
     session, routing,
@@ -962,6 +1001,11 @@ async function renderSettingsScreen() {
     onOutputSet: guard(async (out, source, enabled) => {
       await api.outputSet(out, source, enabled); await refreshState(); refreshAll();
     }),
+    // Мастер → матрица: AUX включается в «режиме матрицы» (post-master).
+    onMasterToAux: guard(async (auxId, on) => {
+      await api.entityUpdate({ kind: 'aux', ch: auxId, post_master: !!on });
+      await refreshState(); refreshAll();
+    }),
     onAddOutput: guard(async () => {
       // Новый выход — на следующий свободный физканал (берём текущее число
       // выходов из /api/routing: в /api/state списка outs нет).
@@ -979,14 +1023,16 @@ async function renderSettingsScreen() {
         { id: 'default',name: 'Стандарт',  desc: 'объёмный, зелёно-серый',        preview: { bg: '#1a1e24', accent: '#5bd6a4' } },
         { id: 'live',   name: 'Live',      desc: 'плоская, янтарный акцент',    preview: { bg: '#14161a', accent: '#ab9c37' } },
         { id: 'lmx',    name: 'LMX',       desc: 'плоская, синий акцент',       preview: { bg: '#14171b', accent: '#4ea3ff' } },
+        { id: 'zed',    name: 'Zed',       desc: 'тёмная редакторная, спокойная', preview: { bg: '#1f2127', accent: '#5ac1fe' } },
       ],
       onSet: (id) => { applyTheme(id); render(); renderSettingsScreen(); },
       touch: M.getTouchMode(),
       onTouch: (mode) => { M.setTouchMode(mode); render(); renderSettingsScreen(); },
     },
   };
-  _settingsModal.body.innerHTML = '';
-  _settingsModal.body.appendChild(renderSettingsTab(settingsTab, ctx));
+  deck.innerHTML = '';
+  deck.style.padding = '';
+  deck.appendChild(renderSettingsTab(settingsTab, ctx));
 }
 const ZONE_LABELS = { channels:'Каналы', subgroup:'Сабгруппы', aux:'AUX', fx:'FX', master:'Мастер' };
 
@@ -1021,60 +1067,24 @@ function meterOf(item, chan = 'mono') {
 }
 
 function ctxFor(kind, item) {
-  const key = `${kind}:${item.id}`;
-  let c = liveCtx.get(key);
-  if (c) { c.item = item; return c; }
-  c = {
-    item,
-    scope: 'template',
-    zone: kind,
-    color: item.color,
-    title: () => c.item.name,
-    titleColor: () => c.item.color,
-    value: (p) => p === 'pan' ? (c.item.pan ?? 0) : c.item.value,
-    set: (p, v) => {
-      if (p === 'pan') c.item.pan = v; else if (p === 'faderDb') c.item.value = v;
-      sendParam(c.item, kind, p, v);
-    },
-    state: (p) => {
-      // Мастер называет флаги по-своему: в модели это emergency/limiter.
-      if (kind === 'master') {
-        if (p === 'emergency' || p === 'mute') return !!c.item.emergency;
-        if (p === 'limiter') return (c.item.limiter ?? 0) > 0;
-        return false;
-      }
-      return !!c.item[p];
-    },
-    toggle: (p, on) => {
-      if (kind === 'master') {
-        if (p === 'limiter') {
-          // Limiter — параметр порога, а не флаг: включён = −1 дБ (запас под
-          // пиками), выключен = 0 (без лимитера, см. Plan::run).
-          c.item.limiter = on ? -1 : 0;
-          sendParam(c.item, kind, 'limiter', c.item.limiter);
-          return;
-        }
-        c.item.emergency = on;
-        sendParam(c.item, kind, 'emergency', on ? 1 : 0);
-        return;
-      }
-      c.item[p] = on;
-      sendParam(c.item, kind, p, on ? 1 : 0);
-    },
-    level:  () => meterOf(c.item, 'mono'),
-    levelL: () => meterOf(c.item, 'L'),
-    levelR: () => meterOf(c.item, 'R')
-  };
-  liveCtx.set(key, c);
-  return c;
+  // Универсальный стрип: ctx собирает дескриптор (KIND×VIEW=mix/edit).
+  // Вся мастер-специфика (gainDb/limiter/emergency) — внутри makeMixCtx.
+  return makeMixCtx({
+    item, kind, liveCtx,
+    onParam: sendParam,
+    meterOf,
+  });
 }
 
 function sendParam(item, kind, param, value) {
-  // AUX и FX — собственные сущности движка (target=aux|fx), не сабгруппы.
-  const target = kind === 'master' ? 'master'
-               : kind === 'subgroup' ? 'bus'
-               : kind === 'aux' ? 'aux'
-               : kind === 'fx' ? 'fx' : 'strip';
+  // kind — либо ZONE (channels/subgroup/aux/fx/master — как из рендера),
+  // либо KIND сущности (strip/bus/aux/fx/master — как из kindOf(item)).
+  // Принимаем оба: иначе sendParam из EDIT ('bus') уходил бы как strip.
+  const k = kind === 'channels' ? 'strip' : kind === 'subgroup' ? 'bus' : kind;
+  const target = k === 'master' ? 'master'
+               : k === 'bus' ? 'bus'
+               : k === 'aux' ? 'aux'
+               : k === 'fx' ? 'fx' : 'strip';
   // Мастер называет гейн иначе: в модели это gainDb, а не faderDb.
   // Без маппинга мастер-фейдер уходил как faderDb и отвергался движком.
   const key = target === 'master' && param === 'faderDb' ? 'gainDb' : param;
@@ -1110,7 +1120,7 @@ function selectEntity(kind, item) {
  *  Зона 'channels' соответствует kindOf 'strip' — сводим имена. */
 function selectedEditIndex() {
   if (!selected) return -1;
-  const items = EDIT_SOURCES();
+  const items = editList();
   // Мастер — единственный в своём роде: у него нет id.
   if (selected.kind === 'master') return items.findIndex(it => it === session.master);
   const want = selected.kind === 'channels' ? 'strip'
@@ -1127,6 +1137,8 @@ function openEditFor(kind, item) {
   const si = selectedEditIndex();
   if (si >= 0) editIndex = si;
   lastMode = currentMode;
+  _sendPrevView = null;   // выход из SEND в EDIT сбрасывает «память» возврата
+  settingsVisible = false;   // EDIT — тоже вид: закрывает SETTINGS
   currentMode = 'edit';
   editor.screen = editorScreenFor('edit');
   render();
@@ -1144,32 +1156,49 @@ function renderMix(screen) {
   // Фильтр вида: какой вид → какие зоны показываем в MIX-экране.
   const VIEW_ZONE = { mix: null, channels: 'channels', subgroup: 'subgroup', fx: 'fx', aux: 'aux' };
   const onlyZone = VIEW_ZONE[viewFilter] || null;
-  for (const z of screen.zones) {
-    if (onlyZone && z.kind !== onlyZone) continue;
-    if (z.kind === 'master') continue;   // мастер рисуем отдельно в его колонку
-    const items = zoneItems(z.kind);
+  // Стрипы в ленте — ПЛОСКИМ списком, без обёрток на тип (zone-wrap/zone):
+  // группировка задаётся самим типом стрипа (data-kind) + порядком, который
+  // позже будет определять VIEWGROUP (какие стрипы и в какой последовательности).
+  // Порядок групп: channels → subgroup → aux → fx. Разрыв между группами —
+  // как gap .stage (0.4u), внутри группы — 0.
+  const zoneOrder = ['channels', 'subgroup', 'aux', 'fx'];
+  const mixScreen = screenFor('mix');
+  const stripOpts = { hideName: true };
+  let prevKind = null;
+  for (const kind of zoneOrder) {
+    if (onlyZone && kind !== onlyZone) continue;
+    const items = zoneItems(kind);
     if (!items.length) continue;
-    const wrap = document.createElement('div');
-    wrap.className = 'zone-wrap';
-    const tpl = M.templateFor(screen, z.kind);
-    const zoneEl = renderZone(screen, z, items, tpl, item => ctxFor(z.kind, item), {
-      // MIX — рабочая поверхность: полосы есть, но их НЕ добавляем отсюда.
-      // Новые каналы/шины/AUX/FX создаются в соответствующих окнах
-      // (SUBGROUP/AUX/FX, канал — в EDIT), чтобы «+» не занимал место у сцены.
-      selectedRef: selected ? `${selected.kind}:${selected.id}` : null,
-      onSelect: (ref, item, kind) => selectEntity(kind, item),
-      onOpen: (ref, item, kind) => openEditFor(kind, item),
-      // Имя канала вынесено в нижний общий ряд чипов → стрип без name;
-      // тело (метр/фейдер) тянется до низа — стрип на всю высоту.
-      stripOpts: { hideName: true }
-    });
-    // data-атрибуты для метров
-    zoneEl.querySelectorAll('.strip').forEach((stripEl, i) => {
-      stripEl.dataset.stripId = items[i]?.id ?? i;
-      stripEl.dataset.zone = z.kind;
-    });
-    wrap.append(zoneEl);
-    stage.appendChild(wrap);
+    const z = (screen.zones || []).find(zz => zz.kind === kind);
+    if (!z) continue;
+    const tpl = M.templateFor(screen, kind);
+    for (let i = 0; i < items.length; i += 1) {
+      const item = items[i];
+      const ctx = ctxFor(kind, item);
+      ctx.zone = kind;
+      const stripEl = renderStrip(screen, tpl, ctx, stripOpts);
+      stripEl.dataset.localIndex = i;
+      stripEl.dataset.stripId = item?.id ?? i;
+      stripEl.dataset.zone = kind;
+      stripEl.dataset.kind = kind;
+      stripEl.dataset.ref = `${kind}:${item?.id ?? i}`;
+      // Группа стрипов одного типа: первый стрип новой группы получает
+      // нижний отступ-разрыв (gap stage) от предыдущей группы.
+      stripEl.classList.add('mix-strip');
+      if (prevKind !== null && prevKind !== kind) stripEl.classList.add('group-start');
+      prevKind = kind;
+      // Выделение активной сущности + клик (выбор) / двойной клик (EDIT).
+      if (selected && `${selected.kind}:${selected.id}` === stripEl.dataset.ref) stripEl.classList.add('selected');
+      stripEl.addEventListener('pointerdown', e => {
+        if (e.target.closest('.resize-handle, input, canvas, .panner-cv, .pan-line')) return;
+        selectEntity(kind, item);
+      });
+      stripEl.addEventListener('dblclick', e => {
+        if (e.target.closest('.resize-handle, input, .panner-cv, .panner-knob, .panner-fill, .pan-line')) return;
+        openEditFor(kind, item);
+      });
+      stage.appendChild(stripEl);
+    }
   }
 
   renderMasterRail(screen);
@@ -1324,7 +1353,7 @@ function renderChipRail() {
       const k = kindOf(item);
       const zone = (k === 'strip') ? 'channels' : (k === 'bus') ? 'subgroup' : k;
       if (currentMode === 'edit') {
-        const i = EDIT_SOURCES().indexOf(item);
+        const i = editList().indexOf(item);
         if (i >= 0) editIndex = i;
       }
       selectEntity(zone, item);
@@ -1372,17 +1401,22 @@ function renderChipRail() {
 
   if (currentMode === 'edit') {
     // --- EDIT: [выбранный — закреплён слева, не скроллится]
-    //           [риббон остальных — скроллится][+Канал] ---
+    //           [риббон остальных — скроллится] ---
     const lane = document.createElement('div');
     lane.className = 'chip-lane';
-    const items = EDIT_SOURCES();
-    const act = items[editIndex];
+    // VIEW-фильтр: в EDIT риббон показывает только сущности выбранного вида
+    // (как и лента MIX); список — editList(). Текущая редактируемая всегда
+    // может быть показана (если относится к виду; иначе — только она).
+    const items = editList();
+    const act = items[editIndex] || items[0] || null;
 
     // Закреплённый чип выбранного (включая MASTER) — слева, не скроллится.
     if (act) {
       const sel = document.createElement('div');
       sel.className = 'chip-sel';
-      sel.appendChild(mkChip(act, true, act === session.master));
+      const selChip = mkChip(act, true, act === session.master);
+      selChip.style.padding = '0';
+      sel.appendChild(selChip);
       lane.appendChild(sel);
     }
 
@@ -1391,16 +1425,13 @@ function renderChipRail() {
     // Риббон остальных (без выбранного и без мастера).
     for (const it of items) {
       if (it === session.master || it === act) continue;
-      track.appendChild(mkChip(it, selKey && keyOf(it) === selKey, false));
+      const chip = mkChip(it, selKey && keyOf(it) === selKey, false);
+      chip.style.padding = '0';
+      track.appendChild(chip);
     }
-    const add = document.createElement('button');
-    add.className = 'edit-mini-add chip-add';
-    add.textContent = '+ Канал';
-    add.addEventListener('click', () => askAddChannel());
-    track.appendChild(add);
     // Если есть закреплённый слот — сдвигаем трек на его ширину.
     if (lane.querySelector('.chip-sel')) {
-      track.style.paddingLeft = 'calc(var(--u)*6 + var(--u)*0.4)';
+      track.style.paddingLeft = 'calc(var(--strip-w, calc(var(--u)*6)) + var(--u)*0.4)';
     }
     lane.appendChild(track);
     rail.append(lane, masterCell);
@@ -1408,7 +1439,42 @@ function renderChipRail() {
     return;
   }
 
-  // --- MIX (и AUX/FX): все чипы в скроллящемся треке под стрипами
+  // --- SEND-режимы (AUX/FX): внизу — чипы ИСТОЧНИКОВ ПОСЫЛОВ (те же,
+  // что стрипы в деке: каналы+сабгруппы+FX для AUX, только каналы для FX).
+  // Без групп/зазоров — стрипы в send-grid идут вплотную (gap 0). ---
+  const isSendMode = currentMode === 'aux' || currentMode === 'fx';
+  if (isSendMode) {
+    const laneS = document.createElement('div');
+    laneS.className = 'chip-lane';
+    const trackS = document.createElement('div');
+    trackS.className = 'chip-track';
+    trackS.style.position = 'relative';
+    const srcList = currentMode === 'aux'
+      ? [...session.strips, ...session.buses, ...session.fx]
+      : [...session.strips];
+    for (const item of srcList) {
+      const chip = mkChip(item, false, false);
+      chip.style.padding = '0';
+      trackS.appendChild(chip);
+    }
+    laneS.appendChild(trackS);
+    rail.append(laneS, masterCell);
+    bindChipDrag(laneS, trackS, 'deck');
+    const syncS = () => {
+      const d = document.getElementById('deck');
+      if (d) trackS.style.transform = `translateX(${-d.scrollLeft}px)`;
+    };
+    syncS();
+    const deckS = document.getElementById('deck');
+    if (deckS) {
+      if (rail._onScroll) deckS.removeEventListener('scroll', rail._onScroll);
+      rail._onScroll = syncS;
+      deckS.addEventListener('scroll', rail._onScroll, { passive: true });
+    }
+    return;
+  }
+
+  // --- MIX и EDIT-риббон: все чипы в скроллящемся треке под стрипами
   // (выбранный подсвечен). MASTER — в фикс. колонке. ---
   const lane = document.createElement('div');
   lane.className = 'chip-lane';
@@ -1416,37 +1482,35 @@ function renderChipRail() {
   const track = document.createElement('div');
   track.className = 'chip-track';
   track.style.position = 'relative';
-  // Чипы — в обычном flex-потоке: зона за зоной, как stage. Ширина чипа
-  // = ширине стрипа (6u), разрыв между зонами = gap stage (0.4u). Так каждый
-  // чип стоит ровно под своим стрипом без хрупких замеров.
+  // Чипы — ПЛОСКИМ списком в порядке групп channels → subgroup → aux → fx
+  // (без обёрток chip-zone): тип чипа берётся из самого чипа (data-ref),
+  // разрыв между группами даёт .group-start (тот же 0.4u), внутри — 0.
+  // Так же и у стрипов в .stage — чипы стоят ровно под стрипами.
+  // VIEW-фильтр (MIX/CHANNELS/SUBGROUP/FX/AUX) — тот же, что и у стрипов:
+  // чипы должны соответствовать тому, что показано в ленте.
+  const VIEW_ZONE = { mix: null, channels: 'channels', subgroup: 'subgroup', fx: 'fx', aux: 'aux' };
+  const onlyZone = VIEW_ZONE[viewFilter] || null;
   const order = ['channels', 'subgroup', 'aux', 'fx'];
-  let first = true;
+  let prevKind = null;
   for (const zone of order) {
+    if (onlyZone && zone !== onlyZone) continue;
     const list = zoneItems(zone);
     if (!list.length) continue;
-    const zc = document.createElement('div');
-    zc.className = 'chip-zone';
-    if (!first) zc.style.marginLeft = 'calc(var(--u)*0.4)';
-    first = false;
     for (const item of list) {
       const chip = mkChip(item, selKey && keyOf(item) === selKey, false);
-      chip.style.width = 'calc(var(--u)*6)';
       chip.style.padding = '0';
-      zc.appendChild(chip);
+      chip.dataset.kind = zone;
+      if (prevKind !== null && prevKind !== zone) chip.classList.add('group-start');
+      prevKind = zone;
+      track.appendChild(chip);
     }
-    track.appendChild(zc);
   }
   lane.appendChild(track);
   rail.append(lane, masterCell);
   bindChipDrag(lane, track, 'deck');
 
-  // Ширина чипа = реальной ширине стрипа (px), чтобы точно совпадать
-  // с округлением fitStripWidths (устраняет накопление дрейфа по x).
-  const w0 = deck.querySelector('.stage .strip[data-zone]');
-  if (w0) {
-    const px = Math.round(w0.getBoundingClientRect().width);
-    if (px > 0) track.querySelectorAll('.chip').forEach(c => { c.style.width = px + 'px'; });
-  }
+  // Ширина чипа = ширине стрипа через одну переменную --strip-w (без px-
+  // снапшота: тот округлял ширину и чипы убегали из-под стрипов).
 
   // Синхронизация: чип-лента едет вместе с прокруткой #deck.
   const sync = () => {
@@ -1532,9 +1596,19 @@ function renderSideRail() {
   // Заглушки для будущих панелей.
   const later = (name) => () => toast(`${name} — будет реализовано позже`);
   // SENDFX/SENDAUX — открывают вью посылов (вкладки шин в subtop + стрипы посылов).
+  // Повторное нажатие на ту же кнопку — возврат в ПРЕДЫДУЩЕЕ окно (MIX/
+  // CHANNELS/SUBGROUP/FX/AUX — тот viewFilter, что был перед входом в SEND).
   const sendView = (mode) => () => {
     lastMode = currentMode;
-    currentMode = mode;
+    settingsVisible = false;   // SEND — тоже вид: закрывает SETTINGS
+    if (currentMode === mode) {
+      currentMode = 'mix';
+      viewFilter = _sendPrevView || 'mix';
+      _sendPrevView = null;
+    } else {
+      _sendPrevView = viewFilter;
+      currentMode = mode;
+    }
     editor.screen = editorScreenFor('mix');
     render();
   };
@@ -1552,11 +1626,13 @@ function renderSideRail() {
    должна заполнить 10/12 окна (тело фейдера тянется, кнопки — вниз). */
 function fitStripWidths() {
   // Ширина стрипа = 6u (1/12 ширины при u=W/72). Без магических пикселей.
-  const w = Math.round(M.getU() * 6);
+  // БЕЗ round: renderStrip задаёт стрипу width = template.w * u (то же 6u);
+  // если округлять здесь (а там нет), чипы (--strip-w) накапливали бы
+  // расхождение до 0.5px на чип и «убегали» из-под стрипов вправо.
+  const w = M.getU() * 6;
   document.documentElement.style.setProperty('--strip-w', w + 'px');
-  document.querySelectorAll('.mix-body .zone').forEach(z => {
-    z.querySelectorAll('.strip').forEach(s => { s.style.width = w + 'px'; });
-  });
+  // Стрипы ленты MIX — плоский список в .stage (без .zone-обёрток).
+  document.querySelectorAll('.stage .strip').forEach(s => { s.style.width = w + 'px'; });
 }
 
 
@@ -1619,6 +1695,17 @@ const EDIT_SOURCES = () => [
 ];  // мастер — в конце: его можно выбрать и редактировать как полосу
     // (двойной клик по мастеру в MIX); в EDIT он ещё и в правой колонке.
 
+/* Список сущностей для EDIT с учётом VIEW-фильтра (CHANNELS/SUBGROUP/FX/AUX).
+   В виде MIX (viewFilter='mix') — все сущности. Мастер в фильтрованный
+   список не попадает (он всегда доступен в правой колонке). */
+function editList() {
+  const all = EDIT_SOURCES();
+  const VIEW_ZONE = { mix: null, channels: 'channels', subgroup: 'subgroup', fx: 'fx', aux: 'aux' };
+  const onlyZone = VIEW_ZONE[viewFilter] || null;
+  if (!onlyZone) return all;
+  return all.filter(it => zoneOfKind(kindOf(it)) === onlyZone);
+}
+
 /* Тип сущности для /api/slot/* — определяется по принадлежности к списку. */
 function kindOf(item) {
   if (item === session.master) return 'master';
@@ -1646,9 +1733,53 @@ function fitTemplatesToLane(screen) {
   }
 }
 
+/* Колбэки вкладок EDIT — общие для subtop (buildEditTabs) и самого экрана.
+   Они работают с текущим items[editIndex] (пересчитывают его в момент вызова,
+   а не захватывают устаревший массив). */
+function editTabCallbacks() {
+  const cur = () => editList()[editIndex];
+  return {
+    onTabChange: () => render(),
+    onSlotReplace: i => pickPlugin(i, cur(), /*replace=*/true),
+    onSlotClear: async i => {
+      try {
+        await api.slotRemove(slotCh(cur()), i, kindOf(cur()));
+        toast(`Слот ${i + 1} очищен`);
+        await refreshState();
+      } catch (e) { toast(e.message, true); }
+    },
+    onSlotToggleBypass: async (i, explicit) => {
+      const slot = (cur()?.slots || [])[i];
+      if (!slot) return;
+      const bypass = explicit === undefined ? !slot.bypass : !!explicit;
+      try {
+        await api.slotBypass(slotCh(cur()), i, bypass, kindOf(cur()));
+        await refreshState();
+      } catch (e) { toast(e.message, true); }
+    },
+    onSlotMoveLeft: async i => {
+      if (i <= 0) return;
+      try {
+        await api.slotMove(slotCh(cur()), i, i - 1, kindOf(cur()));
+        await refreshState();
+      } catch (e) { toast(e.message, true); }
+    },
+    onSlotMoveRight: async i => {
+      try {
+        await api.slotMove(slotCh(cur()), i, i + 1, kindOf(cur()));
+        await refreshState();
+      } catch (e) { toast(e.message, true); }
+    },
+  };
+}
+
 function renderEdit(screen) {
-  const items = EDIT_SOURCES();
+  const items = editList();
   if (editIndex >= items.length) editIndex = 0;
+  // Ширина чипа = ширине стрипа: одна и та же переменная (--strip-w).
+  // В EDIT renderMix не вызывается — пересчитываем ширину здесь ВСЕГДА,
+  // чтобы чипы совпадали со стрипами после resize/входа из MIX.
+  fitStripWidths();
   // Шаблон полосы — из MIX-экрана: EDIT показывает ту же полосу, что MIX.
   const mixScreen = screenFor('mix');
   // Высота шаблонов полос под высоту ленты (стрип растянут, как в MIX).
@@ -1666,6 +1797,9 @@ function renderEdit(screen) {
                      : kindOf(activeItem)) : 'channels';
   const ed = renderEditScreen({
     screen,
+    // Вкладки EDIT уже в subtop (см. render() → buildEditTabs) — в центре
+    // экрана их не дублируем.
+    showTabsInline: false,
     templateScreen: mixScreen,
     session: { kind: activeZone, items, master: session.master, monoMaster: session.monoMaster },
     activeIndex: editIndex,
@@ -1760,9 +1894,11 @@ function renderEdit(screen) {
     onSidechain: async (body) => {
       try {
         await api.slotSidechain(body);
-        await refreshState();
+        // Без render(): eq8 сам перерисовал панель и хранит выбранную
+        // полосу (sel). Полный render() пересоздаёт экран EDIT и сбрасывал
+        // выбор на полосу 1. Снимок модели обновляем без перерисовки.
+        await refreshState(false);
         toast(body.enabled ? 'Сайдчейн включён' : 'Сайдчейн выключен');
-        render();
       } catch (e) { toast(e.message, true); }
     },
 
@@ -1866,26 +2002,24 @@ function renderAuxFx(screen) {
   const active = isAux ? auxActive : fxActive;
 
   const selectBus = i => { if (isAux) auxActive = i; else fxActive = i; render(); };
-  const addBus = async () => {
-    const n = targets.length + 1;
-    try {
-      if (isAux) await api.auxAdd(`AUX ${n}`);
-      else      await api.fxAdd(`FX ${n}`);
-      await refreshState();
-      if (isAux) auxActive = session.auxes.length - 1;
-      else       fxActive = session.fx.length - 1;
-      render();
-    } catch (e) { toast(e.message, true); }
-  };
 
-  // Вкладки шин — в subtop (SENDFX/SENDAUX view).
+  // Вкладки шин — в subtop (SENDFX/SENDAUX view), как вкладки EDIT.
   const sub = document.getElementById('subtop');
   if (sub) {
     sub.innerHTML = '';
     sub.appendChild(buildAuxTabs({ kind: currentMode, busItems: targets,
       activeBus: Math.min(active, Math.max(0, targets.length - 1)),
-      onSelectBus: selectBus, onAddBus: addBus }));
+      onSelectBus: selectBus }));
   }
+
+  // Источники посылов:
+  //   в AUX: каналы + сабгруппы + FX (правило маршрутизации);
+  //   в FX:  только каналы.
+  // Вид (strip|bus|fx) НЕ пишется в объекты: его вычисляет дескриптор
+  // (kindOfItem) по принадлежности к session.* — один источник правды.
+  const srcItems = isAux
+    ? [...session.strips, ...session.buses, ...session.fx]
+    : session.strips;
 
   const ed = renderAuxFxScreen({
     screen,
@@ -1894,15 +2028,16 @@ function renderAuxFx(screen) {
     // Высота стрипов по высоте доступной области ( как в MIX), чтобы не обрезались.
     stripH: (() => {
       const u = M.getU() || 16;
-      // Высота ЛЕНТЫ (как в MIX) — надёжнее, чем deck (он может быть ещё не разложен).
+      // Высота ЛЕНТЫ как в MIX: те же регионы, что fitTemplatesToLane
+      // (labelU=0.85u сверху), без лишних запасов → стрип заполняет низ.
       const H = document.getElementById('lane')?.clientHeight || deck.clientHeight || (window.innerHeight * 0.6);
-      return Math.max(24, Math.floor((H - 40) / u) - 3);   // запас на head/отступы
+      return Math.max(24, Math.floor(H / u - 0.85));
     })(),
     busItems: targets,
-    sourceItems: session.strips,
+    sourceItems: srcItems,
+    sourceKind: src => kindOfItem(src, session),
     activeBus: Math.min(active, Math.max(0, targets.length - 1)),
     onSelectBus: selectBus,
-    onAddBus: addBus,
 
     // Чтение/запись посыла источника в выбранную шину.
     sendLevel: (src, bus) => {
@@ -1915,28 +2050,36 @@ function renderAuxFx(screen) {
     },
     onSend: async (src, bus, level) => {
       try {
+        const sk = kindOfItem(src, session);
         const body = isAux
-          ? { strip: src.id, aux: bus.id, level_db: level, pre: true }
-          : { strip: src.id, fx:  bus.id, level_db: level };
+          ? { [sk]: src.id, aux: bus.id, level_db: level, pre: sk === 'strip' }
+          : { strip: src.id, fx: bus.id, level_db: level };
         await api.route(body);
+        // Обновляем локальный снимок посыла (без refreshState — он бы
+        // пересоздал session.strips на каждый пиксель тяги и сбил src).
+        const s = findSend(src, bus.sendBase, true);
+        s.level_db = level;
       } catch (e) { toast(e.message, true); }
     },
     // Панорама ПОСЫЛА (свой sendPan, не зависит от pan канала).
     // /api/route затирает level_db, если его нет → передаём текущий уровень.
     onSendPan: async (src, bus, pan) => {
-      const dest = bus.sendBase;
-      const cur = (src.sends || []).find(s => s.dest === dest)?.level_db ?? -200;
       try {
+        const dest = bus.sendBase;
+        const sk = kindOfItem(src, session);
+        const cur = (src.sends || []).find(s => s.dest === dest)?.level_db ?? -200;
         const body = isAux
-          ? { strip: src.id, aux: bus.id, level_db: cur, pre: true, send_pan: pan }
-          : { strip: src.id, fx:  bus.id, level_db: cur, send_pan: pan };
+          ? { [sk]: src.id, aux: bus.id, level_db: cur, pre: sk === 'strip', send_pan: pan }
+          : { strip: src.id, fx: bus.id, level_db: cur, send_pan: pan };
         await api.route(body);
-        const s = (src.sends || []).find(x => x.dest === dest);
-        if (s) s.pan = pan;
+        findSend(src, dest, true).pan = pan;
       } catch (e) { toast(e.message, true); }
     },
-    // MUTE/SOLO канала из окна посылов.
-    onSendToggle: (src, p, on) => sendParam(src, 'channels', p, on ? 1 : 0),
+    // MUTE/SOLO источника из окна посылов (по типу сущности).
+    onSendToggle: (src, p, on) => {
+      const sk = kindOfItem(src, session);
+      sendParam(src, zoneOfKind(sk), p, on ? 1 : 0);
+    },
     meterFor: src => meterOf(src),
     meterForL: src => meterOf(src, 'L'),
     meterForR: src => meterOf(src, 'R')

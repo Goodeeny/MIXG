@@ -1,6 +1,7 @@
 #include "plan/BusRun.h"
 
 #include "plan/BusFxRun.h"
+#include "plan/SendMix.h"
 
 namespace mixg::detail {
 
@@ -33,7 +34,8 @@ BusFxCore core(BusNodeState& b, std::atomic<uint32_t>* mask) {
 } // namespace
 
 void runBus(BusNodeState& b, float* destL, float* destR,
-            float soloAttn, std::atomic<uint32_t>* mask, int frames) noexcept {
+            float soloAttn, std::atomic<uint32_t>* mask, int frames,
+            const MixTargets* sends) noexcept {
     if (!b.busL || !b.busR) return;
 
     // Цепочка вставок шины — до фейдера и суммирования.
@@ -52,6 +54,18 @@ void runBus(BusNodeState& b, float* destL, float* destR,
     const bool mainOn = b.mainOn.load(std::memory_order_relaxed);
     runBusCore(core(b, mask), mainOn ? destL : nullptr, mainOn ? destR : nullptr,
                soloAttn, frames);
+
+    // Пост-фейдерные посылы шины в AUX (уровень из модели, ramp).
+    if (sends) {
+        const PFrames n = static_cast<PFrames>(frames);
+        for (int k = 0; k < b.sendCount; ++k) {
+            const int bd = b.sendBus[k];
+            const float tgt = dbToLin(b.sendDb[k].load(std::memory_order_relaxed));
+            mixSendStereo(*sends, bd, b.busL, b.busR, n,
+                          b.curSend[k], tgt,
+                          &b.curSendPanL[k], &b.curSendPanR[k], b.curSendPanInit);
+        }
+    }
 
     // Ключ для чужих сайдчейнов — ПОСЛЕ PDC (выравнивание уровня домена «шина»).
     if (b.scKey && b.busL && b.busR) {

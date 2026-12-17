@@ -71,6 +71,26 @@ const LMX_TOKENS = {
   bodyBg:'#14171b',
 };
 
+/* ---------- ZED (редакторная, тёмная, спокойная) ----------
+   Палитра по интерфейсу редактора Zed: почти чёрный сине-серый фон #1f2127,
+   панели #2c2d32, подсветка на 2 тона светлее #3e4043, тонкие разделители
+   #313337, акцент #5ac1fe, вторичный #bfa079, текст #bfbdb6. */
+const ZED_TOKENS = {
+  ...REF_TOKENS,
+  bg:'#1f2127', panel:'#2c2d32', panel2:'#26282e', raised:'#333640',
+  edge:'#3a3d44', edgeHi:'#4a4e58', edgeLo:'#14161b',
+  txt:'#bfbdb6', dim:'#8c8a86', faint:'#6a6d74',
+  ok:'#7fd88f', warn:'#bfa079', danger:'#ef7177', info:'#5ac1fe',
+  a1:'#7fd88f', a2:'#5ac1fe', a3:'#a99de0', a4:'#d8b06a',
+  a5:'#d98ba5', a6:'#6fc7c0', a7:'#c9c08a', a8:'#9aa5b1',
+  knobStyle:'flat',
+  knobBody:['#4a4e58','#33363d','#24262c'],
+  knobIndicator:'#5ac1fe',
+  meterGrad:['#7fd88f','#7fd88f','#d8b06a','#ef7177'],
+  meterPeak:'#e6e6df',
+  bodyBg:'#1f2127',
+};
+
 /* ---------- Стандарт (объёмный, зелёно-серый) ---------- */
 const DEFAULT_TOKENS = {
   ...REF_TOKENS,
@@ -90,6 +110,7 @@ export const THEMES = {
   default:{ name:'Стандарт', desc:'объёмный, зелёно-серый',      tokens: DEFAULT_TOKENS },
   live:   { name:'Live',     desc:'плоская, янтарный акцент',    tokens: LIVE_TOKENS },
   lmx:    { name:'LMX',      desc:'плоская, синий акцент',       tokens: LMX_TOKENS },
+  zed:    { name:'Zed',      desc:'тёмная редакторная, спокойная', tokens: ZED_TOKENS },
 };
 
 let _currentId = 'ref';

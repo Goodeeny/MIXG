@@ -2,6 +2,8 @@
 
 **Headless live-микшер для цифровой консоли**: C++17-движок на чистом ALSA (без JUCE, DPF, PipeWire как обязательного слоя), веб-интерфейс для планшета/мыши, минимальная сквозная задержка и детерминированный real-time поток. Один бинарь — сервер HTTP + аудио-движок; интерфейс открывается в браузере.
 
+> ⚠️ **Проект в активной разработке.** API, формат сессий, набор плагинов и UI меняются без обратной совместимости; возможны ошибки, недоделанные функции и регрессии. Не используйте на ответственном живом выступлении без собственного тестирования.
+
 > Подробная архитектура — [ARCHITECTURE.md](ARCHITECTURE.md). Заметки по LSP/Calf/Dragonfly — [docs/](docs) и [tools/lsp/README.md](tools/lsp/README.md).
 
 ## Возможности
@@ -16,7 +18,7 @@
 - **Правила посылов**: канал → сабгруппа/мастер/физвыход, канал → FX/AUX; сабгруппа → AUX; FX → AUX; AUX → никуда (только физвыход).
 - **PDC** (компенсация задержек цепочек), **solo** (включая solo-in-place), **sidechain** (в т.ч. от другой полосы/канала), **глобальный TAP/BPM** для синхронизации delay.
 - **Универсальный стрип**: один компонент работает в режимах канал / сабгруппа / FX / AUX / мастер / посыл (в т.ч. `sendFX`/`sendAUX` с независимыми уровнем и панорамой).
-- **Уровни/технические**: буфер 64/128/256, 32-bit float, 18×18 XR18, виртуальное устройство `snd-aloop` для стенда.
+- **Уровни/технические**: блок 32…1024 сэмплов (по умолчанию 64; UI предлагает 32/64/96/128/192/256/512/1024, движок принимает до 8192), 32-bit float внутри, до 256 каналов входа/выхода, XR18 18×18, виртуальное устройство `snd-aloop` для стенда.
 
 ### DSP
 
@@ -25,7 +27,7 @@
 | Ядро | Назначение |
 |---|---|
 | `eq8` | 8 полос + 9-я динамическая полоса (сайдчейн, кривая ключ-фильтра, RTA), опционально ускорение через `lsp-dsp-units` (`-DMIXG_LSP_DSP=ON`) |
-| `gate`, `comp`, `limiter`-подобные | динамика с независимыми attack/release/hold, sidechain |
+| `gate`, `comp` | динамика с независимыми attack/release/hold, sidechain |
 | `delay`, `delayfx` | задержка с sync/divider от глобального BPM/TAP |
 | `reverb` | алгоритмический реверб |
 | `gen` | генератор сигнала (синус/шум — для тестов) |
@@ -33,13 +35,13 @@
 | Calf-ядра: `calfchorus`, `calfphaser` | хорус / фейзер |
 | Dragonfly-ядра: `dfhall`, `dfroom`, `dfearly`, `dfplate` | ревербы Dragonfly |
 
-**Внешние модули** (`plugins/*.so`, ABI `include/mixg_plugin.h`, версия 3): `mixg-lsp.so`, `mixg-calf.so`, `mixg-dragonfly.so` — собираются вместе с проектом и подхватываются при старте; регистрируются наравне со встроенными ядрами (параметры, метры, графики/PLOT для UI).
+**Внешние модули** (`plugins/*.so`, ABI `include/mixg_plugin.h`, версия 3): `mixg-lsp.so`, `mixg-calf.so`, `mixg-dragonfly.so` — собираются вместе с проектом (при наличии `extern/*`) в `build/plugins/` и загружаются движком при старте; регистрируются наравне со встроенными ядрами (параметры, метры, графики/PLOT для UI).
 
 **CLAP-хост** (`src/clap`): сканирование, загрузка, state/params, метры и графики от CLAP-плагинов (например AmpForge/Bass.G), динамические графики для UI.
 
 ### UI (веб, `web/ui/`)
 
-- **Стартовый экран**: выбор HW-устройства (макс. число входов/выходов), частота/буфер, кнопка Start; прогресс сканирования плагинов (`boot-screen.js`, `start-dialog.js`).
+- **Стартовый экран**: выбор HW-устройства (открытие с макс. числом входов/выходов), частота/блок, кнопка Start; прогресс сканирования плагинов (`boot-screen.js`, `start-dialog.js`). Движок по умолчанию не стартует сам — запускается из UI/API (`--no-start`).
 - **Верхнее меню**: `MIX`, `CHANNELS`, `SUBGROUP`, `FX`, `AUX`, `SETTINGS` (вкладки в subtop): `CFG` (создание/список сущностей), `ROUTING` (In|OUT патчинг), `AUDIO` (устройство, старт/стоп), `SCENE` (сохранение/загрузка), `THEME`.
 - **MIX / VIEW** — стрипы выбранного набора; **EDIT** — CFG выбранного стрипа + 8 слотов (единый стиль, пустые слоты не сдвигаются), универсальный стрип, чипы навигации (выбранный канал слева, остальные в риббоне, мастер справа), боковая панель.
 - **SENDFX / SENDAUX** — стрипы посылов каналов в выбранную шину, кнопки шин в subtop.
@@ -55,7 +57,7 @@
 mkdir -p extern && git clone --depth 1 https://github.com/yhirose/cpp-httplib extern/cpp-httplib
 mkdir -p extern/json && git clone --depth 1 https://github.com/nlohmann/json /tmp/nlohmann-json \
   && cp -r /tmp/nlohmann-json/single_include/nlohmann extern/json/
-git clone --depth 1 https://github.com/free-audio/clap extern/clap   # заголовки CLAP (MIT)
+# CLAP SDK (extern/clap/include) уже в репозитории (MIT), clone не нужен
 
 # опционально: внешние DSP-модули
 sh tools/fetch_calf.sh          # extern/calf (LGPL-2.1)
@@ -76,21 +78,26 @@ cmake --build build -j"$(nproc)"
 
 ```bash
 ./build/mixg --in default --out default --period 64 --port 8080
-# тормозной/безопасный старт без автозапуска движка:
+# консольный режим без автозапуска аудио (устройство выбирается в UI/API):
 ./build/mixg --no-start --port 8080
-# затем в браузере: http://localhost:8080/ui/index.html  (нужен http, не file://)
+# затем в браузере: http://localhost:8080/ui/index.html  (нужен http, не file://; /ui/ тоже работает)
 ```
+
+> Без `--no-start` движок сразу пытается стартовать на `default → default` (48 kHz, блок 64);
+> если устройство недоступно, сервер всё равно поднимается и ждёт его в фоне.
+> С `--no-start` аудио не запускается — при открытии страницы показывается стартовый экран с выбором HW-устройства;
+> устройство и частота/блок (32…1024) выбираются там, аудио стартует только по кнопке Start/из API.
 
 | Флаг | Значение |
 |---|---|
 | `--in <pcm>` | ALSA capture (`default`, `hw:XR18`, `null`) |
 | `--out <pcm>` | ALSA playback |
-| `--period <n>` | кадров на блок (по умолчанию 64) |
-| `--periods <n>` | число периодов буфера (3) |
+| `--period <n>` | кадров на блок (по умолчанию 64; UI — до 1024) |
+| `--periods <n>` | число периодов буфера (по умолчанию 3) |
 | `--in-ch` / `--out-ch` | число каналов (0 = авто по устройству) |
 | `--transport <t>` | `alsa` (рекомендуется) или `pipewire` |
-| `--rt-prio <n>` | SCHED_FIFO приоритет RT-потока (0 = выкл, по умолчанию 80) |
-| `--rt-cpus <l>` | ядра для RT-потока (нужны `isolcpus`) |
+| `--rt-prio <n>` | SCHED_FIFO приоритет RT-потока (`0` = без SCHED_FIFO; не задан — 80) |
+| `--rt-cpus <l>` | ядра для RT-потока; не задан — берутся `isolcpus` из `/proc/cmdline` |
 | `--irq-cpus <l>` | привязка ALSA-потоков к ядрам |
 | `--bind` / `--port` | адрес и порт HTTP |
 | `--no-start` | только HTTP; движок стартует через API/UI |
@@ -100,21 +107,25 @@ cmake --build build -j"$(nproc)"
 ```bash
 sh run.sh                 # поднять
 sh run.sh restart         # перезапустить
-# XR18 (18×18, S32/48k):
-sh run.sh restart --in plughw:0,0 --out plughw:0,0 --in-ch 18 --out-ch 18 --period 256
+# XR18 (18×18, S32/48k) — 64 сэмпла, как в замерах и нагрузочных тестах:
+sh run.sh restart --in plughw:0,0 --out plughw:0,0 --in-ch 18 --out-ch 18 --period 64
 ```
 
-> **Важно (XR18/USB):** на 128 периодах USB-бусы не успевают — underrun → recover EBUSY → цикл reconnect. Используйте `plughw` и период ≥ 256.
+> **XR18 (Behringer, USB, S32, только 48 kHz).** Типичный запуск в консоли — `--in plughw:0,0 --out plughw:0,0 --period 64 --in-ch 18 --out-ch 18`.
+> Движок сам подменяет `hw:` на `plughw:` для не-FLOAT устройств (конвертация libasound в S32/интерлив; прямой `hw:` с FLOAT тоже поддержан).
+> Период: UI предлагает 32…1024, движок принимает до 8192 (девайс/plug-слой может навязать свой — тогда движок конвертирует кадры).
+> На XR18 проверены 64/96/128: A/B-замер `tools/alsa_ab_results.md` — 0 xrun/drift (модель `wait`, без `snd_pcm_link`); нагрузочные — 10 мин @ 64 (0 xrun) и 1 час @ 128 (0 xrun, ~32% DSP, RTA 512 бинов).
+> Стабильность зависит от CPU-тюнинга (governor, C-states, IRQ xHCI на RT-ядрах — см. ниже); без него возможны редкие xrun, которые движок переживает (drop+prepare, без потери соединения). Известные ограничения/баги — в [LESSONS.md](LESSONS.md) и коммитах; проект в разработке.
 
-### RT-стабильность (обязательно для 64/96 сэмплов)
+### RT-стабильность (нужна для малых блоков 32–128)
 
-Ключ к нулю xrun — RT-поток на **isolated ядрах** (`isolcpus`) и отдельные ядра под IRQ. В `/proc/cmdline`:
+Ключ к нулю xrun — RT-поток на **isolated ядрах** (`isolcpus`), CPU в `performance`, отключённые C-states и IRQ USB-карты на тех же ядрах, что и RT-поток (удобно — `sudo sh tools/rt_tune.sh`). В `/proc/cmdline`:
 
 ```
 isolcpus=0,1 nohz_full=0,1 rcu_nocbs=0,1 irqaffinity=2,3
 ```
 
-Движок сам привязывает RT-поток к isolcpus (флаг `--rt-cpus` не обязателен). Если RT работает на неизолированных ядрах вместе с xHCI IRQ — периодические xrun (`snd_pcm_wait` ждёт 10–20 мс). Подробнее — [RT_TUNING_2026-12-10.md](RT_TUNING_2026-12-10.md), нагрузочные замеры — [LOADTEST_1H_2026-12-10.md](LOADTEST_1H_2026-12-10.md).
+Движок сам привязывает RT-поток к isolcpus (флаг `--rt-cpus` не обязателен). Если RT работает на неизолированных ядрах или IRQ xHCI на control-ядрах — периодические xrun (`snd_pcm_wait` ждёт 10–20 мс). В `tools/rt_tune.sh` есть известная оговорка: IRQ аудиокарты нужно вернуть на RT-ядра после общей настройки `irqaffinity`. Подробнее — [RT_TUNING_2026-12-10.md](RT_TUNING_2026-12-10.md), нагрузочные замеры — [LOADTEST_1H_2026-12-10.md](LOADTEST_1H_2026-12-10.md), [docs/stress-2026-12-03-2h-64smp.md](docs/stress-2026-12-03-2h-64smp.md).
 
 ### Стенд без железа (`snd-aloop`)
 
@@ -124,7 +135,7 @@ MIXG_SESSIONS=/tmp/s sh run.sh restart --in plughw:Loopback,1,0 --in-ch 4 --out 
 sh tools/virtual-device.sh stop
 ```
 
-Период держите равным буферу aloop (256), иначе `plughw` уходит в переподключение и на метрах тишина. Генераторы шума для нагрузочных тестов — `tools/loadtest_*.py`, `tools/full_load_18.py`, `tools/load_full.py`.
+Период держите равным буферу aloop (`modprobe snd-aloop` по умолчанию 256 кадров), иначе `plughw` уходит в переподключение и на метрах тишина. Генераторы шума для нагрузочных тестов — `tools/loadtest_*.py`, `tools/full_load_18.py`, `tools/load_full.py`.
 
 ## API (HTTP/JSON)
 
@@ -138,22 +149,25 @@ sh tools/virtual-device.sh stop
 | Параметры | `POST /api/param` (быстрый путь: `{target,ch,param,value}` — atomic без пересборки плана) |
 | Слоты | `POST /api/slot/add`, `/api/slot/add_plugin`, `/api/slot/remove`, `/api/slot/bypass`, `/api/slot/move`, `/api/slot/param`, `/api/slot/params`, `/api/slot/sidechain`, `/api/slot/state`, `/api/slot/state/upload`; `GET /api/slot/meters`, `/api/slot/plot`, `/api/slot/plots`, `/api/slot/capture`, `/api/slot/outputs` |
 | Метры/спектр | `GET /api/meters`; SSE `GET /api/frames?hz=20` (все метры одним потоком); `GET /api/spectrum`, SSE `/api/spectrum/stream?kind=&ch=&slot=&hz=&bins=`, `POST /api/spectrum/tap` |
-| Сессии/сцены | `POST /api/session/save|load|remove|list`, `GET /api/session/layout`, `POST /api/clip/clear` |
+| Сессии/сцены | `GET /api/session/list`, `/api/session/layout`, `POST /api/session/save|load`, `DELETE /api/session/remove`, `POST /api/clip/clear` |
 
 Пример:
 
 ```bash
 curl -X POST localhost:8080/api/engine/start -H 'Content-Type: application/json' \
-  -d '{"transport":"alsa","in_device":"hw:Loopback,1,0","out_device":"default","rate":48000,"period":128,"in_ch":4}'
+  -d '{"transport":"alsa","in_device":"plughw:Loopback,1,0","out_device":"default","rate":48000,"period":128,"in_ch":4}'
 ```
+
+Метры: `GET /api/frames` — SSE-поток (весь кадр: метры/уровни всех каналов/шин/FX/AUX/мастера приходит одним пакетом; `hz` ограничен 1…60, по умолчанию 20) — меньше запросов по Wi-Fi. Спектр: SSE `/api/spectrum/stream` — по подписке (~20 FFT/с), `bins` от 16 до `MIXG_SPECTRUM_BINS` (по умолчанию 512).
 
 ## Тесты
 
 ```bash
-cd build && ctest --output-on-failure          # движок: eq8, gate, comp, fx, routing, pdc, sidechain, solo,
-                                               # auxfx, slotmove/slotparams, plan, fastpath, spectrum, clap,
-                                               # session, cfgmodel, entityops, lsp_*, calf, dragonfly
-python3 tests/api_smoke.py                     # HTTP API на null-I/O
+cd build && ctest --output-on-failure          # ctest -N → ~35 тестов (больше с extern/*): eq8, gate,
+                                               # comp, fx, routing, pdc, sidechain, solo, auxfx,
+                                               # slotmove/slotparams, plan, fastpath, spectrum, clap,
+                                               # session, cfgmodel, entityops, lsp_*/calf/dragonfly
+python3 tests/api_smoke.py                     # HTTP API на null-I/O (карта не нужна)
 ```
 
 Санитайзеры:
@@ -195,7 +209,7 @@ GPL-3.0 выбрана как совместимая со всеми сторо�
 | LSP-ядра (`Lsp*.cpp`) | LSP Plugins / `lsp-dsp-units` | **LGPL-3.0-or-later** (GPL-3.0) | отдельный модуль `mixg-lsp.so`; текст — `licenses/LGPL-3.0-LSP.txt` |
 | Calf-ядра (`CalfChorus`, `CalfPhaser`) | Calf Studio Gear (`extern/calf`) | **LGPL-2.1-or-later** | отдельный модуль `mixg-calf.so`; текст — `licenses/LGPL-2.1-Calf.txt` |
 | Dragonfly-ядра (`Dragonfly*`) | Dragonfly Reverb (`extern/dragonfly-reverb`) | **GPL-3.0** | отдельный модуль `mixg-dragonfly.so`; текст — `licenses/GPL-3.0-Dragonfly.txt` |
-| `extern/clap/include` | CLAP SDK (free-audio) | MIT | заголовки в репо |
+| `extern/clap/include` | CLAP SDK (free-audio, tag 1.2.2) | MIT | заголовки в репо |
 | `extern/cpp-httplib` | yhirose | MIT | заголовки (на этапе сборки) |
 | `extern/json` | nlohmann | MIT | заголовки (на этапе сборки) |
 

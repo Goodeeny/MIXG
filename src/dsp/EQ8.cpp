@@ -297,7 +297,8 @@ struct State {
     uint8_t order[kBands];
 
     Biquad  band[kBands];
-    Biquad  cutExtra[kBands];    // второй каскад HP/LP при order > 0
+    Biquad  cutExtra[kBands];    // доп. каскад HP/LP: 18 (1-й пор.) / 24 (Q=0.5412) / 36 (Q=0.5176)
+    Biquad  cutExtra2[kBands];   // третий каскад для 36 dB/oct (Q=1.9319)
 
     // Батч 8 полос для быстрого пути (SoA + вертикальный проход).
     // Коэффициенты зеркалятся из band[b] в refreshCoeffs(); процесс идёт
@@ -364,6 +365,21 @@ struct State {
     int     kfPrevMode;
 };
 
+// Есть ли включённая полоса HP/LP (кат)? Для них крутизна (порядок 12/18/24/36
+// dB/oct) реализована нашим каскадом биквадов (band + cutExtra + cutExtra2).
+// LSP-Equalizer порядок кат-фильтров параметром order не понимает (у него
+// крутизна BWC-кат задаётся «слайсом» из fGain — для HP/LP это была
+// несогласованная кривая). При наличии кат-полосы идём скалярным батч-путём:
+// те же коэффициенты/порядок, что рисует UI-кривая АЧХ.
+inline bool hasEnabledCut(const State& e) noexcept {
+    for (int b = 0; b < kBands; ++b) {
+        if (!e.enabled[b]) continue;
+        const uint8_t t = e.type[b];
+        if (t == kTHighPass || t == kTLowPass) return true;
+    }
+    return false;
+}
+
 inline void refreshCoeffs(State& e) noexcept {
     const float sr = static_cast<float>(e.sampleRate);
 
@@ -386,8 +402,16 @@ inline void refreshCoeffs(State& e) noexcept {
         // z-состояние непрерывно), а flat — только для реально отключённых.
         e.flat[b] = !e.enabled[b];
         if (t == kTHighPass || t == kTLowPass) {
-            if (ord == 1)      e.cutExtra[b].setFirstOrder(t, sr, f);              // 18 dB/oct
-            else if (ord >= 2) e.cutExtra[b].setCoeffs(t, sr, f, g, 0.5412f);      // 24 dB/oct (Butterworth)
+            if (ord == 1) {
+                e.cutExtra[b].setFirstOrder(t, sr, f);                         // 18 dB/oct
+            } else if (ord == 2) {
+                e.cutExtra[b].setCoeffs(t, sr, f, g, 0.5412f);                 // 24 dB/oct (Butterworth)
+            } else if (ord >= 3) {
+                // 36 dB/oct: 6-й порядок (Butterworth) — 3 пары полюсов:
+                // базовая полоса (Q=0.7071) + Q=0.5176 + Q=1.9319.
+                e.cutExtra[b].setCoeffs(t, sr, f, g, 0.5176f);
+                e.cutExtra2[b].setCoeffs(t, sr, f, g, 1.9319f);
+            }
         }
         // Зеркало в батч-структуру для быстрого пути.
         const Biquad& bq = e.band[b];
@@ -491,6 +515,7 @@ bool init(void* st, int sr) {
         e.warmUp[i]    = 0;
         e.band[i].clearState();
         e.cutExtra[i].clearState();
+        e.cutExtra2[i].clearState();
     }
     e.bp.clear();
     e.coeffsValid = false;
@@ -555,7 +580,7 @@ void destroy(void* st) {
 
 void reset(void* st) {
     auto& e = *static_cast<State*>(st);
-    for (int i = 0; i < kBands; ++i) { e.band[i].clearState(); e.cutExtra[i].clearState(); e.warmUp[i] = 0; }
+    for (int i = 0; i < kBands; ++i) { e.band[i].clearState(); e.cutExtra[i].clearState(); e.cutExtra2[i].clearState(); e.warmUp[i] = 0; }
     e.bp.clear();
     e.dynBand.clearState();
     e.dynEnv = 0.f; e.dynGrDb = 0.f; e.dynHoldMs = 0.f;
@@ -568,11 +593,11 @@ void set(void* st, const float* v, bool /*bypass*/) {
     for (int b = 0; b < kBands; ++b) {
         const float* p = v + b * kStride;
         const float nf = std::clamp(p[kFreq], 10.f, 20000.f);
-        const float ng = std::clamp(p[kGain], -24.f, 24.f);
+        const float ng = std::clamp(p[kGain], -36.f, 36.f);
         const float nq = std::clamp(p[kQ], 0.05f, 20.f);
         const uint8_t nt = static_cast<uint8_t>(std::clamp<int>(static_cast<int>(p[kType] + 0.5f), 0, 6));
         const uint8_t ne = p[kEnabled] >= 0.5f ? 1 : 0;
-        const uint8_t no = static_cast<uint8_t>(std::clamp<int>(static_cast<int>(p[kOrder] + 0.5f), 0, 2));
+        const uint8_t no = static_cast<uint8_t>(std::clamp<int>(static_cast<int>(p[kOrder] + 0.5f), 0, 3));
 
         if (nt != e.type[b] || no != e.order[b]) e.resetFlag[b] = 1;
         if (ne && !e.enabled[b])                 e.resetFlag[b] = 1;
@@ -594,7 +619,7 @@ void set(void* st, const float* v, bool /*bypass*/) {
 
     const float* d = v + kDynBase;
     e.dFreq    = std::clamp(d[kDFreq], 20.f, 20000.f);
-    e.dGain    = std::clamp(d[kDGain], -24.f, 24.f);
+    e.dGain    = std::clamp(d[kDGain], -36.f, 36.f);
     e.dQ       = std::clamp(d[kDQ], 0.1f, 20.f);
     e.dEnabled = d[kDEnabled] >= 0.5f ? 1 : 0;
     e.dThr     = std::clamp(d[kDThr], -80.f, 0.f);
@@ -650,7 +675,8 @@ void process(void* st, float* L, float* R, PFrames frames, const ScParams& sc) {
     // --- 8 статических полос ---
     // Если доступен LSP (dspu::Equalizer IIR), весь каскад делает он:
     // на 8 полосах это в ~6 раз быстрее нашего скалярного цикла.
-    if (e.peq) {
+    // Кат-полосы (HP/LP) — на нашем скалярном пути: LSP не знает наш order.
+    if (e.peq && !hasEnabledCut(e)) {
         // Сбросы полос отрабатывает LSP при смене параметров (setBand),
         // промежуточное z-состояние сбрасываем только по явному запросу.
         for (int b = 0; b < kBands; ++b) {
@@ -659,8 +685,7 @@ void process(void* st, float* L, float* R, PFrames frames, const ScParams& sc) {
         e.peq->process(L, R, n);
     } else {
     // Батч-путь: полосы идут вертикально, по сэмплу через все 8.
-    // Экстра-каскад HP/LP 18/24 dB/oct применяем после, отдельно —
-    // это редкий случай, и он честно требует второго прохода.
+    // Экстра-каскады HP/LP (18/24/36 dB/oct) применяем после, отдельно.
     for (int b = 0; b < kBands; ++b) {
         if (e.resetFlag[b]) { e.resetFlag[b] = 0; }
     }
@@ -676,11 +701,14 @@ void process(void* st, float* L, float* R, PFrames frames, const ScParams& sc) {
         --e.warmUp[b];
     }
 
-    bool extra = false;
+    bool extra = false, extra2 = false;
     for (int b = 0; b < kBands; ++b) {
         if (!e.enabled[b]) continue;
         const uint8_t t = e.type[b];
-        if (e.order[b] > 0 && (t == kTHighPass || t == kTLowPass)) { extra = true; break; }
+        if (e.order[b] > 0 && (t == kTHighPass || t == kTLowPass)) {
+            extra = true;
+            if (e.order[b] >= 3) extra2 = true;
+        }
     }
     if (extra) {
         for (int b = 0; b < kBands; ++b) {
@@ -688,6 +716,18 @@ void process(void* st, float* L, float* R, PFrames frames, const ScParams& sc) {
             const uint8_t t = e.type[b];
             if (!(e.order[b] > 0 && (t == kTHighPass || t == kTLowPass))) continue;
             Biquad& bx = e.cutExtra[b];
+            for (int i = 0; i < n; ++i) {
+                L[i] = bx.runL(L[i]);
+                R[i] = bx.runR(R[i]);
+            }
+        }
+    }
+    if (extra2) {
+        for (int b = 0; b < kBands; ++b) {
+            if (!e.enabled[b]) continue;
+            const uint8_t t = e.type[b];
+            if (!(e.order[b] >= 3 && (t == kTHighPass || t == kTLowPass))) continue;
+            Biquad& bx = e.cutExtra2[b];
             for (int i = 0; i < n; ++i) {
                 L[i] = bx.runL(L[i]);
                 R[i] = bx.runR(R[i]);
@@ -702,7 +742,9 @@ void process(void* st, float* L, float* R, PFrames frames, const ScParams& sc) {
     const float ratio    = e.dRatio;
     const float slope    = (ratio > 1.f) ? (1.f - 1.f / ratio) : 0.f;
     const bool  dynOn    = e.dEnabled != 0;
-    const bool  dynActive = dynOn && range > 1e-3f;
+    // Ключ OFF (ScParams::keyOff): детектор не используется — динамика не
+    // срабатывает, полоса работает только статически (gain).
+    const bool  dynActive = dynOn && range > 1e-3f && !sc.keyOff;
     const float gStatic  = std::pow(10.f, dGainDb / 20.f) - 1.f;
 
     // --- LSP-путь динамической полосы ---
@@ -803,7 +845,7 @@ void processMono(void* st, float* buf, PFrames frames, const ScParams& sc) {
     refreshCoeffs(e);
     const int n = static_cast<int>(frames);
 
-    if (e.peq) {
+    if (e.peq && !hasEnabledCut(e)) {
         for (int b = 0; b < kBands; ++b) { if (e.resetFlag[b]) e.resetFlag[b] = 0; }
         e.peq->processMono(buf, n);
     } else {
@@ -824,13 +866,20 @@ void processMono(void* st, float* buf, PFrames frames, const ScParams& sc) {
             Biquad& bx = e.cutExtra[b];
             for (int i = 0; i < n; ++i) buf[i] = bx.runL(buf[i]);
         }
+        for (int b = 0; b < kBands; ++b) {
+            if (!e.enabled[b]) continue;
+            const uint8_t t = e.type[b];
+            if (!(e.order[b] >= 3 && (t == kTHighPass || t == kTLowPass))) continue;
+            Biquad& bx = e.cutExtra2[b];
+            for (int i = 0; i < n; ++i) buf[i] = bx.runL(buf[i]);
+        }
     }
 
     const float dGainDb  = e.dGain;
     const float range    = e.dRange;
     const float ratio    = e.dRatio;
     const float slope    = (ratio > 1.f) ? (1.f - 1.f / ratio) : 0.f;
-    const bool  dynActive = (e.dEnabled != 0) && range > 1e-3f;
+    const bool  dynActive = (e.dEnabled != 0) && range > 1e-3f && !sc.keyOff;
     const float gStatic  = std::pow(10.f, dGainDb / 20.f) - 1.f;
 
     if (!dynActive) {
@@ -905,40 +954,40 @@ float meter(const void* st, int idx) {
 
 const ParamDesc kParams[kNumParams] = {
     // Полоса 1
-    { "freq1", 20.f, 20000.f, kDefaultFreqs[0], 0, 1, "Hz" }, { "gain1", -24.f, 24.f, 0.f, 0, 0, "dB" },
+    { "freq1", 20.f, 20000.f, kDefaultFreqs[0], 0, 1, "Hz" }, { "gain1", -36.f, 36.f, 0.f, 0, 0, "dB" },
     { "q1", 0.05f, 20.f, 0.7f, 0, 1, "" }, { "type1", 0.f, 6.f, 0.f, 1, 0, "" },
-    { "enabled1", 0.f, 1.f, 1.f, 1, 0, "" }, { "order1", 0.f, 2.f, 0.f, 1, 0, "" },
+    { "enabled1", 0.f, 1.f, 1.f, 1, 0, "" }, { "order1", 0.f, 3.f, 0.f, 1, 0, "" },
     // Полоса 2
-    { "freq2", 20.f, 20000.f, kDefaultFreqs[1], 0, 1, "Hz" }, { "gain2", -24.f, 24.f, 0.f, 0, 0, "dB" },
+    { "freq2", 20.f, 20000.f, kDefaultFreqs[1], 0, 1, "Hz" }, { "gain2", -36.f, 36.f, 0.f, 0, 0, "dB" },
     { "q2", 0.05f, 20.f, 0.7f, 0, 1, "" }, { "type2", 0.f, 6.f, 0.f, 1, 0, "" },
-    { "enabled2", 0.f, 1.f, 1.f, 1, 0, "" }, { "order2", 0.f, 2.f, 0.f, 1, 0, "" },
+    { "enabled2", 0.f, 1.f, 1.f, 1, 0, "" }, { "order2", 0.f, 3.f, 0.f, 1, 0, "" },
     // Полоса 3
-    { "freq3", 20.f, 20000.f, kDefaultFreqs[2], 0, 1, "Hz" }, { "gain3", -24.f, 24.f, 0.f, 0, 0, "dB" },
+    { "freq3", 20.f, 20000.f, kDefaultFreqs[2], 0, 1, "Hz" }, { "gain3", -36.f, 36.f, 0.f, 0, 0, "dB" },
     { "q3", 0.05f, 20.f, 0.7f, 0, 1, "" }, { "type3", 0.f, 6.f, 0.f, 1, 0, "" },
-    { "enabled3", 0.f, 1.f, 1.f, 1, 0, "" }, { "order3", 0.f, 2.f, 0.f, 1, 0, "" },
+    { "enabled3", 0.f, 1.f, 1.f, 1, 0, "" }, { "order3", 0.f, 3.f, 0.f, 1, 0, "" },
     // Полоса 4
-    { "freq4", 20.f, 20000.f, kDefaultFreqs[3], 0, 1, "Hz" }, { "gain4", -24.f, 24.f, 0.f, 0, 0, "dB" },
+    { "freq4", 20.f, 20000.f, kDefaultFreqs[3], 0, 1, "Hz" }, { "gain4", -36.f, 36.f, 0.f, 0, 0, "dB" },
     { "q4", 0.05f, 20.f, 0.7f, 0, 1, "" }, { "type4", 0.f, 6.f, 0.f, 1, 0, "" },
-    { "enabled4", 0.f, 1.f, 1.f, 1, 0, "" }, { "order4", 0.f, 2.f, 0.f, 1, 0, "" },
+    { "enabled4", 0.f, 1.f, 1.f, 1, 0, "" }, { "order4", 0.f, 3.f, 0.f, 1, 0, "" },
     // Полоса 5
-    { "freq5", 20.f, 20000.f, kDefaultFreqs[4], 0, 1, "Hz" }, { "gain5", -24.f, 24.f, 0.f, 0, 0, "dB" },
+    { "freq5", 20.f, 20000.f, kDefaultFreqs[4], 0, 1, "Hz" }, { "gain5", -36.f, 36.f, 0.f, 0, 0, "dB" },
     { "q5", 0.05f, 20.f, 0.7f, 0, 1, "" }, { "type5", 0.f, 6.f, 0.f, 1, 0, "" },
-    { "enabled5", 0.f, 1.f, 1.f, 1, 0, "" }, { "order5", 0.f, 2.f, 0.f, 1, 0, "" },
+    { "enabled5", 0.f, 1.f, 1.f, 1, 0, "" }, { "order5", 0.f, 3.f, 0.f, 1, 0, "" },
     // Полоса 6
-    { "freq6", 20.f, 20000.f, kDefaultFreqs[5], 0, 1, "Hz" }, { "gain6", -24.f, 24.f, 0.f, 0, 0, "dB" },
+    { "freq6", 20.f, 20000.f, kDefaultFreqs[5], 0, 1, "Hz" }, { "gain6", -36.f, 36.f, 0.f, 0, 0, "dB" },
     { "q6", 0.05f, 20.f, 0.7f, 0, 1, "" }, { "type6", 0.f, 6.f, 0.f, 1, 0, "" },
-    { "enabled6", 0.f, 1.f, 1.f, 1, 0, "" }, { "order6", 0.f, 2.f, 0.f, 1, 0, "" },
+    { "enabled6", 0.f, 1.f, 1.f, 1, 0, "" }, { "order6", 0.f, 3.f, 0.f, 1, 0, "" },
     // Полоса 7
-    { "freq7", 20.f, 20000.f, kDefaultFreqs[6], 0, 1, "Hz" }, { "gain7", -24.f, 24.f, 0.f, 0, 0, "dB" },
+    { "freq7", 20.f, 20000.f, kDefaultFreqs[6], 0, 1, "Hz" }, { "gain7", -36.f, 36.f, 0.f, 0, 0, "dB" },
     { "q7", 0.05f, 20.f, 0.7f, 0, 1, "" }, { "type7", 0.f, 6.f, 0.f, 1, 0, "" },
-    { "enabled7", 0.f, 1.f, 1.f, 1, 0, "" }, { "order7", 0.f, 2.f, 0.f, 1, 0, "" },
+    { "enabled7", 0.f, 1.f, 1.f, 1, 0, "" }, { "order7", 0.f, 3.f, 0.f, 1, 0, "" },
     // Полоса 8
-    { "freq8", 20.f, 20000.f, kDefaultFreqs[7], 0, 1, "Hz" }, { "gain8", -24.f, 24.f, 0.f, 0, 0, "dB" },
+    { "freq8", 20.f, 20000.f, kDefaultFreqs[7], 0, 1, "Hz" }, { "gain8", -36.f, 36.f, 0.f, 0, 0, "dB" },
     { "q8", 0.05f, 20.f, 0.7f, 0, 1, "" }, { "type8", 0.f, 6.f, 0.f, 1, 0, "" },
-    { "enabled8", 0.f, 1.f, 1.f, 1, 0, "" }, { "order8", 0.f, 2.f, 0.f, 1, 0, "" },
+    { "enabled8", 0.f, 1.f, 1.f, 1, 0, "" }, { "order8", 0.f, 3.f, 0.f, 1, 0, "" },
     // Динамическая полоса (id 48..58)
     { "dyn_freq",    20.f, 20000.f, 2000.f, 0, 1, "Hz" },
-    { "dyn_gain",   -24.f,    24.f,    0.f, 0, 0, "dB" },
+    { "dyn_gain",   -36.f,    36.f,    0.f, 0, 0, "dB" },
     { "dyn_q",       0.1f,   20.f,    1.f, 0, 1, ""   },
     { "dyn_enabled", 0.f,     1.f,    0.f, 1, 0, ""   },
     { "dyn_threshold", -80.f,  0.f,  -30.f, 0, 0, "dB" },

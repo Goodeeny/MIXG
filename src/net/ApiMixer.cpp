@@ -928,16 +928,16 @@ void registerMixerRoutes(httplib::Server* svr, Session& session) {
             const bool enabled = j.value("enabled", false);
             const int  source  = j.value("source", -1);
 
-            // Самоссылка и выход за домен — отклоняем явно (иначе цикл
-            // всплыл бы только при компиляции).
+            // Ключ: OFF — enabled=false; SELF — enabled=true, source<0 (свой
+            // сигнал — по умолчанию); внешний — source >= 0 в домене приёмника.
             if (enabled) {
-                if (source < 0 || source >= limit) {
+                if (source >= limit) {
                     res.status = 400;
                     res.set_content(R"({"ok":false,"error":"source out of domain"})",
                                     "application/json");
                     return;
                 }
-                if (domain == kScDomainStrip && source == ch) {
+                if (source >= 0 && domain == kScDomainStrip && source == ch) {
                     res.status = 400;
                     res.set_content(R"({"ok":false,"error":"self sidechain"})",
                                     "application/json");
@@ -947,6 +947,7 @@ void registerMixerRoutes(httplib::Server* svr, Session& session) {
 
             const int    oldSource = slot.scSource.load();
             const uint8_t oldDomain = slot.scDomain.load();
+            const uint8_t oldEnabled = slot.scEnabled.load();
             slot.scEnabled.store(enabled ? 1 : 0, std::memory_order_relaxed);
             slot.scSource.store(enabled ? source : -1, std::memory_order_relaxed);
             slot.scDomain.store(static_cast<uint8_t>(enabled ? domain : kScDomainNone),
@@ -964,7 +965,8 @@ void registerMixerRoutes(httplib::Server* svr, Session& session) {
             // Структурное изменение — только при смене источника/включения.
             // Настройки фильтра ключа RT подхватывает из атомиков плана.
             const bool structural = (slot.scSource.load() != oldSource) ||
-                                    (slot.scDomain.load() != oldDomain);
+                                    (slot.scDomain.load() != oldDomain) ||
+                                    (slot.scEnabled.load() != oldEnabled);
             if (structural) {
                 m.bumpRevision();
                 session.requestRecompile();

@@ -2304,7 +2304,7 @@ function renderEdit(screen) {
         // полосу (sel). Полный render() пересоздаёт экран EDIT и сбрасывал
         // выбор на полосу 1. Снимок модели обновляем без перерисовки.
         await refreshState(false);
-        toast(body.enabled ? 'Сайдчейн включён' : 'Сайдчейн выключен');
+        toast(!body.enabled ? 'Ключ: OFF' : (body.source < 0 ? 'Ключ: SELF (свой сигнал)' : 'Ключ: внешний источник'));
       } catch (e) { toast(e.message, true); }
     },
 

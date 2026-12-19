@@ -44,12 +44,15 @@ void collectSlots(const ModelArray<SlotModel, kMaxSlots>& slots, uint8_t count,
         spec.liveParams = (nv > 0 && !isClapSlotType(sm.type.c_str()))
                             ? &sm.values[0] : nullptr;
 
+        // Ключ слота: OFF — scEnabled=0; SELF — scEnabled=1, scSource<0
+        // (свой сигнал); внешний — scEnabled=1, scSource >= 0 в домене приёмника.
         const int scDomain = sm.scDomain.load(std::memory_order_relaxed);
         const int scSrc    = sm.scSource.load(std::memory_order_relaxed);
-        const bool scOn    = paramFlag(sm.scEnabled) && scSrc >= 0 &&
+        const bool scOn    = paramFlag(sm.scEnabled);
+        const bool scExt   = scOn && scSrc >= 0 &&
                              domain != kScDomainNone && scDomain == domain;
         spec.scEnabled = scOn;
-        spec.scSource  = scOn ? scSrc : -1;
+        spec.scSource  = scExt ? scSrc : -1;
         spec.scKeyMode = sm.scKeyMode.load(std::memory_order_relaxed);
         spec.scKeyFreq = paramValue(sm.scKeyFreq);
         spec.scKeyQ    = paramValue(sm.scKeyQ);

@@ -1,6 +1,7 @@
 // MIX.G — проверка EQ8: статические полосы + динамическая полоса.
 #include "dsp/EQ8.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <vector>
@@ -94,10 +95,86 @@ static void testDyn() {
     CHECK(gr < -0.5f, "EQ8 dynamic band must reduce gain on loud signal");
 }
 
+// Отклик каскада EQ8 на cинус заданной частоты/амплитуды (дБ).
+// Подаём блоками по 64 — как реальный движок (warm-up полос — по блокам).
+static float sineResp(std::vector<float>& st, float freq, float amp = 0.25f) {
+    const int n = 48000;   // 1 с
+    std::vector<float> L(n), R(n);
+    for (int i = 0; i < n; ++i) {
+        L[i] = amp * std::sin(2.f * 3.14159265f * freq * i / 48000.f);
+        R[i] = L[i];
+    }
+    ScParams sc{};
+    for (int k = 0; k < n; k += 64)
+        eq8Desc().process(st.data(), L.data() + k, R.data() + k, 64, sc);
+    float pk = 0.f;
+    for (int i = n - 2000; i < n; ++i) pk = std::max(pk, std::fabs(L[i]));
+    return 20.f * std::log10((pk + 1e-12f) / amp);
+}
+
+static void fillDefaults(std::vector<float>& st, float* vals) {
+    st.assign(eq8Desc().state_bytes, 0.f);
+    eq8Desc().init(st.data(), 48000);
+    for (int p = 0; p < eq8param::kNumParams; ++p) vals[p] = eq8Desc().params[p].def;
+    for (int b = 0; b < eq8param::kBands; ++b) vals[b * eq8param::kStride + eq8param::kEnabled] = 0.f;
+}
+
+// Диапазон Gain — ±36 дБ (раньше клампился в ±24).
+static void testGainRange() {
+    float vals[eq8param::kNumParams];
+    std::vector<float> st;
+    fillDefaults(st, vals);
+    vals[0] = 1000.f; vals[1] = -36.f; vals[2] = 1.f; vals[3] = eq8param::kTPeak; vals[4] = 1.f;
+    eq8Desc().set(st.data(), vals, false);
+    const float db = sineResp(st, 1000.f);
+    std::printf("EQ8 gain -36: %.2f dB\n", db);
+    CHECK(std::fabs(db + 36.f) < 1.0f, "EQ8 gain must reach -36 dB");
+}
+
+// Порядок HP/LP: 12 / 18 / 24 / 36 дБ/окт (октава ниже среза — ровно эти дБ).
+static void testCutOrders() {
+    const float expect[4] = { -12.f, -18.f, -24.f, -36.f };
+    for (int ord = 0; ord < 4; ++ord) {
+        float vals[eq8param::kNumParams];
+        std::vector<float> st;
+        fillDefaults(st, vals);
+        vals[0] = 1000.f; vals[2] = 0.7f; vals[3] = eq8param::kTHighPass;
+        vals[4] = 1.f; vals[5] = static_cast<float>(ord);
+        eq8Desc().set(st.data(), vals, false);
+        const float db = sineResp(st, 500.f);
+        std::printf("EQ8 HP ord=%d @500Hz: %.2f dB (expect %.0f)\n", ord, db, expect[ord]);
+        CHECK(std::fabs(db - expect[ord]) < 3.0f, "EQ8 HP order response");
+    }
+}
+
+// Ключ OFF (ScParams::keyOff): динамика не срабатывает, остаётся статика.
+static void testDynKeyOff() {
+    float vals[eq8param::kNumParams];
+    std::vector<float> st;
+    fillDefaults(st, vals);
+    vals[48 + eq8param::kDFreq] = 1000.f; vals[48 + eq8param::kDGain] = 0.f;
+    vals[48 + eq8param::kDQ] = 1.f; vals[48 + eq8param::kDEnabled] = 1.f;
+    vals[48 + eq8param::kDThr] = -30.f; vals[48 + eq8param::kDRatio] = 4.f;
+    vals[48 + eq8param::kDRange] = 12.f; vals[48 + eq8param::kDAtk] = 1.f;
+    vals[48 + eq8param::kDRel] = 50.f; vals[48 + eq8param::kDHold] = 0.f;
+    eq8Desc().set(st.data(), vals, false);
+    const int n = 48000;
+    std::vector<float> L(n), R(n);
+    for (int i = 0; i < n; ++i) L[i] = R[i] = 0.5f * std::sin(2.f * 3.14159265f * 1000.f * i / 48000.f);
+    ScParams sc{}; sc.keyOff = true;
+    for (int k = 0; k < n; k += 64) eq8Desc().process(st.data(), L.data() + k, R.data() + k, 64, sc);
+    const float gr = eq8Desc().meter(st.data(), eq8param::kMeterGr);
+    std::printf("EQ8 dyn keyOff: GR %.2f dB (expect 0)\n", gr);
+    CHECK(std::fabs(gr) < 0.01f, "EQ8 key OFF must disable dynamics");
+}
+
 int main() {
     testFlat();
     testPeak();
     testDyn();
+    testGainRange();
+    testCutOrders();
+    testDynKeyOff();
     if (failures == 0) std::printf("EQ8: all tests passed\n");
     else std::printf("EQ8: %d failures\n", failures);
     return failures ? 1 : 0;

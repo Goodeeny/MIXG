@@ -17,19 +17,8 @@ void runChain(ChainNode* chain, int count, float* L, float* R, PFrames n) noexce
 
         // Сайдчейн: один снимок атомиков на блок. Ключ уже выровнен по PDC
         // и лежит в node.scBuf (планировщик заполняет его до вызова).
-        const float* key = node.scBuf;
-        if (!key || !node.scEnabled.load(std::memory_order_relaxed)) key = nullptr;
-
         ScParams sc{};
-        if (key) {
-            sc.buffer  = key;
-            sc.frames  = n;
-            sc.active  = true;
-            sc.keyMode = node.scKeyMode.load(std::memory_order_relaxed);
-            sc.keyFreq = node.scKeyFreq.load(std::memory_order_relaxed);
-            sc.keyQ    = node.scKeyQ.load(std::memory_order_relaxed);
-            sc.keyGain = dbToLin(node.scGain.load(std::memory_order_relaxed));
-        }
+        fillScParams(node, n, sc);
 
         node.desc->process(node.state, L, R, n, sc);
         sanitizeBlock(L, n);
@@ -53,19 +42,8 @@ void runChainMono(ChainNode* chain, int count, float* buf, PFrames n) noexcept {
         applyNodeLiveParams(node);
         if (node.bypass.load(std::memory_order_relaxed)) continue;
 
-        const float* key = node.scBuf;
-        if (!key || !node.scEnabled.load(std::memory_order_relaxed)) key = nullptr;
-
         ScParams sc{};
-        if (key) {
-            sc.buffer  = key;
-            sc.frames  = n;
-            sc.active  = true;
-            sc.keyMode = node.scKeyMode.load(std::memory_order_relaxed);
-            sc.keyFreq = node.scKeyFreq.load(std::memory_order_relaxed);
-            sc.keyQ    = node.scKeyQ.load(std::memory_order_relaxed);
-            sc.keyGain = dbToLin(node.scGain.load(std::memory_order_relaxed));
-        }
+        fillScParams(node, n, sc);
 
         if (node.desc->processMono) {
             node.desc->processMono(node.state, buf, n, sc);

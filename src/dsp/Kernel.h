@@ -21,6 +21,11 @@ struct ScParams {
     const float* buffer = nullptr;  // буфер ключа (моно)
     PFrames      frames = 0;
     bool         active = false;
+    // Ключ OFF: сайдчейн явно выключен — детектор не используется (у
+    // EQ8-динамики это значит «динамика не срабатывает», только статическая
+    // полоса). Если active==false и keyOff==false — ключ SELF (детектор по
+    // собственному сигналу).
+    bool         keyOff = false;
     float        keyFreq = 1000.0f;
     float        keyQ    = 0.7f;
     uint8_t      keyMode = 0;       // 0 = bypass, 1 = BP, 2 = LP, 3 = HP

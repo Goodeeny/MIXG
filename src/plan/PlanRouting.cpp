@@ -202,8 +202,9 @@ bool layoutRouting(Plan& plan) noexcept {
             if (nd.scSource < 0 || nd.scSource >= plan.strips.size()) { nd.scBuf = nullptr; continue; }
             const StripNodeState& src = plan.strips[nd.scSource];
             nd.scBuf = src.scKey;
-            // Без буфера у источника ключ не случится — отключим явно.
-            if (!nd.scBuf) nd.scEnabled.store(0, std::memory_order_relaxed);
+            // Нет буфера у источника — откатываемся на SELF (свой сигнал),
+            // а не глушим ключ совсем (OFF значит «динамика не срабатывает»).
+            if (!nd.scBuf) nd.scSource = -1;
         }
     }
     for (int b = 0; b < n; ++b) {
@@ -212,7 +213,7 @@ bool layoutRouting(Plan& plan) noexcept {
             ChainNode& nd = bus.chain[k];
             if (nd.scSource < 0 || nd.scSource >= n) { nd.scBuf = nullptr; continue; }
             nd.scBuf = plan.buses[nd.scSource].scKey;
-            if (!nd.scBuf) nd.scEnabled.store(0, std::memory_order_relaxed);
+            if (!nd.scBuf) nd.scSource = -1;   // нет буфера — SELF
         }
     }
 

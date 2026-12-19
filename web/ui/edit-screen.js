@@ -399,41 +399,38 @@ function sidechainPane({ slot, kind, itemId, slotIdx, sources, onSc }) {
 
   const body = el('div', 'clap-params');
 
-  // — Вкл/выкл + источник
-  const enableChk = el('input'); enableChk.type = 'checkbox';
-  enableChk.checked = !!sc.enabled;
+  // — Ключ: OFF / SELF (свой сигнал) / другой источник в домене.
+  //   OFF — сайдчейн выключен; SELF — детектор по своему сигналу.
   const srcSel = el('select', 'cfg-select');
+  { const o = el('option', null, 'OFF (выкл.)'); o.value = 'off'; srcSel.appendChild(o); }
+  { const o = el('option', null, 'SELF (свой сигнал)'); o.value = 'self'; srcSel.appendChild(o); }
   const selfId = itemId;
   sources.forEach(s => {
     // Самоссылка запрещена (для strip). Для шин движок тоже её не любит.
     if (s.id === selfId) return;
     const o = el('option', null, s.name || (kind === 'strip' ? `CH ${s.id + 1}` : `BUS ${s.id + 1}`));
     o.value = String(s.id);
-    if (s.id === sc.source) o.selected = true;
     srcSel.appendChild(o);
   });
-  srcSel.disabled = !sc.enabled;
+  srcSel.value = !sc.enabled ? 'off' : ((sc.source ?? -1) < 0 ? 'self' : String(sc.source));
+  if (!srcSel.value) srcSel.value = 'self';
 
   const fire = () => {
+    const v = srcSel.value;
+    const enabled = v !== 'off';
     onSc?.({
       kind, ch: itemId, slot: slotIdx,
-      enabled: enableChk.checked,
-      source: enableChk.checked ? Number(srcSel.value) : -1,
+      enabled,
+      source: !enabled || v === 'self' ? -1 : Number(v),
       key_mode: Number(keyModeSel.value), key_freq: Number(keyFreq.value), key_q: Number(keyQ.value)
     });
   };
-  enableChk.addEventListener('change', () => {
-    srcSel.disabled = !enableChk.checked;
-    if (enableChk.checked && !srcSel.value && srcSel.options.length) srcSel.selectedIndex = 0;
-    fire();
-  });
   srcSel.addEventListener('change', fire);
 
-  const row1 = el('label', 'cfg-field');
-  row1.append(el('span', 'cfg-label', 'Включён'), enableChk);
   const row2 = el('label', 'cfg-field');
-  row2.append(el('span', 'cfg-label', 'Источник'), srcSel);
-  body.append(row1, row2);
+  row2.append(el('span', 'cfg-label', 'Ключ'), srcSel);
+  body.append(row2);
+  const keyEnabled = !!sc.enabled;
 
   // — Детектор ключа (если ядро его использует)
   const keyModeSel = el('select', 'cfg-select');
@@ -441,13 +438,13 @@ function sidechainPane({ slot, kind, itemId, slotIdx, sources, onSc }) {
     .forEach(([n, v]) => { const o = el('option', null, n); o.value = String(v); if (v === (sc.key_mode ?? 0)) o.selected = true; keyModeSel.appendChild(o); });
   const keyFreq = el('input', 'cfg-input'); keyFreq.type = 'number';
   keyFreq.min = '20'; keyFreq.max = '20000'; keyFreq.step = '10';
-  keyFreq.value = sc.key_freq ?? 1000; keyFreq.disabled = !sc.enabled || (sc.key_mode ?? 0) === 0;
+  keyFreq.value = sc.key_freq ?? 1000; keyFreq.disabled = !keyEnabled || (sc.key_mode ?? 0) === 0;
   const keyQ = el('input', 'cfg-input'); keyQ.type = 'number';
   keyQ.min = '0.1'; keyQ.max = '10'; keyQ.step = '0.1'; keyQ.value = sc.key_q ?? 0.7;
-  keyQ.disabled = !sc.enabled || (sc.key_mode ?? 0) === 0;
-  keyModeSel.disabled = !sc.enabled;
+  keyQ.disabled = !keyEnabled || (sc.key_mode ?? 0) === 0;
+  keyModeSel.disabled = !keyEnabled;
   keyModeSel.addEventListener('change', () => {
-    const on = (Number(keyModeSel.value) !== 0) && sc.enabled;
+    const on = (Number(keyModeSel.value) !== 0) && keyEnabled;
     keyFreq.disabled = !on; keyQ.disabled = !on;
     fire();
   });

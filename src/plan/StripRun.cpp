@@ -100,19 +100,8 @@ void chainMonoTapped(StripNodeState& s, PFrames n) noexcept {
             tapAfterSlotMono(s, k, n);
             continue;
         }
-        const float* key = node.scBuf;
-        if (!key || !node.scEnabled.load(std::memory_order_relaxed)) key = nullptr;
-
         ScParams sc{};
-        if (key) {
-            sc.buffer  = key;
-            sc.frames  = n;
-            sc.active  = true;
-            sc.keyMode = node.scKeyMode.load(std::memory_order_relaxed);
-            sc.keyFreq = node.scKeyFreq.load(std::memory_order_relaxed);
-            sc.keyQ    = node.scKeyQ.load(std::memory_order_relaxed);
-            sc.keyGain = dbToLin(node.scGain.load(std::memory_order_relaxed));
-        }
+        fillScParams(node, n, sc);
 
         if (node.desc->processMono) node.desc->processMono(node.state, s.mono, n, sc);
         else                        node.desc->process(node.state, s.mono, s.mono, n, sc);
@@ -142,19 +131,8 @@ void runChainTapped(StripNodeState& s, PFrames n) noexcept {
             tapAfterSlotStereo(s, k, n);
             continue;
         }
-        const float* key = node.scBuf;
-        if (!key || !node.scEnabled.load(std::memory_order_relaxed)) key = nullptr;
-
         ScParams sc{};
-        if (key) {
-            sc.buffer  = key;
-            sc.frames  = n;
-            sc.active  = true;
-            sc.keyMode = node.scKeyMode.load(std::memory_order_relaxed);
-            sc.keyFreq = node.scKeyFreq.load(std::memory_order_relaxed);
-            sc.keyQ    = node.scKeyQ.load(std::memory_order_relaxed);
-            sc.keyGain = dbToLin(node.scGain.load(std::memory_order_relaxed));
-        }
+        fillScParams(node, n, sc);
 
         node.desc->process(node.state, s.preL, s.preR, n, sc);
         sanitizeBlock(s.preL, n);   // NaN/Inf/денормалы → 0 (страховка мика)

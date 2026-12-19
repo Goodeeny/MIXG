@@ -226,8 +226,9 @@ int fillChain(ChainNode* out, int maxNodes, const SlotSpec* slots, int slotCount
         node.bypass = slots[i].bypass;
 
         // Сайдчейн: домен уже нормализован компилятором плана.
+        // scEnabled — ключ включён (SELF или внешний); OFF — 0.
         node.scSource = slots[i].scSource;
-        node.scEnabled.store(slots[i].scEnabled && slots[i].scSource >= 0 ? 1 : 0,
+        node.scEnabled.store(slots[i].scEnabled ? 1 : 0,
                              std::memory_order_relaxed);
         node.scKeyMode.store(static_cast<uint8_t>(slots[i].scKeyMode),
                              std::memory_order_relaxed);

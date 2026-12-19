@@ -85,6 +85,27 @@ inline void applyNodeLiveParams(ChainNode& node) noexcept {
     node.desc->set(node.state, v, false);
 }
 
+// Сайдчейн-параметры узла (RT): внешний ключ / SELF / OFF.
+//   scEnabled=false              → OFF: sc.keyOff=true, active=false
+//   scEnabled=true, scBuf!=null  → внешний ключ (active=true, буфер источника)
+//   scEnabled=true, scBuf==null  → SELF (детектор по своему сигналу: active=false, keyOff=false)
+inline void fillScParams(const ChainNode& node, PFrames n, ScParams& sc) noexcept {
+    sc = ScParams{};
+    const bool on = node.scEnabled.load(std::memory_order_relaxed) != 0;
+    const float* key = on ? node.scBuf : nullptr;
+    if (key) {
+        sc.buffer  = key;
+        sc.frames  = n;
+        sc.active  = true;
+        sc.keyMode = node.scKeyMode.load(std::memory_order_relaxed);
+        sc.keyFreq = node.scKeyFreq.load(std::memory_order_relaxed);
+        sc.keyQ    = node.scKeyQ.load(std::memory_order_relaxed);
+        sc.keyGain = dbToLin(node.scGain.load(std::memory_order_relaxed));
+    } else if (!on) {
+        sc.keyOff = true;
+    }
+}
+
 // --- Стерео-кольцо задержки (PDC и физ. задержки) ---
 struct StereoDelay {
     DelayLine L;

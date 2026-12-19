@@ -33,7 +33,8 @@ const DYN_TYPES = [
   [3, 'Low Cut'], [4, 'High Cut'], [5, 'Notch']
 ];
 const TYPE_NAME = Object.fromEntries(TYPES);
-const F = { fMin: 20, fMax: 20000, dbMin: -30, dbMax: 30 };
+// Шкала АЧХ: ±36 дБ (совпадает с диапазоном Gain в движке — ±36 дБ).
+const F = { fMin: 20, fMax: 20000, dbMin: -36, dbMax: 36 };
 // Палитра полос (совпадает с LSP EQ): каждая полоса своим цветом.
 const BAND_COLORS = ['#ff5d5d', '#ff9f43', '#ffd93b', '#7ed957', '#3ddc84', '#3ddcba',
   '#33c9ff', '#4f9bff', '#6f7dff', '#a86bff', '#d86bff', '#ff6bd0',
@@ -79,6 +80,19 @@ function magDb(c, sr, f) {
   return 20 * Math.log10((Math.hypot(nr, ni) + 1e-12) / (Math.hypot(dr, di) + 1e-12));
 }
 
+// Каскад полосы HP/LP по порядку (тот же, что в DSP EQ8.cpp):
+// 0 = 12 dB/oct, 1 = 18, 2 = 24, 3 = 36 dB/oct (Butterworth 6-го порядка).
+function cutOrderCoefs(ty, sr, freq, gain, q, ord) {
+  const out = [bandCoeffs(ty, sr, freq, gain, q)];
+  if (ord === 1) out.push(firstOrder(ty, sr, freq));
+  else if (ord === 2) out.push(bandCoeffs(ty, sr, freq, gain, 0.5412));
+  else if (ord >= 3) {
+    out.push(bandCoeffs(ty, sr, freq, gain, 0.5176));
+    out.push(bandCoeffs(ty, sr, freq, gain, 1.9319));
+  }
+  return out;
+}
+
 /**
  * Карточка EQ8.
  * @param {object} opts
@@ -91,12 +105,6 @@ export function renderEq8({ params, setParam, onBypass, bypass, kind, ch, slotId
                           sc = null, scSources = null, onSidechain = null }) {
   const v = (i) => { const p = params[i]; return p ? (Number.isFinite(p.value) ? p.value : (p.def ?? 0)) : 0; };
   const prm = (i) => params[i] || { min: 0, max: 1, def: 0, value: 0 };
-  // Первый допустимый источник ключа (не сам канал). -1 — нет вариантов.
-  const pickDefaultSource = () => {
-    if (!scSources || !scSources.length) return -1;
-    for (const s of scSources) if (s.id !== ch) return s.id;
-    return -1;
-  };
   const card = el('div', 'slot-card native eq8' + (bypass ? ' bypassed' : ''));
 
   // --- шапка ---
@@ -209,7 +217,7 @@ export function renderEq8({ params, setParam, onBypass, bypass, kind, ch, slotId
         if (lblF.has(f)) { ctx.fillStyle = '#7b818c';
           ctx.fillText(f >= 1000 ? (f/1000)+'k' : String(f), x+1, h-3); }
       }
-    for (const db of [-24, -12, 0, 12, 24]) {
+    for (const db of [-36, -24, -12, 0, 12, 24, 36]) {
       const y = G.y(db); ctx.strokeStyle = db === 0 ? '#3a3a48' : '#1e1e28';
       ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(w, y); ctx.stroke();
       ctx.fillStyle = '#5b606a'; ctx.fillText((db>0?'+':'')+db, 1, y-2);
@@ -256,10 +264,12 @@ export function renderEq8({ params, setParam, onBypass, bypass, kind, ch, slotId
       if (v(base + B.ENABLED) !== 0) {
         const ty = v(base + B.TYPE)|0, f = v(base + B.FREQ) || 1000,
               g = v(base + B.GAIN) || 0, q = v(base + B.Q) || 0.7;
-        coefs.push(bandCoeffs(ty, SR, f, g, q));
-        const ord = v(base + B.ORDER)|0;
-        if (ord === 1) coefs.push(firstOrder(ty, SR, f));
-        else if (ord >= 2) coefs.push(bandCoeffs(ty, SR, f, g, 0.5412));
+        const ord = v(base + B.ORDER) | 0;
+        if (ty === 3 || ty === 4) {
+          for (const c of cutOrderCoefs(ty, SR, f, g, q, ord)) coefs.push(c);
+        } else {
+          coefs.push(bandCoeffs(ty, SR, f, g, q));
+        }
       }
     }
     ctx.beginPath();
@@ -348,18 +358,20 @@ export function renderEq8({ params, setParam, onBypass, bypass, kind, ch, slotId
     // каждой включённой полосы в её цвете; выделенная — ярче.
     {
       const sr = engineSampleRate();
-      const MAP = [0, 1, 2, 3, 4, 5, 7];   // EQ8 type → curve type (AllPass→7)
       for (let b = 0; b < NBANDS; ++b) {
         const base = b * STRIDE;
         if (v(base + B.ENABLED) === 0) continue;
         const ty = v(base + B.TYPE) | 0, f = v(base + B.FREQ) || 1000,
               g = v(base + B.GAIN) || 0, q = v(base + B.Q) || 0.7;
+        const ord = v(base + B.ORDER) | 0;
+        const bc = (ty === 3 || ty === 4) ? cutOrderCoefs(ty, sr, f, g, q, ord)
+                                          : [bandCoeffs(ty, sr, f, g, q)];
         const col = BAND_COLORS[b % BAND_COLORS.length];
         const isSel = sel === b;
         ctx.beginPath();
         for (let px = 0; px <= plotW; px += 1) {
           const fr = F.fMin * Math.pow(F.fMax / F.fMin, px / plotW);
-          const db = bandMagDb(MAP[ty] ?? 0, sr, f, g, q, fr);
+          let db = 0; for (const c of bc) db += magDb(c, sr, fr);
           const y = G.y(db);
           px === 0 ? ctx.moveTo(padL + px, y) : ctx.lineTo(padL + px, y);
         }
@@ -439,13 +451,18 @@ export function renderEq8({ params, setParam, onBypass, bypass, kind, ch, slotId
 
     // Состояние сайдчейна (scState — общее для карточки, см. выше).
     // Меняется через onSidechain (API /api/slot/sidechain).
-    // Послать состояние сайдчейна в движок (структурное → пересборка).
-    const fireSc = (enabled, source) => {
+    // Послать состояние ключа в движок (структурное → пересборка).
+    // Ключ: OFF — enabled=false; SELF — enabled=true, source=-1 (свой сигнал);
+    // внешний — enabled=true, source >= 0 (канал/шина в том же домене).
+    const pushSc = () => {
       if (!onSidechain) return;
-      scState.enabled = enabled; scState.source = enabled ? source : -1;
-      onSidechain({ kind, ch, slot: slotIdx, enabled,
-        source: enabled ? source : -1,
+      onSidechain({ kind, ch, slot: slotIdx, enabled: scState.enabled,
+        source: scState.enabled ? scState.source : -1,
         key_mode: scState.key_mode, key_freq: scState.key_freq, key_q: scState.key_q });
+    };
+    const fireSc = (enabled, source) => {
+      scState.enabled = enabled; scState.source = enabled ? source : -1;
+      pushSc();
     };
 
     const top = el('div', 'eq-panel-top');
@@ -457,19 +474,10 @@ export function renderEq8({ params, setParam, onBypass, bypass, kind, ch, slotId
     onCb.addEventListener('change', () => {
       const onNow = onCb.checked ? 1 : 0;
       coalesce(dynIdx, onNow); if (params[dynIdx]) params[dynIdx].value = onNow; redraw();
-      // Динамическая полоса включена → включаем сайдчейн (если есть источник).
+      // Динамическая полоса включена → ключ используется как выбран
+      // (SELF по умолчанию / выбранный канал / OFF — остаётся OFF).
       if (isDyn && onSidechain) {
-        if (onNow) {
-          const src = (scState.source >= 0) ? scState.source
-                    : (scSources && scSources.length ? pickDefaultSource() : -1);
-          if (src >= 0) {
-            scState.enabled = true;
-            fireSc(true, src);
-          }
-        } else {
-          scState.enabled = false;
-          fireSc(false, scState.source);
-        }
+        if (onNow && scState.enabled) fireSc(true, scState.source);
         redraw();
         renderPanel();  // перерисовать (enable source/filter поля)
       }
@@ -505,7 +513,7 @@ export function renderEq8({ params, setParam, onBypass, bypass, kind, ch, slotId
     if (!isDyn && (tyVal === 3 || tyVal === 4)) {
       top.append(el('span', 'eq-lbl', 'Порядок'));
       const ordSel = el('select', 'eq-select');
-      [[0,'12 dB/oct'],[1,'18 dB/oct'],[2,'24 dB/oct']].forEach(([o, n]) => {
+      [[0,'12 dB/oct'],[1,'18 dB/oct'],[2,'24 dB/oct'],[3,'36 dB/oct']].forEach(([o, n]) => {
         const op = el('option', null, n); op.value = String(o); ordSel.appendChild(op); });
       ordSel.value = String(v(base + B.ORDER)|0);
       ordSel.addEventListener('change', () => { coalesce(base + B.ORDER, Number(ordSel.value)); if (params[base + B.ORDER]) params[base + B.ORDER].value = Number(ordSel.value); redraw(); });
@@ -554,14 +562,18 @@ export function renderEq8({ params, setParam, onBypass, bypass, kind, ch, slotId
         const gSc = group('Сайдчейн (ключ)');
 
         const srcSel = el('select', 'eq-select');
+        // OFF / SELF — ключ «выключен» / «свой сигнал» (раньше были только
+        // другие каналы — при наличии соседних каналов SELF был недоступен).
+        { const o = el('option', null, 'OFF (выкл.)'); o.value = 'off'; srcSel.appendChild(o); }
+        { const o = el('option', null, 'SELF (свой сигнал)'); o.value = 'self'; srcSel.appendChild(o); }
         (scSources || []).forEach(s => {
           if (s.id === ch) return;
           const o = el('option', null, s.name || `${kind === 'bus' ? 'BUS' : 'CH'} ${s.id + 1}`);
           o.value = String(s.id);
-          if (s.id === scState.source) o.selected = true;
           srcSel.appendChild(o);
         });
-        if (scState.source < 0 && srcSel.options.length) srcSel.selectedIndex = 0;
+        srcSel.value = !scState.enabled ? 'off' : (scState.source < 0 ? 'self' : String(scState.source));
+        if (!srcSel.value) srcSel.value = 'self';
         srcSel.disabled = !dynOn;
 
         const modeSel = el('select', 'eq-select');
@@ -571,10 +583,10 @@ export function renderEq8({ params, setParam, onBypass, bypass, kind, ch, slotId
 
         const fk = makeKnob({ min: 20, max: 20000, value: scState.key_freq, log: true,
           label: 'KFreq', unit: 'Hz', size: KNOB_SIZE,
-          onChange: (x) => { scState.key_freq = x; redraw(); if (dynOn && scState.source >= 0) fireSc(true, Number(srcSel.value)); } });
+          onChange: (x) => { scState.key_freq = x; redraw(); if (dynOn && scState.enabled) pushSc(); } });
         const qk = makeKnob({ min: 0.1, max: 10, value: scState.key_q, log: true,
           label: 'KQ', unit: '', size: KNOB_SIZE,
-          onChange: (x) => { scState.key_q = x; redraw(); if (dynOn && scState.source >= 0) fireSc(true, Number(srcSel.value)); } });
+          onChange: (x) => { scState.key_q = x; redraw(); if (dynOn && scState.enabled) pushSc(); } });
         const setKeyKnobs = () => {
           const dis = !(dynOn && scState.key_mode !== 0);
           fk.style.opacity = dis ? '0.35' : '1'; fk.style.pointerEvents = dis ? 'none' : '';
@@ -583,14 +595,16 @@ export function renderEq8({ params, setParam, onBypass, bypass, kind, ch, slotId
         setKeyKnobs();
 
         srcSel.addEventListener('change', () => {
-          scState.source = Number(srcSel.value);
-          if (dynOn) fireSc(true, scState.source);
+          const v = srcSel.value;
+          if (v === 'off')       fireSc(false, -1);
+          else if (v === 'self') fireSc(true, -1);
+          else                   fireSc(true, Number(v));
         });
         modeSel.addEventListener('change', () => {
           scState.key_mode = Number(modeSel.value);
           setKeyKnobs();
           redraw();
-          if (dynOn && scState.source >= 0) fireSc(true, Number(srcSel.value));
+          if (dynOn && scState.enabled) pushSc();
         });
 
         const rowSrc = el('label', 'eq-sc-row');

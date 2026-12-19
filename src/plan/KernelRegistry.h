@@ -42,7 +42,8 @@ struct SlotSpec {
     const Param* liveParams = nullptr;
 
     // Сайдчейн слота (нормализованный домен приёмника).
-    // scSource < 0 — ключ не используется.
+    // scEnabled=false — ключ OFF; scEnabled=true && scSource<0 — SELF
+    // (свой сигнал); scSource >= 0 — внешний источник в домене приёмника.
     int          scSource   = -1;
     bool         scEnabled  = false;
     int          scKeyMode  = 0;

@@ -127,7 +127,7 @@ function renderAudio(ctx) {
   const outSel = sel(devs, cur.out ?? 'default', false);
   const rate = el('input', 'cfg-input'); rate.type = 'number'; rate.value = String(cur.rate ?? 48000);
   const period = el('select', 'cfg-select sd-select');
-  [32, 64, 96, 128, 256, 512, 1024].forEach(v => { const o = el('option', null, String(v)); o.value = String(v); if (v === (cur.period ?? 64)) o.selected = true; period.append(o); });
+  [32, 48, 64, 96, 128, 256, 512, 1024].forEach(v => { const o = el('option', null, String(v)); o.value = String(v); if (v === (cur.period ?? 64)) o.selected = true; period.append(o); });
   const inCh = el('select', 'cfg-select sd-select'), outCh = el('select', 'cfg-select sd-select');
   [2, 4, 6, 8, 12, 16, 18, 24, 32].forEach(v => { const oi = el('option', null, String(v)); oi.value = String(v); if (v === (cur.inCh ?? 18)) oi.selected = true; inCh.append(oi); const oo = el('option', null, String(v)); oo.value = String(v); if (v === (cur.outCh ?? 18)) oo.selected = true; outCh.append(oo); });
 

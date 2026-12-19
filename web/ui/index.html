@@ -1827,7 +1827,9 @@ function buildMuteGroupPanel() {
           document.querySelectorAll('.strip').forEach(el => {
             const z = el.dataset.zone, id = Number(el.dataset.stripId);
             const item = z === 'channels' ? session.strips.find(x => x.id === id)
-                       : z === 'subgroup' ? session.buses.find(x => x.id === id) : null;
+                       : z === 'subgroup' ? session.buses.find(x => x.id === id)
+                       : z === 'aux' ? session.auxes.find(x => x.id === id)
+                       : z === 'fx' ? session.fx.find(x => x.id === id) : null;
             if (!item) return;
             const inGroup = item.muteGroup === g;
             if (inGroup) el.classList.toggle('group-muted', !!muted);

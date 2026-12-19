@@ -124,7 +124,8 @@
   .side-rail .side-btn{width:100%;height:calc(var(--u)*2.4);border-radius:calc(var(--u)*0.45);
        cursor:pointer;font:700 calc(var(--u)*0.7) 'Segoe UI';letter-spacing:.04em;
        color:var(--dim);background:linear-gradient(180deg,var(--raised),var(--panel2));
-       border:1px solid var(--edgeHi)}
+       border:1px solid var(--edgeHi);touch-action:manipulation;-webkit-tap-highlight-color:transparent;
+       user-select:none;-webkit-user-select:none}
   .side-rail .side-btn:hover{color:var(--txt);border-color:var(--info)}
   .side-rail .side-btn.on{color:#04222e;background:linear-gradient(180deg,var(--info,#4fc3f7),#0288d1);border-color:#81d4fa}
   .side-rail .side-spacer{flex:1}
@@ -1725,39 +1726,61 @@ function mkSideBtnWithLong(label, cls, onClick, onLong, title) {
   b.textContent = label;
   if (title) b.title = title;
   let timer = 0, longFired = false, px = 0, py = 0;
-  let downId = -1;        // pointerId начатого нажатия (−1 — нет)
-  let lastUpTs = 0;       // время pointerup: подавляем следующий за ним click
-  // Подавление синтетических мышиных событий после touch (иначе tap пальцем
-  // даст двойное срабатывание: pointerup + mouse click).
+  let downId = -1;        // pulse-id начатого нажатия (−1 — нет)
+  let gestureHandled = false;   // жест обработан pointer-событиями (touch/mouse)
   let lastTouchTs = 0;
   const cancel = () => { if (timer) { clearTimeout(timer); timer = 0; } };
+  // Единый старт жеста (pointerdown; fallback — touchstart для старых WebView).
+  const start = (id, x, y, pt) => {
+    if (pt === 'touch') lastTouchTs = performance.now();
+    downId = id; px = x; py = y; longFired = false;
+    cancel();
+    timer = setTimeout(() => {
+      timer = 0;
+      if (downId === id) { longFired = true; onLong && onLong(); }
+    }, 450);
+  };
+  // Конец жеста: короткий — onClick, долгий — уже сработал onLong.
+  const end = (id) => {
+    if (downId !== id) return;
+    downId = -1;
+    const wasLong = longFired;
+    cancel(); longFired = false;
+    gestureHandled = true;
+    if (!wasLong) onClick && onClick();
+  };
+  const abort = (id) => { if (downId === id) downId = -1; cancel(); longFired = false; };
   b.addEventListener('pointerdown', (e) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
-    if (e.pointerType === 'touch') lastTouchTs = performance.now();
-    downId = e.pointerId;
-    px = e.clientX; py = e.clientY; longFired = false;
-    cancel();
-    timer = setTimeout(() => { timer = 0; if (downId === e.pointerId) { longFired = true; onLong && onLong(); } }, 450);
+    start(e.pointerId, e.clientX, e.clientY, e.pointerType);
   });
   b.addEventListener('pointermove', (e) => {
     if (timer && (Math.abs(e.clientX - px) > 12 || Math.abs(e.clientY - py) > 12)) cancel();
   });
-  const up = (e) => {
-    if (downId !== e.pointerId) return;   // не наш жест / уже обработан
-    downId = -1;
-    const wasLong = longFired;
-    cancel(); longFired = false;
-    lastUpTs = performance.now();
-    if (!wasLong && !e.__handled) onClick && onClick();
-  };
-  b.addEventListener('pointerup', up);
-  b.addEventListener('pointercancel', (e) => { if (downId === e.pointerId) downId = -1; cancel(); longFired = false; });
+  b.addEventListener('pointerup', (e) => end(e.pointerId));
+  b.addEventListener('pointercancel', (e) => abort(e.pointerId));
   b.addEventListener('pointerleave', () => { if (timer) cancel(); });
-  // Браузерный click после pointer-жеста или touch подавляем (действие уже
-  // сделано в pointerup); программный/клавиатурный click — действуем.
+  // Fallback для сред без Pointer Events: touchstart/touchend + click.
+  b.addEventListener('touchstart', (e) => {
+    if (e.__pointerSeen) return;
+    const t = e.changedTouches && e.changedTouches[0];
+    if (t) start(t.identifier, t.clientX, t.clientY, 'touch');
+  }, { passive: true });
+  b.addEventListener('touchend', (e) => {
+    const t = e.changedTouches && e.changedTouches[0];
+    if (t) end(t.identifier);
+  }, { passive: true });
+  b.addEventListener('touchcancel', (e) => {
+    const t = e.changedTouches && e.changedTouches[0];
+    if (t) abort(t.identifier);
+  }, { passive: true });
+  // Браузерный click после pointer/touch-жеста НЕ обрабатываем (жест уже
+  // сделан в pointerup/touchend): иначе задержанный (500–800 мс) синтетический
+  // click пальца повторно вызывал onClick (панель открывалась и «мигала»).
+  // Программный/клавиатурный click (без pointer/touch) — действуем.
   b.addEventListener('click', () => {
-    if (performance.now() - lastUpTs < 700) return;
-    if (performance.now() - lastTouchTs < 700) return;
+    if (gestureHandled) { gestureHandled = false; return; }
+    if (performance.now() - lastTouchTs < 1200) return;   // синтетика после touch
     onClick && onClick();
   });
   return b;

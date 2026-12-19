@@ -1103,7 +1103,9 @@ async function renderSettingsScreen() {
         { id: 'lmx',    name: 'LMX',       desc: 'плоская, синий акцент',       preview: { bg: '#14171b', accent: '#4ea3ff' } },
         { id: 'zed',    name: 'Zed',       desc: 'тёмная редакторная, спокойная', preview: { bg: '#1f2127', accent: '#5ac1fe' } },
       ],
-      onSet: (id) => { applyTheme(id); render(); renderSettingsScreen(); },
+      // Смена темы: CSS-переменные + событие mixg-theme (канвасы/SVG сами
+      // перерисуются) — полный render() не нужен (не пересоздаём DOM метры.
+      onSet: (id) => { applyTheme(id); renderSettingsScreen(); },
       touch: M.getTouchMode(),
       onTouch: (mode) => { M.setTouchMode(mode); render(); renderSettingsScreen(); },
     },
@@ -1703,8 +1705,16 @@ function renderSideRail() {
   // MUTEGROUP: короткий клик — панель кнопок мьют-групп ниже; долгий тап/
   // клик — экран настройки групп (назначение участников).
   rail.appendChild(mkSideBtnWithLong('MUTEGROUP', 'mute-btn-side' + ((mgVisible || mgPanelOpen) ? ' on' : ''), () => {
-    vgVisible = false; settingsVisible = false; mgPanelOpen = !mgPanelOpen;
-    render();
+    // Короткий клик — только открыть/закрыть панель групп в боковой панели.
+    // Пересобираем ТОЛЬКО боковую панель (renderSideRail), а не всю страницу
+    // (полный render() пересоздавал DOM стрипов/метров — метры дёргались).
+    if (settingsVisible || mgVisible || vgVisible) {
+      vgVisible = false; settingsVisible = false; mgVisible = false; mgPanelOpen = !mgPanelOpen;
+      render();
+    } else {
+      mgPanelOpen = !mgPanelOpen;
+      renderSideRail();
+    }
   }, () => {
     vgVisible = false; settingsVisible = false; mgVisible = !mgVisible; mgPanelOpen = false;
     if (mgVisible) renderMuteGroup(); else render();

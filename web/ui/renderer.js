@@ -401,6 +401,7 @@ class MeterCanvas {
     this.shown = 0;      // сглаженный уровень
     this.target = 0;     // целевой
     this.peak = 0;       // пик (линия)
+    this.primed = false; // был ли первый setTarget — с ним shown сразу = target
     this.tp = null;      // true-peak db→доля (только мастер)
     this.ro = new ResizeObserver(() => this.resize());
     this.ro.observe(wrap);
@@ -419,7 +420,12 @@ class MeterCanvas {
     this.g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     this.draw();
   }
-  setTarget(v) { this.target = clamp(v, 0, 1); }
+  setTarget(v) {
+    this.target = clamp(v, 0, 1);
+    // Метр только что создан (перерисовка UI: render()/смена вкладки и т.п.) —
+    // сразу встаём на текущий уровень, а не поднимаемся от 0 «рывком».
+    if (!this.primed) { this.shown = this.target; this.peak = Math.max(this.peak, this.shown); this.primed = true; }
+  }
   setTruePeak(frac) { this.tp = (frac == null || !isFinite(frac)) ? null : clamp(frac, 0, 1); }
   tick() {
     if (!this.wrap.isConnected) { cancelAnimationFrame(this._raf); this.ro.disconnect(); return; }

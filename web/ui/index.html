@@ -1211,8 +1211,9 @@ async function renderSettingsScreen() {
       onSelectShow: (name) => selectShow(name),
       onRemoveShow: (name) => api.showRemove(name),
     },
-    onAdd: guard(async (kind) => {
-      if (kind === 'channels') { askAddChannel(); return; }
+    onAdd: guard(async (kind, stereo = false) => {
+      // CFG: у каналов уже выбраны +MONO / +STEREO — диалог не нужен.
+      if (kind === 'channels') await addEntity('channels', !!stereo);
       else if (kind === 'subgroup') await api.busAdd(`BUS ${session.buses.length + 1}`);
       else if (kind === 'fx') await api.fxAdd(`FX ${session.fx.length + 1}`);
       else if (kind === 'aux') await api.auxAdd(`AUX ${session.auxes.length + 1}`);

@@ -1139,7 +1139,10 @@ void registerMixerRoutes(httplib::Server* svr, Session& session) {
             outs.push_back({ { "id", o }, { "phys", out.physOutput.load(std::memory_order_relaxed) },
                              { "enabled", en } });
         }
+        const int plCh = session.player().channels();
+        const int plRate = session.player().rate();
         json j = { { "numInputs", st.inCh }, { "numOutputs", st.outCh },
+                   { "playerChannels", plCh }, { "playerBase", kPlayerInBase }, { "playerRate", plRate },
                    { "channels", channels }, { "buses", buses },
                    { "auxes", auxes }, { "fx", fx }, { "outs", outs },
                    { "numBusSrc", kMaxBuses }, { "numAuxSrc", kMaxAuxes } };

@@ -93,43 +93,87 @@ export function renderRouting({ data, handlers = {}, tab = 'in', hideBuses = fal
   });
 
   // ---- IN ----
+  // Строки — входы (физические каналы карты 0..nIn-1 и виртуальные входы
+  // плеера 1000..1000+plCh-1); колонки — каналы микшера.
+  // МОНО-канал: один крест в строке In N.
+  // СТЕРЕО-канал «Ch-N (L/R)»: два креста — L в строке N, R в строке N+1
+  // (пара входов; пул — физ. входы или виртуальные входы плеера). Крест L
+  // выбирает пару от текущей строки (или от строки виртуального пула).
   const inPane = el('div', 'patch-pane');
   panes.in = inPane;
   inPane.style.display = tab === 'in' ? 'block' : 'none';
   {
     const bar = el('div', 'patch-bar');
-    bar.append(el('span', 'patch-hint', `${nIn} вх. × ${chans.length} кан.`));
+    const plCh = d.playerChannels || 0;
+    const plBase = d.playerBase || 1000;
+    const totalIn = nIn + (plCh > 0 ? plCh : 0);
+    bar.append(el('span', 'patch-hint', `${nIn} вх.` + (plCh ? ` + плеер ${plCh} кан.` : '') + ` × ${chans.length} кан.`));
+    if (handlers.onAddChannelMono) {
+      const bm = el('button', 'patch-add', '+MONO');
+      bm.addEventListener('click', () => handlers.onAddChannelMono());
+      const bs = el('button', 'patch-add', '+STEREO');
+      bs.addEventListener('click', () => handlers.onAddChannelStereo());
+      bar.append(bm, bs);
+    }
     inPane.appendChild(bar);
     {
-      // Все входы карты видны всегда (строки). Колонки — созданные каналы.
+      // Заголовок: колонки — каналы (стерео подписан «Ch-N (L/R)»).
       const hr = el('tr');
       hr.appendChild(el('th', 'rowlbl', 'IN \\ CH'));
       chans.forEach(c => {
-        const isPlayer = c.input >= 1000;
+        const nm = c.name || ('CH ' + (c.id + 1));
+        const label = c.stereo ? `${nm} (L/R)` : nm;
         const sub = c.input < 0 ? '—'
-                  : isPlayer ? ('Плеер ' + (c.input - 1000 + 1))
+                  : c.input >= plBase ? ('Плеер ' + (c.input - plBase + 1) + (c.stereo ? '+' + (c.input - plBase + 2) : ''))
                   : c.stereo ? ('In ' + (c.input + 1) + '+' + (c.input + 2))
                   : ('In ' + (c.input + 1));
-        hr.appendChild(colHead(c.name || ('CH ' + (c.id + 1)), sub,
+        hr.appendChild(colHead(label, sub,
           () => handlers.onRemoveChannel?.(c.id)));
       });
-      const rows = [];
-      for (let i = 0; i < nIn; ++i) {
+
+      const mkRow = (inIdx, label) => {
         const tr = el('tr');
-        tr.appendChild(el('td', 'rowlbl', 'In ' + (i + 1)));
+        tr.appendChild(el('td', 'rowlbl', label));
         chans.forEach(c => {
           const td = el('td');
-          const onMain = c.input === i;
-          const onPair = !!c.stereo && c.input >= 0 && c.input + 1 === i;
-          const on = onMain || onPair;
-          td.appendChild(xpt(on, `In ${i + 1} → ${c.name || ('CH ' + (c.id + 1))}`,
-            () => handlers.onPatchInput?.(c.id, on ? -1 : i)));
+          if (!c.stereo) {
+            // МОНО: крест на этом входе.
+            const on = c.input === inIdx;
+            td.appendChild(xpt(on, `${label} → ${c.name || ('CH ' + (c.id + 1))}`,
+              () => handlers.onPatchInput?.(c.id, on ? -1 : inIdx)));
+          } else {
+            // СТЕРЕО: L — в этой строке (вход inIdx, пара inIdx+1), R — в следующей.
+            // Пара должна быть в том же пуле: физ. входы (0..nIn-1) или плеер (plBase+0..+plCh-1).
+            const pairOk = inIdx < plBase ? (inIdx + 1 < nIn) : (inIdx + 1 < plBase + plCh);
+            const onL = c.input === inIdx;
+            const onR = c.input === inIdx + 1;
+            const btn = xpt(onL, onL ? `${label} → ${c.name || ('CH ' + (c.id + 1))} L (пара ${inIdx + 1}+${inIdx + 2})`
+                                     : `${label} → ${c.name || ('CH ' + (c.id + 1))} L/R (пара ${inIdx + 1}+${inIdx + 2})`,
+              () => {
+                if (onL) handlers.onPatchInput?.(c.id, -1);
+                else if (pairOk) handlers.onPatchInput?.(c.id, inIdx);
+              });
+            if (!pairOk) { btn.disabled = true; btn.title = 'Нет пары для стерео-входа'; }
+            td.appendChild(btn);
+            if (onR) td.appendChild(el('span', 'xpt-r', 'R'));
+          }
           tr.appendChild(td);
         });
-        rows.push(tr);
+        return tr;
+      };
+
+      const rows = [];
+      for (let i = 0; i < nIn; ++i) rows.push(mkRow(i, 'In ' + (i + 1)));
+      if (plCh > 0) {
+        const sep = el('tr', 'send-grp');
+        sep.appendChild(el('td', 'rowlbl', 'Плеер'));
+        chans.forEach(() => sep.appendChild(el('td', 'send-grp-td')));
+        rows.push(sep);
+        for (let k = 0; k < plCh; ++k) rows.push(mkRow(plBase + k, 'Пл.' + (k + 1)));
       }
       inPane.appendChild(table(hr, rows));
-      if (!chans.length) inPane.appendChild(el('div', 'patch-empty', 'Каналов нет — создайте в «+CHANNEL» вверху, затем поставьте кросс-поинт.'));
+      if (!chans.length) inPane.appendChild(el('div', 'patch-empty', 'Каналов нет — создайте «+MONO» или «+STEREO» вверху, затем поставьте кросс-поинт.'));
+      if (totalIn === 0) inPane.appendChild(el('div', 'patch-empty', 'Устройство не открыто и плеер пуст — входов нет.'));
     }
   }
 

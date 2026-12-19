@@ -1243,3 +1243,11 @@ html.touch .gen-row .nk-val{ font-size: 12px }
 .preset-save-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .preset-name{height:30px;min-width:160px;padding:0 8px;border-radius:6px;
   font:12.5px 'Segoe UI';color:var(--txt);background:#0d0f12;border:1px solid var(--edgeHi)}
+
+/* ROUTING IN: стерео-каналы — канал (L/R), крест L + метка R в соседней строке */
+.xpt-r{display:inline-block;margin-left:2px;font:700 9px ui-monospace,monospace;color:var(--ok,#3ddc84);
+  vertical-align:middle;line-height:1;letter-spacing:.02em}
+.xpt:disabled{opacity:.3;cursor:default}
+/* CFG: у каналов две кнопки добавления (+MONO / +STEREO) */
+.set-cfg-addrow{display:flex;gap:6px}
+.set-cfg-addrow .set-cfg-add{flex:1 1 50%;min-width:0;padding:0 6px}

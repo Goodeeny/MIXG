@@ -36,8 +36,19 @@ function renderCfg(ctx) {
   ];
   for (const c of cols) {
     const col = el('div', 'set-cfg-col');
-    const btn = el('button', 'subtop-add set-cfg-add', c.add);
-    btn.addEventListener('click', () => ctx.onAdd(c.kind));
+    // У каналов две кнопки: +MONO / +STEREO (стерео = два линкованных входа).
+    const addRow = el('div', 'set-cfg-addrow');
+    if (c.kind === 'channels') {
+      const bm = el('button', 'subtop-add set-cfg-add', '+MONO');
+      bm.addEventListener('click', () => ctx.onAdd(c.kind, false));
+      const bs = el('button', 'subtop-add set-cfg-add', '+STEREO');
+      bs.addEventListener('click', () => ctx.onAdd(c.kind, true));
+      addRow.append(bm, bs);
+    } else {
+      const btn = el('button', 'subtop-add set-cfg-add', c.add);
+      btn.addEventListener('click', () => ctx.onAdd(c.kind));
+      addRow.append(btn);
+    }
     const list = el('div', 'set-cfg-list');
     if (!c.items.length) list.appendChild(el('div', 'set-cfg-empty', 'пусто'));
     else for (const it of c.items) {
@@ -50,7 +61,7 @@ function renderCfg(ctx) {
       row.append(del);
       list.appendChild(row);
     }
-    col.append(btn, list);
+    col.append(addRow, list);
     root.appendChild(col);
   }
   return root;

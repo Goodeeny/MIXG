@@ -570,12 +570,6 @@ async function refreshState(renderAfter = true) {
     session.outs = (st.outs || []).map((o, i) => ({ id: o.id ?? i, phys: o.phys ?? i }));
     session.ready = true;
     renderTopMeters();
-    // Панель мьют-групп открыта в side-rail — обновить её состояние
-    // (статусы могут смениться с другого клиента/после mute участника).
-    if (mgPanelOpen && document.getElementById('sideRail')) {
-      const p = document.querySelector('.side-groups');
-      if (p) { const np = buildMuteGroupPanel(); p.replaceWith(np); }
-    }
     if (renderAfter) render();
   } catch (e) {
     session.ready = false;
@@ -1138,6 +1132,8 @@ function ctxFor(kind, item) {
     item, kind, liveCtx,
     onParam: sendParam,
     meterOf,
+    // MUTEGROUP: группа заглушена (toggle в панели/экране).
+    onIsGroupMuted: (g) => !!(session.muteGroups && session.muteGroups[g]),
   });
 }
 
@@ -1752,11 +1748,26 @@ function buildMuteGroupPanel() {
     b.textContent = String(g + 1);
     b.title = `Мьют-группа ${g + 1}: нажать — заглушить, отпустить — размьютить`;
     const apply = (muted) => {
+      // Оптимистично: локальный снимок сразу (refreshState(false) позже
+      // подтвердит), и перерисовка стрипов — MUTE участников группы.
+      if (!session.muteGroups) session.muteGroups = [];
+      session.muteGroups[g] = !!muted;
       api.param('master', 0, 'muteGroup' + g, muted ? 1 : 0)
         .then(() => refreshState(false))
         .then(() => {
           const cur = document.querySelector(`.side-groups .side-grp[data-g="${g}"]`);
           if (cur) cur.classList.toggle('muted', muted);
+          // Стрипы/чипы: кнопка MUTE и общая подсветка участников группы.
+          document.querySelectorAll('.strip').forEach(el => {
+            const z = el.dataset.zone, id = Number(el.dataset.stripId);
+            const item = z === 'channels' ? session.strips.find(x => x.id === id)
+                       : z === 'subgroup' ? session.buses.find(x => x.id === id) : null;
+            if (!item) return;
+            const inGroup = item.muteGroup === g;
+            if (inGroup) el.classList.toggle('group-muted', !!muted);
+            const mb = el.querySelector('.mute-btn');
+            if (mb && inGroup) mb.classList.toggle('on', !!muted || item.mute);
+          });
         })
         .catch(e => toast(e.message, true));
     };
@@ -1815,9 +1826,11 @@ function renderMuteGroup() {
     onSelectGroup: (g) => { mgActive = g; renderMuteGroup(); },
     onToggle: (g, on) => {
       // fast-path: target=master param=muteGroupN
+      if (!session.muteGroups) session.muteGroups = [];
+      session.muteGroups[g] = !!on;
       api.param('master', 0, 'muteGroup' + g, on ? 1 : 0)
         .then(() => refreshState(false))
-        .then(() => renderMuteGroup())
+        .then(() => { renderMuteGroup(); })
         .catch(e => toast(e.message, true));
     },
     onAssign: (kind, id, g) => {

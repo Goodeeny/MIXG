@@ -68,6 +68,10 @@ void applyModelParams(const EngineModel& m, Plan& p) noexcept {
                       std::memory_order_relaxed);
         dst.mute.store(src.mute.load(std::memory_order_relaxed) ? 1 : 0,
                        std::memory_order_relaxed);
+        // Мьют-группа — fast-path: назначение в группу не пересобирает план,
+        // а stripTargets читает именно УЗЕЛ ПЛАНА (muteGroup).
+        dst.muteGroup.store(src.muteGroup.load(std::memory_order_relaxed),
+                            std::memory_order_relaxed);
         dst.mainOn.store(src.mainSend.load(std::memory_order_relaxed) ? 1 : 0,
                          std::memory_order_relaxed);
         // Уровни посылов: только если маршрут уже есть в плане.
@@ -90,6 +94,8 @@ void applyModelParams(const EngineModel& m, Plan& p) noexcept {
                       std::memory_order_relaxed);
         dst.mute.store(src.mute.load(std::memory_order_relaxed) ? 1 : 0,
                        std::memory_order_relaxed);
+        dst.muteGroup.store(src.muteGroup.load(std::memory_order_relaxed),
+                            std::memory_order_relaxed);
         // Посылы шины в AUX — fast-path (только если ветка есть в плане).
         for (int k = 0; k < dst.sendCount; ++k) {
             const int sb = dst.sendBus[k];
@@ -141,6 +147,14 @@ void applyModelParams(const EngineModel& m, Plan& p) noexcept {
                                  std::memory_order_relaxed);
     p.master.emergencyMute.store(m.master.emergencyMute.load(std::memory_order_relaxed) ? 1 : 0,
                                  std::memory_order_relaxed);
+    // MUTEGROUP: итоговая маска (mute участников | явные toggle).
+    // applyModelParams идёт на каждом тике control-loop: без этой записи
+    // маска в живом плане могла остаться прежней (mute/muteGroup или
+    // muteGroupN до/после пересборки).
+    p.master.muteGroupMask.store(
+        m.muteGroupMask.load(std::memory_order_relaxed) |
+        m.muteGroupToggle.load(std::memory_order_relaxed),
+        std::memory_order_relaxed);
 
     // Моно-мастер (Main M/C): mode/gain/mute.
     p.monoMaster.mode.store(m.monoMaster.mode.load(std::memory_order_relaxed),

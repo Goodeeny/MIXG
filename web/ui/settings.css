@@ -255,3 +255,7 @@ html.touch .grp-chk{width:32px;height:32px;font-size:18px}
 .side-rail .side-groups .side-btn { width:auto; min-width:0; height:calc(var(--u)*2.4); padding:0; flex:0 0 auto; }
 .side-rail .side-groups .side-btn.muted { color:#2a0505; background:linear-gradient(180deg,#ff6b6b,#c62828); border-color:#ff9a9a; }
 html.touch .side-rail .side-groups .side-btn { min-height:44px; font-size:15px; }
+
+/* MUTEGROUP: участник заглушённой группы — визуально как MUTE */
+.strip.group-muted { box-shadow: inset 0 0 0 1px rgba(255,107,107,.35); }
+.strip.group-muted .mute-btn { background:var(--view-btn-mute-on-bg, linear-gradient(180deg,#ff6b6b,#e33b3b 60%,#b52a2a)); color:#fff; }

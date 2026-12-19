@@ -578,8 +578,14 @@ void registerMixerRoutes(httplib::Server* svr, Session& session) {
                 }
                 if (j.contains("main"))
                     s.mainSend.store(j.value("main", true) ? 1 : 0, std::memory_order_relaxed);
-                if (j.contains("mute_group"))
-                    s.muteGroup.store(j.value("mute_group", -1), std::memory_order_relaxed);
+                if (j.contains("mute_group")) {
+                    const int g = j.value("mute_group", -1);
+                    s.muteGroup.store(g, std::memory_order_relaxed);
+                    // Назначение в группу — fast-path: пишем и в живой план,
+                    // stripTargets читает именно УЗЕЛ ПЛАНА (muteGroup).
+                    if (Plan* p = session.planForWrite(); p && ch < p->strips.size())
+                        p->strips[ch].muteGroup.store(g, std::memory_order_relaxed);
+                }
                 if (j.contains("phase")) {
                     const bool ph = j.value("phase", false);
                     s.phase.store(ph ? 1 : 0, std::memory_order_relaxed);
@@ -649,9 +655,12 @@ void registerMixerRoutes(httplib::Server* svr, Session& session) {
                     m.buses[static_cast<size_t>(ch)].outTarget.store(t < 0 ? 0 : t + 1);
                     structural = true;
                 }
-                if (kind == "bus" && j.contains("mute_group"))
-                    m.buses[static_cast<size_t>(ch)].muteGroup.store(
-                        j.value("mute_group", -1), std::memory_order_relaxed);
+                if (kind == "bus" && j.contains("mute_group")) {
+                    const int g = j.value("mute_group", -1);
+                    m.buses[static_cast<size_t>(ch)].muteGroup.store(g, std::memory_order_relaxed);
+                    if (Plan* p = session.planForWrite(); p && ch < static_cast<int>(p->buses.size()))
+                        p->buses[ch].muteGroup.store(g, std::memory_order_relaxed);
+                }
             } else { res.status = 400; return; }
 
             m.bumpRevision();

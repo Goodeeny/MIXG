@@ -110,7 +110,7 @@ export function entityKindOfZone(zone) {
 
    onParam(item, kind, param, value) — запись параметра в движок (sendParam).
    onToggle(item, kind, param, on)  — тоже; отсутствует → сами зовём onParam. */
-export function makeMixCtx({ item, kind, liveCtx, onParam, onToggle, meterOf }) {
+export function makeMixCtx({ item, kind, liveCtx, onParam, onToggle, meterOf, onIsGroupMuted }) {
   const zone = kind;                          // z.kind: channels|subgroup|…
   const ekind = entityKindOfZone(kind);       // strip|bus|aux|fx|master
   const key = `${zone}:${item.id}`;
@@ -136,6 +136,11 @@ export function makeMixCtx({ item, kind, liveCtx, onParam, onToggle, meterOf }) 
         if (p === 'emergency' || p === 'mute') return !!c.item.emergency;
         if (p === 'limiter') return (c.item.limiter ?? 0) > 0;
         return false;
+      }
+      // MUTEGROUP: участник заглушённой группы выглядит и жмётся как MUTE
+      // (реально глушит движок по маске группы: master.muteGroupMask).
+      if (p === 'mute' && c.item.muteGroup >= 0 && onIsGroupMuted) {
+        if (onIsGroupMuted(c.item.muteGroup)) return true;
       }
       return !!c.item[p];
     },

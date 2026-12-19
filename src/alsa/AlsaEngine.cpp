@@ -361,14 +361,18 @@ bool AlsaEngine::openStream(snd_pcm_t*& pcm, const std::string& name, unsigned r
 // (XRUN / SUSPENDED / SETUP), recoverDevice вызывается сразу — без
 // дополнительного «сна» на секунду.
 static snd_pcm_sframes_t waitAndCheck(snd_pcm_t* pcm) {
+    static thread_local int waitedMs = 0;
     for (;;) {
-        const int rc = snd_pcm_wait(pcm, -1);
+        const int rc = snd_pcm_wait(pcm, 250);
         if (rc < 0) return static_cast<snd_pcm_sframes_t>(rc);
         const snd_pcm_state_t s = snd_pcm_state(pcm);
+        if (s == SND_PCM_STATE_DISCONNECTED) return -ENODEV;
         if (s == SND_PCM_STATE_XRUN || s == SND_PCM_STATE_SUSPENDED ||
-            s == SND_PCM_STATE_SETUP || s == SND_PCM_STATE_DISCONNECTED)
-            return s == SND_PCM_STATE_DISCONNECTED ? -ENODEV : -EPIPE;
-        return rc;   // готово (или 0 — сигнал прерывания)
+            s == SND_PCM_STATE_SETUP)
+            return -EPIPE;
+        if (rc > 0) { waitedMs = 0; return rc; }
+        waitedMs += 250;
+        if (waitedMs >= 1500) { waitedMs = 0; return -ENODEV; }
     }
 }
 
@@ -390,16 +394,29 @@ snd_pcm_sframes_t AlsaEngine::waitAndCheckI(snd_pcm_t* pcm) {
     // Единая точка ожидания цикла (модель №2): ждём событие на ВЫХОДЕ
     // (драйвер такта). Вход читается тем же периодом — у XR18 in/out
     // идут от одного USB-клока (drift=0, подтверждено bench'ем).
-    // Раньше read и write ждали КАЖДЫЙ — два ожидания подряд давали
-    // max_wake ~16 мс и xrun. Теперь - одно.
+    //
+    // ВАЖНО: ждём с КОНЕЧНЫМ таймаутом (250 мс), а не −1. На отключённом
+    // USB-устройстве драйвер может вообще не разбудить snd_pcm_wait (события
+    // не приходят), и RT-поток залипал навсегда — «движок повис», а stop()
+    // (ждёт running_=false) и HTTP /api/engine/stop висели вместе с ним.
+    // При таймауте проверяем состояние: DISCONNECTED → -ENODEV (уходим в
+    // LOST → tryReopen), XRUN/SUSPENDED/SETUP → -EPIPE (recover). Если же
+    // стрим по-прежнему RUNNING и событий нет слишком долго (1.5 с) —
+    // считаем устройство пропавшим.
+    static thread_local int waitedMs = 0;
     for (;;) {
-        const int rc = snd_pcm_wait(pcm, -1);
+        const int rc = snd_pcm_wait(pcm, 250);
         if (rc < 0) return static_cast<snd_pcm_sframes_t>(rc);
         const snd_pcm_state_t s = snd_pcm_state(pcm);
+        if (s == SND_PCM_STATE_DISCONNECTED) return -ENODEV;
         if (s == SND_PCM_STATE_XRUN || s == SND_PCM_STATE_SUSPENDED ||
-            s == SND_PCM_STATE_SETUP || s == SND_PCM_STATE_DISCONNECTED)
-            return s == SND_PCM_STATE_DISCONNECTED ? -ENODEV : -EPIPE;
-        return rc;
+            s == SND_PCM_STATE_SETUP)
+            return -EPIPE;
+        if (rc > 0) { waitedMs = 0; return rc; }
+        // rc == 0: таймаут без события. Продолжаем ждать, пока не истечёт
+        // «терпение» (1.5 с) — тогда устройство считаем потерянным.
+        waitedMs += 250;
+        if (waitedMs >= 1500) { waitedMs = 0; return -ENODEV; }
     }
 }
 
@@ -530,8 +547,10 @@ void AlsaEngine::allocateBuffers() {
 }
 
 void AlsaEngine::closePcm() {
-    if (capt_) { snd_pcm_close(capt_); capt_ = nullptr; }
-    if (play_) { snd_pcm_close(play_); play_ = nullptr; }
+    // drop перед close: на отключённом USB-устройстве снимает активный
+    // стрим-хэндл и ускоряет закрытие (иначе close может ждать драйвер).
+    if (capt_) { snd_pcm_drop(capt_); snd_pcm_close(capt_); capt_ = nullptr; }
+    if (play_) { snd_pcm_drop(play_); snd_pcm_close(play_); play_ = nullptr; }
     inPeriod_ = 0;
 }
 
@@ -571,9 +590,11 @@ void AlsaEngine::start() {
 void AlsaEngine::stop() {
     if (!running_.load()) return;
     quit_.store(true);
-    while (running_.load(std::memory_order_acquire)) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(1));
-    }
+    // Ждём выход RT-потока не дольше 2.5 с (он может лечь на 250-мс wait +
+    // close мёртвого USB-хэндла). Дольше — не блокируем HTTP-поток навсегда:
+    // хэндлы уже закрыл/закроет tryReopen/closePcm; поток завершится сам.
+    for (int i = 0; i < 250 && running_.load(std::memory_order_acquire); ++i)
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
 }
 
 int AlsaEngine::recoverDevice(int err) {
@@ -590,6 +611,12 @@ int AlsaEngine::recoverDevice(int err) {
     //   3) capture надо стартовать явно (PREPARED сам не просыпается).
     const bool known = (err == -EPIPE || err == -ESTRPIPE || err == -EBADFD);
     if (!known) return 1;      // не наша ошибка — сигнал «не смогли»
+
+    // Устройство выдернуто (USB): drop/prepare/start на DISCONNECTED-хэндле
+    // в ALSA могут блокироваться — сразу отдаём «потеряно», без них.
+    if ((play_ && snd_pcm_state(play_) == SND_PCM_STATE_DISCONNECTED) ||
+        (capt_ && snd_pcm_state(capt_) == SND_PCM_STATE_DISCONNECTED))
+        return -1;
 
     // Шаг 1: drop обоих — освобождает активный стрим-хэндл от блокировки.
     if (play_) { snd_pcm_drop(play_); }
@@ -703,6 +730,18 @@ void AlsaEngine::threadMain() {
         }
 
         // --- WORK: обычный цикл ---
+        // stopEngine/closePcm мог закрыть хэндлы (stop() ограничен 2.5 с, а
+        // поток мог ещё не выйти) — без guard'а читали бы nullptr/висящий pcm.
+        if (!play_ && !capt_) {
+            // Хэндлов нет: close()/stop() закрыли их (или reopen не удался) —
+            // не крутимся в busy-loop до quit_. LOST-состояние вернёт хэндлы.
+            if (deviceLost_.load(std::memory_order_relaxed)) {
+                const auto now = clk::now();
+                if (now - lastReopen >= std::chrono::seconds(1)) { lastReopen = now; tryReopen(); }
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            continue;
+        }
         bool lostNow = false;
         // Точка пробуждения — до единого wait. Нужна для честного замера
         // полного блокирующего времени (wake→write), а не только DSP.

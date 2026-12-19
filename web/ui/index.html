@@ -362,6 +362,7 @@ let session = { strips: [], buses: [], auxes: [], fx: [], outs: [], master: {}, 
 let meters = { strips: [], buses: [], master: { db: -60 } };
 // Последний ответ /api/status — для окна настроек (AUDIO).
 let lastStatus = null;
+let _devLostToast = false;   // уже показали «устройство отключено» (не спамим)
 
 const ACCENT_CYCLE = M.ACCENTS;
 const colorFor = (i) => ACCENT_CYCLE[i % ACCENT_CYCLE.length];
@@ -3001,11 +3002,16 @@ async function pollStatus() {
       period: s.period || lastCfg.period
     };
     if (!s.running) {
-      setStat('остановлен', 'warn');
-      if (tmDsp) tmDsp.textContent = '—';
+      // Устройство потеряно (USB выдернули) — движок сам переподключается
+      // раз в секунду; сообщаем прямо в шапке, чтобы это не выглядело как «повис».
+      setStat(s.device_lost ? 'нет устройства — переподключение…' : 'остановлен', 'warn');
+      if (tmDsp) tmDsp.textContent = s.device_lost ? '—' : '—';
       if (tmXrun) tmXrun.textContent = '—';
       running = false;
+      if (s.device_lost && !_devLostToast) { _devLostToast = true; toast('Аудиоустройство отключено — жду переподключения…', true); }
+      if (!s.device_lost) _devLostToast = false;
     } else {
+      if (_devLostToast) { _devLostToast = false; toast('Аудиоустройство снова доступно'); }
       if (tmDsp) { tmDsp.textContent = `${s.dsp_load_pct.toFixed(1)}%`;
         tmDsp.classList.toggle('warn', s.dsp_load_pct > 70);
         tmDsp.classList.toggle('bad', s.dsp_load_pct > 90); }

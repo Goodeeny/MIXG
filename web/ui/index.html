@@ -1717,6 +1717,11 @@ function renderSideRail() {
   // TAP перенесён в chip-rail (справа от MASTER-чипа).
 }
 
+/* Глобальный штамп последнего pointer/touch-жеста на кнопках боковой панели:
+   служит подавлением «догоняющего» браузерного click (он может прийти уже на
+   НОВОЙ кнопке после render()). */
+let _sideBtnGestureTs = 0;
+
 /* Кнопка боковой панели с разными действиями по короткому и долгому нажатию.
    Долгое — удержание ≥ 450 мс (мышь/палец, через pointerdown/up); после
    долгого короткий клик не срабатывает. */
@@ -1727,7 +1732,6 @@ function mkSideBtnWithLong(label, cls, onClick, onLong, title) {
   if (title) b.title = title;
   let timer = 0, longFired = false, px = 0, py = 0;
   let downId = -1;        // pulse-id начатого нажатия (−1 — нет)
-  let gestureHandled = false;   // жест обработан pointer-событиями (touch/mouse)
   let lastTouchTs = 0;
   const cancel = () => { if (timer) { clearTimeout(timer); timer = 0; } };
   // Единый старт жеста (pointerdown; fallback — touchstart для старых WebView).
@@ -1746,7 +1750,10 @@ function mkSideBtnWithLong(label, cls, onClick, onLong, title) {
     downId = -1;
     const wasLong = longFired;
     cancel(); longFired = false;
-    gestureHandled = true;
+    // ГЛОБАЛЬНЫЙ штамп: onClick часто перерисовывает кнопки (render),
+    // и браузерный click может прийти на НОВЫЙ элемент (с нулевым
+    // локальным флагом) → двойной toggle (панель открывалась и «моргала»).
+    _sideBtnGestureTs = performance.now();
     if (!wasLong) onClick && onClick();
   };
   const abort = (id) => { if (downId === id) downId = -1; cancel(); longFired = false; };
@@ -1760,17 +1767,23 @@ function mkSideBtnWithLong(label, cls, onClick, onLong, title) {
   b.addEventListener('pointerup', (e) => end(e.pointerId));
   b.addEventListener('pointercancel', (e) => abort(e.pointerId));
   b.addEventListener('pointerleave', () => { if (timer) cancel(); });
-  // Fallback для сред без Pointer Events: touchstart/touchend + click.
+  // Fallback для сред БЕЗ Pointer Events: touchstart/touchend.
+  // В браузере с Pointer Events touchstart приходит ПОСЛЕ pointerdown —
+  // его нельзя обрабатывать, иначе он перезапишет downId (identifier вместо
+  // pointerId) и pointerup его уже не найдёт (короткий тап не работал!).
+  const hasPointer = typeof window !== 'undefined' && 'PointerEvent' in window;
   b.addEventListener('touchstart', (e) => {
-    if (e.__pointerSeen) return;
+    if (hasPointer) return;   // pointer-путь уже обрабатывает жест
     const t = e.changedTouches && e.changedTouches[0];
     if (t) start(t.identifier, t.clientX, t.clientY, 'touch');
   }, { passive: true });
   b.addEventListener('touchend', (e) => {
+    if (hasPointer) return;
     const t = e.changedTouches && e.changedTouches[0];
     if (t) end(t.identifier);
   }, { passive: true });
   b.addEventListener('touchcancel', (e) => {
+    if (hasPointer) return;
     const t = e.changedTouches && e.changedTouches[0];
     if (t) abort(t.identifier);
   }, { passive: true });
@@ -1779,7 +1792,8 @@ function mkSideBtnWithLong(label, cls, onClick, onLong, title) {
   // click пальца повторно вызывал onClick (панель открывалась и «мигала»).
   // Программный/клавиатурный click (без pointer/touch) — действуем.
   b.addEventListener('click', () => {
-    if (gestureHandled) { gestureHandled = false; return; }
+    // click после pointer/touch-жеста (в т.ч. на перерисованной кнопке) — не наш.
+    if (performance.now() - _sideBtnGestureTs < 1200) return;
     if (performance.now() - lastTouchTs < 1200) return;   // синтетика после touch
     onClick && onClick();
   });

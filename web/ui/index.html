@@ -2,6 +2,7 @@
 <html lang="ru"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>MIX.G — микшер</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23111318'/%3E%3Cpath d='M6 22V10l5 7 5-7v12' stroke='%2334d399' stroke-width='2.4' fill='none'/%3E%3Cpath d='M22 22V10' stroke='%2338bdf8' stroke-width='2.4'/%3E%3Ccircle cx='24.5' cy='16' r='2.2' fill='%23fbbf24'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="reference.css">
 <link rel="stylesheet" href="plugin-picker.css">
 <link rel="stylesheet" href="start-dialog.css">
@@ -2368,11 +2369,21 @@ async function pickPlugin(slotIndex, item, replace = false) {
       const kind = kindOf(item);
       // Слоты — фиксированные позиции: добавляем ровно в slotIndex.
       // При замене сначала очищаем этот слот (на месте), потом ставим новый.
-      if (replace) await api.slotRemove(slotCh(item), slotIndex, kind);
-      if (sel.kind === 'native') {
-        await api.slotAdd(slotCh(item), sel.type, kind, slotIndex);
-      } else {
-        await api.slotAddPlugin(slotCh(item), sel.path, sel.id, kind, slotIndex);
+      try {
+        if (replace) await api.slotRemove(slotCh(item), slotIndex, kind);
+        if (sel.kind === 'native') {
+          await api.slotAdd(slotCh(item), sel.type, kind, slotIndex);
+        } else {
+          await api.slotAddPlugin(slotCh(item), sel.path, sel.id, kind, slotIndex);
+        }
+      } catch (e) {
+        // 400 «сущность не найдена» = модель движка разошлась с UI (например,
+        // движок перезапущен, а страница осталась со старым списком каналов).
+        // Подтягиваем актуальное состояние — и пробуем ещё раз.
+        if (String(e.message || '').includes('не найдена')) {
+          await refreshState(false);
+        }
+        throw e;
       }
       toast(`${sel.name} → слот ${slotIndex + 1}`);
       await refreshState();

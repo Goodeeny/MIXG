@@ -181,14 +181,18 @@ void registerPluginRoutes(httplib::Server* svr, Session& session) {
             const std::string id   = j["plugin"].value("id", "");
 
             auto ref = session.slotRef(kind, ch);
-            if (ref.slots && (path.empty() || id.empty())) {
-                res.status = 400;
-                res.set_content(R"({"ok":false,"error":"path and id required"})", "application/json");
-                return;
-            }
             if (!ref.slots) {
                 res.status = 400;
-                res.set_content(R"({"ok":false,"error":"unknown entity"})", "application/json");
+                res.set_content(json{{ "ok", false },
+                    { "error", "add_plugin: сущность не найдена (kind=" + kind +
+                                 ", ch=" + std::to_string(ch) +
+                                 "). Обновите состояние UI." }}.dump(), "application/json");
+                return;
+            }
+            if (ref.slots && (path.empty() || id.empty())) {
+                res.status = 400;
+                res.set_content(json{{ "ok", false },
+                    { "error", "add_plugin: нужны path и id CLAP-плагина" }}.dump(), "application/json");
                 return;
             }
             const int n = ref.count->load();
@@ -206,7 +210,13 @@ void registerPluginRoutes(httplib::Server* svr, Session& session) {
                     pos = i; break;
                 }
             }
-            if (pos < 0 || pos >= kMaxSlots) { res.status = 400; return; }
+            if (pos < 0 || pos >= kMaxSlots) {
+                res.status = 400;
+                res.set_content(json{{ "ok", false },
+                    { "error", "add_plugin: неверный слот " + std::to_string(pos) }}.dump(),
+                    "application/json");
+                return;
+            }
 
             // Плагин проверяем ДО модели: битый .clap не должен попадать в слот.
             std::string probeErr;

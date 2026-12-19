@@ -335,9 +335,14 @@ void registerMixerRoutes(httplib::Server* svr, Session& session) {
             const int ch = j.value("ch", -1);
             const std::string kind = j.value("kind", "strip");
             const std::string type = j.value("type", "");
-            if (ch < 0 || type.empty()) { res.status = 400; return; }
+            if (ch < 0 || type.empty()) {
+                res.status = 400;
+                res.set_content(json{{ "ok", false },
+                    { "error", "slot/add: ch и type обязательны" }}.dump(), "application/json");
+                return;
+            }
             if (!hasKernel(type.c_str())) {
-                json e = { { "ok", false }, { "error", "unknown kernel type" } };
+                json e = { { "ok", false }, { "error", "unknown kernel type " + type } };
                 res.status = 400;
                 res.set_content(e.dump(), "application/json");
                 return;
@@ -345,10 +350,23 @@ void registerMixerRoutes(httplib::Server* svr, Session& session) {
 
             // Все сущности имеют одинаковый набор слотов — выбираем по kind.
             auto ref = session.slotRef(kind, ch);
-            if (!ref.slots) { res.status = 400; return; }
+            if (!ref.slots) {
+                res.status = 400;
+                res.set_content(json{{ "ok", false },
+                    { "error", "slot/add: сущность не найдена (kind=" + kind +
+                                 ", ch=" + std::to_string(ch) +
+                                 "). Обновите состояние UI." }}.dump(), "application/json");
+                return;
+            }
 
             const int n = ref.count->load();
-            if (n >= kMaxSlots) { res.status = 400; res.set_content(R"({"error":"max slots"})", "application/json"); return; }
+            if (n >= kMaxSlots && !j.contains("slot")) {
+                res.status = 400;
+                res.set_content(json{{ "ok", false },
+                    { "error", "max slots (" + std::to_string(kMaxSlots) + ")" }}.dump(),
+                    "application/json");
+                return;
+            }
             // Позиция: явный "slot" (пользователь добавляет в конкретное место)
             // или первый свободный слот.
             auto& slots = *ref.slots;
@@ -359,7 +377,13 @@ void registerMixerRoutes(httplib::Server* svr, Session& session) {
                     pos = i; break;
                 }
             }
-            if (pos < 0 || pos >= kMaxSlots) { res.status = 400; return; }
+            if (pos < 0 || pos >= kMaxSlots) {
+                res.status = 400;
+                res.set_content(json{{ "ok", false },
+                    { "error", "slot/add: неверный слот " + std::to_string(pos) }}.dump(),
+                    "application/json");
+                return;
+            }
             SlotModel& slot = slots[pos];
             slot.type = type;
             slot.pluginId.clear();

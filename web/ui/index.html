@@ -311,7 +311,8 @@ let routingVisible = false;
 let settingsVisible = false;
 let settingsTab = 'cfg';   // cfg | routing | audio | scene | theme
 // --- сервисные экраны боковой панели (MUTEGROUP / VIEWGROUP) ---
-let mgVisible = false;    // MUTEGROUP: какие мьют-группы заглушены (toggle)
+let mgVisible = false;    // MUTEGROUP: экран групп (по долгому тапу/клику)
+let mgPanelOpen = false;  // MUTEGROUP: панель кнопок групп в side-rail (по короткому клику)
 let vgVisible = false;    // VIEWGROUP: какие сущности и в каком порядке видны
 let vgState = { groups: {} };   // {groups:{channels?:number[],subgroup?:number[],aux?:number[],fx?:number[]}}
 let mgActive = 0;          // выбранная мьют-группа (0..7)
@@ -415,7 +416,7 @@ const goView = (v) => {
   viewFilter = v;
   _sendPrevView = null;   // явный выбор вида сбрасывает «память» SEND
   settingsVisible = false;   // SETTINGS — как обычный вид: выбор вида его закрывает
-  mgVisible = false; vgVisible = false;   // сервисные экраны тоже закрываются
+  mgVisible = false; mgPanelOpen = false; vgVisible = false;   // сервисные экраны тоже закрываются
   routingVisible = false;
   currentMode = 'mix';          // все виды — это MIX-экран с фильтром зон
   editor.screen = editorScreenFor('mix');
@@ -456,7 +457,7 @@ function renderSubtop() {
 
 function toggleSettings(on) {
   settingsVisible = (on === undefined) ? !settingsVisible : on;
-  if (settingsVisible) { routingVisible = false; mgVisible = false; vgVisible = false; }
+  if (settingsVisible) { routingVisible = false; mgVisible = false; mgPanelOpen = false; vgVisible = false; }
   render();
   if (settingsVisible) renderSettingsScreen();
 }
@@ -569,6 +570,12 @@ async function refreshState(renderAfter = true) {
     session.outs = (st.outs || []).map((o, i) => ({ id: o.id ?? i, phys: o.phys ?? i }));
     session.ready = true;
     renderTopMeters();
+    // Панель мьют-групп открыта в side-rail — обновить её состояние
+    // (статусы могут смениться с другого клиента/после mute участника).
+    if (mgPanelOpen && document.getElementById('sideRail')) {
+      const p = document.querySelector('.side-groups');
+      if (p) { const np = buildMuteGroupPanel(); p.replaceWith(np); }
+    }
     if (renderAfter) render();
   } catch (e) {
     session.ready = false;
@@ -826,9 +833,16 @@ function render() {
 
   // Сервисные экраны боковой панели (MUTEGROUP / VIEWGROUP) — поверх MIX;
   // как SETTINGS: не закрывают мастер-колонку и чипы.
-  if (mgVisible || vgVisible) {
-    if (mgVisible) renderMuteGroup();
-    else renderViewGroup();
+  if (mgVisible) {
+    renderMuteGroup();
+    renderMasterRail(screenFor('mix'));
+    renderChipRail();
+    // боковая панель: слева от кнопок MUTEGROUP — столбец кнопок групп 1..8
+    renderSideRail();
+    return;
+  }
+  if (vgVisible) {
+    renderViewGroup();
     renderMasterRail(screenFor('mix'));
     renderChipRail();
     renderSideRail();
@@ -1651,7 +1665,7 @@ function renderSideRail() {
   const sendView = (mode) => () => {
     lastMode = currentMode;
     settingsVisible = false;   // SEND — тоже вид: закрывает SETTINGS
-    mgVisible = false; vgVisible = false;   // SEND закрывает сервисные экраны
+    mgVisible = false; mgPanelOpen = false; vgVisible = false;   // SEND закрывает сервисные экраны
     if (currentMode === mode) {
       currentMode = 'mix';
       viewFilter = _sendPrevView || 'mix';
@@ -1665,20 +1679,92 @@ function renderSideRail() {
   };
   rail.appendChild(mkBtn('SENDFX', currentMode === 'fx' ? 'on' : '', sendView('fx')));
   rail.appendChild(mkBtn('SENDAUX', currentMode === 'aux' ? 'on' : '', sendView('aux')));
-  // MUTEGROUP — экран 8 мьют-групп (toggle глушит всех участников группы).
-  rail.appendChild(mkBtn('MUTEGROUP', mgVisible ? 'on' : '', () => {
-    vgVisible = false; settingsVisible = false; mgVisible = !mgVisible;
+  // MUTEGROUP: короткий клик — панель кнопок мьют-групп ниже; долгий тап/
+  // клик — экран настройки групп (назначение участников).
+  if (mgPanelOpen) rail.appendChild(buildMuteGroupPanel());
+  rail.appendChild(mkSideBtnWithLong('MUTEGROUP', (mgVisible || mgPanelOpen) ? 'on' : '', () => {
+    vgVisible = false; settingsVisible = false; mgPanelOpen = !mgPanelOpen;
+    render();
+  }, () => {
+    vgVisible = false; settingsVisible = false; mgVisible = !mgVisible; mgPanelOpen = false;
     if (mgVisible) renderMuteGroup(); else render();
-  }));
-  // VIEWGROUP — выбор и порядок сущностей для MIX/EDIT.
+  }, 'Короткий клик — группы в панели; долгий — настройка'));
+  // VIEWGROUP — выбор и порядок сущностей для MIX/EDIT (пока только экран).
   rail.appendChild(mkBtn('VIEWGROUP', vgVisible ? 'on' : '', () => {
-    mgVisible = false; settingsVisible = false; vgVisible = !vgVisible;
+    mgVisible = false; mgPanelOpen = false; settingsVisible = false; vgVisible = !vgVisible;
     if (vgVisible) renderViewGroup(); else render();
   }));
   const spacer = document.createElement('div');
   spacer.className = 'side-spacer';
   rail.appendChild(spacer);
   // TAP перенесён в chip-rail (справа от MASTER-чипа).
+}
+
+/* Кнопка боковой панели с разными действиями по короткому и долгому нажатию.
+   Долгое — удержание ≥ 450 мс (мышь/палец, через pointerdown/up); после
+   долгого короткий клик не срабатывает. */
+function mkSideBtnWithLong(label, cls, onClick, onLong, title) {
+  const b = document.createElement('button');
+  b.className = 'side-btn' + (cls ? ' ' + cls : '');
+  b.textContent = label;
+  if (title) b.title = title;
+  let timer = 0, longFired = false, px = 0, py = 0, sawPointer = false;
+  const cancel = () => { if (timer) { clearTimeout(timer); timer = 0; } };
+  b.addEventListener('pointerdown', (e) => {
+    sawPointer = true;
+    if (e.button !== 0) return;
+    px = e.clientX; py = e.clientY; longFired = false;
+    cancel();
+    timer = setTimeout(() => { timer = 0; longFired = true; onLong && onLong(); }, 450);
+  });
+  b.addEventListener('pointermove', (e) => {
+    if (timer && (Math.abs(e.clientX - px) > 12 || Math.abs(e.clientY - py) > 12)) cancel();
+  });
+  const up = () => {
+    const wasLong = longFired;
+    cancel(); longFired = false;
+    if (!wasLong) onClick && onClick();
+  };
+  b.addEventListener('pointerup', up);
+  b.addEventListener('pointercancel', () => { cancel(); longFired = false; });
+  b.addEventListener('pointerleave', () => { if (timer) cancel(); });
+  // Программный/клавиатурный click (без pointer-событий) — короткое действие.
+  b.addEventListener('click', () => {
+    if (sawPointer) { sawPointer = false; return; }
+    if (longFired) { longFired = false; return; }
+    onClick && onClick();
+  });
+  return b;
+}
+
+/* Панель мьют-групп в боковой панели (под кнопками): вертикальный столбец
+   кнопок 1..8. Клик — toggle группы (fast-path: master.muteGroupN), без
+   ухода с текущего экрана. Красная = группа заглушена. */
+function buildMuteGroupPanel() {
+  const box = document.createElement('div');
+  box.className = 'side-groups';
+  for (let g = 0; g < 8; ++g) {
+    const on = !!(session.muteGroups && session.muteGroups[g]);
+    // итог: toggle ИЛИ mute любого участника
+    const mem = (session.muteGroupMembers && session.muteGroupMembers[g]) || [];
+    const anyMute = mem.some(m => {
+      const it = (m.kind === 'strip' ? session.strips : session.buses).find(x => x.id === m.id);
+      return it && it.mute;
+    });
+    const b = document.createElement('button');
+    b.className = 'side-btn side-grp' + ((on || anyMute) ? ' muted' : '') + (on ? ' on' : '');
+    b.textContent = String(g + 1);
+    b.title = `Мьют-группа ${g + 1}${on ? ' — заглушена' : ''} (долгий тап по MUTEGROUP — настройка)`;
+    b.addEventListener('click', () => {
+      const next = !(session.muteGroups && session.muteGroups[g]);
+      api.param('master', 0, 'muteGroup' + g, next ? 1 : 0)
+        .then(() => refreshState(false))
+        .then(() => renderSideRail())
+        .catch(e => toast(e.message, true));
+    });
+    box.appendChild(b);
+  }
+  return box;
 }
 
 /* ---------- MUTEGROUP: экран 8 мьют-групп ----------
@@ -1717,7 +1803,7 @@ function renderMuteGroup() {
         .catch(e => toast(e.message, true));
     },
     onOpen: (kind, id) => {
-      mgVisible = false;
+      mgVisible = false; mgPanelOpen = false;
       const it = (kind === 'strip' ? session.strips : session.buses).find(x => x.id === id);
       if (it) openEditFor(kind === 'strip' ? 'channels' : 'subgroup', it);
     },

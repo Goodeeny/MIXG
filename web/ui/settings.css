@@ -248,3 +248,9 @@ html.touch .grp-btn,html.touch .grp-toggle,html.touch .vg-reset,html.touch .vg-a
   box-shadow:inset 0 2px 3px rgba(0,0,0,.75);display:inline-flex;align-items:center;justify-content:center;padding:0}
 .grp-chk.on{background:linear-gradient(180deg,var(--ok),#2aa862);border-color:#63e5a0}
 html.touch .grp-chk{width:32px;height:32px;font-size:18px}
+
+/* ===== MUTEGROUP: панель кнопок групп в side-rail (короткий клик) ===== */
+.side-groups { display:flex; flex-direction:row; gap:calc(var(--u)*0.3); flex-wrap:wrap; }
+.side-rail .side-groups .side-btn { width:calc(var(--u)*3); height:calc(var(--u)*2.4); padding:0; flex:0 0 auto; }
+.side-rail .side-groups .side-btn.muted { color:#2a0505; background:linear-gradient(180deg,#ff6b6b,#c62828); border-color:#ff9a9a; }
+html.touch .side-rail .side-groups .side-btn { min-width:44px; min-height:44px; font-size:15px; }

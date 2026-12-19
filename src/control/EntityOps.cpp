@@ -86,6 +86,38 @@ bool removeLastEntity(Session& session, const std::string& kind, std::string& er
         return true;
     }
 
+    if (kind == "strip") {
+        // Каналы удаляются по одному (любой индекс — ссылок на индекс канала
+        // из других сущностей нет; id в UI = индекс, не сдвигаем его: просто
+        // гасим active, а strip/add переиспользует свободный слот).
+        int last = -1;
+        const int n = m.stripCount.load();
+        for (int i = n - 1; i >= 0; --i)
+            if (m.strips[static_cast<size_t>(i)].active.load()) { last = i; break; }
+        if (last < 0) { error = "nothing to remove"; return false; }
+        StripModel& s = m.strips[static_cast<size_t>(last)];
+        s.active.store(0);
+        s.physInput.store(-1);
+        s.stereo.store(0);
+        s.mute.store(0);
+        s.solo.store(0);
+        s.slotCount.store(0);
+        for (int k = 0; k < kMaxSlots; ++k) {
+            s.slots[k].type.clear();
+            s.slots[k].pluginId.clear();
+            s.slots[k].valueCount.store(0);
+        }
+        for (int b = 0; b < kMaxSends; ++b) {
+            s.sends[b].value.store(kSendOffDb);
+            s.sendPre[b].store(0);
+        }
+        // Пока последний слот пуст — сжимаем счётчик до последнего активного.
+        m.stripCount.store(last);
+        m.bumpRevision();
+        session.requestRecompile();
+        return true;
+    }
+
     error = "unknown kind";
     return false;
 }

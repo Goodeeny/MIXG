@@ -320,6 +320,23 @@ void registerMixerRoutes(httplib::Server* svr, Session& session) {
             if (ch < 0 || ch >= kMaxStrips) { res.status = 400; return; }
             m.strips[ch].active.store(0);
             m.strips[ch].physInput.store(-1);
+            m.strips[ch].stereo.store(0);
+            m.strips[ch].mute.store(0);
+            m.strips[ch].solo.store(0);
+            m.strips[ch].slotCount.store(0);
+            for (int k = 0; k < kMaxSlots; ++k) {
+                m.strips[ch].slots[k].type.clear();
+                m.strips[ch].slots[k].pluginId.clear();
+                m.strips[ch].slots[k].valueCount.store(0);
+            }
+            for (int b = 0; b < kMaxSends; ++b) {
+                m.strips[ch].sends[b].value.store(kSendOffDb);
+                m.strips[ch].sendPre[b].store(0);
+            }
+            // Если удалили хвостовой канал — сжимаем счётчик (id остальных не меняются).
+            while (m.stripCount.load() > 0 &&
+                   !m.strips[static_cast<size_t>(m.stripCount.load() - 1)].active.load())
+                m.stripCount.store(m.stripCount.load() - 1);
             m.bumpRevision();
             session.requestRecompile();
             res.set_content(R"({"ok":true})", "application/json");

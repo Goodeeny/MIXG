@@ -10,13 +10,15 @@
 namespace mixg::detail {
 namespace {
 
-BusFxCore core(AuxNodeState& a) {
+BusFxCore core(AuxNodeState& a, std::atomic<uint32_t>* groupMask) {
     BusFxCore c;
     c.L           = a.auxL;
     c.R           = a.auxR;
     c.faderDb     = &a.faderDb;
     c.pan         = &a.pan;
     c.mute        = &a.mute;
+    c.muteGroup   = &a.muteGroup;
+    c.groupMask   = groupMask;
     c.meterPeak   = &a.meterPeak;
     c.meterPeakDb = &a.meterPeakDb;
     c.meterPeakL  = &a.meterPeakL;
@@ -32,13 +34,15 @@ BusFxCore core(AuxNodeState& a) {
     return c;
 }
 
-BusFxCore core(FxNodeState& f) {
+BusFxCore core(FxNodeState& f, std::atomic<uint32_t>* groupMask) {
     BusFxCore c;
     c.L           = f.fxL;
     c.R           = f.fxR;
     c.faderDb     = &f.faderDb;
     c.pan         = &f.pan;
     c.mute        = &f.mute;
+    c.muteGroup   = &f.muteGroup;
+    c.groupMask   = groupMask;
     c.meterPeak   = &f.meterPeak;
     c.meterPeakDb = &f.meterPeakDb;
     c.meterPeakL  = &f.meterPeakL;
@@ -57,7 +61,7 @@ BusFxCore core(FxNodeState& f) {
 } // namespace
 
 void runAux(AuxNodeState& a, float* masterL, float* masterR, int frames,
-            bool feedFromMaster) noexcept {
+            bool feedFromMaster, std::atomic<uint32_t>* groupMask) noexcept {
     if (!a.auxL) return;
     const PFrames n = static_cast<PFrames>(frames);
 
@@ -88,7 +92,15 @@ void runAux(AuxNodeState& a, float* masterL, float* masterR, int frames,
         // runBusCore требует c.R; отдаём тот же буфер и явно забираем только L
         // гейн, чтобы не применить его дважды.
         const float target = dbToLin(a.faderDb.load(std::memory_order_relaxed));
-        const float mute   = a.mute.load(std::memory_order_relaxed) ? 0.0f : 1.0f;
+        bool muted = a.mute.load(std::memory_order_relaxed) != 0;
+        if (!muted && groupMask) {
+            const int g = a.muteGroup.load(std::memory_order_relaxed);
+            if (g >= 0 && g < 32) {
+                const uint32_t m = groupMask->load(std::memory_order_relaxed);
+                if (m & (1u << g)) muted = true;
+            }
+        }
+        const float mute   = muted ? 0.0f : 1.0f;
         const float invN   = 1.0f / static_cast<float>(n);
         const float dG     = (target - a.curGain) * invN;
         const float dM     = (mute   - a.curMute) * invN;
@@ -130,11 +142,12 @@ void runAux(AuxNodeState& a, float* masterL, float* masterR, int frames,
     if (a.tapBuf && a.tapSlot.load(std::memory_order_relaxed) >= 0)
         for (PFrames i = 0; i < n; ++i) a.tapBuf[i] = 0.5f * (a.auxL[i] + a.auxR[i]);
 
-    runBusCore(core(a), nullptr, nullptr, /*soloAttn=*/1.0f, frames);
+    runBusCore(core(a, groupMask), nullptr, nullptr, /*soloAttn=*/1.0f, frames);
 }
 
 void runFx(FxNodeState& f, float* masterL, float* masterR, float soloAttn,
-           int frames, const MixTargets* sends) noexcept {
+           int frames, const MixTargets* sends,
+           std::atomic<uint32_t>* groupMask) noexcept {
     if (!f.fxL || !f.fxR) return;
     const PFrames n = static_cast<PFrames>(frames);
 
@@ -145,7 +158,7 @@ void runFx(FxNodeState& f, float* masterL, float* masterR, float soloAttn,
         for (PFrames i = 0; i < n; ++i) f.tapBuf[i] = 0.5f * (f.fxL[i] + f.fxR[i]);
 
     const bool toMaster = f.toMaster.load(std::memory_order_relaxed) != 0;
-    runBusCore(core(f), toMaster ? masterL : nullptr, toMaster ? masterR : nullptr,
+    runBusCore(core(f, groupMask), toMaster ? masterL : nullptr, toMaster ? masterR : nullptr,
                soloAttn, frames);
 
     // Пост-фейдерные посылы FX в AUX (уровень из модели, ramp).

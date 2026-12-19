@@ -125,6 +125,7 @@ void registerMixerRoutes(httplib::Server* svr, Session& session) {
             auxes.push_back({ { "id", a }, { "name", x.name },
                               { "active", !!x.active.load() },
                               { "mute", !!x.mute.load() },
+                              { "mute_group", x.muteGroup.load() },
                               { "post_master", !!x.postMaster.load() },
                               { "fader_db", x.faderDb.value.load() },
                               { "pan", x.pan.value.load() },
@@ -145,6 +146,7 @@ void registerMixerRoutes(httplib::Server* svr, Session& session) {
             fx.push_back({ { "id", f }, { "name", x.name },
                            { "active", !!x.active.load() },
                            { "mute", !!x.mute.load() },
+                           { "mute_group", x.muteGroup.load() },
                            { "solo", !!x.solo.load() },
                            { "to_master", !!x.toMaster.load() },
                            { "fader_db", x.faderDb.value.load() },
@@ -197,6 +199,12 @@ void registerMixerRoutes(httplib::Server* svr, Session& session) {
                 for (int b = 0; b < m.busCount.load(); ++b)
                     if (m.buses[static_cast<size_t>(b)].muteGroup.load() == g)
                         members.push_back({ { "kind", "bus" }, { "id", b } });
+                for (int a = 0; a < m.auxCount.load(); ++a)
+                    if (m.auxes[static_cast<size_t>(a)].muteGroup.load() == g)
+                        members.push_back({ { "kind", "aux" }, { "id", a } });
+                for (int f = 0; f < m.fxCount.load(); ++f)
+                    if (m.fx[static_cast<size_t>(f)].muteGroup.load() == g)
+                        members.push_back({ { "kind", "fx" }, { "id", f } });
                 groups.push_back({ { "id", g },
                                    { "toggle", ((tog >> g) & 1u) != 0 },
                                    { "muted", ((mask >> g) & 1u) != 0 },
@@ -660,6 +668,18 @@ void registerMixerRoutes(httplib::Server* svr, Session& session) {
                     m.buses[static_cast<size_t>(ch)].muteGroup.store(g, std::memory_order_relaxed);
                     if (Plan* p = session.planForWrite(); p && ch < static_cast<int>(p->buses.size()))
                         p->buses[ch].muteGroup.store(g, std::memory_order_relaxed);
+                }
+                if (kind == "aux" && j.contains("mute_group")) {
+                    const int g = j.value("mute_group", -1);
+                    m.auxes[static_cast<size_t>(ch)].muteGroup.store(g, std::memory_order_relaxed);
+                    if (Plan* p = session.planForWrite(); p && ch < static_cast<int>(p->auxes.size()))
+                        p->auxes[ch].muteGroup.store(g, std::memory_order_relaxed);
+                }
+                if (kind == "fx" && j.contains("mute_group")) {
+                    const int g = j.value("mute_group", -1);
+                    m.fx[static_cast<size_t>(ch)].muteGroup.store(g, std::memory_order_relaxed);
+                    if (Plan* p = session.planForWrite(); p && ch < static_cast<int>(p->fx.size()))
+                        p->fx[ch].muteGroup.store(g, std::memory_order_relaxed);
                 }
             } else { res.status = 400; return; }
 

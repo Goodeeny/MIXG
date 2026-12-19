@@ -671,8 +671,8 @@ function cfgPane(item, kind, { onUpdate, busItems, onDelete, monoMode } = {}) {
     field('Задержка входа', delayWrap);
   }
 
-  // Мьют-группа (каналы и шины): кнопки (— нет — + 8).
-  if (kind === 'strip' || kind === 'bus') {
+  // Мьют-группа (каналы, шины, AUX, FX): кнопки (— нет — + 8).
+  if (kind === 'strip' || kind === 'bus' || kind === 'aux' || kind === 'fx') {
     grid = section('Мьют-группа');
     const row = el('div', 'cfg-btnrow');
     const mk = (label, val, active) => {

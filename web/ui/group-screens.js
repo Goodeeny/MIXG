@@ -36,7 +36,7 @@ const GROUP_TITLES = ['1', '2', '3', '4', '5', '6', '7', '8'];
  */
 export function renderMuteGroupScreen({
   groups = [], active = 0, onSelectGroup, onToggle, onAssign, onOpen,
-  strips = [], buses = [],
+  strips = [], buses = [], auxes = [], fx = [],
 }) {
   const root = el('div', 'grp-screen');
   const g = Math.max(0, Math.min(7, active | 0));
@@ -88,11 +88,14 @@ export function renderMuteGroupScreen({
   const addSection = (label, list, kind) => {
     if (!list.length) return;
     tbl.appendChild(el('div', 'grp-sec', label));
-    for (const it of list) tbl.appendChild(mkRow(kind, it, it.name || `${kind === 'strip' ? 'CH' : 'BUS'} ${(it.id ?? 0) + 1}`));
+    for (const it of list) tbl.appendChild(mkRow(kind, it, it.name || `${label} ${(it.id ?? 0) + 1}`));
   };
   addSection('КАНАЛЫ', strips, 'strip');
   addSection('САБГРУППЫ', buses, 'bus');
-  if (!strips.length && !buses.length) tbl.appendChild(el('div', 'grp-empty', 'Нет каналов/сабгрупп — создайте в SETTINGS → CFG'));
+  addSection('AUX', auxes, 'aux');
+  addSection('FX', fx, 'fx');
+  if (!strips.length && !buses.length && !auxes.length && !fx.length)
+    tbl.appendChild(el('div', 'grp-empty', 'Нет каналов/сабгрупп/AUX/FX — создайте в SETTINGS → CFG'));
   root.appendChild(tbl);
 
   return root;

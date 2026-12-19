@@ -273,6 +273,7 @@ struct AuxNodeState {
 
     std::atomic<float>   faderDb{0.0f};
     std::atomic<uint8_t> mute{0};
+    std::atomic<int>     muteGroup{-1};   // 0..7 (-1 = без группы)
     std::atomic<uint8_t> postMaster{0};
 
     std::atomic<float>   meterPeak{0.0f};
@@ -326,6 +327,7 @@ struct FxNodeState {
     std::atomic<float>   dryDb{-200.0f};
     std::atomic<uint8_t> mute{0};
     std::atomic<uint8_t> solo{0};
+    std::atomic<int>     muteGroup{-1};   // 0..7 (-1 = без группы)
     std::atomic<uint8_t> toMaster{1};
 
     std::atomic<float>   meterPeak{0.0f};

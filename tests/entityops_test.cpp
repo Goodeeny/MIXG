@@ -167,6 +167,37 @@ int main() {
         CHECK(!s.trySetMasterParam("muteGroupX", 1.0f), "bad group name rejected");
     }
 
+    // 8) AUX/FX — тоже участники мьют-групп (не только каналы/шины).
+    {
+        Session s;
+        setup(s);
+        s.model().fx[0].muteGroup.store(0);
+        s.model().auxes[1].muteGroup.store(0);
+        CHECK(s.trySetMasterParam("muteGroup0", 1.0f), "toggle group 0 for aux/fx");
+        {
+            PlanCompiler c; std::string err;
+            auto p = c.compile(s.model(), nullptr, &err);
+            CHECK(p != nullptr, "compile with aux/fx mute group");
+            if (p) {
+                CHECK(p->fx[0].muteGroup.load() == 0, "plan fx node has muteGroup");
+                CHECK(p->auxes[1].muteGroup.load() == 0, "plan aux node has muteGroup");
+                CHECK((p->master.muteGroupMask.load() & 1u) != 0, "mask set");
+            }
+        }
+        s.trySetMasterParam("muteGroup0", 0.0f);
+        {
+            PlanCompiler c; std::string err;
+            auto p = c.compile(s.model(), nullptr, &err);
+            CHECK(p != nullptr, "compile after toggle off");
+            if (p) CHECK((p->master.muteGroupMask.load() & 1u) == 0, "mask cleared for aux/fx");
+        }
+        // fast-path: назначение в группу также отражается на плане (Session::plan).
+        CHECK(s.trySetAuxParam(1, "muteGroup", 2.0f), "fast-path aux muteGroup");
+        CHECK(s.trySetFxParam(0, "muteGroup", 2.0f), "fast-path fx muteGroup");
+        CHECK(s.model().auxes[1].muteGroup.load() == 2, "aux model updated");
+        CHECK(s.model().fx[0].muteGroup.load() == 2, "fx model updated");
+    }
+
     if (failures == 0) std::printf("EntityOps: all tests passed\n");
     else std::printf("EntityOps: %d failures\n", failures);
     return failures ? 1 : 0;

@@ -75,6 +75,8 @@ inline bool storeAuxParam(Plan* p, int aux, const std::string& name, float v) no
     if (name == "faderDb")       a.faderDb.store(v, std::memory_order_relaxed);
     else if (name == "pan")      a.pan.store(v, std::memory_order_relaxed);
     else if (name == "mute")     a.mute.store(v != 0.0f ? 1 : 0, std::memory_order_relaxed);
+    else if (name == "muteGroup") a.muteGroup.store(v < 0 ? -1 : static_cast<int>(v),
+                                                    std::memory_order_relaxed);
     else if (name == "postMaster") a.postMaster.store(v != 0.0f ? 1 : 0, std::memory_order_relaxed);
     else return false;
     return true;
@@ -87,6 +89,8 @@ inline bool storeFxParam(Plan* p, int fx, const std::string& name, float v) noex
     else if (name == "pan")      f.pan.store(v, std::memory_order_relaxed);
     else if (name == "dryDb")    f.dryDb.store(v, std::memory_order_relaxed);
     else if (name == "mute")     f.mute.store(v != 0.0f ? 1 : 0, std::memory_order_relaxed);
+    else if (name == "muteGroup") f.muteGroup.store(v < 0 ? -1 : static_cast<int>(v),
+                                                    std::memory_order_relaxed);
     else if (name == "solo") {
         f.solo.store(v != 0.0f ? 1 : 0, std::memory_order_relaxed);
         recountSolo(*p);

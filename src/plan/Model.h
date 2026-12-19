@@ -95,6 +95,7 @@ struct AuxModel {
     // применяется. Стерео — два буфера, панорама ПОСЫЛА раскладывает L/R.
     std::atomic<uint8_t> stereo{0};
     std::atomic<uint8_t> mute{0};
+    std::atomic<int>     muteGroup{-1};   // мьют-группа 0..7 (-1 = без группы)
     std::atomic<uint8_t> active{0};
     // «Режим матрицы»: AUX питается сигналом мастера (post-master)
     // и обрабатывается после него. На физический выход — как обычный AUX.
@@ -116,6 +117,7 @@ struct FxModel {
     Param dryDb{std::atomic<float>(-200.0f)};   // прямой сигнал (по умолчанию выкл.)
     std::atomic<uint8_t> mute{0};
     std::atomic<uint8_t> solo{0};
+    std::atomic<int>     muteGroup{-1};   // мьют-группа 0..7 (-1 = без группы)
     std::atomic<uint8_t> active{0};
     std::atomic<uint8_t> toMaster{1};
     ModelArray<SlotModel, kMaxSlots> slots;

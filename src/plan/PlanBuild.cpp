@@ -212,6 +212,8 @@ void buildAux(const AuxModel& src, AuxNodeState& dst, int auxId,
     dst.faderDb.store(paramValue(src.faderDb), std::memory_order_relaxed);
     dst.pan.store(paramValue(src.pan), std::memory_order_relaxed);
     dst.mute.store(paramFlag(src.mute) ? 1 : 0, std::memory_order_relaxed);
+    dst.muteGroup.store(src.muteGroup.load(std::memory_order_relaxed),
+                        std::memory_order_relaxed);
     dst.postMaster.store(paramFlag(src.postMaster) ? 1 : 0, std::memory_order_relaxed);
     const bool auxStereo = src.stereo.load(std::memory_order_relaxed) != 0;
     dst.stereo.store(auxStereo ? 1 : 0, std::memory_order_relaxed);
@@ -251,6 +253,8 @@ void buildFx(const FxModel& src, FxNodeState& dst, int fxId,
     dst.pan.store(paramValue(src.pan), std::memory_order_relaxed);
     dst.dryDb.store(paramValue(src.dryDb), std::memory_order_relaxed);
     dst.mute.store(paramFlag(src.mute) ? 1 : 0, std::memory_order_relaxed);
+    dst.muteGroup.store(src.muteGroup.load(std::memory_order_relaxed),
+                        std::memory_order_relaxed);
     dst.toMaster.store(paramFlag(src.toMaster) ? 1 : 0, std::memory_order_relaxed);
 
     const int pdcSize = std::max(1, delaySamplesFor(kMaxPdcMs, sampleRate));

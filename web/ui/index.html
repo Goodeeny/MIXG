@@ -490,9 +490,10 @@ function findSend(src, dest, create = false) {
 async function refreshState(renderAfter = true) {
   try {
     const st = await api.state();
-    session.strips = (st.strips || []).map((s, i) => ({
+    session.strips = (st.strips || []).filter(s => s.active !== false).map((s, i) => ({
       id: s.id ?? i,
       name: s.name || `CH ${(s.id ?? i) + 1}`,
+      active: s.active !== false,
       color: colorFor(s.id ?? i),
       value: s.fader_db ?? 0,
       pan: s.pan ?? 0,
@@ -509,9 +510,10 @@ async function refreshState(renderAfter = true) {
       sends: s.sends || [],
       slots: s.slots || []
     }));
-    session.buses = (st.buses || []).map((b, i) => ({
+    session.buses = (st.buses || []).filter(b => b.active !== false).map((b, i) => ({
       id: b.id ?? i,
       name: b.name || `BUS ${(b.id ?? i) + 1}`,
+      active: b.active !== false,
       color: colorFor((b.id ?? i) + 4),
       value: b.fader_db ?? 0,
       pan: b.pan ?? 0,
@@ -522,7 +524,7 @@ async function refreshState(renderAfter = true) {
     }));
 
     // AUX и FX — отдельные сущности, а не сабгруппы.
-    session.auxes = (st.auxes || []).map((a, i) => ({
+    session.auxes = (st.auxes || []).filter(a => a.active !== false).map((a, i) => ({
       id: a.id ?? i,
       name: a.name || `AUX ${(a.id ?? i) + 1}`,
       color: colorFor((a.id ?? i) + 20),
@@ -530,11 +532,12 @@ async function refreshState(renderAfter = true) {
       pan: a.pan ?? 0,
       postMaster: !!a.post_master,
       mute: !!a.mute,
+      muteGroup: a.mute_group ?? -1,
       stereo: !!a.stereo,
       slots: a.slots || [],
       sendBase: 16 + (a.id ?? i)          // kAuxBase + id (см. Types.h)
     }));
-    session.fx = (st.fx || []).map((f, i) => ({
+    session.fx = (st.fx || []).filter(f => f.active !== false).map((f, i) => ({
       id: f.id ?? i,
       name: f.name || `FX ${(f.id ?? i) + 1}`,
       color: colorFor((f.id ?? i) + 28),
@@ -543,6 +546,7 @@ async function refreshState(renderAfter = true) {
       dry: f.dry_db ?? -200,
       toMaster: !!f.to_master,
       mute: !!f.mute,
+      muteGroup: f.mute_group ?? -1,
       sends: f.sends || [],
       slots: f.slots || [],
       sendBase: 32 + (f.id ?? i)          // kFxBase = kAuxLimit (16+16) — см. Types.h
@@ -1844,14 +1848,16 @@ function renderMuteGroup() {
   const members = session.muteGroupMembers || {};
   for (let g = 0; g < 8; ++g) {
     const tg = !!(toggles[g]);
-    const mem = (members[g] || []).map(m => (m.kind === 'strip' ? session.strips : session.buses)[m.id])
-      .filter(Boolean);
+    const mem = (members[g] || []).map(m =>
+      (m.kind === 'strip' ? session.strips : m.kind === 'bus' ? session.buses
+        : m.kind === 'aux' ? session.auxes : session.fx)[m.id]).filter(Boolean);
     // muted = toggle ИЛИ mute любого участника (то же, что считает движок)
     const anyMute = mem.some(it => it.mute);
     groups.push({ id: g, toggle: tg, muted: tg || anyMute, members: members[g] || [] });
   }
   const host = renderMuteGroupScreen({
     groups, active: mgActive, strips: session.strips, buses: session.buses,
+    auxes: session.auxes, fx: session.fx,
     onSelectGroup: (g) => { mgActive = g; renderMuteGroup(); },
     onToggle: (g, on) => {
       // fast-path: target=master param=muteGroupN
@@ -1870,8 +1876,10 @@ function renderMuteGroup() {
     },
     onOpen: (kind, id) => {
       mgVisible = false; mgPanelOpen = false;
-      const it = (kind === 'strip' ? session.strips : session.buses).find(x => x.id === id);
-      if (it) openEditFor(kind === 'strip' ? 'channels' : 'subgroup', it);
+      const list = kind === 'strip' ? session.strips : kind === 'bus' ? session.buses
+                 : kind === 'aux' ? session.auxes : session.fx;
+      const it = list.find(x => x.id === id);
+      if (it) openEditFor(kind === 'strip' ? 'channels' : kind === 'bus' ? 'subgroup' : kind, it);
     },
   });
   deck.innerHTML = '';

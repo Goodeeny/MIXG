@@ -14,12 +14,14 @@ namespace mixg::detail {
 // НИКОГДА не возвращается). feedFromMaster=true — «режим матрицы»: питается
 // сигналом мастера (post-master).
 void runAux(AuxNodeState& a, float* masterL, float* masterR, int frames,
-            bool feedFromMaster = false) noexcept;
+            bool feedFromMaster = false,
+            std::atomic<uint32_t>* groupMask = nullptr) noexcept;
 
 // FX: результат (wet) и прямой сигнал с dryDb суммируются в master.
 // soloAttn — приглушение от чужого соло (1.0 = без приглушения).
 void runFx(FxNodeState& f, float* masterL, float* masterR, float soloAttn,
-           int frames, const MixTargets* sends = nullptr) noexcept;
+           int frames, const MixTargets* sends,
+           std::atomic<uint32_t>* groupMask) noexcept;
 
 void freeAux(AuxNodeState& a) noexcept;
 void freeFx(FxNodeState& f) noexcept;

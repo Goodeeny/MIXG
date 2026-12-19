@@ -104,13 +104,15 @@ int Plan::run(const float* const* in, int numIn,
         const MixTargets ft = detail::fxSendTargets(*this, i);
         detail::runFx(fn, masterL, masterR,
                       soloAttenuation(fn.solo.load(std::memory_order_relaxed) != 0,
-                                      soloCount, soloMuteDb), frames, &ft);
+                                      soloCount, soloMuteDb), frames, &ft,
+                      &master.muteGroupMask);
     }
     // Обычные AUX (не «режим матрицы») — до мастера; FX идут раньше, чтобы
     // их посылы успели накопиться в AUX-буферах.
     for (auto& a : auxes) {
         if (a.postMaster.load(std::memory_order_relaxed) == 0)
-            detail::runAux(a, masterL, masterR, frames, /*feedFromMaster=*/false);
+            detail::runAux(a, masterL, masterR, frames, /*feedFromMaster=*/false,
+                           &master.muteGroupMask);
     }
 
     // Мастер: сначала цепочка вставок (EQ/комп/гейт мастера), затем gain,
@@ -250,7 +252,8 @@ int Plan::run(const float* const* in, int numIn,
     // (post-master) и обрабатываются после него. В мастер не возвращаются.
     for (auto& a : auxes) {
         if (a.postMaster.load(std::memory_order_relaxed) != 0)
-            detail::runAux(a, masterL, masterR, frames, /*feedFromMaster=*/true);
+            detail::runAux(a, masterL, masterR, frames, /*feedFromMaster=*/true,
+                           &master.muteGroupMask);
     }
 
     // Моно-мастер (Main M/C, как в X32): из суммы L/R стерео-мастера

@@ -210,7 +210,8 @@ bool SessionStore::save(const std::string& path, std::string& error,
         auxes.push_back({
             { "id", a }, { "name", x.name },
             { "fader_db", v(x.faderDb) }, { "pan", v(x.pan) },
-            { "mute", f(x.mute) }, { "post_master", f(x.postMaster) },
+            { "mute", f(x.mute) }, { "mute_group", x.muteGroup.load(std::memory_order_relaxed) },
+            { "post_master", f(x.postMaster) },
             { "slots", slotsToJson(x.slots, x.slotCount.load()) },
             { "plugin_state", pluginStates(session_, "aux", a) }
         });
@@ -224,7 +225,8 @@ bool SessionStore::save(const std::string& path, std::string& error,
         fx.push_back({
             { "id", k }, { "name", x.name },
             { "fader_db", v(x.faderDb) }, { "pan", v(x.pan) }, { "dry_db", v(x.dryDb) },
-            { "mute", f(x.mute) }, { "to_master", f(x.toMaster) },
+            { "mute", f(x.mute) }, { "mute_group", x.muteGroup.load(std::memory_order_relaxed) },
+            { "to_master", f(x.toMaster) },
             { "solo", f(x.solo) },
             { "sends", sendsToJson(x) },
             { "slots", slotsToJson(x.slots, x.slotCount.load()) },
@@ -378,6 +380,7 @@ bool SessionStore::load(const std::string& path, std::string& error) {
             a.faderDb.value.store(x.value("fader_db", 0.0f));
             a.pan.value.store(x.value("pan", 0.0f));
             a.mute.store(x.value("mute", false) ? 1 : 0);
+            a.muteGroup.store(x.value("mute_group", -1));
             a.postMaster.store(x.value("post_master", false) ? 1 : 0);
             if (x.contains("slots")) slotsFromJson(x["slots"], a.slots, a.slotCount);
             a.active.store(1);
@@ -397,6 +400,7 @@ bool SessionStore::load(const std::string& path, std::string& error) {
             k.pan.value.store(x.value("pan", 0.0f));
             k.dryDb.value.store(x.value("dry_db", kSendOffDb));
             k.mute.store(x.value("mute", false) ? 1 : 0);
+            k.muteGroup.store(x.value("mute_group", -1));
             k.solo.store(x.value("solo", false) ? 1 : 0);
             k.toMaster.store(x.value("to_master", true) ? 1 : 0);
             sendsFromJson(x.value("sends", json()), k, kAuxBase, kFxBase);  // только AUX

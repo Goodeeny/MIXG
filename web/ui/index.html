@@ -1796,15 +1796,21 @@ function buildMuteGroupPanel() {
       b.classList.toggle('muted', next);
       apply(next);
     };
+    let downPointer = -1;   // pointerId кнопки, на которой начали (для тапа пальцем)
     b.addEventListener('pointerdown', (e) => {
-      if (e.button !== 0) return;
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
+      downPointer = e.pointerId;
     });
     b.addEventListener('pointerup', (e) => {
-      if (e.button !== 0 && e.pointerType === 'mouse') return;
+      // Срабатывает и для мыши, и для пальца; button у pointerup не проверяем
+      // (в разных браузерах он бывает -1/0). Главное — начали на этой кнопке.
+      if (downPointer !== e.pointerId) return;
+      downPointer = -1;
       pointerAction = true;
       flip();
     });
-    b.addEventListener('pointercancel', () => { pointerAction = false; });
+    b.addEventListener('pointerleave', () => { downPointer = -1; });
+    b.addEventListener('pointercancel', () => { downPointer = -1; pointerAction = false; });
     // Программный/клавиатурный click (без pointer-событий) — тоже toggle.
     b.addEventListener('click', () => {
       if (pointerAction) { pointerAction = false; return; }

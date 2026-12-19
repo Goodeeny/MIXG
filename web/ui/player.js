@@ -240,21 +240,97 @@ export function renderPlayerScreen(ctx) {
       const nameEl = el('span', 'pl-trackname', t.title || (t.path || '').split('/').pop());
       nameEl.title = t.path || '';
       const acts = el('span', 'pl-trackacts');
+      // Перемещение трека по плейлисту: ↑ / ↓ (и drag строки ниже).
+      const move = async (to) => {
+        if (to < 0 || to >= S.tracks.length || to === i) return;
+        try {
+          await ctx.api.playlistMoveTrack(S.currentList, i, to);
+          await loadPlaylist(S.currentList);
+          S.selTrack = to;
+          renderPlaylist();
+        } catch (err) { ctx.toast?.(err?.message || String(err), true); }
+      };
+      const up = el('button', 'pl-trackmove', '↑'); up.title = 'Выше';
+      up.disabled = i === 0;
+      up.addEventListener('click', (e) => { e.stopPropagation(); move(i - 1); });
+      const down = el('button', 'pl-trackmove', '↓'); down.title = 'Ниже';
+      down.disabled = i === S.tracks.length - 1;
+      down.addEventListener('click', (e) => { e.stopPropagation(); move(i + 1); });
       const del = el('button', 'pl-trackdel', '×'); del.title = 'Убрать из плейлиста';
       del.addEventListener('click', async (e) => {
         e.stopPropagation();
         try { await ctx.api.playlistRemoveTrack(S.currentList, i); await loadPlaylist(S.currentList); }
         catch (err) { ctx.toast?.(err?.message || String(err), true); }
       });
-      acts.append(del);
+      acts.append(up, down, del);
       if (!t.exists) { const w = el('span', 'pl-trackmiss', 'нет файла'); w.title = 'Файл не найден на диске'; acts.prepend(w); }
       row.append(n, nameEl, acts);
       row.addEventListener('click', () => { S.selTrack = i; renderPlaylist(); });
       row.addEventListener('dblclick', () => playTrack(i));
+      // Drag-and-drop строки (мышь/палец): длинное нажатие — тянуть, отпустил на другой строке — перенести.
+      bindTrackDrag(row, i);
       trackList.appendChild(row);
     });
     trackList.querySelector('.pl-track.on')?.scrollIntoView({ block: 'nearest' });
   };
+
+  // Перетаскивание строки трека: pointerdown → удержание 250 мс или сдвиг 8 px —
+  // старт drag; целевая строка под пальцем/курсором подсвечивается; drop → move_track.
+  function bindTrackDrag(row, idx) {
+    row.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('button')) return;   // кнопки ↑ ↓ × — не тянуть
+      if (e.button !== 0) return;
+      const x0 = e.clientX, y0 = e.clientY;
+      let dragging = false, timer = 0;
+      let targetIdx = idx;
+      const rows = () => [...trackList.querySelectorAll('.pl-track')];
+      const start = () => {
+        dragging = true;
+        row.classList.add('dragging');
+        document.body.classList.add('pl-dragging');
+        try { row.setPointerCapture(e.pointerId); } catch { /* старые WebView */ }
+      };
+      timer = setTimeout(start, 220);
+      const move = (ev) => {
+        if (!dragging) {
+          if (Math.abs(ev.clientY - y0) > 8 || Math.abs(ev.clientX - x0) > 8) { clearTimeout(timer); start(); }
+          else return;
+        }
+        ev.preventDefault();
+        // Какая строка под указателем (по вертикали).
+        let best = idx, bestDist = Infinity;
+        for (const r of rows()) {
+          const rr = r.getBoundingClientRect();
+          if (ev.clientY >= rr.top && ev.clientY <= rr.bottom) { best = Number(r.dataset.idx); break; }
+          const d = Math.abs(ev.clientY - (rr.top + rr.bottom) / 2);
+          if (d < bestDist) { bestDist = d; best = Number(r.dataset.idx); }
+        }
+        targetIdx = best;
+        rows().forEach(r => r.classList.toggle('drop', Number(r.dataset.idx) === best && best !== idx));
+      };
+      const end = async (ev) => {
+        clearTimeout(timer);
+        row.removeEventListener('pointermove', move);
+        row.removeEventListener('pointerup', end);
+        row.removeEventListener('pointercancel', end);
+        if (!dragging) return;
+        dragging = false;
+        row.classList.remove('dragging');
+        document.body.classList.remove('pl-dragging');
+        rows().forEach(r => r.classList.remove('drop'));
+        if (targetIdx === idx) return;
+        try {
+          await ctx.api.playlistMoveTrack(S.currentList, idx, targetIdx);
+          await loadPlaylist(S.currentList);
+          S.selTrack = targetIdx;
+          renderPlaylist();
+        } catch (err) { ctx.toast?.(err?.message || String(err), true); }
+      };
+      row.addEventListener('pointermove', move);
+      row.addEventListener('pointerup', end);
+      row.addEventListener('pointercancel', end);
+    });
+  }
 
   const playTrack = async (i) => {
     const idx = i ?? S.selTrack;
@@ -373,6 +449,52 @@ export function renderPlayerScreen(ctx) {
       } catch (e) { ctx.toast?.(e?.message || String(e), true); }
       renderChannels(); renderPlaylist(); renderMap();
       ctx.onChanged?.();
+    },
+    // Импорт нескольких файлов (upload → каталог плеера → в текущий плейлист).
+    // Один refresh экрана в конце — без мигания между файлами.
+    importFiles: async (files) => {
+      try {
+        if (!S.currentList) {
+          await ctx.api.playlistCreate('default');
+          S.currentList = 'default';
+        }
+        let lastStatus = null, ok = 0;
+        for (const f of files) {
+          const fd = new FormData(); fd.append('file', f, f.name);
+          const st = await ctx.api.playerUpload(fd);
+          await ctx.api.playlistAdd(S.currentList, st.name, f.name);
+          lastStatus = st; ok++;
+        }
+        if (lastStatus) {
+          S.waveformFor = '';
+          applyStatus(lastStatus);
+          await loadWaveform(lastStatus.name);
+        }
+        await loadLists();
+        renderChannels(); renderPlaylist(); renderMap();
+        ctx.onSubtop?.();
+        ctx.onChanged?.();
+        return ok;
+      } catch (e) { throw e; }
+    },
+    // Добавить файл с диска (без копирования) в текущий плейлист.
+    addPaths: async (paths) => {
+      try {
+        if (!S.currentList) {
+          await ctx.api.playlistCreate('default');
+          S.currentList = 'default';
+        }
+        let added = 0, failed = 0;
+        for (const p of paths) {
+          try { await ctx.api.playlistAdd(S.currentList, p); added++; }
+          catch (e) { failed++; ctx.toast?.(`${(p || '').split('/').pop()}: ${e?.message || e}`, true); }
+        }
+        await loadLists();
+        ctx.onSubtop?.();
+        // первый добавленный — сразу в плеер
+        if (added && !S.status.loaded) await playTrack(0);
+        if (added) ctx.toast?.(`Добавлено треков: ${added}` + (failed ? `, ошибок: ${failed}` : ''));
+      } catch (e) { ctx.toast?.(e?.message || String(e), true); }
     },
     selectPlaylist: async (name) => {
       try { await ctx.api.playlistSelect(name); S.currentList = name; await loadPlaylist(name); ctx.onSubtop?.(); }

@@ -496,6 +496,35 @@ function buildPlayerSubtop(sub, root) {
   btnImp.addEventListener('click', () => fileIn.click());
   sub.append(btnImp, fileIn);
 
+  // + ТРЕК — добавить существующие файлы с диска в текущий плейлист (без копирования).
+  const btnAdd = document.createElement('button');
+  btnAdd.className = 'subtop-tab pl-sub-imp';
+  btnAdd.textContent = '+ ТРЕК';
+  btnAdd.title = 'Добавить файлы с диска в текущий плейлист';
+  const addIn = document.createElement('input');
+  addIn.type = 'file'; addIn.multiple = true;
+  addIn.accept = '.wav,.aif,.aiff,.flac,.ogg,.mp3,.m4a,audio/*';
+  addIn.style.display = 'none';
+  addIn.addEventListener('change', async () => {
+    const files = [...(addIn.files || [])];
+    if (!files.length) return;
+    // В браузере нет полного пути — если есть file.path (Electron/WebView) берём его;
+    // иначе загружаем копию через upload (как импорт) — файл попадёт в ~/.config/mixg/player.
+    if (root && root._player) {
+      const withPath = files.filter(f => f.path).map(f => f.path);
+      const noPath = files.filter(f => !f.path);
+      if (withPath.length) await root._player.addPaths(withPath);
+      if (noPath.length) {
+        toast(`Загрузка файлов: ${noPath.length}…`);
+        try { await root._player.importFiles(noPath); toast(`Добавлено в плейлист: ${noPath.length}`); }
+        catch (e) { toast(e?.message || String(e), true); }
+      }
+    }
+    addIn.value = '';
+  });
+  btnAdd.addEventListener('click', () => addIn.click());
+  sub.append(btnAdd, addIn);
+
   // Выбор плейлиста: кнопки-табы всех плейлистов (как вкладки).
   const lists = (root && root._player) ? root._player.lists() : [];
   const cur = (root && root._player) ? root._player.currentList() : '';

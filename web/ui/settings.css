@@ -259,3 +259,4 @@ html.touch .side-rail .side-groups .side-btn { min-height:44px; font-size:15px; 
 /* MUTEGROUP: участник заглушённой группы — визуально как MUTE */
 .strip.group-muted { box-shadow: inset 0 0 0 1px rgba(255,107,107,.35); }
 .strip.group-muted .mute-btn { background:var(--view-btn-mute-on-bg, linear-gradient(180deg,#ff6b6b,#e33b3b 60%,#b52a2a)); color:#fff; }
+.grp-row.hidden { opacity:.45; }

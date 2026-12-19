@@ -314,29 +314,35 @@ let settingsTab = 'cfg';   // cfg | routing | audio | scene | theme
 let mgVisible = false;    // MUTEGROUP: экран групп (по долгому тапу/клику)
 let mgPanelOpen = false;  // MUTEGROUP: панель кнопок групп в side-rail (по короткому клику)
 let vgVisible = false;    // VIEWGROUP: какие сущности и в каком порядке видны
-let vgState = { groups: {} };   // {groups:{channels?:number[],subgroup?:number[],aux?:number[],fx?:number[]}}
+let vgState = { hidden: {}, order: {} };   // {hidden:{zone:[ids]}, order:{zone:[ids]}}
 let mgActive = 0;          // выбранная мьют-группа (0..7)
 
 /* VIEWGROUP хранится в localStorage (это свойство раскладки/взгляда). */
-const VG_KEY = 'mixg.viewgroups';
-try { const s = localStorage.getItem(VG_KEY); if (s) vgState = JSON.parse(s) || { groups: {} }; } catch (e) {}
+const VG_KEY = 'mixg.viewgroups.v2';   // v2: { hidden, order } (старый формат «groups» брошен)
+try {
+  const s = localStorage.getItem(VG_KEY);
+  const p = s ? JSON.parse(s) : null;
+  if (p && (p.hidden || p.order)) vgState = { hidden: p.hidden || {}, order: p.order || {} };
+  // Старый формат (groups = «только видимые») больше не читаем: из-за него
+  // новые сущности пропадали и экран выглядел пустым.
+} catch (e) {}
 const saveVg = () => { try { localStorage.setItem(VG_KEY, JSON.stringify(vgState)); } catch (e) {} };
 
-/** Применить VIEWGROUP к списку сущностей зоны: возвращает массив в порядке
- *  выбранных (если группа задана), иначе исходный список как есть. */
+/** VIEWGROUP (blacklist): скрытые сущности не показываются; порядок — из order.
+ *  Новая сущность видна всегда (её нет в hidden). */
 function viewGroupFilter(zone, list) {
-  const sel = vgState.groups?.[zone];
-  // null/undefined — группа не задана: показываем всё.
-  // Пустой массив — осознанно «ничего не выбрано» (все скрыты).
-  if (!Array.isArray(sel)) return list;
-  const out = [];
-  for (const id of sel) { const it = list.find(x => x.id === id); if (it) out.push(it); }
-  return out;
+  const hid = new Set((vgState.hidden?.[zone]) || []);
+  const order = vgState.order?.[zone];
+  let ordered = list;
+  if (Array.isArray(order) && order.length) {
+    const out = [];
+    for (const id of order) { const it = list.find(x => x.id === id); if (it) out.push(it); }
+    for (const it of list) if (!order.includes(it.id)) out.push(it);
+    ordered = out;
+  }
+  return ordered.filter(it => !hid.has(it.id));
 }
-const viewGroupHidden = (zone, item) => {
-  const sel = vgState.groups?.[zone];
-  return !!(sel && sel.length && !sel.includes(item.id));
-};
+const viewGroupHidden = (zone, item) => !!((vgState.hidden?.[zone]) || []).includes(item.id);
 
 /** Снимок сессии с сервера (пересобирается по /api/state). */
 let session = { strips: [], buses: [], auxes: [], fx: [], outs: [], master: {}, monoMaster: {}, ready: false };
@@ -1684,11 +1690,17 @@ function renderSideRail() {
     vgVisible = false; settingsVisible = false; mgVisible = !mgVisible; mgPanelOpen = false;
     if (mgVisible) renderMuteGroup(); else render();
   }, 'Короткий клик — группы в панели; долгий — настройка'));
-  // VIEWGROUP — выбор и порядок сущностей для MIX/EDIT (пока только экран).
-  rail.appendChild(mkBtn('VIEWGROUP', vgVisible ? 'on' : '', () => {
-    mgVisible = false; mgPanelOpen = false; settingsVisible = false; vgVisible = !vgVisible;
-    if (vgVisible) renderViewGroup(); else render();
-  }));
+  // VIEWGROUP — скрытие/порядок сущностей в MIX/EDIT. Если есть скрытые —
+  // показываем число на кнопке (чтобы не гадать, почему стрипы не видны).
+  {
+    const hiddenN = Object.values(vgState.hidden || {}).reduce((n, a) => n + (Array.isArray(a) ? a.length : 0), 0);
+    const vb = mkBtn('VIEWGROUP' + (hiddenN ? ` (${hiddenN})` : ''), (vgVisible || hiddenN) ? 'on' : '', () => {
+      mgVisible = false; mgPanelOpen = false; settingsVisible = false; vgVisible = !vgVisible;
+      if (vgVisible) renderViewGroup(); else render();
+    });
+    vb.title = hiddenN ? `Скрыто сущностей: ${hiddenN}` : 'Выбор/порядок сущностей';
+    rail.appendChild(vb);
+  }
   // Панель мьют-групп — ПОД кнопкой VIEWGROUP, два ряда по 4 кнопки.
   if (mgPanelOpen) rail.appendChild(buildMuteGroupPanel());
   const spacer = document.createElement('div');
@@ -1737,7 +1749,7 @@ function mkSideBtnWithLong(label, cls, onClick, onLong, title) {
 /* Панель мьют-групп ПОД кнопкой VIEWGROUP: 8 кнопок в два ряда по 4.
    Нажатие — мьют всех участников группы (fast-path: master.muteGroupN=1),
    отпускание (или повторное нажатие) — размьют. Красная = заглушена.
-   Так же работает и с планшетом (pointerdown/pointerup + отмена при уходе). */
+   Нажатие фиксирует состояние (toggle), повторное — снимает. */
 function buildMuteGroupPanel() {
   const box = document.createElement('div');
   box.className = 'side-groups';
@@ -1746,7 +1758,7 @@ function buildMuteGroupPanel() {
     const b = document.createElement('button');
     b.className = 'side-btn side-grp' + (on ? ' muted on' : '');
     b.textContent = String(g + 1);
-    b.title = `Мьют-группа ${g + 1}: нажать — заглушить, отпустить — размьютить`;
+    b.title = `Мьют-группа ${g + 1}: нажать — зафиксировать мьют, повторное нажатие — снять`;
     const apply = (muted) => {
       // Оптимистично: локальный снимок сразу (refreshState(false) позже
       // подтвердит), и перерисовка стрипов — MUTE участников группы.
@@ -1773,29 +1785,28 @@ function buildMuteGroupPanel() {
     };
     b.dataset.g = String(g);
     let sawPointer = false;   // после pointer-событий браузерный click игнорируем
-    // Нажал — заглушил группу (пока держишь).
+    // Нажатие ФИКСИРУЕТ состояние группы (toggle): заглушено остаётся
+    // заглушённым после отпускания; повторное нажатие снимает.
+    const flip = () => {
+      const cur = !!(session.muteGroups && session.muteGroups[g]);
+      const next = !cur;
+      b.classList.toggle('muted', next);
+      apply(next);
+    };
     b.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
       sawPointer = true;
-      b._down = true;
-      b.classList.add('muted');
-      apply(true);
     });
-    // Отжал/ушел — размьютил.
-    const release = () => {
-      if (!b._down) return;
-      b._down = false;
-      b.classList.remove('muted');
-      apply(false);
-    };
-    b.addEventListener('pointerup', release);
-    b.addEventListener('pointerleave', release);
-    b.addEventListener('pointercancel', release);
-    // Программный/клавиатурный click (без pointer-событий) — переключатель.
+    b.addEventListener('pointerup', () => {
+      if (!sawPointer) return;
+      sawPointer = false;
+      flip();
+    });
+    b.addEventListener('pointercancel', () => { sawPointer = false; });
+    // Программный/клавиатурный click (без pointer-событий) — тоже toggle.
     b.addEventListener('click', () => {
       if (sawPointer) { sawPointer = false; return; }
-      const next = !(session.muteGroups && session.muteGroups[g]);
-      apply(next);
+      flip();
     });
     box.appendChild(b);
   }
@@ -1854,33 +1865,37 @@ function renderMuteGroup() {
 function renderViewGroup() {
   const sub = document.getElementById('subtop');
   if (sub) { sub.innerHTML = ''; sub.appendChild(elSub('span', 'grp-title', 'VIEWGROUP')); }
+  const zoneList = (zone) => zone === 'channels' ? session.strips : zone === 'subgroup' ? session.buses
+                        : zone === 'aux' ? session.auxes : session.fx;
   const host = renderViewGroupScreen({
     state: vgState,
     strips: session.strips, buses: session.buses, auxes: session.auxes, fx: session.fx,
-    onSet: (zone, ids) => { vgState.groups[zone] = ids; saveVg(); render(); if (vgVisible) renderViewGroup(); },
-    onReset: (zone) => { delete vgState.groups[zone]; saveVg(); render(); if (vgVisible) renderViewGroup(); },
+    onReset: (zone) => { delete vgState.hidden[zone]; delete vgState.order[zone]; saveVg(); render(); if (vgVisible) renderViewGroup(); },
     onMove: (zone, it, dir) => {
-      const sel = vgState.groups[zone];
-      if (!sel || !sel.length) return;
-      const i = sel.indexOf(it.id);
+      // Порядок храним как полный список видимых в текущем порядке.
+      const cur = viewGroupFilter(zone, zoneList(zone)).map(x => x.id);
+      const i = cur.indexOf(it.id);
       if (i < 0) return;
       const j = i + dir;
-      if (j < 0 || j >= sel.length) return;
-      [sel[i], sel[j]] = [sel[j], sel[i]];
+      if (j < 0 || j >= cur.length) return;
+      [cur[i], cur[j]] = [cur[j], cur[i]];
+      vgState.order[zone] = cur;
       saveVg(); render(); if (vgVisible) renderViewGroup();
     },
-    onToggle: (zone, it, on) => {
-      const list = zone === 'channels' ? session.strips : zone === 'subgroup' ? session.buses
-                 : zone === 'aux' ? session.auxes : session.fx;
-      // Группа не задана (null/undefined) = включены ВСЕ. Пустой массив —
-      // осознанный выбор (все скрыты), не «сброс на все».
-      let sel = Array.isArray(vgState.groups[zone]) ? vgState.groups[zone] : list.map(x => x.id);
-      const i = sel.indexOf(it.id);
-      if (on && i < 0) sel.push(it.id);
-      if (!on && i >= 0) sel.splice(i, 1);
-      // Нельзя оставить группу пустой — иначе в MIX/EDIT нечего показать.
-      if (!sel.length) { sel = list.map(x => x.id); toast('Нельзя скрыть все — группа сброшена', true); }
-      vgState.groups[zone] = sel;
+    onToggle: (zone, it, show) => {
+      // blacklist: show=false → добавить в скрытые; show=true → убрать.
+      if (!Array.isArray(vgState.hidden[zone])) vgState.hidden[zone] = [];
+      const hid = vgState.hidden[zone];
+      const i = hid.indexOf(it.id);
+      if (!show && i < 0) hid.push(it.id);
+      if (show && i >= 0) hid.splice(i, 1);
+      if (!hid.length) delete vgState.hidden[zone];
+      // Нельзя скрыть всё — вернуть все.
+      const list = zoneList(zone);
+      if (list.length && (vgState.hidden[zone] || []).length >= list.length) {
+        delete vgState.hidden[zone];
+        toast('Нельзя скрыть все — группа сброшена', true);
+      }
       saveVg(); render(); if (vgVisible) renderViewGroup();
     },
     onOpen: (zone, it) => {

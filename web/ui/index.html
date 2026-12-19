@@ -588,6 +588,24 @@ async function refreshState(renderAfter = true) {
     }
     session.outs = (st.outs || []).map((o, i) => ({ id: o.id ?? i, phys: o.phys ?? i }));
     session.ready = true;
+    // Перепривязать кэш ctx (liveCtx) к новым объектам session.*:
+    // refreshState(false) (напр., после клика MUTEGROUP) заменяет массивы
+    // session новыми объектами, а c.item в ctx оставался старым → meterOf()
+    // (item === session.master / session.strips.includes(item)) давал 0 →
+    // метровые rAF-клики (level()) сбрасывали target в 0 → метры дёргались,
+    // мастер-метр пропадал.
+    for (const [key, c] of liveCtx) {
+      const cut = key.lastIndexOf(':');
+      const zone = cut >= 0 ? key.slice(0, cut) : key;
+      const id = Number(key.slice(cut + 1));
+      let next;
+      if (zone === 'channels')      next = session.strips.find(x => x.id === id);
+      else if (zone === 'subgroup') next = session.buses.find(x => x.id === id);
+      else if (zone === 'aux')      next = session.auxes.find(x => x.id === id);
+      else if (zone === 'fx')       next = session.fx.find(x => x.id === id);
+      else if (zone === 'master')   next = session.master;
+      if (next) c.item = next;
+    }
     renderTopMeters();
     if (renderAfter) render();
   } catch (e) {
@@ -638,7 +656,14 @@ function applyMeters() {
   const clipToFrac = db => Math.max(0, Math.min(1, (db + 60) / 70));
   const now = performance.now();
 
-  deck.querySelectorAll('[data-strip-id], #masterCol [data-strip-id]').forEach(el => {
+  // Мастер-стрип живёт в #masterCol (СОСЕД deck, не внутри него) — раньше
+  // deck.querySelectorAll('#masterCol [data-strip-id]') ничего не находил:
+  // мастер-метр не получал target и не рисовался. Берём оба контейнера.
+  const stripEls = [
+    ...deck.querySelectorAll('[data-strip-id]'),
+    ...(masterColEl ? masterColEl.querySelectorAll('[data-strip-id]') : []),
+  ];
+  stripEls.forEach(el => {
     const kind = el.dataset.zone;
     const id = Number(el.dataset.stripId);
 

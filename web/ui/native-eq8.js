@@ -12,7 +12,7 @@
    ========================================================================== */
 
 import { api } from './api-client.js';
-import { el, makeKnob, startSlotMeters, startSpectrum, canvasDpr, engineSampleRate, KNOB_SIZE } from './native-controls.js';
+import { el, makeKnob, startSlotMeters, startSpectrum, canvasDpr, engineSampleRate, KNOB_SIZE, rtaScale } from './native-controls.js';
 import { attachEqGestures } from './eq-gestures.js';
 import { bandMagDb } from './eq-band-curves.js';
 
@@ -173,6 +173,8 @@ export function renderEq8({ params, setParam, onBypass, bypass, kind, ch, slotId
   let stopMeters = null;
   let stopRta = null;        // спектр мастер-выхода
   let rta = null;            // { db:[…], low, high } последний снимок
+  let rtaSt = null;          // состояние относительной шкалы RTA (rtaScale)
+  let rtaPrevT = 0;          // время предыдущего кадра — для dt отпускания опорного уровня
 
   // геометрия
   const geom = (w, h) => {
@@ -215,9 +217,10 @@ export function renderEq8({ params, setParam, onBypass, bypass, kind, ch, slotId
     ctx.strokeStyle = '#2a2a36'; ctx.strokeRect(padL+0.5, padB+0.5, plotW-1, plotH-1);
 
     // --- RTA (заливка под кривой) ---
-    // Лог-сетка бинов совпадает с осью X (20 Гц…20 кГц). Шкала громкости
-    // RTA — −120…+6 дБ: живой сигнал микрофона часто −60…−100 дБ, при
-    // старом дне −90 дБ спектр уходил за край и был невидим.
+    // Лог-сетка бинов совпадает с осью X (20 Гц…20 кГц). Вертикаль — ТА ЖЕ
+    // dB-шкала, что у АЧХ (сетка ±24/±30 дБ): спектр приходит в абсолютных
+    // дБFS, его опорный уровень (пик) ставится на +12 дБ сетки (rtaScale) —
+    // тогда спад/подъём в дБ читается прямо по сетке и совпадает с кривой.
     if (rta && rta.db && rta.db.length) {
       // Спектр приходит побиново (лог-сетка). Раньше рисовали по индексам
       // с равным шагом — это вытягивало НЧ (там бинов густо) и сжимало ВЧ.
@@ -225,14 +228,16 @@ export function renderEq8({ params, setParam, onBypass, bypass, kind, ch, slotId
       const n = rta.db.length;
       const lo = rta.low_hz || F.fMin, hi = rta.high_hz || F.fMax;
       const lgLo = Math.log(lo), lgHi = Math.log(hi);
-      const dbTop = 6, dbBot = -120;
-      const yOf = (db) => padB + plotH * (1 - Math.max(0, Math.min(1, (db - dbBot) / (dbTop - dbBot))));
+      const nowT = performance.now();
+      const dt = rtaPrevT ? Math.min(0.3, (nowT - rtaPrevT) / 1000) : 0.066;
+      rtaPrevT = nowT;
+      rtaSt = rtaScale(rtaSt, rta.db, { top: 12, dt });
       ctx.beginPath();
       ctx.moveTo(padL, padB + plotH);
       for (let i = 0; i < n; ++i) {
         const fShown = Math.exp(lgLo + (i / (n - 1)) * (lgHi - lgLo));
         const x = G.x(fShown);
-        ctx.lineTo(x, yOf(rta.db[i]));
+        ctx.lineTo(x, G.y(rtaSt.map(rta.db[i])));
       }
       ctx.lineTo(padL + plotW, padB + plotH);
       ctx.closePath();
@@ -681,6 +686,7 @@ export function renderEq8({ params, setParam, onBypass, bypass, kind, ch, slotId
   const stopRtaNow = () => {
     if (stopRta) { stopRta(); stopRta = null; }
     rta = null;
+    rtaSt = null; rtaPrevT = 0;
     if (kind !== 'master') { try { api.spectrumTap(kind, -1, -1); } catch { /* ignore */ } }
     redraw();
   };

@@ -229,6 +229,27 @@ export function canvasDpr(cv) {
 export const dB_MIN = -80, dB_MAX = 0;
 export const dbToFrac = (db) => ((Math.max(dB_MIN, Math.min(dB_MAX, db))) - dB_MIN) / (dB_MAX - dB_MIN);
 
+/* ---------- RTA: относительная шкала — та же, что у кривой АЧХ ----------
+   Спектр (/api/spectrum) приходит в АБСОЛЮТНЫХ дБFS (обычно −40…−90). Раньше
+   RTA рисовался на своей шкале (−120…+6 дБ на всю высоту графика), а кривая
+   АЧХ — на сетке ±24/±30 дБ: спад АЧХ на 24 дБ на RTA выглядел как ~8 дБ по
+   сетке («просело до −12, но не до −30»). Теперь опорный уровень (пик
+   спектра с плавным отпусканием) ставится на +top дБ сетки, и RTA рисуется в
+   тех же дБ: спад на N дБ = N дБ по сетке (совпадает с кривой фильтра).
+   Возвращает { ref, map(rawDb) -> дБ на сетке графика }. */
+export function rtaScale(prev, db, { top = 12, releaseDbPerSec = 6, dt = 0.066 } = {}) {
+  let peak = -180;
+  if (db) for (let i = 0; i < db.length; ++i) if (db[i] > peak) peak = db[i];
+  let peakShown = peak;
+  if (prev && Number.isFinite(prev.peakShown)) {
+    // Атака мгновенная, отпускание плавное — кривая не дрожит по вертикали.
+    peakShown = peak >= prev.peakShown ? peak
+               : Math.max(peak, prev.peakShown - releaseDbPerSec * dt);
+  }
+  const ref = peakShown - top;       // пик окажется на +top дБ сетки
+  return { peakShown, ref, map: (v) => v - ref };
+}
+
 // Единый размер всех кнобов во всех плагинах (для сенсорного экрана).
 // Единый КРУПНЫЙ размер кнобов во всех плагинах = размеру кноба панорамы (72).
 // Меняется в одном месте — все нативные панели становятся одинаковыми.

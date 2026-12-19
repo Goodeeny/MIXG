@@ -12,7 +12,7 @@
    Параметры: band*4 + [type, freq, gain, q]; тип 0=Off…7=Band-Pass (mapType).
    ========================================================================== */
 
-import { el, makeKnob, canvasDpr, startSpectrum, engineSampleRate, primeSampleRate, KNOB_SIZE } from './native-controls.js';
+import { el, makeKnob, canvasDpr, startSpectrum, engineSampleRate, primeSampleRate, KNOB_SIZE, rtaScale } from './native-controls.js';
 import { api } from './api-client.js';
 import { attachEqGestures } from './eq-gestures.js';
 import { bandMagDb } from './eq-band-curves.js';
@@ -94,6 +94,8 @@ export function renderLspEq({ params, setParam, onBypass, bypass, kind, ch, slot
   const posKnobs = new Map();
   let plotData = [];
   let rta = null;
+  let rtaSt = null;            // состояние относительной шкалы RTA (rtaScale)
+  let rtaPrevT = 0;
   primeSampleRate();   // SR для формы полос (RBJ/APO)
 
   const Y = (db, h) => h / 2 - (db / DB_TOP) * (h / 2 - 2);
@@ -126,17 +128,20 @@ export function renderLspEq({ params, setParam, onBypass, bypass, kind, ch, slot
       }
     }
 
-    // RTA
+    // RTA — ТА ЖЕ dB-шкала, что у АЧХ (±DB_TOP): опорный уровень (пик спектра)
+    // ставится на +10 дБ сетки (rtaScale) — спад на N дБ = N дБ по сетке.
     if (rta && rta.db && rta.db.length) {
       const rn = rta.db.length;
       const lo = rta.low_hz || 20, hi = rta.high_hz || 20000;
       const lgLo = Math.log(lo), lgHi = Math.log(hi);
-      const sTop = 6, sBot = -108;
-      const Ys = db => h - Math.max(0, Math.min(1, (db - sBot) / (sTop - sBot))) * h;
+      const nowT = performance.now();
+      const dt = rtaPrevT ? Math.min(0.3, (nowT - rtaPrevT) / 1000) : 0.066;
+      rtaPrevT = nowT;
+      rtaSt = rtaScale(rtaSt, rta.db, { top: 10, dt });
       ctx.beginPath(); ctx.moveTo(0, h);
       for (let i = 0; i < rn; ++i) {
         const f = Math.exp(lgLo + (i / (rn - 1)) * (lgHi - lgLo));
-        ctx.lineTo(freqToX(f, w), Ys(rta.db[i]));
+        ctx.lineTo(freqToX(f, w), Y(Math.max(DB_BOT, Math.min(DB_TOP, rtaSt.map(rta.db[i]))), h));
       }
       ctx.lineTo(w, h); ctx.closePath();
       const gr = ctx.createLinearGradient(0, 0, 0, h);
@@ -383,6 +388,7 @@ export function renderLspEq({ params, setParam, onBypass, bypass, kind, ch, slot
   const stopRtaNow = () => {
     if (stopRta) { stopRta(); stopRta = null; }
     rta = null;
+    rtaSt = null; rtaPrevT = 0;
     if (kind !== 'master') { try { api.spectrumTap(kind, -1, -1); } catch { /* ignore */ } }
     drawPlot();
   };

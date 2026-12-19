@@ -7,7 +7,7 @@
    Гейн-параметры — первые 32 (indices 0..31); глобальные — далее.
    ========================================================================== */
 
-import { el, canvasDpr, startSpectrum } from './native-controls.js';
+import { el, canvasDpr, startSpectrum, rtaScale } from './native-controls.js';
 import { api } from './api-client.js';
 
 const BANDS = 32;
@@ -107,6 +107,8 @@ export function renderLspGraphicEq({ params, setParam, onBypass, bypass, kind, c
   // ---- АЧХ ----
   let plotData = [];
   let rta = null;    // { db:[…], low_hz, high_hz } — живой спектр ПОСЛЕ слота
+  let rtaSt = null;  // относительная шкала RTA (rtaScale: та же dB-сетка, что у АЧХ)
+  let rtaPrevT = 0;
   const drawPlot = () => {
     const { w, h, ctx } = canvasDpr(plotCv);
     ctx.clearRect(0, 0, w, h);
@@ -118,16 +120,22 @@ export function renderLspGraphicEq({ params, setParam, onBypass, bypass, kind, c
     [30, 100, 300, 1000, 3000, 10000].forEach(f => { const x = freqToX(f, w); ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); });
 
     // --- RTA (спектр после слота) — заливка ПОД АЧХ ---
+    // Вертикаль — ТА ЖЕ dB-шкала, что у АЧХ (±24): опорный уровень (пик
+    // спектра) ставится на +10 дБ сетки (rtaScale), чтобы спад в дБ
+    // читался по сетке и совпадал с кривой фильтра.
     if (rta && rta.db && rta.db.length) {
       const n = rta.db.length;
       const lo = rta.low_hz || 20, hi = rta.high_hz || 20000;
       const lgLo = Math.log(lo), lgHi = Math.log(hi);
-      const sTop = 6, sBot = -108;              // шкала спектра, дБ
-      const Ys = db => h - Math.max(0, Math.min(1, (db - sBot) / (sTop - sBot))) * h;
+      const nowT = performance.now();
+      const dt = rtaPrevT ? Math.min(0.3, (nowT - rtaPrevT) / 1000) : 0.066;
+      rtaPrevT = nowT;
+      rtaSt = rtaScale(rtaSt, rta.db, { top: 10, dt });
+      const Ys = db => Y(Math.max(dBbot, Math.min(dBtop, db)));
       ctx.beginPath(); ctx.moveTo(0, h);
       for (let i = 0; i < n; ++i) {
         const f = Math.exp(lgLo + (i / (n - 1)) * (lgHi - lgLo));
-        ctx.lineTo(freqToX(f, w), Ys(rta.db[i]));
+        ctx.lineTo(freqToX(f, w), Ys(rtaSt.map(rta.db[i])));
       }
       ctx.lineTo(w, h); ctx.closePath();
       const gr = ctx.createLinearGradient(0, 0, 0, h);

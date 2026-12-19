@@ -23,6 +23,10 @@ def post(path, obj):
                                  headers={'Content-Type': 'application/json'})
     return json.load(urllib.request.urlopen(req, timeout=8))
 
+def delete(path):
+    req = urllib.request.Request(BASE + path, method='DELETE')
+    return json.load(urllib.request.urlopen(req, timeout=8))
+
 def wait_up(timeout=8.0):
     t0 = time.time()
     while time.time() - t0 < timeout:
@@ -36,11 +40,14 @@ def main():
     if not os.path.exists(ENGINE):
         print(f'SKIP: нет {ENGINE}'); return 0
     log = open('/tmp/mixg_api_smoke.log', 'w')
+    import tempfile
+    preset_dir = tempfile.mkdtemp(prefix='mixg-presets-')
+    env = dict(os.environ, MIXG_PRESETS=preset_dir)
     proc = subprocess.Popen(
         [ENGINE, '--transport', 'alsa', '--in', 'null', '--out', 'null',
          '--in-ch', '2', '--out-ch', '2', '--period', '64', '--port', str(PORT)],
         cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-        start_new_session=True)
+        start_new_session=True, env=env)
     fails = []
     try:
         if not wait_up():
@@ -145,6 +152,36 @@ def main():
         post('/api/route', {'bus': 0, 'aux': 0, 'level_db': -60})
         if any(s['level_db'] > -100 for s in sends_of('buses', 0) if s['dest'] == 16):
             fails.append('route: bus→aux не выключился при -60 дБ')
+
+        # 8. Пресеты плагина: save → изменить параметр → load → значение вернулось.
+        #    Слот 0 канала 0 — нативный gen (параметр 2 уже менялся выше).
+        def param_val(idx):
+            ps = get('/api/slot/params?kind=strip&ch=0&slot=0').get('params', [])
+            for p in ps:
+                if p.get('index') == idx: return p.get('value')
+            return None
+        post('/api/slot/param', {'ch': 0, 'kind': 'strip', 'slot': 0, 'param': 2, 'value': 1})
+        r = post('/api/presets/save', {'kind': 'strip', 'ch': 0, 'slot': 0, 'type': 'gen', 'name': 'smoke preset'})
+        if not r.get('ok'): fails.append(f'presets/save: {r}')
+        post('/api/slot/param', {'ch': 0, 'kind': 'strip', 'slot': 0, 'param': 2, 'value': 0})
+        if param_val(2) == 1: fails.append('presets: параметр не сбросил перед load')
+        plst = get('/api/presets/list?type=gen')
+        if not any(p.get('name') == 'smoke preset' for p in plst.get('presets', [])):
+            fails.append(f'presets/list: нет сохранённого пресета: {plst}')
+        r = post('/api/presets/load', {'kind': 'strip', 'ch': 0, 'slot': 0, 'type': 'gen', 'name': 'smoke preset'})
+        if not r.get('ok'): fails.append(f'presets/load: {r}')
+        time.sleep(0.2)
+        if param_val(2) != 1: fails.append(f'presets/load: значение не вернулось ({param_val(2)})')
+        # Несовпадение типа — 400.
+        try:
+            post('/api/presets/load', {'kind': 'strip', 'ch': 0, 'slot': 0, 'type': 'eq8', 'name': 'smoke preset'})
+            fails.append('presets/load: type mismatch принят')
+        except urllib.error.HTTPError as e:
+            if e.code != 400: fails.append(f'presets/load mismatch: код {e.code}, ждали 400')
+        delete(f'/api/presets/remove?type=gen&name=smoke%20preset')
+        plst = get('/api/presets/list?type=gen')
+        if any(p.get('name') == 'smoke preset' for p in plst.get('presets', [])):
+            fails.append('presets/remove: пресет остался в списке')
     finally:
         try: os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
         except Exception: pass

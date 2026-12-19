@@ -2283,6 +2283,16 @@ function renderEdit(screen) {
     // Без refreshState(): bypass — флаг узла, пересборка плана не нужна (метры
     // не должны сбрасываться в 0 при каждом переключении).
     onSlotToggleBypass: (i, explicit) => slotToggleBypass(items[editIndex], i, explicit),
+    toast,
+    // Пресет загружен (значения/CLAP-state/сайдчейн уже в движке):
+    // перечитать состояние и перерисовать карточку (иначе ручки/полосы
+    // показывали старые значения).
+    onPresetLoaded: async () => {
+      try {
+        await refreshState(false);
+        render();
+      } catch (e) { toast(e.message, true); }
+    },
     // Ручки нативного плагина: пишут значение в модель движка.
     // Без полного refreshState: перерисовка убила бы перетаскиваемую ручку.
     onSlotParam: async (item, slotIdx, paramIdx, value) => {

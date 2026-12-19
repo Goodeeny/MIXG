@@ -10,6 +10,7 @@
 #include "net/SlotSnapshot.h"
 #include "net/ApiSession.h"
 #include "net/ApiClapState.h"
+#include "net/ApiPresets.h"
 #include "net/ApiPlugins.h"
 #include "net/ApiEngine.h"
 #include "net/ApiMixer.h"
@@ -49,6 +50,8 @@ bool Api::start(const std::string& bindAddr, int port, std::string& err) {
     api::registerSessionRoutes(svr, session_);
     // --- CLAP state/files слота — см. ApiClapState.cpp ---
     api::registerClapStateRoutes(svr, session_);
+    // --- Пресеты плагинов (/api/presets/*) — ApiPresets.cpp ---
+    api::registerPresetRoutes(svr, session_);
     // --- Push-потоки метрок/спектра (SSE) — ApiFrames.cpp ---
     api::registerFrameRoutes(svr, session_);
 

@@ -26,6 +26,7 @@ import { renderCalf } from './native-calf.js';
 import { renderDragonfly, renderDragonflyGeneric } from './native-dragonfly.js';
 import { makeKnob, KNOB_SIZE } from './native-controls.js';
 import { makeMixCtx } from './strip-descriptor.js';
+import { makePresetBar } from './presets.js';
 
 const el = (tag, cls, html) => {
   const e = document.createElement(tag);
@@ -778,7 +779,7 @@ export function renderEditScreen({
   cfgKindOf, cfgBusItems, clapParamLoader, onEntityDelete,
   onSlotMoveLeft, onSlotMoveRight, meterOf, onEditParam,
   templateScreen, onAddChannel, slotsEnabled = true,
-  scSources, onSidechain, showTabsInline = true
+  scSources, onSidechain, showTabsInline = true, onPresetLoaded, toast,
 }) {
   const root = el('div', 'edit-screen');
 
@@ -848,6 +849,17 @@ export function renderEditScreen({
       pane.appendChild(emptySlotCard(slotIdx,
         () => onSlotPick && onSlotPick(slotIdx),
         () => onSlotSkip && onSlotSkip(slotIdx)));
+    }
+    // Панель пресетов плагина (для любого непустого слота: native и CLAP).
+    if (slot && slot.type) {
+      pane.appendChild(makePresetBar({
+        type: slot.type, kind: itemKind, ch: chId, slotIdx,
+        onLoaded: () => onPresetLoaded?.(item, slotIdx),
+        toast,
+      }));
+    }
+    if (!slot || !slot.type) {
+      // пустой слот — уже нарисован выше
     } else if (slot.type.startsWith('clap:')) {
       // AmpForge (реальный CLAP-плагин): свой pedalboard-UI вместо списка.
       if (slot.type.includes('com.ampforge.headless') && clapParamLoader) {

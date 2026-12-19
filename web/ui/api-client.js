@@ -117,7 +117,15 @@ export const api = {
   /** Удаление ПОСЛЕДНЕЙ сущности вида (индексы остальных не сдвигаются). */
   entityRemove: (kind) => post('/api/entity/remove', { kind }),
 
-  clearClips: () => post('/api/clip/clear')
+  clearClips: () => post('/api/clip/clear'),
+
+  /* --- Пресеты плагинов (снимок слота: values + sidechain + clap state) --- */
+  presetsList: (type) => j(`/api/presets/list?type=${encodeURIComponent(type || '')}`),
+  presetSave: (body) => post('/api/presets/save', body),
+  presetLoad: (body) => post('/api/presets/load', body),
+  presetRemove: (type, name) => j(
+    `/api/presets/remove?type=${encodeURIComponent(type)}&name=${encodeURIComponent(name)}`,
+    { method: 'DELETE' })
 };
 
 /* ---------- Живой опрос метра ----------

@@ -1227,3 +1227,19 @@ html.touch .gen-row .nk-val{ font-size: 12px }
   grid-template-columns: repeat(auto-fit, minmax(clamp(160px, calc(var(--u)*11), 240px), 1fr));
   gap: var(--panel-gap) clamp(12px, calc(var(--u)*0.9), 22px);
 }
+
+/* --- Пресеты плагина (EDIT → слот): компактная панель над карточкой --- */
+.slot-presets-wrap{display:flex;flex-direction:column;gap:6px;margin-bottom:4px}
+.slot-presets{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.preset-lbl{font:600 10.5px 'Segoe UI';letter-spacing:.8px;text-transform:uppercase;color:var(--faint)}
+.preset-sel{height:30px;min-width:130px;max-width:260px;padding:0 8px;border-radius:6px;
+  font:12.5px 'Segoe UI';color:var(--txt);
+  background:linear-gradient(180deg,var(--raised),var(--panel2));border:1px solid var(--edgeHi);cursor:pointer}
+.preset-btn{height:30px;padding:0 12px;border-radius:6px;cursor:pointer;
+  font:600 12px 'Segoe UI';color:var(--dim);
+  background:linear-gradient(180deg,var(--raised),var(--panel2));border:1px solid var(--edgeHi)}
+.preset-btn:hover{color:var(--txt);border-color:var(--edgeHi);background:rgba(255,255,255,.06)}
+.preset-del{width:30px;padding:0;font-size:16px;line-height:1}
+.preset-save-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.preset-name{height:30px;min-width:160px;padding:0 8px;border-radius:6px;
+  font:12.5px 'Segoe UI';color:var(--txt);background:#0d0f12;border:1px solid var(--edgeHi)}

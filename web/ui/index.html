@@ -690,37 +690,40 @@ function applyMeters() {
 }
 
 // Построение вертикальных метров в верхней полосе (по структуре сессии).
+// ВАЖНО: DOM пересоздаётся ТОЛЬКО при смене состава (добавили/убрали канал и т.п.).
+// Раньше функция делала box.innerHTML='' на каждый refreshState (в т.ч. после
+// каждого клика MUTEGROUP) — все верхние метры мигали в 0 («дёргались»),
+// пока не придёт следующий кадр метрок.
 const _topMetersMeta = new Map();   // key -> bar element
+let _topMetersSig = '';
 function renderTopMeters() {
   const box = document.getElementById('topMeters');
   if (!box) return;
-  box.innerHTML = '';
-  _topMetersMeta.clear();
+  const keys = [];
   const addGroup = (items, kind) => {
     for (const it of (items || [])) {
       if (it.active === false) continue;
-      const col = document.createElement('div');
-      col.className = 'tmv';
-      const fill = document.createElement('div');
-      fill.className = 'tmv-fill';
-      col.append(fill);
-      box.append(col);
-      _topMetersMeta.set(kind + ':' + it.id, fill);
+      keys.push(kind + ':' + it.id);
     }
   };
   addGroup(session.strips, 'channels');
   addGroup(session.buses, 'subgroup');
   addGroup(session.auxes, 'aux');
   addGroup(session.fx, 'fx');
-  // Мастер в конце (отдельный цвет).
-  if (session.master && session.ready) {
+  if (session.master && session.ready) keys.push('master:0');
+  const sig = keys.join(',');
+  if (sig === _topMetersSig && _topMetersMeta.size === keys.length) return;  // состав тот же — не трогаем DOM
+  _topMetersSig = sig;
+  box.innerHTML = '';
+  _topMetersMeta.clear();
+  for (const key of keys) {
     const col = document.createElement('div');
-    col.className = 'tmv tmv-master';
+    col.className = key === 'master:0' ? 'tmv tmv-master' : 'tmv';
     const fill = document.createElement('div');
     fill.className = 'tmv-fill';
     col.append(fill);
     box.append(col);
-    _topMetersMeta.set('master:0', fill);
+    _topMetersMeta.set(key, fill);
   }
 }
 

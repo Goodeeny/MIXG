@@ -39,7 +39,7 @@ export function renderGate({ params, setParam, onBypass, bypass, kind, ch, slotI
   const grReadout = el('span', 'gate-ro', 'GR 0.0 dB');
   head.append(grReadout);
   const bypassBtn = el('button', 'slot-bypass' + (bypass ? ' on' : ''), 'BYPASS');
-  bypassBtn.addEventListener('click', () => onBypass?.(!bypass));
+  bypassBtn.addEventListener('click', () => onBypass?.(!card.classList.contains('bypassed')));
   head.append(bypassBtn);
   card.append(head);
 

@@ -58,7 +58,7 @@ export function renderLspEq({ params, setParam, onBypass, bypass, kind, ch, slot
               el('span', 'slot-name', label || 'LSP Parametric EQ'),
               el('span', 'slot-tag', 'нативный'));
   const bypassBtn = el('button', 'slot-bypass' + (bypass ? ' on' : ''), 'BYPASS');
-  bypassBtn.addEventListener('click', () => onBypass?.(!bypass));
+  bypassBtn.addEventListener('click', () => onBypass?.(!card.classList.contains('bypassed')));
   head.append(bypassBtn);
   card.append(head);
 

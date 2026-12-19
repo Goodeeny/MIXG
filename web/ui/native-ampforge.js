@@ -158,7 +158,7 @@ export function renderAmpForge({ params, setParam, onBypass, bypass, kind, ch, s
   const presetBar = el('div', 'af-presetbar');
   head.append(presetBar);
   const bypassBtn = el('button', 'slot-bypass' + (bypass ? ' on' : ''), 'BYPASS');
-  bypassBtn.addEventListener('click', () => onBypass?.(!bypass));
+  bypassBtn.addEventListener('click', () => onBypass?.(!card.classList.contains('bypassed')));
   head.append(bypassBtn);
   card.append(head);
 

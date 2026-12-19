@@ -103,7 +103,7 @@ export function renderEq8({ params, setParam, onBypass, bypass, kind, ch, slotId
   const head = el('div', 'slot-head');
   head.append(el('span', 'slot-name', 'EQ8'), el('span', 'slot-tag', 'native'));
   const bypassBtn = el('button', 'slot-bypass' + (bypass ? ' on' : ''), 'BYPASS');
-  bypassBtn.addEventListener('click', () => onBypass?.(!bypass));
+  bypassBtn.addEventListener('click', () => onBypass?.(!card.classList.contains('bypassed')));
   head.append(bypassBtn);
   card.append(head);
 

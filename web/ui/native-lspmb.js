@@ -31,7 +31,7 @@ export function renderLspMb({ params, setParam, onBypass, bypass, kind, ch, slot
   const name = el('span', 'slot-name', label || 'LSP Multiband Comp');
   const tag = el('span', 'slot-tag', 'нативный');
   const bypassBtn = el('button', 'slot-bypass' + (bypass ? ' on' : ''), 'BYPASS');
-  bypassBtn.addEventListener('click', () => onBypass?.(!bypass));
+  bypassBtn.addEventListener('click', () => onBypass?.(!card.classList.contains('bypassed')));
   head.append(brand, name, tag, bypassBtn);
   card.append(head);
 

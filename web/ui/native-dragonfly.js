@@ -58,7 +58,7 @@ export function renderDragonfly({ params, setParam, onBypass, bypass, kind, ch, 
   const name = el('span', 'slot-name', label);
   const tag = el('span', 'slot-tag', 'нативный');
   const bypassBtn = el('button', 'slot-bypass' + (bypass ? ' on' : ''), 'BYPASS');
-  bypassBtn.addEventListener('click', () => onBypass?.(!bypass));
+  bypassBtn.addEventListener('click', () => onBypass?.(!card.classList.contains('bypassed')));
   head.append(brand, name, tag, bypassBtn);
   card.append(head);
 
@@ -136,7 +136,7 @@ export function renderDragonflyGeneric({ params, setParam, onBypass, bypass, lab
   head.append(el('span', 'df-brand', '● Dragonfly'), el('span', 'slot-name', label),
               el('span', 'slot-tag', 'нативный'));
   const bypassBtn = el('button', 'slot-bypass' + (bypass ? ' on' : ''), 'BYPASS');
-  bypassBtn.addEventListener('click', () => onBypass?.(!bypass));
+  bypassBtn.addEventListener('click', () => onBypass?.(!card.classList.contains('bypassed')));
   head.append(bypassBtn);
   card.append(head);
 

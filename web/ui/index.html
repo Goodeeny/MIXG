@@ -2124,6 +2124,38 @@ function fitTemplatesToLane(screen) {
 /* Колбэки вкладок EDIT — общие для subtop (buildEditTabs) и самого экрана.
    Они работают с текущим items[editIndex] (пересчитывают его в момент вызова,
    а не захватывают устаревший массив). */
+/* Bypass слота: движок просто пропускает сигнал (флаг узла в живом плане),
+   план НЕ пересобирается. Поэтому UI НЕ делает refreshState()/render() — иначе
+   DOM-метры пересоздавались бы и визуально сбрасывались в 0. Обновляем модель
+   слота и карточку в EDIT на месте. */
+async function slotToggleBypass(item, i, explicit) {
+  const slot = (item?.slots || [])[i];
+  if (!slot) return;
+  const bypass = explicit === undefined ? !slot.bypass : !!explicit;
+  const prev = !!slot.bypass;
+  slot.bypass = bypass;            // оптимистично (кнопка читает slot.bypass)
+  applyBypassDom(item, i, bypass); // карточка активного слота в EDIT
+  try {
+    await api.slotBypass(slotCh(item), i, bypass, kindOf(item));
+  } catch (e) {
+    slot.bypass = prev;
+    applyBypassDom(item, i, prev);
+    toast(e.message, true);
+  }
+}
+// Визуал bypass активной карточки слота (EDIT): .slot-card.bypassed + .slot-bypass.on.
+// Меняем только если в пейне показана именно эта вкладка-слот этой сущности.
+function applyBypassDom(item, slotIdx, bypass) {
+  if (currentMode !== 'edit') return;
+  if (editList()[editIndex] !== item) return;
+  const activeTab = screenFor('edit').editActiveTab ?? 0;
+  if (activeTab !== slotIdx + 1) return;
+  const card = document.querySelector('.edit-pane .slot-card');
+  if (card) card.classList.toggle('bypassed', !!bypass);
+  const b = document.querySelector('.edit-pane .slot-bypass');
+  if (b) b.classList.toggle('on', !!bypass);
+}
+
 function editTabCallbacks() {
   const cur = () => editList()[editIndex];
   return {
@@ -2136,15 +2168,7 @@ function editTabCallbacks() {
         await refreshState();
       } catch (e) { toast(e.message, true); }
     },
-    onSlotToggleBypass: async (i, explicit) => {
-      const slot = (cur()?.slots || [])[i];
-      if (!slot) return;
-      const bypass = explicit === undefined ? !slot.bypass : !!explicit;
-      try {
-        await api.slotBypass(slotCh(cur()), i, bypass, kindOf(cur()));
-        await refreshState();
-      } catch (e) { toast(e.message, true); }
-    },
+    onSlotToggleBypass: (i, explicit) => slotToggleBypass(cur(), i, explicit),
     onSlotMoveLeft: async i => {
       if (i <= 0) return;
       try {
@@ -2217,16 +2241,10 @@ function renderEdit(screen) {
         await refreshState();
       } catch (e) { toast(e.message, true); }
     },
-    onSlotToggleBypass: async (i, explicit) => {
-      const slot = (items[editIndex].slots || [])[i];
-      if (!slot) return;
-      // explicit — новое состояние (кнопка BYPASS); без него — переключение (меню).
-      const bypass = explicit === undefined ? !slot.bypass : !!explicit;
-      try {
-        await api.slotBypass(slotCh(items[editIndex]), i, bypass, kindOf(items[editIndex]));
-        await refreshState();
-      } catch (e) { toast(e.message, true); }
-    },
+    // explicit — новое состояние (кнопка BYPASS); без него — переключение (меню).
+    // Без refreshState(): bypass — флаг узла, пересборка плана не нужна (метры
+    // не должны сбрасываться в 0 при каждом переключении).
+    onSlotToggleBypass: (i, explicit) => slotToggleBypass(items[editIndex], i, explicit),
     // Ручки нативного плагина: пишут значение в модель движка.
     // Без полного refreshState: перерисовка убила бы перетаскиваемую ручку.
     onSlotParam: async (item, slotIdx, paramIdx, value) => {

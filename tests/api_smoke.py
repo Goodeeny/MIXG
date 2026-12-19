@@ -42,7 +42,8 @@ def main():
     log = open('/tmp/mixg_api_smoke.log', 'w')
     import tempfile
     preset_dir = tempfile.mkdtemp(prefix='mixg-presets-')
-    env = dict(os.environ, MIXG_PRESETS=preset_dir)
+    show_dir = tempfile.mkdtemp(prefix='mixg-shows-')
+    env = dict(os.environ, MIXG_PRESETS=preset_dir, MIXG_SHOWS=show_dir)
     proc = subprocess.Popen(
         [ENGINE, '--transport', 'alsa', '--in', 'null', '--out', 'null',
          '--in-ch', '2', '--out-ch', '2', '--period', '64', '--port', str(PORT)],
@@ -182,6 +183,42 @@ def main():
         plst = get('/api/presets/list?type=gen')
         if any(p.get('name') == 'smoke preset' for p in plst.get('presets', [])):
             fails.append('presets/remove: пресет остался в списке')
+
+        # 9. Шоу/сцены: create show → save scene → изменить → recall → вернулось.
+        r = post('/api/show/create', {'name': 'smoke show'})
+        if not r.get('ok'): fails.append(f'show/create: {r}')
+        r = post('/api/show/select', {'name': 'smoke show'})
+        if not r.get('ok') or r.get('current') != 'smoke show': fails.append(f'show/select: {r}')
+        # Параметр 2 слота 0 сейчас = 1 (после load пресета).
+        r = post('/api/show/scene/save', {'name': 'scene A', 'layout': {'screens': []}})
+        if not r.get('ok'): fails.append(f'show/scene/save: {r}')
+        post('/api/slot/param', {'ch': 0, 'kind': 'strip', 'slot': 0, 'param': 2, 'value': 0})
+        if param_val(2) == 1: fails.append('show: параметр не изменился перед recall')
+        r = post('/api/show/scene/recall', {'name': 'scene A'})
+        if not r.get('ok'): fails.append(f'show/scene/recall: {r}')
+        if not isinstance(r.get('layout'), dict): fails.append(f'show/scene/recall: нет layout в ответе: {r}')
+        time.sleep(0.3)
+        if param_val(2) != 1: fails.append(f'show/scene/recall: значение не вернулось ({param_val(2)})')
+        lst = get('/api/show/scene/list?show=smoke%20show')
+        if not any(sc.get('name') == 'scene A' for sc in lst.get('scenes', [])):
+            fails.append(f'show/scene/list: нет сцены: {lst}')
+        if lst.get('current') != 'scene A': fails.append(f'show/scene/list: current != scene A: {lst}')
+        r = post('/api/show/scene/rename', {'from': 'scene A', 'to': 'scene B'})
+        if not r.get('ok'): fails.append(f'show/scene/rename: {r}')
+        lst = get('/api/show/scene/list?show=smoke%20show')
+        names = [sc.get('name') for sc in lst.get('scenes', [])]
+        if 'scene B' not in names or 'scene A' in names: fails.append(f'show/scene/rename: список после rename {names}')
+        if lst.get('current') != 'scene B': fails.append(f'show/scene/rename: current не обновлён {lst.get("current")}')
+        allshows = get('/api/show/list')
+        if allshows.get('current') != 'smoke show': fails.append(f'show/list: current {allshows.get("current")}')
+        if not any(sh.get('name') == 'smoke show' and len(sh.get('scenes', [])) == 1 for sh in allshows.get('shows', [])):
+            fails.append(f'show/list: нет шоу/сцены: {allshows}')
+        delete('/api/show/scene/remove?show=smoke%20show&name=scene%20B')
+        lst = get('/api/show/scene/list?show=smoke%20show')
+        if any(sc.get('name') == 'scene B' for sc in lst.get('scenes', [])): fails.append('show/scene/remove: сцена осталась')
+        delete('/api/show/remove?name=smoke%20show')
+        if any(sh.get('name') == 'smoke show' for sh in get('/api/show/list').get('shows', [])):
+            fails.append('show/remove: шоу осталось')
     finally:
         try: os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
         except Exception: pass

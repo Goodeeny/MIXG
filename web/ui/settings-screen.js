@@ -156,62 +156,93 @@ function renderAudio(ctx) {
 }
 
 /* ============================ SCENE ============================ */
+// Шоу = проект (набор сцен), сцена = снимок микса (звук + раскладка UI).
+// ctx.scenes: { currentShow, scenes:[{name,modified}], activeScene, list() показываем сцены.
 function renderScene(ctx) {
   const root = el('div', 'set-scene');
   const s = ctx.scenes || {};
   const err = el('div', 'pk-error');
+  const sceneName = el('div', 'st-scene-cur', 'Текущая сцена: <b>' + (s.activeScene || '—') + '</b>');
 
+  /* --- Выбор шоу --- */
+  const showSel = el('select', 'cfg-select sd-select st-show-sel');
+  const shows = s.shows || [];
+  for (const sh of shows) {
+    const o = el('option', null, sh.name); o.value = sh.name;
+    if (sh.name === s.currentShow) o.selected = true;
+    showSel.append(o);
+  }
+  if (!shows.length) { const o = el('option', null, s.currentShow || 'default'); o.value = s.currentShow || 'default'; showSel.append(o); }
+  showSel.addEventListener('change', async () => {
+    err.textContent = '';
+    try { await s.onSelectShow?.(showSel.value); ctx.reload(); } catch (e) { err.textContent = e?.message || String(e); }
+  });
+  const newShowIn = el('input', 'cfg-input'); newShowIn.placeholder = 'Новое шоу…'; newShowIn.spellcheck = false;
+  const newShowBtn = el('button', 'btn-editor', '+ Создать шоу');
+  newShowBtn.addEventListener('click', async () => {
+    const nm = newShowIn.value.trim(); if (!nm) { newShowIn.focus(); return; }
+    err.textContent = '';
+    try { await s.onCreateShow?.(nm); newShowIn.value = ''; ctx.reload(); } catch (e) { err.textContent = e?.message || String(e); }
+  });
+  const delShowBtn = el('button', 'btn-editor st-show-del', 'Удалить шоу');
+  let delArmed = false;
+  delShowBtn.addEventListener('click', async () => {
+    if (!delArmed) { delArmed = true; delShowBtn.textContent = 'Точно удалить?'; setTimeout(() => { if (delShowBtn.isConnected) { delArmed = false; delShowBtn.textContent = 'Удалить шоу'; } }, 3000); return; }
+    err.textContent = '';
+    try { await s.onRemoveShow?.(showSel.value); delArmed = false; delShowBtn.textContent = 'Удалить шоу'; ctx.reload(); } catch (e) { delArmed = false; delShowBtn.textContent = 'Удалить шоу'; err.textContent = e?.message || String(e); }
+  });
+  const showRow = el('div', 'st-show-row'); showRow.append(showSel, newShowIn, newShowBtn, delShowBtn);
+
+  /* --- Сохранение сцены --- */
   const nameIn = el('input', 'cfg-input');
-  nameIn.value = s.current || 'default'; nameIn.spellcheck = false;
-  const saveBtn = el('button', 'btn-start', 'Сохранить');
+  nameIn.value = s.activeScene || ''; nameIn.placeholder = 'Название сцены…'; nameIn.spellcheck = false;
+  const saveBtn = el('button', 'btn-start', 'Сохранить сцену');
   const saveAsBtn = el('button', 'btn-editor', 'Сохранить как…');
   const row = el('div', 'st-actions'); row.append(saveAsBtn, saveBtn);
-
   const doSave = async (name) => {
     err.textContent = '';
     try { await s.onSave?.(name); ctx.reload(); } catch (e) { err.textContent = e?.message || String(e); }
   };
-  saveBtn.addEventListener('click', () => doSave(nameIn.value.trim() || 'default'));
+  saveBtn.addEventListener('click', () => doSave(nameIn.value.trim() || 'Scene 1'));
   saveAsBtn.addEventListener('click', () => { nameIn.value = ''; nameIn.placeholder = 'Название новой сцены…'; nameIn.focus(); });
 
+  /* --- Список сцен текущего шоу --- */
   const list = el('div', 'st-list');
-  (async () => {
-    let items = [];
-    try { items = await s.list?.() || []; } catch (e) { err.textContent = e?.message || String(e); }
-    list.innerHTML = '';
-    if (!items.length) { list.appendChild(el('div', 'clap-loading', 'Сцен нет')); return; }
-    for (const it of items) {
-      const rowEl = el('div', 'st-item' + (it.name === s.current ? ' cur' : ''));
-      const main = el('div', 'st-item-main');
-      main.append(el('span', 'st-item-name', it.name),
-                  el('span', 'st-item-meta', fmtDate(it.modified)));
-      const acts = el('div', 'st-item-acts');
-      const open = el('button', 'st-act', 'Загрузить');
-      const ren  = el('button', 'st-act', 'Имя');
-      const del  = el('button', 'st-act danger', 'Удалить');
-      open.addEventListener('click', async () => {
-        err.textContent = '';
-        try { await s.onLoad?.(it.name); ctx.reload(); } catch (e) { err.textContent = e?.message || String(e); }
-      });
-      ren.addEventListener('click', async () => {
-        const nn = prompt('Новое имя сцены:', it.name);
-        if (!nn || nn === it.name) return;
-        try { await s.onRename?.(it.name, nn.trim()); ctx.reload(); } catch (e) { err.textContent = e?.message || String(e); }
-      });
-      let armed = false;
-      del.addEventListener('click', async () => {
-        if (!armed) { armed = true; del.textContent = 'Точно?'; setTimeout(() => { if (del.isConnected) { armed = false; del.textContent = 'Удалить'; } }, 3000); return; }
-        try { await s.onRemove?.(it.name); ctx.reload(); } catch (e) { err.textContent = e?.message || String(e); }
-      });
-      acts.append(open, ren, del);
-      rowEl.append(main, acts);
-      list.appendChild(rowEl);
-    }
-  })();
+  const items = s.scenes || [];
+  if (!items.length) list.appendChild(el('div', 'clap-loading', 'Сцен нет — сохраните текущий микс как сцену'));
+  for (const it of items) {
+    const rowEl = el('div', 'st-item' + (it.name === s.activeScene ? ' cur' : ''));
+    const main = el('div', 'st-item-main');
+    main.append(el('span', 'st-item-name', it.name), el('span', 'st-item-meta', fmtDate(it.modified)));
+    const acts = el('div', 'st-item-acts');
+    const open = el('button', 'st-act', 'Восстановить');
+    const ren  = el('button', 'st-act', 'Имя');
+    const del  = el('button', 'st-act danger', 'Удалить');
+    open.addEventListener('click', async () => {
+      err.textContent = '';
+      try { await s.onLoad?.(it.name); ctx.reload(); } catch (e) { err.textContent = e?.message || String(e); }
+    });
+    ren.addEventListener('click', async () => {
+      const nn = prompt('Новое имя сцены:', it.name);
+      if (!nn || nn.trim() === it.name) return;
+      err.textContent = '';
+      try { await s.onRename?.(it.name, nn.trim()); ctx.reload(); } catch (e) { err.textContent = e?.message || String(e); }
+    });
+    let armed = false;
+    del.addEventListener('click', async () => {
+      if (!armed) { armed = true; del.textContent = 'Точно?'; setTimeout(() => { if (del.isConnected) { armed = false; del.textContent = 'Удалить'; } }, 3000); return; }
+      err.textContent = '';
+      try { await s.onRemove?.(it.name); ctx.reload(); } catch (e) { err.textContent = e?.message || String(e); }
+    });
+    acts.append(open, ren, del);
+    rowEl.append(main, acts);
+    list.appendChild(rowEl);
+  }
 
-  root.append(el('div', 'st-section', 'Сцена'), field2('Название', nameIn), row,
-              el('div', 'st-section', 'Сохранённые сцены'), list, err);
-  function field2(label, node) { const w = el('label', 'st-field'); w.append(el('span', 'cfg-label', label), node); return w; }
+  const f = (label, node) => { const w = el('label', 'st-field'); w.append(el('span', 'cfg-label', label), node); return w; };
+  root.append(el('div', 'st-section', 'Шоу'), showRow, sceneName,
+              el('div', 'st-section', 'Сцена'), f('Название', nameIn), row,
+              el('div', 'st-section', 'Сцены шоу'), list, err);
   return root;
 }
 

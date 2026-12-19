@@ -112,6 +112,20 @@ export const api = {
   sessionRemove: (name) => j(`/api/session/remove?name=${encodeURIComponent(name)}`,
                              { method: 'DELETE' }),
 
+  /* --- Шоу и сцены (шоу = проект, сцена = снимок микса) --- */
+  showList: () => j('/api/show/list'),
+  showCreate: (name) => post('/api/show/create', { name }),
+  showSelect: (name) => post('/api/show/select', { name }),
+  showRemove: (name) => j(`/api/show/remove?name=${encodeURIComponent(name)}`, { method: 'DELETE' }),
+  showSceneList: (show) => j('/api/show/scene/list' + (show ? `?show=${encodeURIComponent(show)}` : '')),
+  /** layout — документ раскладки UI (exportLayout), сохраняется вместе со звуком. */
+  showSceneSave: (name, layout, show) => post('/api/show/scene/save', { name, layout, ...(show ? { show } : {}) }),
+  showSceneRecall: (name, show) => post('/api/show/scene/recall', { name, ...(show ? { show } : {}) }),
+  showSceneRename: (from, to, show) => post('/api/show/scene/rename', { from, to, ...(show ? { show } : {}) }),
+  showSceneRemove: (name, show) => j(
+    `/api/show/scene/remove?name=${encodeURIComponent(name)}` + (show ? `&show=${encodeURIComponent(show)}` : ''),
+    { method: 'DELETE' }),
+
   /** Метаданные сущности: {kind, ch, name?, input?, group?, main?, phase?, post_master?} */
   entityUpdate: (body) => post('/api/entity/update', body),
   /** Удаление ПОСЛЕДНЕЙ сущности вида (индексы остальных не сдвигаются). */

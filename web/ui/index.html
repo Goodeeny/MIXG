@@ -1061,6 +1061,8 @@ async function renderSettingsScreen() {
     try { const r = await api.devices(); _audioDevicesCache = Array.isArray(r?.hw) ? r.hw.map(d => d.hw_num || d.id) : (r?.devices || []); }
     catch { _audioDevicesCache = []; }
   }
+  // SCENE-вкладке — список шоу/сцен (свежий с движка).
+  if (settingsTab === 'scene') await refreshShows();
   if (!settingsVisible || gen !== renderGen) return;
   // Обновить и фон (deck), и экран настроек — после изменений в SETTINGS.
   const refreshAll = () => { render(); renderSettingsScreen(); };
@@ -1074,12 +1076,17 @@ async function renderSettingsScreen() {
       onStop: guard(async () => { await api.stopEngine(); await pollStatus(); }),
     },
     scenes: {
-      current: currentSession,
-      list: async () => { const r = await api.sessionList(); return r?.items || (r?.sessions || []).map(name => ({ name })); },
+      currentShow: currentShow,
+      activeScene: currentScene,
+      shows: _showsCache || [],
+      scenes: _scenesCache || [],
       onSave: (name) => saveSession(name, true),
       onLoad: (name) => loadSession(name),
-      onRename: async (oldN, newN) => { await api.sessionLoad(oldN); await saveSession(newN, true); await api.sessionRemove(oldN); },
-      onRemove: (name) => api.sessionRemove(name),
+      onRename: (from, to) => renameScene(from, to),
+      onRemove: (name) => api.showSceneRemove(name),
+      onCreateShow: (name) => createShow(name),
+      onSelectShow: (name) => selectShow(name),
+      onRemoveShow: (name) => api.showRemove(name),
     },
     onAdd: guard(async (kind) => {
       if (kind === 'channels') { askAddChannel(); return; }
@@ -2694,14 +2701,11 @@ async function openSettings(tab = 'show') {
       }
     },
     sessions: {
-      current: currentSession,
-      list: async () => {
-        const r = await api.sessionList();
-        return r?.items || (r?.sessions || []).map(name => ({ name }));
-      },
+      current: currentScene,
+      list: async () => _scenesCache || [],
       onSave: (name) => saveSession(name, true),
       onLoad: (name) => loadSession(name),
-      onRemove: (name) => api.sessionRemove(name)
+      onRemove: (name) => api.showSceneRemove(name)
     }
   });
 }
@@ -2735,29 +2739,68 @@ function showSubgroupsDialog() {
 }
 
 /* ==========================================================================
-   Сессия: звук + раскладка UI в одном файле
+   Шоу и сцены: звук + раскладка UI в одном файле
    ========================================================================== */
-let currentSession = 'default';
+// Шоу = проект (набор сцен), сцена = снимок микса (источник правды — движок:
+// ~/.config/mixg/shows/<шоу>/). Старые сессии /api/session/* больше не
+// используются (файлы на диске сохраняются).
+/* ---------- Шоу и сцены (вкладка SETTINGS → SCENE) ---------- */
+let currentShow = 'default';
+let currentScene = '';
+let _showsCache = null;
+let _scenesCache = null;
 
-async function saveSession(name = currentSession, silent = true) {
-  // Раскладка уезжает вместе с аудиосостоянием: «сессия» = звук + вид.
+/** Снимок списка шоу и сцен текущего шоу — для вкладки SCENE. */
+async function refreshShows() {
+  try {
+    const r = await api.showList();
+    _showsCache = r?.shows || [];
+    currentShow = r?.current || 'default';
+    const sl = await api.showSceneList(currentShow);
+    _scenesCache = sl?.scenes || [];
+    currentScene = sl?.current || '';
+  } catch { /* движок недоступен — оставляем кэш */ }
+}
+
+async function createShow(name) {
+  await api.showCreate(name);
+  await api.showSelect(name);
+  currentShow = name; currentScene = '';
+  await refreshShows();
+  toast(`Шоу «${name}» создано`);
+}
+
+async function selectShow(name) {
+  await api.showSelect(name);
+  currentShow = name;
+  await refreshShows();
+  toast(`Текущее шоу: «${name}»`);
+}
+
+async function renameScene(from, to) {
+  await api.showSceneRename(from, to);
+  if (currentScene === from) currentScene = to;
+}
+
+async function saveSession(name = currentScene || 'Scene 1', silent = true) {
+  // Раскладка уезжает вместе со звуком: «сцена» = звук + вид.
   const layoutDoc = JSON.parse(M.exportLayout(layout));
-  await api.sessionSave(name, layoutDoc);
+  await api.showSceneSave(name, layoutDoc);
   M.saveLocalLayout(layout);
-  currentSession = name;
-  if (!silent) toast(`Сессия «${name}» сохранена`);
+  currentScene = name;
+  await refreshShows();
+  if (!silent) toast(`Сцена «${name}» сохранена`);
 }
 
 async function loadSession(name) {
   try {
-    await api.sessionLoad(name);
-    currentSession = name;
-    // Раскладка необязательна: сессия без неё — только звук.
+    const r = await api.showSceneRecall(name);
+    currentScene = name;
+    // Раскладка необязательна: сцена без неё — только звук.
     let loadedLayout = null;
-    try {
-      const { layout: doc } = await api.sessionLayout(name);
-      if (doc) loadedLayout = M.importLayout(JSON.stringify(doc));
-    } catch { /* раскладки в файле нет — остаёмся на текущей */ }
+    if (r && r.layout) {
+      try { loadedLayout = M.importLayout(JSON.stringify(r.layout)); } catch { /* битая раскладка — звук всё равно загрузили */ }
+    }
 
     if (loadedLayout) {
       // Важно: редактор держит ссылку на объект экрана. Просто `layout = ...`
@@ -2775,9 +2818,10 @@ async function loadSession(name) {
       M.saveLocalLayout(layout);   // сессия с сервера становится локальным дефолтом
     }
 
+    await refreshShows();
     await refreshState();
     render();
-    toast(`Сессия «${name}» загружена`);
+    toast(`Сцена «${name}» загружена`);
   } catch (e) { toast('не загрузилось: ' + e.message, true); }
 }
 
@@ -2812,7 +2856,7 @@ document.addEventListener('pointerdown', e => {
 document.addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
     e.preventDefault();
-    saveSession(currentSession, false).catch(err => toast('не сохранилось: ' + err.message, true));
+    saveSession(currentScene || 'Scene 1', false).catch(err => toast('не сохранилось: ' + err.message, true));
   }
 });
 
@@ -2953,16 +2997,18 @@ window.addEventListener('resize', () => {
    том же файле сессии. */
 async function restoreLastSession() {
   try {
-    const { sessions } = await api.sessionList();
-    if (!sessions || !sessions.length) return;
-    // Берём сессию, с которой работали (или единственную).
-    const name = sessions.includes(currentSession) ? currentSession : sessions[0];
-    const { layout: doc } = await api.sessionLayout(name).catch(() => ({ layout: null }));
+    await refreshShows();
+    if (!currentScene) return;
+    const sl = await api.showSceneList(currentShow);
+    const sc = (sl?.scenes || []).find(x => x.name === currentScene);
+    if (!sc) return;
+    // Раскладка сцены — только вид; звук в движке уже текущий (не перезагружаем).
+    const r = await api.showSceneRecall(currentScene).catch(() => null);
+    const doc = r && r.layout;
     if (!doc) return;
-    currentSession = name;
     layout = M.importLayout(JSON.stringify(doc));
     editor.screen = screenFor(currentMode);
-  } catch { /* нет сохранённой сессии — остаёмся на дефолтной */ }
+  } catch { /* нет сохранённой сцены — остаёмся на дефолтной */ }
 }
 
 await restoreLastSession();

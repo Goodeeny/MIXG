@@ -285,3 +285,12 @@ html.touch .side-rail .side-groups .side-btn { min-height:44px; font-size:15px; 
 .strip.group-muted { box-shadow: inset 0 0 0 1px rgba(255,107,107,.35); }
 .strip.group-muted .mute-btn { background:var(--view-btn-mute-on-bg, linear-gradient(180deg,#ff6b6b,#e33b3b 60%,#b52a2a)); color:#fff; }
 .grp-row.hidden { opacity:.45; }
+
+/* ===== SCENE: выбор шоу и сцены текущего шоу ===== */
+.st-show-row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+.st-show-row .st-show-sel { min-width:180px; }
+.st-show-row .cfg-input { flex:1 1 160px; min-width:140px; }
+.st-show-row .st-show-del { color:#ffb0b0; border-color:#6e3438; }
+.st-show-row .st-show-del:hover { background:#3a1c20; border-color:#c62828; color:#fff; }
+.st-scene-cur { font:600 12px 'Segoe UI'; color:var(--dim); }
+.st-scene-cur b { color:var(--info); }

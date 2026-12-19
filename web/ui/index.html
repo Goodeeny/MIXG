@@ -1326,6 +1326,9 @@ function renderMasterRail(mixScreen) {
       if (!mi) return;
       // Панорама сама обрабатывает dblclick (сброс в центр) — не мешаем.
       if (e.target.closest('.panner-cv, .panner-knob, .panner-fill, .pan-line, input')) return;
+      // Сервисная панель (SENDFX/SENDAUX/MUTEGROUP/VIEWGROUP/кнопки групп) —
+      // её двойной клик не должен открывать EDIT мастера.
+      if (e.target.closest('.side-rail, .side-rail *')) return;
       openEditFor('master', mi);
     });
   }

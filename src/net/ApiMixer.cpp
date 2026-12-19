@@ -183,6 +183,27 @@ void registerMixerRoutes(httplib::Server* svr, Session& session) {
             { "solo_count", p ? p->master.soloCount.load() : 0 },
             { "solo_mute_db", m.master.soloAttnDb.load() }
         };
+        // MUTEGROUP: явные флаги групп (0..7) и итоговая маска (mute участника | toggle).
+        // (поля mute_groups — для экрана MUTEGROUP и чипов в UI)
+        {
+            const uint32_t tog = m.muteGroupToggle.load(std::memory_order_relaxed);
+            const uint32_t mask = m.muteGroupMask.load(std::memory_order_relaxed) | tog;
+            json groups = json::array();
+            for (int g = 0; g < 8; ++g) {
+                json members = json::array();
+                for (int i = 0; i < m.stripCount.load(); ++i)
+                    if (m.strips[static_cast<size_t>(i)].muteGroup.load() == g)
+                        members.push_back({ { "kind", "strip" }, { "id", i } });
+                for (int b = 0; b < m.busCount.load(); ++b)
+                    if (m.buses[static_cast<size_t>(b)].muteGroup.load() == g)
+                        members.push_back({ { "kind", "bus" }, { "id", b } });
+                groups.push_back({ { "id", g },
+                                   { "toggle", ((tog >> g) & 1u) != 0 },
+                                   { "muted", ((mask >> g) & 1u) != 0 },
+                                   { "members", members } });
+            }
+            j["mute_groups"] = groups;
+        }
         res.set_content(j.dump(), "application/json");
     });
 

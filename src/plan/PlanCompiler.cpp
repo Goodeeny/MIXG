@@ -111,8 +111,10 @@ std::unique_ptr<Plan> PlanCompiler::compile(const EngineModel& model,
         soloCount += detail::paramFlag(model.fx[static_cast<size_t>(f)].solo) ? 1 : 0;
     }
     plan->master.soloCount.store(soloCount, std::memory_order_relaxed);
-    plan->master.muteGroupMask.store(model.muteGroupMask.load(std::memory_order_relaxed),
-                                     std::memory_order_relaxed);
+    plan->master.muteGroupMask.store(
+        model.muteGroupMask.load(std::memory_order_relaxed) |
+        model.muteGroupToggle.load(std::memory_order_relaxed),
+        std::memory_order_relaxed);
     plan->master.soloMuteDb.store(model.master.soloAttnDb.load(std::memory_order_relaxed),
                                   std::memory_order_relaxed);
 

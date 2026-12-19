@@ -287,6 +287,7 @@ import { showBusPicker } from './bus-picker.js';
 import { renderSettingsTab } from './settings-screen.js';
 import { applyTheme } from './theme.js';
 import { renderRouting } from './routing-screen.js';
+import { renderMuteGroupScreen, renderViewGroupScreen } from './group-screens.js';
 import { api, startMeterPolling } from './api-client.js';
 import { subscribeMeterFrames } from './meter-frames.js';
 import { kindOfItem, zoneOfKind, makeMixCtx } from './strip-descriptor.js';
@@ -309,6 +310,32 @@ let routingVisible = false;
 // SETTINGS — встроенный экран с вкладками (кнопки в subtop, контент в теле).
 let settingsVisible = false;
 let settingsTab = 'cfg';   // cfg | routing | audio | scene | theme
+// --- сервисные экраны боковой панели (MUTEGROUP / VIEWGROUP) ---
+let mgVisible = false;    // MUTEGROUP: какие мьют-группы заглушены (toggle)
+let vgVisible = false;    // VIEWGROUP: какие сущности и в каком порядке видны
+let vgState = { groups: {} };   // {groups:{channels?:number[],subgroup?:number[],aux?:number[],fx?:number[]}}
+let mgActive = 0;          // выбранная мьют-группа (0..7)
+
+/* VIEWGROUP хранится в localStorage (это свойство раскладки/взгляда). */
+const VG_KEY = 'mixg.viewgroups';
+try { const s = localStorage.getItem(VG_KEY); if (s) vgState = JSON.parse(s) || { groups: {} }; } catch (e) {}
+const saveVg = () => { try { localStorage.setItem(VG_KEY, JSON.stringify(vgState)); } catch (e) {} };
+
+/** Применить VIEWGROUP к списку сущностей зоны: возвращает массив в порядке
+ *  выбранных (если группа задана), иначе исходный список как есть. */
+function viewGroupFilter(zone, list) {
+  const sel = vgState.groups?.[zone];
+  // null/undefined — группа не задана: показываем всё.
+  // Пустой массив — осознанно «ничего не выбрано» (все скрыты).
+  if (!Array.isArray(sel)) return list;
+  const out = [];
+  for (const id of sel) { const it = list.find(x => x.id === id); if (it) out.push(it); }
+  return out;
+}
+const viewGroupHidden = (zone, item) => {
+  const sel = vgState.groups?.[zone];
+  return !!(sel && sel.length && !sel.includes(item.id));
+};
 
 /** Снимок сессии с сервера (пересобирается по /api/state). */
 let session = { strips: [], buses: [], auxes: [], fx: [], outs: [], master: {}, monoMaster: {}, ready: false };
@@ -388,6 +415,7 @@ const goView = (v) => {
   viewFilter = v;
   _sendPrevView = null;   // явный выбор вида сбрасывает «память» SEND
   settingsVisible = false;   // SETTINGS — как обычный вид: выбор вида его закрывает
+  mgVisible = false; vgVisible = false;   // сервисные экраны тоже закрываются
   routingVisible = false;
   currentMode = 'mix';          // все виды — это MIX-экран с фильтром зон
   editor.screen = editorScreenFor('mix');
@@ -428,7 +456,7 @@ function renderSubtop() {
 
 function toggleSettings(on) {
   settingsVisible = (on === undefined) ? !settingsVisible : on;
-  if (settingsVisible) routingVisible = false;   // не совмещать с ROUTING
+  if (settingsVisible) { routingVisible = false; mgVisible = false; vgVisible = false; }
   render();
   if (settingsVisible) renderSettingsScreen();
 }
@@ -529,6 +557,15 @@ async function refreshState(renderAfter = true) {
       peakDb: st.mono_master?.peak_db ?? -60,
       slots: st.mono_master?.slots || []
     };
+    // MUTEGROUP: туллы (toggle) и участники групп из /api/state.mute_groups().
+    // toggle — явный флаг кнопки (fast-path master.muteGroupN); muted — итог
+    // (toggle | mute участника) — то же, что читает RT.
+    session.muteGroups = [];
+    session.muteGroupMembers = {};
+    for (const g of (st.mute_groups || [])) {
+      session.muteGroups[g.id] = !!g.toggle;
+      session.muteGroupMembers[g.id] = g.members || [];
+    }
     session.outs = (st.outs || []).map((o, i) => ({ id: o.id ?? i, phys: o.phys ?? i }));
     session.ready = true;
     renderTopMeters();
@@ -787,6 +824,17 @@ function render() {
     return;
   }
 
+  // Сервисные экраны боковой панели (MUTEGROUP / VIEWGROUP) — поверх MIX;
+  // как SETTINGS: не закрывают мастер-колонку и чипы.
+  if (mgVisible || vgVisible) {
+    if (mgVisible) renderMuteGroup();
+    else renderViewGroup();
+    renderMasterRail(screenFor('mix'));
+    renderChipRail();
+    renderSideRail();
+    return;
+  }
+
   if (!session.ready) {
     deck.appendChild(notice('Движок не подключён', 'Нажмите «ПУСК», чтобы открыть устройство.'));
     renderMasterRail(screenFor('mix'));
@@ -1037,12 +1085,15 @@ async function renderSettingsScreen() {
 const ZONE_LABELS = { channels:'Каналы', subgroup:'Сабгруппы', aux:'AUX', fx:'FX', master:'Мастер' };
 
 function zoneItems(kind) {
-  if (kind === 'channels') return session.strips;
-  if (kind === 'subgroup') return session.buses;
-  if (kind === 'aux')      return session.auxes;
-  if (kind === 'fx')       return session.fx;
-  if (kind === 'master')   return [session.master];
-  return [];
+  let list;
+  if (kind === 'channels') list = session.strips;
+  else if (kind === 'subgroup') list = session.buses;
+  else if (kind === 'aux') list = session.auxes;
+  else if (kind === 'fx') list = session.fx;
+  else if (kind === 'master') return [session.master];
+  else return [];
+  // VIEWGROUP: выбранные сущности и их порядок (если группа задана).
+  return viewGroupFilter(kind, list);
 }
 
 const liveCtx = new Map();   // ключ zone:id → { value, set, ... }
@@ -1593,14 +1644,14 @@ function renderSideRail() {
     return b;
   };
 
-  // Заглушки для будущих панелей.
-  const later = (name) => () => toast(`${name} — будет реализовано позже`);
+
   // SENDFX/SENDAUX — открывают вью посылов (вкладки шин в subtop + стрипы посылов).
   // Повторное нажатие на ту же кнопку — возврат в ПРЕДЫДУЩЕЕ окно (MIX/
   // CHANNELS/SUBGROUP/FX/AUX — тот viewFilter, что был перед входом в SEND).
   const sendView = (mode) => () => {
     lastMode = currentMode;
     settingsVisible = false;   // SEND — тоже вид: закрывает SETTINGS
+    mgVisible = false; vgVisible = false;   // SEND закрывает сервисные экраны
     if (currentMode === mode) {
       currentMode = 'mix';
       viewFilter = _sendPrevView || 'mix';
@@ -1614,12 +1665,118 @@ function renderSideRail() {
   };
   rail.appendChild(mkBtn('SENDFX', currentMode === 'fx' ? 'on' : '', sendView('fx')));
   rail.appendChild(mkBtn('SENDAUX', currentMode === 'aux' ? 'on' : '', sendView('aux')));
-  rail.appendChild(mkBtn('MUTEGROUP', '', later('MUTEGROUP')));
-  rail.appendChild(mkBtn('VIEWGROUP', '', later('VIEWGROUP')));
+  // MUTEGROUP — экран 8 мьют-групп (toggle глушит всех участников группы).
+  rail.appendChild(mkBtn('MUTEGROUP', mgVisible ? 'on' : '', () => {
+    vgVisible = false; settingsVisible = false; mgVisible = !mgVisible;
+    if (mgVisible) renderMuteGroup(); else render();
+  }));
+  // VIEWGROUP — выбор и порядок сущностей для MIX/EDIT.
+  rail.appendChild(mkBtn('VIEWGROUP', vgVisible ? 'on' : '', () => {
+    mgVisible = false; settingsVisible = false; vgVisible = !vgVisible;
+    if (vgVisible) renderViewGroup(); else render();
+  }));
   const spacer = document.createElement('div');
   spacer.className = 'side-spacer';
   rail.appendChild(spacer);
   // TAP перенесён в chip-rail (справа от MASTER-чипа).
+}
+
+/* ---------- MUTEGROUP: экран 8 мьют-групп ----------
+   Кнопка MUTEGROUP в боковой панели открывает в deck экран групп:
+   сверху 8 кнопок (1..8), ниже — toggle «заглушить группу» (флаг на
+   движке, fast-path: master.muteGroupMask → глушит всех участников) и
+   таблица каналов/сабгрупп с чекбоксами назначения в выделенную группу. */
+function renderMuteGroup() {
+  const sub = document.getElementById('subtop');
+  if (sub) { sub.innerHTML = ''; sub.appendChild(elSub('span', 'grp-title', 'MUTEGROUP')); }
+  const groups = [];
+  const toggles = session.muteGroups || [];
+  const members = session.muteGroupMembers || {};
+  for (let g = 0; g < 8; ++g) {
+    const tg = !!(toggles[g]);
+    const mem = (members[g] || []).map(m => (m.kind === 'strip' ? session.strips : session.buses)[m.id])
+      .filter(Boolean);
+    // muted = toggle ИЛИ mute любого участника (то же, что считает движок)
+    const anyMute = mem.some(it => it.mute);
+    groups.push({ id: g, toggle: tg, muted: tg || anyMute, members: members[g] || [] });
+  }
+  const host = renderMuteGroupScreen({
+    groups, active: mgActive, strips: session.strips, buses: session.buses,
+    onSelectGroup: (g) => { mgActive = g; renderMuteGroup(); },
+    onToggle: (g, on) => {
+      // fast-path: target=master param=muteGroupN
+      api.param('master', 0, 'muteGroup' + g, on ? 1 : 0)
+        .then(() => refreshState(false))
+        .then(() => renderMuteGroup())
+        .catch(e => toast(e.message, true));
+    },
+    onAssign: (kind, id, g) => {
+      api.entityUpdate({ kind, ch: id, mute_group: g })
+        .then(() => refreshState(false))
+        .then(() => renderMuteGroup())
+        .catch(e => toast(e.message, true));
+    },
+    onOpen: (kind, id) => {
+      mgVisible = false;
+      const it = (kind === 'strip' ? session.strips : session.buses).find(x => x.id === id);
+      if (it) openEditFor(kind === 'strip' ? 'channels' : 'subgroup', it);
+    },
+  });
+  deck.innerHTML = '';
+  deck.style.padding = '';
+  deck.appendChild(host);
+}
+
+/* ---------- VIEWGROUP: какие сущности и в каком порядке видны ---------- */
+function renderViewGroup() {
+  const sub = document.getElementById('subtop');
+  if (sub) { sub.innerHTML = ''; sub.appendChild(elSub('span', 'grp-title', 'VIEWGROUP')); }
+  const host = renderViewGroupScreen({
+    state: vgState,
+    strips: session.strips, buses: session.buses, auxes: session.auxes, fx: session.fx,
+    onSet: (zone, ids) => { vgState.groups[zone] = ids; saveVg(); render(); if (vgVisible) renderViewGroup(); },
+    onReset: (zone) => { delete vgState.groups[zone]; saveVg(); render(); if (vgVisible) renderViewGroup(); },
+    onMove: (zone, it, dir) => {
+      const sel = vgState.groups[zone];
+      if (!sel || !sel.length) return;
+      const i = sel.indexOf(it.id);
+      if (i < 0) return;
+      const j = i + dir;
+      if (j < 0 || j >= sel.length) return;
+      [sel[i], sel[j]] = [sel[j], sel[i]];
+      saveVg(); render(); if (vgVisible) renderViewGroup();
+    },
+    onToggle: (zone, it, on) => {
+      const list = zone === 'channels' ? session.strips : zone === 'subgroup' ? session.buses
+                 : zone === 'aux' ? session.auxes : session.fx;
+      // Группа не задана (null/undefined) = включены ВСЕ. Пустой массив —
+      // осознанный выбор (все скрыты), не «сброс на все».
+      let sel = Array.isArray(vgState.groups[zone]) ? vgState.groups[zone] : list.map(x => x.id);
+      const i = sel.indexOf(it.id);
+      if (on && i < 0) sel.push(it.id);
+      if (!on && i >= 0) sel.splice(i, 1);
+      // Нельзя оставить группу пустой — иначе в MIX/EDIT нечего показать.
+      if (!sel.length) { sel = list.map(x => x.id); toast('Нельзя скрыть все — группа сброшена', true); }
+      vgState.groups[zone] = sel;
+      saveVg(); render(); if (vgVisible) renderViewGroup();
+    },
+    onOpen: (zone, it) => {
+      vgVisible = false;
+      const k = zone === 'channels' ? 'strip' : zone === 'subgroup' ? 'bus' : zone;
+      openEditFor(k === 'strip' ? 'channels' : k === 'bus' ? 'subgroup' : k, it);
+    },
+  });
+  deck.innerHTML = '';
+  deck.style.padding = '';
+  deck.appendChild(host);
+}
+
+/* Мелкий элемент подписи subtop. */
+function elSub(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  e.textContent = text || '';
+  return e;
 }
 
 /* Ширина стрипа = 1/12 ширины окна. Плюс подгонка ВЫСОТЫ: полоса
@@ -1702,8 +1859,9 @@ function editList() {
   const all = EDIT_SOURCES();
   const VIEW_ZONE = { mix: null, channels: 'channels', subgroup: 'subgroup', fx: 'fx', aux: 'aux' };
   const onlyZone = VIEW_ZONE[viewFilter] || null;
-  if (!onlyZone) return all;
-  return all.filter(it => zoneOfKind(kindOf(it)) === onlyZone);
+  const base = onlyZone ? all.filter(it => zoneOfKind(kindOf(it)) === onlyZone) : all;
+  // VIEWGROUP: скрытые сущности не попадают в EDIT (мастер всегда виден).
+  return base.filter(it => it === session.master || !viewGroupHidden(zoneOfKind(kindOf(it)), it));
 }
 
 /* Тип сущности для /api/slot/* — определяется по принадлежности к списку. */
@@ -2017,9 +2175,11 @@ function renderAuxFx(screen) {
   //   в FX:  только каналы.
   // Вид (strip|bus|fx) НЕ пишется в объекты: его вычисляет дескриптор
   // (kindOfItem) по принадлежности к session.* — один источник правды.
+  // VIEWGROUP: скрытые в MIX/EDIT сущности не показываются и в окнах посылов
+  // (порядок — как в VIEWGROUP). Мастер-источников здесь нет.
   const srcItems = isAux
-    ? [...session.strips, ...session.buses, ...session.fx]
-    : session.strips;
+    ? [...viewGroupFilter('channels', session.strips), ...viewGroupFilter('subgroup', session.buses), ...viewGroupFilter('fx', session.fx)]
+    : viewGroupFilter('channels', session.strips);
 
   const ed = renderAuxFxScreen({
     screen,

@@ -166,6 +166,11 @@ struct EngineModel {
     std::atomic<int> outCount{0};
     // Битмаска мьют-групп: 1 = группа заглушена (mute любого участника).
     std::atomic<uint32_t> muteGroupMask{0};
+    // Явное включение мьют-группы кнопкой MUTEGROUP (0..7):
+    // группа глушится и без mute участников. Независима от mute-флагов.
+    std::atomic<uint32_t> muteGroupToggle{0};
+    // Итог: (mute участника | явный toggle) — пишет recountMuteGroups().
+    std::atomic<uint32_t> muteGroupMaskFinal{0};
 
     ModelArray<StripModel,  kMaxStrips> strips;
     ModelArray<BusModel,    kMaxBuses>  buses;

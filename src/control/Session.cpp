@@ -837,6 +837,21 @@ bool Session::trySetFxParam(int fx, const std::string& name, float v) noexcept {
 }
 
 bool Session::trySetMasterParam(const std::string& name, float v) noexcept {
+    // MUTEGROUP: параметр muteGroupN (0..7) — явный флаг группы (1 = заглушить).
+    if (name.rfind("muteGroup", 0) == 0 && name.size() > 9) {
+        const char* tail = name.c_str() + 9;
+        if (*tail < '0' || *tail > '7' || tail[1] != '\0') return false;  // ровно одна цифра 0..7
+        const int g = *tail - '0';
+        if (g < 0 || g >= 8) return false;
+        {
+            std::lock_guard<std::mutex> lk(paramMtx_);
+            uint32_t m = model_.muteGroupToggle.load(std::memory_order_relaxed);
+            if (v != 0.0f) m |= (1u << g); else m &= ~(1u << g);
+            model_.muteGroupToggle.store(m, std::memory_order_relaxed);
+            recountMuteGroups();
+        }
+        return true;
+    }
     if (name == "gainDb")         model_.master.gainDb.value.store(v, std::memory_order_relaxed);
     else if (name == "pan")      model_.master.pan.value.store(v, std::memory_order_relaxed);
     else if (name == "limiter")   model_.master.limiterThresh.value.store(v, std::memory_order_relaxed);
@@ -885,9 +900,12 @@ void Session::recountMuteGroups() noexcept {
             mask |= (1u << g);
     }
     model_.muteGroupMask.store(mask, std::memory_order_relaxed);
+    // Явный toggle (кнопка MUTEGROUP) тоже глушит группу — итоговая маска.
+    const uint32_t finalMask = mask | model_.muteGroupToggle.load(std::memory_order_relaxed);
+    model_.muteGroupMaskFinal.store(finalMask, std::memory_order_relaxed);
     // Вызывается под paramMtx_ (из trySet*Param) — не берём его заново.
     if (Plan* p = live_.load(std::memory_order_acquire))
-        p->master.muteGroupMask.store(mask, std::memory_order_relaxed);
+        p->master.muteGroupMask.store(finalMask, std::memory_order_relaxed);
 }
 
 void Session::clearClips() noexcept {

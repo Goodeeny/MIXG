@@ -139,6 +139,34 @@ int main() {
         CHECK(s.model().auxCount.load() == 2, "model unchanged");
     }
 
+    // 7) MUTEGROUP: явный toggle группы (master.muteGroupN) глушит участников
+    //    независимо от их mute-флагов; снятие toggle возвращает звук.
+    {
+        Session s;
+        setup(s);
+        s.model().strips[0].muteGroup.store(0);
+        s.model().strips[1].muteGroup.store(0);
+        // Группа 0: ни один участник не muted — toggle 1 → маска выставляет бит.
+        CHECK(s.trySetMasterParam("muteGroup0", 1.0f), "toggle mute group 0 on");
+        {
+            PlanCompiler c; std::string err;
+            auto p = c.compile(s.model(), nullptr, &err);
+            CHECK(p != nullptr, "compile with mute group toggle");
+            if (p) {
+                CHECK((p->master.muteGroupMask.load() & 1u) != 0, "mask bit set by toggle");
+            }
+        }
+        CHECK(s.trySetMasterParam("muteGroup0", 0.0f), "toggle mute group 0 off");
+        {
+            PlanCompiler c; std::string err;
+            auto p = c.compile(s.model(), nullptr, &err);
+            CHECK(p != nullptr, "compile after toggle off");
+            if (p) CHECK((p->master.muteGroupMask.load() & 1u) == 0, "mask bit cleared");
+        }
+        CHECK(!s.trySetMasterParam("muteGroup8", 1.0f), "group 8 out of range rejected");
+        CHECK(!s.trySetMasterParam("muteGroupX", 1.0f), "bad group name rejected");
+    }
+
     if (failures == 0) std::printf("EntityOps: all tests passed\n");
     else std::printf("EntityOps: %d failures\n", failures);
     return failures ? 1 : 0;

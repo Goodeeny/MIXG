@@ -126,8 +126,15 @@
        color:var(--dim);background:linear-gradient(180deg,var(--raised),var(--panel2));
        border:1px solid var(--edgeHi);touch-action:manipulation;-webkit-tap-highlight-color:transparent;
        user-select:none;-webkit-user-select:none}
-  .side-rail .side-btn:hover{color:var(--txt);border-color:var(--info)}
-  .side-rail .side-btn.on{color:#04222e;background:linear-gradient(180deg,var(--info,#4fc3f7),#0288d1);border-color:#81d4fa}
+  .side-rail .side-btn:hover{color:var(--txt);border-color:var(--edgeHi)}
+  .side-rail .side-btn.on{color:var(--txt);background:linear-gradient(180deg,var(--raised),var(--panel2));border-color:var(--info)}
+  /* MUTEGROUP — мьют-ориентированная кнопка: красноватый оттенок (активная — ярче). */
+  .side-rail .side-btn.mute-btn-side{color:var(--mute-fg, #ffb3b3);
+       background:var(--mute-bg, linear-gradient(180deg,#4a2326,#2e1517));
+       border-color:var(--mute-edge, #6e3236)}
+  .side-rail .side-btn.mute-btn-side:hover{color:#fff;border-color:#c94a4a}
+  .side-rail .side-btn.mute-btn-side.on{color:#fff;border-color:#ff8a8a;
+       background:linear-gradient(180deg,#5a282c,#34181a);box-shadow:0 0 0 1px #ff8a8a inset}
   .side-rail .side-spacer{flex:1}
   .side-rail .side-btn.tap{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 60%,transparent)}
   /* Полосы прокрутки скрыты: прокрутка — колесом/жестами (UI на всё окно). */
@@ -1691,7 +1698,7 @@ function renderSideRail() {
   rail.appendChild(mkBtn('SENDAUX', currentMode === 'aux' ? 'on' : '', sendView('aux')));
   // MUTEGROUP: короткий клик — панель кнопок мьют-групп ниже; долгий тап/
   // клик — экран настройки групп (назначение участников).
-  rail.appendChild(mkSideBtnWithLong('MUTEGROUP', (mgVisible || mgPanelOpen) ? 'on' : '', () => {
+  rail.appendChild(mkSideBtnWithLong('MUTEGROUP', 'mute-btn-side' + ((mgVisible || mgPanelOpen) ? ' on' : ''), () => {
     vgVisible = false; settingsVisible = false; mgPanelOpen = !mgPanelOpen;
     render();
   }, () => {
@@ -1846,24 +1853,43 @@ function buildMuteGroupPanel() {
     const flip = () => {
       const cur = !!(session.muteGroups && session.muteGroups[g]);
       const next = !cur;
+      // СНАЧАЛА состояние (session.muteGroups) — иначе apply() -> refreshState()
+      // успевает перезаписать и цвет «не реагирует» на нажатие.
+      if (!session.muteGroups) session.muteGroups = [];
+      session.muteGroups[g] = next;
       b.classList.toggle('muted', next);
+      b.classList.toggle('on', next);
       apply(next);
     };
     let downPointer = -1;   // pointerId кнопки, на которой начали (для тапа пальцем)
+    let pressedCls = null;  // классы до нажатия — чтобы откатить, если жест не завершён
+    const restorePress = () => {
+      if (pressedCls === null) return;
+      b.classList.toggle('muted', pressedCls[0]);
+      b.classList.toggle('on', pressedCls[1]);
+      pressedCls = null;
+    };
     b.addEventListener('pointerdown', (e) => {
       if (e.button !== 0 && e.pointerType === 'mouse') return;
       downPointer = e.pointerId;
+      // Мгновенная реакция на нажатие: кнопка «примеряет» противоположное
+      // состояние уже на pointerdown (палец/мышь ещё не отпущены).
+      const next = !b.classList.contains('muted');
+      pressedCls = [b.classList.contains('muted'), b.classList.contains('on')];
+      b.classList.toggle('muted', next);
+      b.classList.toggle('on', next);
     });
     b.addEventListener('pointerup', (e) => {
       // Срабатывает и для мыши, и для пальца; button у pointerup не проверяем
       // (в разных браузерах он бывает -1/0). Главное — начали на этой кнопке.
-      if (downPointer !== e.pointerId) return;
+      if (downPointer !== e.pointerId) { restorePress(); return; }
       downPointer = -1;
+      pressedCls = null;
       pointerAction = true;
       flip();
     });
-    b.addEventListener('pointerleave', () => { downPointer = -1; });
-    b.addEventListener('pointercancel', () => { downPointer = -1; pointerAction = false; });
+    b.addEventListener('pointerleave', () => { if (downPointer !== -1) { downPointer = -1; restorePress(); } });
+    b.addEventListener('pointercancel', () => { downPointer = -1; pointerAction = false; restorePress(); });
     // Программный/клавиатурный click (без pointer-событий) — тоже toggle.
     b.addEventListener('click', () => {
       if (pointerAction) { pointerAction = false; return; }

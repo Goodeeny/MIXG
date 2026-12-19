@@ -214,22 +214,35 @@ html.touch .rt-matrix-btn{min-height:44px;font-size:14px;padding:0 16px}
 .grp-screen .grp-title,.vg-screen .grp-title { font:700 13px 'Segoe UI'; letter-spacing:.06em; text-transform:uppercase; color:var(--dim); }
 .grp-btns { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px; }
 .grp-btn { position:relative; min-width:64px; height:44px; font:700 15px 'Segoe UI'; cursor:pointer;
-  border-radius:8px; color:var(--dim); background:var(--panel); border:1px solid var(--edge); }
-.grp-btn:hover { color:var(--txt); border-color:var(--edgeHi); }
-.grp-btn.on { color:var(--txt); border-color:var(--info); box-shadow:0 0 0 2px color-mix(in srgb,var(--info) 35%,transparent); }
-.grp-btn.muted { color:#2a0505; background:linear-gradient(180deg,#ff6b6b,#c62828); border-color:#ff9a9a; }
+  border-radius:8px; color:var(--mute-fg, #ffb3b3);
+  background:var(--mute-bg, linear-gradient(180deg,#4a2326,#2e1517));
+  border:1px solid var(--mute-edge, #6e3236); }
+.grp-btn:hover { color:#fff; border-color:#c94a4a; }
+/* Выбранная группа — яркая красная рамка-подсветка (без синего). */
+.grp-btn.on { color:#fff; border-color:#ff8a8a; box-shadow:0 0 0 2px rgba(255,138,138,.35); }
+.grp-btn.muted { color:#2a0505; background:linear-gradient(180deg,#ff6b6b,#c62828);
+  border-color:#ff9a9a; box-shadow:0 0 10px rgba(255,90,90,.35); }
+.grp-btn.on.muted { border-color:#fff; box-shadow:0 0 0 2px rgba(255,255,255,.35), 0 0 12px rgba(255,90,90,.45); }
 .grp-n { position:absolute; top:-6px; right:-6px; min-width:18px; height:18px; line-height:18px; text-align:center;
-  font:700 10px 'Segoe UI'; border-radius:9px; background:var(--info); color:#04222e; padding:0 4px; box-sizing:border-box; }
+  font:700 10px 'Segoe UI'; border-radius:9px; background:#ff6b6b; color:#2a0505; padding:0 4px; box-sizing:border-box; }
+/* Без синих focus-рамок у мьют-ориентированных кнопок (контрол «красный»). */
+.grp-btn:focus,.grp-toggle:focus,.grp-chk:focus,.side-rail .side-btn.mute-btn-side:focus,
+.side-rail .side-groups .side-btn:focus{ outline:none; }
+.grp-btn:focus-visible,.grp-toggle:focus-visible,.grp-chk:focus-visible,
+.side-rail .side-btn.mute-btn-side:focus-visible,
+.side-rail .side-groups .side-btn:focus-visible{ outline:1px solid #ff8a8a; outline-offset:1px; }
 .grp-head { display:flex; align-items:center; gap:12px; margin-bottom:10px; }
 .grp-toggle { height:40px; padding:0 18px; font:700 13px 'Segoe UI'; letter-spacing:.05em; text-transform:uppercase; cursor:pointer;
-  border-radius:8px; color:var(--dim); background:var(--panel); border:1px solid var(--edge); }
-.grp-toggle:hover { color:var(--txt); border-color:var(--edgeHi); }
+  border-radius:8px; color:var(--mute-fg, #ffb3b3);
+  background:var(--mute-bg, linear-gradient(180deg,#4a2326,#2e1517));
+  border:1px solid var(--mute-edge, #6e3236); }
+.grp-toggle:hover { color:#fff; border-color:#c94a4a; }
 .grp-toggle.on { color:#2a0505; background:linear-gradient(180deg,#ff6b6b,#c62828); border-color:#ff9a9a; }
 .grp-hint { font:500 12px 'Segoe UI'; color:var(--faint); }
 .grp-table { display:flex; flex-direction:column; gap:2px; max-width:520px; }
 .grp-sec { margin-top:10px; font:600 11px 'Segoe UI'; letter-spacing:.08em; color:var(--faint); }
 .grp-row { display:flex; align-items:center; gap:10px; padding:6px 10px; border-radius:6px; background:rgba(255,255,255,.03); }
-.grp-row.on { background:rgba(79,195,247,.08); }
+.grp-row.on { background:rgba(255,107,107,.10); }
 .grp-name { flex:1; font:600 13px 'Segoe UI'; cursor:pointer; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .grp-empty { color:var(--faint); font:12px 'Segoe UI'; padding:6px 2px; }
 .vg-bar { display:flex; align-items:center; gap:12px; margin-bottom:10px; }
@@ -246,14 +259,26 @@ html.touch .grp-btn,html.touch .grp-toggle,html.touch .vg-reset,html.touch .vg-a
 .grp-chk{width:24px;height:24px;flex:0 0 auto;font:800 14px 'Segoe UI';cursor:pointer;border-radius:5px;
   color:#08120c;background:linear-gradient(180deg,#0d0f12,#1d2026);border:1px solid var(--edgeHi);
   box-shadow:inset 0 2px 3px rgba(0,0,0,.75);display:inline-flex;align-items:center;justify-content:center;padding:0}
-.grp-chk.on{background:linear-gradient(180deg,var(--ok),#2aa862);border-color:#63e5a0}
+.grp-chk.on{background:linear-gradient(180deg,#ff6b6b,#c62828);border-color:#ff9a9a;color:#2a0505}
 html.touch .grp-chk{width:32px;height:32px;font-size:18px}
 
-/* ===== MUTEGROUP: панель кнопок групп в side-rail (короткий клик) ===== */
+/* ===== MUTEGROUP: панель кнопок групп в side-rail (короткий клик) =====
+   Кнопки мьют-групп всегда с красноватым оттенком (это мьют-контрол);
+   в активном (заглушённом) состоянии — ярко-красные, без синих границ. */
 .side-groups { display:grid; grid-template-columns:repeat(4, 1fr); gap:calc(var(--u)*0.3);
   width:100%; flex:0 0 auto; }
-.side-rail .side-groups .side-btn { width:auto; min-width:0; height:calc(var(--u)*2.4); padding:0; flex:0 0 auto; }
-.side-rail .side-groups .side-btn.muted { color:#2a0505; background:linear-gradient(180deg,#ff6b6b,#c62828); border-color:#ff9a9a; }
+.side-rail .side-groups .side-btn { width:auto; min-width:0; height:calc(var(--u)*2.4); padding:0; flex:0 0 auto;
+  color:var(--mute-fg, #ffb3b3);
+  background:var(--mute-bg, linear-gradient(180deg,#4a2326,#2e1517));
+  border:1px solid var(--mute-edge, #6e3236); }
+.side-rail .side-groups .side-btn:hover { color:#fff; border-color:#c94a4a; background:linear-gradient(180deg,#57282b,#34181a); }
+/* Нажатие (палец/мышь, пока не отпущено) — мгновенная красноватая подсветка. */
+.side-rail .side-groups .side-btn:active,
+.side-rail .side-btn.mute-btn-side:active,
+.grp-btn:active,.grp-toggle:active{ border-color:#ff8a8a; box-shadow:0 0 0 1px rgba(255,138,138,.5) inset; }
+.side-rail .side-groups .side-btn.muted { color:#2a0505; background:linear-gradient(180deg,#ff6b6b,#c62828);
+  border-color:#ff9a9a; box-shadow:0 0 10px rgba(255,90,90,.35), inset 0 1px 0 rgba(255,255,255,.18); }
+.side-rail .side-groups .side-btn.muted.on { border-color:#fff; box-shadow:0 0 0 2px rgba(255,255,255,.35), 0 0 12px rgba(255,90,90,.5); }
 html.touch .side-rail .side-groups .side-btn { min-height:44px; font-size:15px; }
 
 /* MUTEGROUP: участник заглушённой группы — визуально как MUTE */

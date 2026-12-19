@@ -21,6 +21,7 @@
 namespace mixg {
 
 constexpr int kPlayerMaxChannels = 32;
+constexpr int kPlayerWaveBins    = 512;   // точек формы волны на канал
 constexpr int kPlayerInBase      = 1000;   // physInput = kPlayerInBase + канал файла
 constexpr int kPlayerInLimit     = kPlayerInBase + kPlayerMaxChannels;
 
@@ -29,6 +30,8 @@ struct PlayerBuffer {
     int    frames    = 0;            // кадров в файле
     int    rate      = 48000;        // частота файла
     std::vector<float> data;         // interleaved: [frame * channels + ch]
+    // Пики формы волны для UI: по kPlayerWaveBins точек на канал (max |x|).
+    std::vector<std::vector<float>> peaks;   // [channels][kPlayerWaveBins], 0..1
 };
 
 class Player {
@@ -71,6 +74,15 @@ public:
     /// Возвращает true, если играет (есть данные; при конце — последний блок
     /// дополняется нулями). RT-safe: без блокировок/аллокаций.
     bool render(int frames, float* const* dst, int channels) noexcept;
+
+    /// Пики формы волны текущего файла (kPlayerWaveBins точек на канал).
+    /// Копия под загрузкой control-потока: возвращает по ссылке через буфер.
+    const std::vector<std::vector<float>>& waveform() const {
+        static const std::vector<std::vector<float>> kEmpty;
+        if (!buf_) return kEmpty;
+        return buf_->peaks;
+    }
+    int waveformBins() const noexcept { return kPlayerWaveBins; }
 
     /// Частота движка (задаёт control/API перед рендером).
     void setEngineRate(int rate) noexcept { engineRate_.store(rate, std::memory_order_relaxed); }

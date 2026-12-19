@@ -149,6 +149,21 @@ export const api = {
   playerStop: () => post('/api/player/stop', {}),
   playerSeek: (body) => post('/api/player/seek', body),
   playerLoop: (on) => post('/api/player/loop', { on: !!on }),
+  /** Пики формы волны текущего файла: {bins, channels, frames, rate, peaks:[[…]]}. */
+  playerWaveform: () => j('/api/player/waveform'),
+  /** Выбрать трек из плейлиста: {name, index} — грузит файл в плеер. */
+  playerLoadFromPlaylist: (name, index) => post('/api/player/load_from_playlist', { name, index }),
+
+  /* --- Плейлисты (файлы ~/.config/mixg/playlists/<имя>.json) --- */
+  playlistList: () => j('/api/playlist/list'),
+  playlistCreate: (name) => post('/api/playlist/create', { name }),
+  playlistSelect: (name) => post('/api/playlist/select', { name }),
+  playlistRename: (from, to) => post('/api/playlist/rename', { from, to }),
+  playlistRemove: (name) => j(`/api/playlist/remove?name=${encodeURIComponent(name)}`, { method: 'DELETE' }),
+  playlistGet: (name) => j('/api/playlist/get' + (name ? `?name=${encodeURIComponent(name)}` : '')),
+  playlistAdd: (name, path, title) => post('/api/playlist/add', { name, path, ...(title ? { title } : {}) }),
+  playlistRemoveTrack: (name, index) => post('/api/playlist/remove_track', { name, index }),
+  playlistMoveTrack: (name, from, to) => post('/api/playlist/move_track', { name, from, to }),
 
   /** Метаданные сущности: {kind, ch, name?, input?, group?, main?, phase?, post_master?} */
   entityUpdate: (body) => post('/api/entity/update', body),

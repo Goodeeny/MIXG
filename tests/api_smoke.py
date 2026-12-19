@@ -43,7 +43,8 @@ def main():
     import tempfile
     preset_dir = tempfile.mkdtemp(prefix='mixg-presets-')
     show_dir = tempfile.mkdtemp(prefix='mixg-shows-')
-    env = dict(os.environ, MIXG_PRESETS=preset_dir, MIXG_SHOWS=show_dir)
+    pl_dir = tempfile.mkdtemp(prefix='mixg-playlists-')
+    env = dict(os.environ, MIXG_PRESETS=preset_dir, MIXG_SHOWS=show_dir, MIXG_PLAYLISTS=pl_dir)
     proc = subprocess.Popen(
         [ENGINE, '--transport', 'alsa', '--in', 'null', '--out', 'null',
          '--in-ch', '2', '--out-ch', '2', '--period', '64', '--port', str(PORT)],
@@ -257,6 +258,37 @@ def main():
             fails.append('player/load: несуществующий файл принят')
         except urllib.error.HTTPError as e:
             if e.code != 400: fails.append(f'player/load bad: код {e.code}, ждали 400')
+        # waveform: после загрузки файла есть пики по каналам.
+        wf = get('/api/player/waveform')
+        if wf.get('bins') != 512 or wf.get('channels') != 2: fails.append(f'player/waveform: мета {wf.get("bins")}/{wf.get("channels")}')
+        pk = wf.get('peaks') or []
+        if len(pk) != 2 or len(pk[0]) != 512 or max(pk[0]) < 0.1: fails.append('player/waveform: нет пиков')
+        # Плейлисты: create → add (грузит трек) → get → load_from_playlist → remove_track → rename → remove.
+        r = post('/api/playlist/create', {'name': 'smoke list'})
+        if not r.get('ok'): fails.append(f'playlist/create: {r}')
+        r = post('/api/playlist/add', {'name': 'smoke list', 'path': _w})
+        if not r.get('ok'): fails.append(f'playlist/add: {r}')
+        post('/api/playlist/add', {'name': 'smoke list', 'path': _w, 'title': 'second'})
+        g = get('/api/playlist/get?name=smoke%20list')
+        if len(g.get('tracks', [])) != 2 or g['tracks'][1].get('title') != 'second': fails.append(f'playlist/get: {g}')
+        r = post('/api/player/load_from_playlist', {'name': 'smoke list', 'index': 1})
+        if not r.get('loaded') or r.get('frames') != 48000: fails.append(f'player/load_from_playlist: {r}')
+        post('/api/playlist/select', {'name': 'smoke list'})
+        if get('/api/playlist/list').get('current') != 'smoke list': fails.append('playlist/select: current не изменился')
+        r = post('/api/playlist/move_track', {'name': 'smoke list', 'from': 1, 'to': 0})
+        if not r.get('ok'): fails.append(f'playlist/move_track: {r}')
+        g = get('/api/playlist/get?name=smoke%20list')
+        if g['tracks'][0].get('title') != 'second': fails.append(f'playlist/move_track: порядок {g["tracks"]}')
+        r = post('/api/playlist/remove_track', {'name': 'smoke list', 'index': 0})
+        if not r.get('ok'): fails.append(f'playlist/remove_track: {r}')
+        r = post('/api/playlist/rename', {'from': 'smoke list', 'to': 'smoke list 2'})
+        if not r.get('ok'): fails.append(f'playlist/rename: {r}')
+        if not any(i.get('name') == 'smoke list 2' for i in get('/api/playlist/list').get('items', [])):
+            fails.append('playlist/rename: новый список не найден')
+        delete('/api/playlist/remove?name=smoke%20list%202')
+        if any(i.get('name') == 'smoke list 2' for i in get('/api/playlist/list').get('items', [])):
+            fails.append('playlist/remove: список остался')
+
         post('/api/player/unload', {})
         post('/api/entity/update', {'kind': 'strip', 'ch': 0, 'input': -1})
     finally:

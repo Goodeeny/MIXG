@@ -1,13 +1,15 @@
 /* ==========================================================================
-   MIX.G — окно многоканального плеера (модалка).
-   Загрузка файла (WAV/AIFF/FLAC/OGG) → транспорт → сетка «канал файла → CH n».
+   MIX.G — экран многоканального плеера (в области стрипов, не модалка).
+   Слева: транспорт + каналы файла (форма волны, прогресс заливает форму).
+   Справа: список треков выбранного плейлиста.
+   Subtop: служебные кнопки (импорт файла, плейлист: выбор/новый/удалить).
 
    Плеер — источник звука: канал файла k = виртуальный вход движка
    (kPlayerInBase + k, base из /api/player/status). Назначение — через
-   обычный /api/entity/update {"kind":"strip","ch":N,"input":base+k}.
+   /api/entity/update {"kind":"strip","ch":N,"input":base+k}.
 
-   Открывается кнопкой PLAYER в боковой панели: showPlayer({ api, session,
-   onChanged, toast }).
+   renderPlayerScreen(ctx) — строит DOM экрана в #deck.
+   ctx: { api, session, toast, onChanged, requestRender }
    ========================================================================== */
 
 const el = (tag, cls, html) => {
@@ -19,204 +21,376 @@ const el = (tag, cls, html) => {
 
 const fmtTime = (s) => {
   if (!isFinite(s) || s < 0) s = 0;
-  const m = Math.floor(s / 60), r = s - m * 60;
+  const m = Math.floor(s / 60), r = s % 60;
   return `${m}:${r.toFixed(1).padStart(4, '0')}`;
 };
 
-export function showPlayer({ api, session, onChanged, toast }) {
-  // --- разметка: одна модалка, живёт до закрытия ---
-  const backdrop = el('div', 'pl-backdrop');
-  const dlg = el('div', 'pl-dialog');
-  backdrop.appendChild(dlg);
+/* ---- состояние экрана (живёт между перерисовками, пока плеер открыт) ---- */
+const S = {
+  status: { loaded: false, playing: false, loop: false, position: 0, frames: 0, rate: 48000,
+            engineRate: 48000, channels: 0, name: '', base: 1000 },
+  waveform: null,        // {bins, channels, peaks:[[…]]}
+  waveformFor: '',       // имя файла, для которого загружена форма
+  lists: [],             // [{name,count}]
+  currentList: '',       // выбранный плейлист
+  tracks: [],            // [{path,title,exists}]
+  selTrack: 0,
+  poll: 0,
+  root: null,
+  api: null, ctx: null,
+  drag: false,
+  mapOpen: false,
+};
 
-  const head = el('div', 'pl-head');
-  head.append(el('div', 'pl-title', 'Плеер'), (() => {
-    const c = el('button', 'pl-close', '×'); c.title = 'Закрыть'; head._close = c; return c;
-  })());
-  head.appendChild(el('div', 'pl-count', ''));   // счётчик каналов/файла
-  const countEl = head.querySelector('.pl-count');
-  dlg.appendChild(head);
+const PEAK_COLOR = 'var(--info, #4fc3f7)';
+const PEAK_BG    = 'var(--edge, #2a3442)';
+const WAVE_FILL  = 'var(--accent, #34d399)';
 
-  // --- блок загрузки ---
-  const loadRow = el('div', 'pl-loadrow');
-  const fileBtn = el('button', 'btn-editor', 'Открыть файл…');
-  const fileIn = el('input', 'pl-file'); fileIn.type = 'file'; fileIn.accept = '.wav,.aif,.aiff,.flac,.ogg,.mp3,.m4a,audio/*';
-  fileIn.style.display = 'none';
-  const fileLbl = el('span', 'pl-filelbl', 'файл не выбран');
-  loadRow.append(fileBtn, fileIn, fileLbl);
-  dlg.appendChild(loadRow);
+/** Отрисовать форму волны канала: непройденная часть (bg) и пройденная (fill). */
+function drawWave(canvas, peaks, progress) {
+  const dpr = window.devicePixelRatio || 1;
+  const W = canvas.clientWidth || 300, H = canvas.clientHeight || 48;
+  if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)) {
+    canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+  }
+  const g = canvas.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, W, H);
+  const n = peaks ? peaks.length : 0;
+  if (!n) return;
+  const mid = H / 2;
+  const cBg = getComputedStyle(canvas).getPropertyValue('--wave-bg').trim() || '#2a3442';
+  const cFg = getComputedStyle(canvas).getPropertyValue('--wave-fg').trim() || '#4fc3f7';
+  const bw = Math.max(1, W / n);
+  // фон-волна
+  g.fillStyle = cBg;
+  for (let i = 0; i < n; ++i) {
+    const h = Math.max(1, peaks[i] * (mid - 2));
+    g.fillRect(i * bw, mid - h, Math.max(1, bw - 0.5), h * 2);
+  }
+  // пройденная часть
+  g.fillStyle = cFg;
+  const cut = Math.floor(progress * n);
+  for (let i = 0; i < cut; ++i) {
+    const h = Math.max(1, peaks[i] * (mid - 2));
+    g.fillRect(i * bw, mid - h, Math.max(1, bw - 0.5), h * 2);
+  }
+}
 
-  // --- транспорт ---
+/** Отрисовать форму волны выбранного канала (с увеличивающимся масштабом). */
+function renderWaveInto(canvas, peaks, progress) { drawWave(canvas, peaks, progress); }
+
+export function renderPlayerScreen(ctx) {
+  S.api = ctx.api; S.ctx = ctx;
+  const root = el('div', 'pl-screen');
+  S.root = root;
+
+  // --- левая часть: транспорт + каналы ---
+  const left = el('div', 'pl-left');
   const trans = el('div', 'pl-transport');
-  const playBtn = el('button', 'pl-btn pl-play', '▶');
-  playBtn.title = 'Пуск / пауза';
-  const stopBtn = el('button', 'pl-btn', '■');
-  stopBtn.title = 'Стоп (в начало)';
-  const loopBtn = el('button', 'pl-btn pl-loop', 'LOOP');
-  loopBtn.title = 'Зацикливание';
+  const playBtn = el('button', 'pl-btn pl-play', '▶'); playBtn.title = 'Пуск / пауза';
+  const stopBtn = el('button', 'pl-btn', '■'); stopBtn.title = 'Стоп (в начало)';
+  const prevBtn = el('button', 'pl-btn', '⏮'); prevBtn.title = 'Предыдущий трек';
+  const nextBtn = el('button', 'pl-btn', '⏭'); nextBtn.title = 'Следующий трек';
+  const loopBtn = el('button', 'pl-btn pl-loop', 'LOOP'); loopBtn.title = 'Зацикливание';
+  const mapBtn = el('button', 'pl-btn pl-mapbtn', 'OUT →'); mapBtn.title = 'Назначение каналов файла каналам микшера';
   const timeEl = el('span', 'pl-time', '0:00.0 / 0:00.0');
-  trans.append(playBtn, stopBtn, loopBtn, timeEl);
-  dlg.appendChild(trans);
+  trans.append(prevBtn, playBtn, stopBtn, nextBtn, loopBtn, mapBtn, timeEl);
+  left.appendChild(trans);
 
-  // --- позиция (перетаскивание) ---
-  const seekWrap = el('div', 'pl-seek');
-  const seek = el('input', 'pl-seekbar'); seek.type = 'range'; seek.min = '0'; seek.max = '1000'; seek.value = '0';
-  seekWrap.appendChild(seek);
-  dlg.appendChild(seekWrap);
+  const fileLbl = el('div', 'pl-filelbl', 'файл не выбран');
+  left.appendChild(fileLbl);
 
-  // --- сетка назначений: канал файла → CH n ---
-  const mapWrap = el('div', 'pl-map');
-  dlg.appendChild(mapWrap);
-  const hint = el('div', 'pl-hint', 'Канал файла → канал микшера (вход = «Плеер k»).');
-  dlg.appendChild(hint);
+  const waveList = el('div', 'pl-waves');
+  left.appendChild(waveList);
 
-  // --- состояние ---
-  let st = { loaded: false, playing: false, loop: false, position: 0, frames: 0, rate: 48000,
-             engineRate: 48000, channels: 0, name: '', base: 1000 };
-  let poll = 0, dragging = false;
+  const mapBox = el('div', 'pl-map' + (S.mapOpen ? '' : ' hidden'));
+  left.appendChild(mapBox);
 
-  const close = () => {
-    clearInterval(poll);
-    document.removeEventListener('keydown', onKey);
-    backdrop.remove();
-  };
-  const onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); close(); } };
-  document.addEventListener('keydown', onKey);
-  backdrop.addEventListener('pointerdown', (e) => { if (e.target === backdrop) close(); });
-  head._close.addEventListener('click', close);
+  // --- правая часть: плейлист ---
+  const right = el('div', 'pl-right');
+  const rightHead = el('div', 'pl-righthead');
+  const listTitle = el('div', 'pl-listtitle', 'ПЛЕЙЛИСТ');
+  const newListBtn = el('button', 'pl-smallbtn', '+'); newListBtn.title = 'Новый плейлист';
+  rightHead.append(listTitle, newListBtn);
+  right.appendChild(rightHead);
+  const trackList = el('div', 'pl-tracks');
+  right.appendChild(trackList);
 
-  let mapKey = null;   // какой файл/состав каналов отрисован в сетке
+  root.append(left, right);
+
+  /* ====================== действия ====================== */
   const applyStatus = (s) => {
     if (!s) return;
-    st = { ...st, ...s };
-    // Состав сетки (загружен ли файл, сколько в нём каналов) — перерисовать.
-    const key = st.loaded ? `${st.channels}:${(session.strips || []).length}` : 'none';
-    if (key !== mapKey) { mapKey = key; renderMap(); }
+    S.status = { ...S.status, ...s };
+    const st = S.status;
     const dur = st.rate ? st.frames / st.rate : 0;
     const cur = st.rate ? st.position / st.rate : 0;
     timeEl.textContent = `${fmtTime(cur)} / ${fmtTime(dur)}`;
-    countEl.textContent = st.loaded ? `${st.channels} кан. · ${st.rate} Гц` : '';
     fileLbl.textContent = st.loaded ? (st.name || '').split('/').pop() : 'файл не выбран';
     fileLbl.title = st.name || '';
-    // Для CFG (edit-screen): сколько каналов у файла и у устройства.
     if (typeof window !== 'undefined') window.__mixgPlayerChannels = st.loaded ? st.channels : 0;
     playBtn.textContent = st.playing ? '❚❚' : '▶';
     playBtn.classList.toggle('on', !!st.playing);
     loopBtn.classList.toggle('on', !!st.loop);
-    if (!dragging && st.frames > 0) seek.value = String(Math.round((st.position / st.frames) * 1000));
-    else if (st.frames <= 0) seek.value = '0';
     playBtn.disabled = stopBtn.disabled = !st.loaded;
+    // прогресс по каналам
+    const prog = st.frames > 0 ? st.position / st.frames : 0;
+    waveList.querySelectorAll('canvas.pl-wave').forEach(cv => {
+      const ch = Number(cv.dataset.ch);
+      const pk = S.waveform && S.waveform.peaks ? S.waveform.peaks[ch] : null;
+      drawWave(cv, pk, prog);
+    });
   };
 
   const refresh = async () => {
-    try { applyStatus(await api.playerStatus()); } catch (e) { /* движок недоступен */ }
+    try { applyStatus(await ctx.api.playerStatus()); } catch (e) { /* ignore */ }
+  };
+
+  const loadWaveform = async (name) => {
+    if (S.waveformFor === name && S.waveform) return;
+    try {
+      S.waveform = await ctx.api.playerWaveform();
+      S.waveformFor = name;
+    } catch (e) { S.waveform = null; }
+  };
+
+  const renderChannels = () => {
+    waveList.innerHTML = '';
+    const st = S.status;
+    if (!st.loaded) {
+      waveList.appendChild(el('div', 'pl-empty', 'Загрузите многоканальный файл (кнопка «Импорт файла» вверху или трек из плейлиста справа).'));
+      return;
+    }
+    const strips = (ctx.session.strips || []);
+    const base = st.base || 1000;
+    const prog = st.frames > 0 ? st.position / st.frames : 0;
+    for (let k = 0; k < st.channels; ++k) {
+      const row = el('div', 'pl-chan');
+      // кто из микшерных каналов назначен на это канал файла
+      const owner = strips.find(s => (s.input ?? -1) === base + k);
+      const head = el('div', 'pl-chanhead');
+      const chName = el('span', 'pl-chanch', `Файл ${k + 1}`);
+      const to = el('span', 'pl-chanto', owner ? `→ ${owner.name || ('CH ' + (owner.id + 1))}` : '— не назначен —');
+      head.append(chName, to);
+      const cv = el('canvas', 'pl-wave');
+      cv.dataset.ch = String(k);
+      cv.title = 'Клик — назначить канал микшера';
+      cv.addEventListener('click', () => { S.mapOpen = true; mapBox.classList.remove('hidden'); renderMap(); });
+      row.append(head, cv);
+      waveList.appendChild(row);
+    }
+    applyStatus(S.status);
   };
 
   const renderMap = () => {
-    mapWrap.innerHTML = '';
-    const strips = (session.strips || []);
-    const nch = st.loaded ? st.channels : 0;
-    if (!st.loaded) {
-      mapWrap.appendChild(el('div', 'pl-empty', 'Загрузите многоканальный файл — затем назначьте его каналы каналам микшера.'));
-      return;
-    }
-    if (!strips.length) {
-      mapWrap.appendChild(el('div', 'pl-empty', 'Нет каналов в микшере — добавьте в SETTINGS → CFG.'));
+    mapBox.innerHTML = '';
+    const st = S.status;
+    const strips = (ctx.session.strips || []);
+    const mapHead = el('div', 'pl-maphead');
+    mapHead.textContent = 'Канал файла → канал микшера';
+    mapBox.appendChild(mapHead);
+    if (!st.loaded || !strips.length) {
+      mapBox.appendChild(el('div', 'pl-empty', st.loaded ? 'Нет каналов в микшере' : 'Нет файла'));
       return;
     }
     const base = st.base || 1000;
-    const grid = el('div', 'pl-mapgrid');
-    const hdr = el('div', 'pl-maprow pl-maphead');
-    hdr.append(el('span', 'pl-maph', 'Канал файла'), el('span', 'pl-maph', '→ канал микшера'));
-    grid.appendChild(hdr);
-    for (let k = 0; k < nch; ++k) {
-      const row = el('div', 'pl-maprow');
-      row.append(el('span', 'pl-mapch', `Файл ${k + 1}`));
+    for (let k = 0; k < st.channels; ++k) {
       const sel = el('select', 'cfg-select pl-mapsel');
       const none = el('option', null, '— не назначен —'); none.value = '-1'; sel.appendChild(none);
       let owner = null;
       for (const s of strips) {
         const o = el('option', null, s.name || `CH ${(s.id ?? 0) + 1}`);
         o.value = String(s.id);
-        // Назначен именно этот канал файла (учитываем соседний канал стерео-пары).
-        const inp = s.input ?? -1;
-        const isOwner = inp === base + k;
-        if (isOwner) { o.selected = true; owner = s; }
+        if ((s.input ?? -1) === base + k) { o.selected = true; owner = s; }
         sel.appendChild(o);
       }
       sel.addEventListener('change', async () => {
         const chId = Number(sel.value);
-        // Снять прошлое назначение у канала-владельца этого входа.
         try {
           if (owner && owner.id !== chId) {
-            await api.entityUpdate({ kind: 'strip', ch: owner.id, input: -1 });
+            await ctx.api.entityUpdate({ kind: 'strip', ch: owner.id, input: -1 });
             owner.input = -1;
           }
           if (chId >= 0) {
             const s = strips.find(x => x.id === chId);
-            if (s) { await api.entityUpdate({ kind: 'strip', ch: chId, input: base + k }); s.input = base + k; }
+            if (s) { await ctx.api.entityUpdate({ kind: 'strip', ch: chId, input: base + k }); s.input = base + k; }
           }
-          onChanged?.();
-          toast?.(chId >= 0 ? `Файл ${k + 1} → ${strips.find(x => x.id === chId)?.name || ('CH ' + (chId + 1))}` : `Файл ${k + 1} отвязан`);
-        } catch (e) { toast?.(e?.message || String(e), true); }
-        refresh();
-        renderMap();
+          ctx.onChanged?.();
+        } catch (e) { ctx.toast?.(e?.message || String(e), true); }
+        renderChannels(); renderMap();
       });
-      row.append(sel);
-      grid.appendChild(row);
+      const line = el('div', 'pl-maprow');
+      line.append(el('span', 'pl-mapch', `Файл ${k + 1}`), sel);
+      mapBox.appendChild(line);
     }
-    mapWrap.appendChild(grid);
   };
 
-  // --- действия ---
-  fileBtn.addEventListener('click', () => fileIn.click());
-  fileIn.addEventListener('change', async () => {
-    const f = fileIn.files && fileIn.files[0];
-    if (!f) return;
-    fileBtn.disabled = true;
-    try {
-      const fd = new FormData();
-      fd.append('file', f, f.name);
-      const r = await api.playerUpload(fd);
-      applyStatus(r);
-      toast?.(`Загружен: ${f.name}`);
-    } catch (e) { toast?.(e?.message || String(e), true); }
-    fileBtn.disabled = false;
-    fileIn.value = '';
-    renderMap();
-  });
+  const renderPlaylist = () => {
+    trackList.innerHTML = '';
+    listTitle.textContent = S.currentList ? `ПЛЕЙЛИСТ: ${S.currentList}` : 'ПЛЕЙЛИСТ (не выбран)';
+    if (!S.tracks.length) {
+      trackList.appendChild(el('div', 'pl-empty', 'Плейлист пуст — добавьте файлы кнопкой «Импорт файла» или перетащите их сюда.'));
+      return;
+    }
+    S.tracks.forEach((t, i) => {
+      const row = el('div', 'pl-track' + (i === S.selTrack ? ' on' : ''));
+      row.dataset.idx = String(i);
+      const n = el('span', 'pl-tracknum', String(i + 1));
+      const nameEl = el('span', 'pl-trackname', t.title || (t.path || '').split('/').pop());
+      nameEl.title = t.path || '';
+      const acts = el('span', 'pl-trackacts');
+      const del = el('button', 'pl-trackdel', '×'); del.title = 'Убрать из плейлиста';
+      del.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        try { await ctx.api.playlistRemoveTrack(S.currentList, i); await loadPlaylist(S.currentList); }
+        catch (err) { ctx.toast?.(err?.message || String(err), true); }
+      });
+      acts.append(del);
+      if (!t.exists) { const w = el('span', 'pl-trackmiss', 'нет файла'); w.title = 'Файл не найден на диске'; acts.prepend(w); }
+      row.append(n, nameEl, acts);
+      row.addEventListener('click', () => { S.selTrack = i; renderPlaylist(); });
+      row.addEventListener('dblclick', () => playTrack(i));
+      trackList.appendChild(row);
+    });
+    trackList.querySelector('.pl-track.on')?.scrollIntoView({ block: 'nearest' });
+  };
 
+  const playTrack = async (i) => {
+    const idx = i ?? S.selTrack;
+    if (!S.currentList || idx < 0 || idx >= S.tracks.length) return;
+    S.selTrack = idx;
+    try {
+      const st = await ctx.api.playerLoadFromPlaylist(S.currentList, idx);
+      S.waveformFor = '';   // другой файл — другую форму
+      applyStatus(st);
+      await loadWaveform(st.name);
+      renderChannels(); renderPlaylist();
+      renderMap();
+      ctx.onChanged?.();
+    } catch (e) { ctx.toast?.(e?.message || String(e), true); }
+  };
+
+  const loadPlaylist = async (name) => {
+    try {
+      const g = await ctx.api.playlistGet(name);
+      S.currentList = name || '';
+      S.tracks = g?.tracks || [];
+      S.selTrack = Math.min(S.selTrack, Math.max(0, S.tracks.length - 1));
+    } catch (e) { S.tracks = []; }
+    renderPlaylist();
+  };
+
+  const loadLists = async () => {
+    try {
+      const r = await ctx.api.playlistList();
+      S.lists = r?.items || [];
+      S.currentList = r?.current || S.currentList || '';
+      if (S.currentList) await loadPlaylist(S.currentList);
+      else { S.tracks = []; renderPlaylist(); }
+      ctx.onSubtop?.();
+    } catch (e) { /* ignore */ }
+  };
+
+  /* ====================== кнопки ====================== */
   playBtn.addEventListener('click', async () => {
-    try { applyStatus(st.playing ? await api.playerPause() : await api.playerPlay()); }
-    catch (e) { toast?.(e?.message || String(e), true); }
+    try { applyStatus(S.status.playing ? await ctx.api.playerPause() : await ctx.api.playerPlay()); }
+    catch (e) { ctx.toast?.(e?.message || String(e), true); }
   });
   stopBtn.addEventListener('click', async () => {
-    try { applyStatus(await api.playerStop()); } catch (e) { toast?.(e?.message || String(e), true); }
+    try { applyStatus(await ctx.api.playerStop()); } catch (e) { ctx.toast?.(e?.message || String(e), true); }
   });
+  prevBtn.addEventListener('click', () => playTrack(Math.max(0, S.selTrack - 1)));
+  nextBtn.addEventListener('click', () => playTrack(Math.min(S.tracks.length - 1, S.selTrack + 1)));
   loopBtn.addEventListener('click', async () => {
-    try { applyStatus(await api.playerLoop(!st.loop)); } catch (e) { toast?.(e?.message || String(e), true); }
+    try { applyStatus(await ctx.api.playerLoop(!S.status.loop)); } catch (e) { ctx.toast?.(e?.message || String(e), true); }
   });
-  seek.addEventListener('pointerdown', () => { dragging = true; });
-  const seekApply = async () => {
-    const frame = Math.round((Number(seek.value) / 1000) * st.frames);
-    try { applyStatus(await api.playerSeek({ frame })); } catch (e) { /* ignore */ }
+  mapBtn.addEventListener('click', () => {
+    S.mapOpen = !S.mapOpen;
+    mapBox.classList.toggle('hidden', !S.mapOpen);
+    if (S.mapOpen) renderMap();
+  });
+  newListBtn.addEventListener('click', async () => {
+    const nm = prompt('Название нового плейлиста:', 'playlist ' + (S.lists.length + 1));
+    if (!nm || !nm.trim()) return;
+    try {
+      await ctx.api.playlistCreate(nm.trim());
+      await ctx.api.playlistSelect(nm.trim());
+      await loadLists();
+      ctx.requestRender?.();
+    } catch (e) { ctx.toast?.(e?.message || String(e), true); }
+  });
+
+  // --- drag: seek по форме волны (клик по волне ставит позицию) ---
+  const seekFromCanvas = async (cv, e) => {
+    const st = S.status;
+    if (!st.frames) return;
+    const r = cv.getBoundingClientRect();
+    const f = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
+    try { applyStatus(await ctx.api.playerSeek({ frame: Math.round(f * st.frames) })); } catch { /* ignore */ }
   };
-  seek.addEventListener('input', () => {
-    if (!st.rate) return;
-    const cur = (Number(seek.value) / 1000) * (st.frames / st.rate);
-    timeEl.textContent = `${fmtTime(cur)} / ${fmtTime(st.frames / st.rate)}`;
+  waveList.addEventListener('click', (e) => {
+    const cv = e.target.closest('canvas.pl-wave');
+    if (cv && e.detail === 1 && S.status.loaded) {
+      // клик по волне = seek (только если не был в режиме выбора канала)
+      e.preventDefault();
+      seekFromCanvas(cv, e);
+    } else if (cv) { S.mapOpen = true; mapBox.classList.remove('hidden'); renderMap(); }
   });
-  seek.addEventListener('change', async () => { dragging = false; await seekApply(); });
-  seek.addEventListener('pointerup', async () => { dragging = false; await seekApply(); });
 
-  document.body.appendChild(backdrop);
-
-  // Первичная загрузка состояния.
+  /* ====================== старт / опрос ====================== */
+  renderChannels(); renderPlaylist();
   (async () => {
     await refresh();
-    renderMap();
-    poll = setInterval(async () => { await refresh(); }, 250);
+    await loadWaveform(S.status.name || '');
+    await loadLists();
+    renderChannels();
+    if (S.mapOpen) renderMap();
+    if (S.poll) clearInterval(S.poll);
+    S.poll = setInterval(async () => {
+      if (!document.contains(root)) { clearInterval(S.poll); S.poll = 0; return; }
+      await refresh();
+    }, 250);
   })();
 
-  return { close, refresh };
+  // Для subtop (индекс): доступ к импорту файла и выбору плейлиста.
+  root._player = {
+    importFile: async (file) => {
+      const fd = new FormData(); fd.append('file', file, file.name);
+      const st = await ctx.api.playerUpload(fd);
+      S.waveformFor = '';
+      applyStatus(st);
+      await loadWaveform(st.name);
+      // файл попадает в текущий плейлист (или в «default», если плейлиста нет)
+      try {
+        if (!S.currentList) {
+          await ctx.api.playlistCreate('default');
+          S.currentList = 'default';
+        }
+        await ctx.api.playlistAdd(S.currentList, st.name, file.name);
+        await loadLists();
+        ctx.onSubtop?.();
+      } catch (e) { ctx.toast?.(e?.message || String(e), true); }
+      renderChannels(); renderPlaylist(); renderMap();
+      ctx.onChanged?.();
+    },
+    selectPlaylist: async (name) => {
+      try { await ctx.api.playlistSelect(name); S.currentList = name; await loadPlaylist(name); ctx.onSubtop?.(); }
+      catch (e) { ctx.toast?.(e?.message || String(e), true); }
+    },
+    removePlaylist: async (name) => {
+      try { await ctx.api.playlistRemove(name); await loadLists(); ctx.onSubtop?.(); }
+      catch (e) { ctx.toast?.(e?.message || String(e), true); }
+    },
+    lists: () => S.lists,
+    currentList: () => S.currentList,
+    refresh: () => loadLists(),
+  };
+
+  return root;
+}
+
+/** Остановить опрос плеера (при уходе с экрана). */
+export function stopPlayerPolling() {
+  if (S.poll) { clearInterval(S.poll); S.poll = 0; }
 }

@@ -79,6 +79,22 @@ bool Player::loadLocked(const std::string& path, std::string& err) {
     }
     buf->frames = static_cast<int>(done);
 
+    // Пики для формы волны: max |x| по бинам на канал (control-поток, один раз).
+    buf->peaks.assign(static_cast<size_t>(ch), std::vector<float>(kPlayerWaveBins, 0.0f));
+    for (int c = 0; c < ch; ++c) {
+        auto& pk = buf->peaks[static_cast<size_t>(c)];
+        for (int b = 0; b < kPlayerWaveBins; ++b) {
+            const int f0 = static_cast<int>((static_cast<int64_t>(b) * buf->frames) / kPlayerWaveBins);
+            const int f1 = static_cast<int>((static_cast<int64_t>(b + 1) * buf->frames) / kPlayerWaveBins);
+            float m = 0.0f;
+            for (int f = f0; f < f1; ++f) {
+                const float v = std::fabs(buf->data[static_cast<size_t>(f) * ch + c]);
+                if (v > m) m = v;
+            }
+            pk[static_cast<size_t>(b)] = m > 1.0f ? 1.0f : m;
+        }
+    }
+
     const int loadedFrames = buf->frames;
     const int loadedRate   = buf->rate;
     // Публикация: RT возьмёт указатель атомарно. Старый буфер освободится,

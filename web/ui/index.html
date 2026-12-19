@@ -294,7 +294,7 @@ import { runBootScreen } from './boot-screen.js';
 import { showSettings } from './settings.js';
 import { showSubgroups } from './subgroups.js';
 import { showBusPicker } from './bus-picker.js';
-import { showPlayer } from './player.js';
+import { renderPlayerScreen, stopPlayerPolling } from './player.js';
 import { renderSettingsTab } from './settings-screen.js';
 import { applyTheme } from './theme.js';
 import { renderRouting } from './routing-screen.js';
@@ -430,6 +430,7 @@ let viewFilter = 'mix';   // mix | channels | subgroup | fx | aux
 // Какой вид был открыт до входа в SEND (возврат по повторному клику).
 let _sendPrevView = null;
 const goView = (v) => {
+  if (viewFilter === 'player' && v !== 'player') stopPlayerPolling();
   viewFilter = v;
   _sendPrevView = null;   // явный выбор вида сбрасывает «память» SEND
   settingsVisible = false;   // SETTINGS — как обычный вид: выбор вида его закрывает
@@ -445,6 +446,7 @@ const VIEWS = [
   ['subgroup', 'SUBGROUP', 'subgroup', 'Только сабгруппы'],
   ['fx', 'FX', 'fx', 'Только FX'],
   ['aux', 'AUX', 'aux', 'Только AUX'],
+  ['player', 'PLAYER', 'fx', 'Многоканальный плеер'],
 ];
 const viewBtns = [];
 for (const [v, label, icon, title] of VIEWS) {
@@ -470,6 +472,73 @@ function renderSubtop() {
   if (!sub) return;
   sub.innerHTML = '';
   sub.style.display = '';
+}
+
+/* Subtop плеера: «Импорт файла», выбор/новый/удалить плейлист. */
+let _playerSub = null;   // ссылка на текущий экран плеера (api через ._player)
+function buildPlayerSubtop(sub, root) {
+  // Импорт файла (multipart в плеер + добавить в текущий плейлист).
+  const btnImp = document.createElement('button');
+  btnImp.className = 'subtop-tab pl-sub-imp';
+  btnImp.textContent = 'ИМПОРТ ФАЙЛА';
+  const fileIn = document.createElement('input');
+  fileIn.type = 'file'; fileIn.accept = '.wav,.aif,.aiff,.flac,.ogg,.mp3,.m4a,audio/*';
+  fileIn.style.display = 'none';
+  fileIn.addEventListener('change', async () => {
+    const f = fileIn.files && fileIn.files[0];
+    if (!f) return;
+    if (root && root._player) {
+      try { await root._player.importFile(f); toast(`Файл загружен: ${f.name}`); }
+      catch (e) { toast(e?.message || String(e), true); }
+    }
+    fileIn.value = '';
+  });
+  btnImp.addEventListener('click', () => fileIn.click());
+  sub.append(btnImp, fileIn);
+
+  // Выбор плейлиста: кнопки-табы всех плейлистов (как вкладки).
+  const lists = (root && root._player) ? root._player.lists() : [];
+  const cur = (root && root._player) ? root._player.currentList() : '';
+  const wrap = document.createElement('div');
+  wrap.className = 'pl-sub-lists';
+  for (const it of lists) {
+    const b = document.createElement('button');
+    b.className = 'subtop-tab pl-sub-list' + (it.name === cur ? ' active' : '');
+    b.textContent = it.name + (it.count ? ` (${it.count})` : '');
+    b.title = 'Выбрать плейлист';
+    b.addEventListener('click', async () => {
+      if (root && root._player) { await root._player.selectPlaylist(it.name); }
+    });
+    wrap.appendChild(b);
+  }
+  // новый плейлист
+  const bNew = document.createElement('button');
+  bNew.className = 'subtop-tab';
+  bNew.textContent = '+ ПЛЕЙЛИСТ';
+  bNew.title = 'Создать новый плейлист';
+  bNew.addEventListener('click', async () => {
+    const nm = prompt('Название нового плейлиста:', 'playlist ' + (lists.length + 1));
+    if (!nm || !nm.trim()) return;
+    try {
+      await api.playlistCreate(nm.trim());
+      await api.playlistSelect(nm.trim());
+      if (root && root._player) { await root._player.refresh(); root._player.selectPlaylist(nm.trim()); }
+    } catch (e) { toast(e?.message || String(e), true); }
+  });
+  wrap.appendChild(bNew);
+  // удалить текущий плейлист
+  if (cur) {
+    const bDel = document.createElement('button');
+    bDel.className = 'subtop-tab subtop-back';
+    bDel.textContent = 'УДАЛИТЬ ПЛЕЙЛИСТ';
+    bDel.addEventListener('click', async () => {
+      if (!confirm(`Удалить плейлист «${cur}»?`)) return;
+      try { await api.playlistRemove(cur); if (root && root._player) { await root._player.refresh(); } }
+      catch (e) { toast(e?.message || String(e), true); }
+    });
+    wrap.appendChild(bDel);
+  }
+  sub.appendChild(wrap);
 }
 
 function toggleSettings(on) {
@@ -886,6 +955,28 @@ function render() {
   }
   if (vgVisible) {
     renderViewGroup();
+    renderMasterRail(screenFor('mix'));
+    renderChipRail();
+    renderSideRail();
+    return;
+  }
+
+  // PLAYER — экран плеера в области стрипов (мастер-колонка остаётся).
+  if (!settingsVisible && !mgVisible && !vgVisible && viewFilter === 'player') {
+    stopPlayerPolling();
+    const plRoot = renderPlayerScreen({
+      api, session, toast,
+      requestRender: () => render(),
+      onChanged: async () => { await refreshState(false); },
+      onSubtop: () => {
+        const sub2 = document.getElementById('subtop');
+        if (sub2) { sub2.innerHTML = ''; sub2.style.display = ''; buildPlayerSubtop(sub2, plRoot); }
+      },
+    });
+    deck.appendChild(plRoot);
+    deck.style.padding = '0';
+    const sub = document.getElementById('subtop');
+    if (sub) { sub.innerHTML = ''; sub.style.display = ''; buildPlayerSubtop(sub, plRoot); }
     renderMasterRail(screenFor('mix'));
     renderChipRail();
     renderSideRail();
@@ -1753,15 +1844,6 @@ function renderSideRail() {
     vgVisible = false; settingsVisible = false; mgVisible = !mgVisible; mgPanelOpen = false;
     if (mgVisible) renderMuteGroup(); else render();
   }, 'Короткий клик — группы в панели; долгий — настройка'));
-  // PLAYER — многоканальный файловый плеер (входы каналов: «Плеер k»).
-  {
-    const pb = mkBtn('PLAYER', '', () => {
-      showPlayer({ api, session, onChanged: guard(async () => { await refreshState(); render(); }),
-                   toast });
-    });
-    pb.title = 'Плеер: многоканальный файл → каналы микшера';
-    rail.appendChild(pb);
-  }
   // VIEWGROUP — скрытие/порядок сущностей в MIX/EDIT. Если есть скрытые —
   // показываем число на кнопке (чтобы не гадать, почему стрипы не видны).
   {

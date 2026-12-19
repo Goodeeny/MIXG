@@ -1784,9 +1784,9 @@ function buildMuteGroupPanel() {
         .catch(e => toast(e.message, true));
     };
     b.dataset.g = String(g);
-    let sawPointer = false;   // после pointer-событий браузерный click игнорируем
-    // Нажатие ФИКСИРУЕТ состояние группы (toggle): заглушено остаётся
-    // заглушённым после отпускания; повторное нажатие снимает.
+    // Одно действие на жест: pointerdown/up + следующий за ним браузерный
+    // click. Флаг живёт до click (иначе click после pointerup откатит мьют).
+    let pointerAction = false;
     const flip = () => {
       const cur = !!(session.muteGroups && session.muteGroups[g]);
       const next = !cur;
@@ -1795,17 +1795,16 @@ function buildMuteGroupPanel() {
     };
     b.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
-      sawPointer = true;
     });
-    b.addEventListener('pointerup', () => {
-      if (!sawPointer) return;
-      sawPointer = false;
+    b.addEventListener('pointerup', (e) => {
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
+      pointerAction = true;
       flip();
     });
-    b.addEventListener('pointercancel', () => { sawPointer = false; });
+    b.addEventListener('pointercancel', () => { pointerAction = false; });
     // Программный/клавиатурный click (без pointer-событий) — тоже toggle.
     b.addEventListener('click', () => {
-      if (sawPointer) { sawPointer = false; return; }
+      if (pointerAction) { pointerAction = false; return; }
       flip();
     });
     box.appendChild(b);

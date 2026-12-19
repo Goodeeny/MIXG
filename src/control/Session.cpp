@@ -272,6 +272,7 @@ bool Session::openDevice(const TransportConfig& cfgIn, std::string& err) {
 
     model_.sampleRate = static_cast<int>(cfg.rate);
     model_.period     = static_cast<int>(cfg.period);
+    player_.setEngineRate(model_.sampleRate);
 
     // Скретч кроссфейда при смене плана — разово, ДО старта RT (без гонки
     // за указатель). maxFrames ≤ period, поэтому хватает.
@@ -281,6 +282,16 @@ bool Session::openDevice(const TransportConfig& cfgIn, std::string& err) {
         xfScratchFrames_ = mf;
         xfScratchOut_    = kMaxDevOut;
         xfLast_ = nullptr; xfPrev_ = nullptr; xfLeft_ = 0;
+    }
+    // Входы RT: массив указателей (устройство + виртуальные входы плеера)
+    // и скретч под каналы плеера (на блок движка; при больших блоках — частями).
+    {
+        const int mf = cfg.period > 0 ? static_cast<int>(cfg.period) : 64;
+        maxPlayerFrames_ = mf > 0 ? mf : 64;
+        plBuf_.reset(new float[static_cast<size_t>(kPlayerMaxChannels) *
+                               static_cast<size_t>(maxPlayerFrames_)]());
+        inAll_.assign(static_cast<size_t>(kPlayerInLimit), nullptr);
+        inPart_.assign(static_cast<size_t>(kPlayerInLimit), nullptr);
     }
 
     // Анализатор спектра — под частоту устройства. Неудача не фатальна:
@@ -460,26 +471,62 @@ void Session::rtCallback(const float* const* in, int nIn,
     const bool needFade = xfLeft_ > 0 && xfPrev_ && xfScratch_ &&
                           xfScratchOut_ >= nOut && xfScratchFrames_ >= p->maxFrames;
 
+    // Скетч входов: устройство [0..nIn-1] + каналы плеера [kPlayerInBase..].
     if (frames <= p->maxFrames) {
-        p->run(in, nIn, out, nOut, frames);
-        if (needFade) crossfadeChunk(in, nIn, out, nOut, frames);
+        const int nInAll = buildInputs(in, nIn, frames, inAll_);
+        p->run(inAll_.data(), nInAll, out, nOut, frames);
+        if (needFade) crossfadeChunk(inAll_.data(), nInAll, out, nOut, frames);
         pushSpectrum(*p, frames);
         return;
     }
 
     // Блок больше подготовленного — режем на части не длиннее maxFrames.
-    for (int off = 0; off < frames; off += p->maxFrames) {
-        const int n = std::min(p->maxFrames, frames - off);
-        const float* inPart[kMaxDevIn];
-        float*       outPart[kMaxDevOut];
-        for (int c = 0; c < nIn && c < kMaxDevIn; ++c)
-            inPart[c] = in[c] ? in[c] + off : nullptr;
-        for (int c = 0; c < nOut && c < kMaxDevOut; ++c)
-            outPart[c] = out[c] ? out[c] + off : nullptr;
-        p->run(inPart, nIn, outPart, nOut, n);
-        if (needFade) crossfadeChunk(inPart, nIn, outPart, nOut, n);
-        pushSpectrum(*p, n);
+    // Плеер декодируется в plBuf_ (control-alloc) на весь блок; в inPart[]
+    // для части — смещённые указатели на его каналы.
+    {
+        const int total = frames <= maxPlayerFrames_ ? frames : maxPlayerFrames_;
+        const int nInAll = buildInputs(in, nIn, total, inAll_);
+        for (int off = 0; off < frames; off += p->maxFrames) {
+            const int n = std::min(p->maxFrames, frames - off);
+            for (int c = 0; c < nInAll; ++c) {
+                const float* src = inAll_[c];
+                if (!src || off >= total) { inPart_[c] = nullptr; continue; }
+                inPart_[c] = src + off;   // устройство и плеер — оба лежат в своих буферах [0..total)
+            }
+            float* outPart[kMaxDevOut];
+            for (int c = 0; c < nOut && c < kMaxDevOut; ++c)
+                outPart[c] = out[c] ? out[c] + off : nullptr;
+            p->run(inPart_.data(), nInAll, outPart, nOut, n);
+            if (needFade) crossfadeChunk(inPart_.data(), nInAll, outPart, nOut, n);
+            pushSpectrum(*p, n);
+        }
     }
+}
+
+// Входы для Plan::run: каналы устройства [0..nIn-1] + виртуальные входы
+// плеера (kPlayerInBase + c). Пишет указатели в dst, возвращает их число.
+// RT-safe: plBuf_/dst — предвыделенные (control-alloc), без аллокаций.
+int Session::buildInputs(const float* const* devIn, int nIn, int frames,
+                         std::vector<const float*>& dst) noexcept {
+    int n = std::min(nIn, kMaxDevIn);
+    for (int c = 0; c < n; ++c) dst[static_cast<size_t>(c)] = devIn[c];
+    // Остальное — по построению nullptr: обнуляем лишь то, что могло остаться
+    // с прошлого блока (указатели на старый ввод устройства).
+    for (int c = n; c < kPlayerInLimit && c < static_cast<int>(dst.size()); ++c) dst[static_cast<size_t>(c)] = nullptr;
+    const int ch = player_.channels();
+    if (player_.playing() && ch > 0 && plBuf_ && frames > 0 && frames <= maxPlayerFrames_) {
+        float* pdst[kPlayerMaxChannels];
+        for (int c = 0; c < kPlayerMaxChannels; ++c)
+            pdst[c] = plBuf_.get() + static_cast<size_t>(c) * static_cast<size_t>(maxPlayerFrames_);
+        player_.render(frames, pdst, kPlayerMaxChannels);
+        const int cnt = std::min(ch, kPlayerMaxChannels);
+        for (int c = 0; c < cnt; ++c) {
+            const int idx = kPlayerInBase + c;
+            dst[static_cast<size_t>(idx)] = pdst[c];
+            if (idx + 1 > n) n = idx + 1;
+        }
+    }
+    return n;
 }
 
 // Кроссфейд в текущем блоке: прогнать прежний план в скретч и смешать с

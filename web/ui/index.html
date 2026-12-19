@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="start-dialog.css">
 <link rel="stylesheet" href="settings.css">
 <link rel="stylesheet" href="subgroups.css">
+<link rel="stylesheet" href="player.css">
 <link rel="stylesheet" href="themes.css">
 <link rel="stylesheet" href="theme-ref.css">
 <link rel="stylesheet" href="theme-aurora.css">
@@ -293,6 +294,7 @@ import { runBootScreen } from './boot-screen.js';
 import { showSettings } from './settings.js';
 import { showSubgroups } from './subgroups.js';
 import { showBusPicker } from './bus-picker.js';
+import { showPlayer } from './player.js';
 import { renderSettingsTab } from './settings-screen.js';
 import { applyTheme } from './theme.js';
 import { renderRouting } from './routing-screen.js';
@@ -1751,6 +1753,15 @@ function renderSideRail() {
     vgVisible = false; settingsVisible = false; mgVisible = !mgVisible; mgPanelOpen = false;
     if (mgVisible) renderMuteGroup(); else render();
   }, 'Короткий клик — группы в панели; долгий — настройка'));
+  // PLAYER — многоканальный файловый плеер (входы каналов: «Плеер k»).
+  {
+    const pb = mkBtn('PLAYER', '', () => {
+      showPlayer({ api, session, onChanged: guard(async () => { await refreshState(); render(); }),
+                   toast });
+    });
+    pb.title = 'Плеер: многоканальный файл → каналы микшера';
+    rail.appendChild(pb);
+  }
   // VIEWGROUP — скрытие/порядок сущностей в MIX/EDIT. Если есть скрытые —
   // показываем число на кнопке (чтобы не гадать, почему стрипы не видны).
   {
@@ -2867,6 +2878,8 @@ async function pollStatus() {
   try {
     const s = await api.status();
     lastStatus = s;
+    // Для CFG: число входов устройства (список «In N» в выборе источника).
+    window.__mixgInCh = s.in_ch || s.inCh || 0;
     // Пустой вход от движка означает «без захвата» — сохраняем именно пустое,
     // а не подставляем старое устройство. Иначе следующий ПУСК попытается
     // открыть дуплекс на карте, которая его не держит.

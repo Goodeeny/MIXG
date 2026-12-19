@@ -105,7 +105,9 @@ export function renderRouting({ data, handlers = {}, tab = 'in', hideBuses = fal
       const hr = el('tr');
       hr.appendChild(el('th', 'rowlbl', 'IN \\ CH'));
       chans.forEach(c => {
+        const isPlayer = c.input >= 1000;
         const sub = c.input < 0 ? '—'
+                  : isPlayer ? ('Плеер ' + (c.input - 1000 + 1))
                   : c.stereo ? ('In ' + (c.input + 1) + '+' + (c.input + 2))
                   : ('In ' + (c.input + 1));
         hr.appendChild(colHead(c.name || ('CH ' + (c.id + 1)), sub,

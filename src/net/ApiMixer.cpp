@@ -598,7 +598,11 @@ void registerMixerRoutes(httplib::Server* svr, Session& session) {
                 if (j.contains("name"))  s.name = j.value("name", s.name);
                 if (j.contains("input")) {
                     const int inp = j.value("input", -1);
-                    if (inp < -1 || inp >= kMaxDevIn) { res.status = 400; return; }
+                    // Вход: физканал 0..kMaxDevIn-1 или виртуальный вход плеера
+                    // kPlayerInBase..kPlayerInLimit-1 (см. control/Player.h).
+                    const bool isDev = (inp >= -1 && inp < kMaxDevIn);
+                    const bool isPlayer = (inp >= kPlayerInBase && inp < kPlayerInLimit);
+                    if (!isDev && !isPlayer) { res.status = 400; return; }
                     s.physInput.store(inp, std::memory_order_relaxed);
                     structural = true;
                 }

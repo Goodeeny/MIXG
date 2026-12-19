@@ -18,6 +18,7 @@
 - **Правила посылов**: канал → сабгруппа/мастер/физвыход, канал → FX/AUX; сабгруппа → AUX; FX → AUX; AUX → никуда (только физвыход).
 - **PDC** (компенсация задержек цепочек), **solo** (включая solo-in-place), **sidechain** (в т.ч. от другой полосы/канала), **глобальный TAP/BPM** для синхронизации delay.
 - **Универсальный стрип**: один компонент работает в режимах канал / сабгруппа / FX / AUX / мастер / посыл (в т.ч. `sendFX`/`sendAUX` с независимыми уровнем и панорамой).
+- **Многоканальный файловый плеер**: WAV/AIFF/FLAC/OGG → виртуальные входы `Плеер k` (physInput = 1000 + k, до 32 каналов файла), транспорт пуск/пауза/стоп/seek/loop; каждый канал файла назначается на канал микшера (окно PLAYER в боковой панели или CFG → Источник).
 - **Уровни/технические**: блок 32…1024 сэмплов (по умолчанию 64; UI предлагает 32/64/96/128/192/256/512/1024, движок принимает до 8192), 32-bit float внутри, до 256 каналов входа/выхода, XR18 18×18, виртуальное устройство `snd-aloop` для стенда.
 
 ### DSP
@@ -47,6 +48,9 @@
 - **SENDFX / SENDAUX** — стрипы посылов каналов в выбранную шину, кнопки шин в subtop.
 - **Пикер плагинов**: двух колоночный (фильтры по типу: нативные/CLAP, категории, производителю + поиск), динамически подхватывает новые ядра.
 - **Графические UI плагинов**: EQ8/PEQ (RTA до 512 бинов, кривая АЧХ, GR-полоса от точки D, кривая ключ-фильтра, сайдчейн), GEQ (слайдеры на всю область), LSP/Calf/Dragonfly панели; кнобы, точки-ручки (drag = частота/гейн, pinch/колесо = добротность), единый размер и стиль.
+- **Пресеты плагинов** — панель над слотом в EDIT (сохранить/загрузить/удалить; файлы `~/.config/mixg/presets/<тип>/`).
+- **Шоу и сцены** (SETTINGS → SCENE): шоу = набор сцен, сцена = снимок микса (звук + раскладка UI); создание/выбор шоу, сохранить/восстановить/переименовать/удалить сцену (`~/.config/mixg/shows/<шоу>/`).
+- **PLAYER** — модальное окно плеера в боковой панели.
 - **Темы**: `ref`, `aurora`, `default`, `live`, `lmx`, `zed` — View-слой отделён от логики (контракт: скелет элемента + визуал темы); каталоги `ui-theme-*.html`, макеты `mix-static*.html`.
 - Отключено контекстное меню (правый клик / долгий тап); управление мышью и пальцем; элементы умещаются в окне (без лишних скроллов).
 
@@ -149,7 +153,10 @@ sh tools/virtual-device.sh stop
 | Параметры | `POST /api/param` (быстрый путь: `{target,ch,param,value}` — atomic без пересборки плана) |
 | Слоты | `POST /api/slot/add`, `/api/slot/add_plugin`, `/api/slot/remove`, `/api/slot/bypass`, `/api/slot/move`, `/api/slot/param`, `/api/slot/params`, `/api/slot/sidechain`, `/api/slot/state`, `/api/slot/state/upload`; `GET /api/slot/meters`, `/api/slot/plot`, `/api/slot/plots`, `/api/slot/capture`, `/api/slot/outputs` |
 | Метры/спектр | `GET /api/meters`; SSE `GET /api/frames?hz=20` (все метры одним потоком); `GET /api/spectrum`, SSE `/api/spectrum/stream?kind=&ch=&slot=&hz=&bins=`, `POST /api/spectrum/tap` |
-| Сессии/сцены | `GET /api/session/list`, `/api/session/layout`, `POST /api/session/save|load`, `DELETE /api/session/remove`, `POST /api/clip/clear` |
+| Сессии/сцены | `GET /api/session/list`, `/api/session/layout`, `POST /api/session/save|load`, `DELETE /api/session/remove`, `POST /api/clip/clear` (старый формат; UI перешёл на шоу/сцены) |
+| Шоу/сцены | `GET /api/show/list`, `POST /api/show/create|select`, `DELETE /api/show/remove?name=`; `GET /api/show/scene/list?show=`, `POST /api/show/scene/save|recall|rename`, `DELETE /api/show/scene/remove?show=&name=` |
+| Пресеты | `GET /api/presets/list?type=`, `POST /api/presets/save|load`, `DELETE /api/presets/remove?type=&name=` |
+| Плеер | `GET /api/player/status`, `POST /api/player/load` (multipart `file` или `{path}`), `/unload`, `/play`, `/pause`, `/stop`, `/seek {frame\|pos}`, `/loop {on}` |
 
 Пример:
 

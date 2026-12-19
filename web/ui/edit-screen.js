@@ -518,12 +518,29 @@ function cfgPane(item, kind, { onUpdate, busItems, onDelete, monoMode } = {}) {
     const inp = el('select', 'cfg-select');
     inp.append(el('option', null, 'None'));
     const cur = item.input ?? -1;
-    const count = Math.max(8, (cur ?? 0) + (item.stereo ? 2 : 1));
+    // Входы: физканалы устройства (0..devCount-1) + виртуальные входы плеера
+    // (kPlayerInBase = 1000 + канал файла, см. src/control/Player.h).
+    const PL_BASE = 1000, PL_MAX = 32;
+    const devCount = Math.max(8, Math.min(64, window.__mixgInCh || 8));
+    let count = Math.max(devCount, (cur >= 0 && cur < PL_BASE) ? cur + (item.stereo ? 2 : 1) : 0);
     for (let i = 0; i < count; ++i) {
       const o = el('option', null, `In ${i + 1}` + (item.stereo ? ` + ${i + 2}` : ''));
       o.value = String(i);
       if (i === cur) o.selected = true;
       inp.appendChild(o);
+    }
+    // Плеер: входы 1000+k (показываем, если плеер загружен, либо текущий вход
+    // уже плеерный — иначе список был бы бесконечно длинным).
+    const plCh = window.__mixgPlayerChannels || 0;
+    if (plCh > 0 || cur >= PL_BASE) {
+      const n = Math.max(plCh, cur >= PL_BASE ? (cur - PL_BASE + 1) : 0, 1);
+      for (let k = 0; k < Math.min(n, PL_MAX); ++k) {
+        const v = PL_BASE + k;
+        const o = el('option', null, `Плеер ${k + 1}`);
+        o.value = String(v);
+        if (v === cur) o.selected = true;
+        inp.appendChild(o);
+      }
     }
     if (cur < 0) inp.firstChild.selected = true;
     inp.addEventListener('change', () => {

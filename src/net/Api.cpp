@@ -12,6 +12,7 @@
 #include "net/ApiClapState.h"
 #include "net/ApiPresets.h"
 #include "net/ApiShow.h"
+#include "net/ApiPlayer.h"
 #include "net/ApiPlugins.h"
 #include "net/ApiEngine.h"
 #include "net/ApiMixer.h"
@@ -55,6 +56,8 @@ bool Api::start(const std::string& bindAddr, int port, std::string& err) {
     api::registerPresetRoutes(svr, session_);
     // --- Шоу/сцены (/api/show/*) — ApiShow.cpp ---
     api::registerShowRoutes(svr, session_);
+    // --- Многоканальный плеер (/api/player/*) — ApiPlayer.cpp ---
+    api::registerPlayerRoutes(svr, session_);
     // --- Push-потоки метрок/спектра (SSE) — ApiFrames.cpp ---
     api::registerFrameRoutes(svr, session_);
 

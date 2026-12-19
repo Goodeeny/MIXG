@@ -250,12 +250,14 @@ add_executable(mixg
     src/main.cpp
     src/control/Session.cpp
     src/control/SessionStore.cpp
+    src/control/Player.cpp
     src/control/EntityOps.cpp
     src/net/Api.cpp
     src/net/ApiSession.cpp
     src/net/ApiClapState.cpp
     src/net/ApiPresets.cpp
     src/net/ApiShow.cpp
+    src/net/ApiPlayer.cpp
     src/net/ApiPlugins.cpp
     src/net/ApiEngine.cpp
     src/net/ApiMixer.cpp
@@ -269,7 +271,8 @@ target_include_directories(mixg PRIVATE
     ${PIPEWIRE_INCLUDE_DIRS}
     ${ALSA_INCLUDE_DIRS}
 )
-target_link_libraries(mixg PRIVATE mixg_rt pthread)
+find_library(SNDFILE_LIB sndfile REQUIRED)
+target_link_libraries(mixg PRIVATE mixg_rt pthread ${SNDFILE_LIB})
 target_compile_options(mixg PRIVATE -Wall -Wextra -Wno-unused-parameter)
 # Движок и внешние модули делят ABI KernelDesc (include/mixg_plugin.h).
 # Собираем модуль вместе с движком, чтобы нельзя было получить движок
@@ -288,8 +291,8 @@ endif()
 # движок, а не только модуль. Иначе возможен стихийный ABI-разсинхрон
 # (симптом: плагин есть, но без аудио — параметры читаются по неверным
 # смещениям).
-set_property(SOURCE src/main.cpp src/control/Session.cpp src/control/SessionStore.cpp
-                    src/control/EntityOps.cpp src/net/Api.cpp src/net/ApiSession.cpp src/net/ApiClapState.cpp src/net/ApiPresets.cpp src/net/ApiShow.cpp src/net/ApiPlugins.cpp src/net/ApiEngine.cpp src/net/ApiMixer.cpp src/net/ApiFrames.cpp
+set_property(SOURCE src/main.cpp src/control/Session.cpp src/control/SessionStore.cpp src/control/Player.cpp
+                    src/control/EntityOps.cpp src/net/Api.cpp src/net/ApiSession.cpp src/net/ApiClapState.cpp src/net/ApiPresets.cpp src/net/ApiShow.cpp src/net/ApiPlayer.cpp src/net/ApiPlugins.cpp src/net/ApiEngine.cpp src/net/ApiMixer.cpp src/net/ApiFrames.cpp
              APPEND PROPERTY OBJECT_DEPENDS
              "${CMAKE_CURRENT_SOURCE_DIR}/include/mixg_plugin.h"
              "${CMAKE_CURRENT_SOURCE_DIR}/src/dsp/Kernel.h")
@@ -347,18 +350,20 @@ add_executable(mixg_session_test
     tests/session_test.cpp
     src/control/Session.cpp
     src/control/SessionStore.cpp
+    src/control/Player.cpp
     src/control/EntityOps.cpp
     src/net/Api.cpp
     src/net/ApiSession.cpp
     src/net/ApiClapState.cpp
     src/net/ApiPresets.cpp
     src/net/ApiShow.cpp
+    src/net/ApiPlayer.cpp
     src/net/ApiPlugins.cpp
     src/net/ApiEngine.cpp
     src/net/ApiMixer.cpp
     src/net/ApiFrames.cpp
 )
-target_link_libraries(mixg_session_test PRIVATE mixg_rt pthread)
+target_link_libraries(mixg_session_test PRIVATE mixg_rt pthread ${SNDFILE_LIB})
 target_include_directories(mixg_session_test PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src
     ${CMAKE_CURRENT_SOURCE_DIR}/extern/cpp-httplib
@@ -372,18 +377,20 @@ add_executable(mixg_cfgmodel_test
     tests/cfgmodel_test.cpp
     src/control/Session.cpp
     src/control/SessionStore.cpp
+    src/control/Player.cpp
     src/control/EntityOps.cpp
     src/net/Api.cpp
     src/net/ApiSession.cpp
     src/net/ApiClapState.cpp
     src/net/ApiPresets.cpp
     src/net/ApiShow.cpp
+    src/net/ApiPlayer.cpp
     src/net/ApiPlugins.cpp
     src/net/ApiEngine.cpp
     src/net/ApiMixer.cpp
     src/net/ApiFrames.cpp
 )
-target_link_libraries(mixg_cfgmodel_test PRIVATE mixg_rt pthread)
+target_link_libraries(mixg_cfgmodel_test PRIVATE mixg_rt pthread ${SNDFILE_LIB})
 target_include_directories(mixg_cfgmodel_test PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src
     ${CMAKE_CURRENT_SOURCE_DIR}/extern/cpp-httplib
@@ -398,18 +405,20 @@ add_executable(mixg_entityops_test
     tests/entityops_test.cpp
     src/control/Session.cpp
     src/control/SessionStore.cpp
+    src/control/Player.cpp
     src/control/EntityOps.cpp
     src/net/Api.cpp
     src/net/ApiSession.cpp
     src/net/ApiClapState.cpp
     src/net/ApiPresets.cpp
     src/net/ApiShow.cpp
+    src/net/ApiPlayer.cpp
     src/net/ApiPlugins.cpp
     src/net/ApiEngine.cpp
     src/net/ApiMixer.cpp
     src/net/ApiFrames.cpp
 )
-target_link_libraries(mixg_entityops_test PRIVATE mixg_rt pthread)
+target_link_libraries(mixg_entityops_test PRIVATE mixg_rt pthread ${SNDFILE_LIB})
 target_include_directories(mixg_entityops_test PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src
     ${CMAKE_CURRENT_SOURCE_DIR}/extern/cpp-httplib

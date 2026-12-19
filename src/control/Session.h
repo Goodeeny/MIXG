@@ -9,6 +9,7 @@
 
 #include "transport/AudioTransport.h"
 #include "transport/TransportConfig.h"
+#include "control/Player.h"
 #include "plan/KernelRegistry.h"
 #include "core/DeferredFree.h"
 #include "core/Spectrum.h"
@@ -48,6 +49,10 @@ public:
     TransportConfig& transportConfig() noexcept { return tcfg_; }
     AudioTransport& engine() noexcept { return *transport_; }
     const Plan*  plan() const noexcept { return live_.load(std::memory_order_acquire); }
+    /// Многоканальный файловый плеер: виртуальные входы
+    /// physInput = kPlayerInBase + канал файла (лишние каналы — тишина).
+    Player& player() noexcept { return player_; }
+    const Player& player() const noexcept { return player_; }
     /// План для записи fast-path параметров (атомики узлов). Структура
     /// плана неизменна — менять можно только поля-атомики узлов.
     Plan*        planForWrite() noexcept { return live_.load(std::memory_order_acquire); }
@@ -134,6 +139,10 @@ private:
                                float* const* out, int nOut, int n) noexcept;
     void        pushSpectrum(Plan& p, int frames) noexcept;
     void        controlLoop();
+    // Входы для Plan::run: устройство [0..nIn-1] + каналы плеера [kPlayerInBase..].
+    // Заполняет dst (control-alloc, kPlayerInLimit элементов) и возвращает число.
+    int         buildInputs(const float* const* devIn, int nIn, int frames,
+                            std::vector<const float*>& dst) noexcept;
 
 public:
     // Включить/выключить спектр ПОСЛЕ слота. ch < 0 — выключить.
@@ -155,6 +164,7 @@ public:
 
 private:
     EngineModel  model_;
+    Player       player_;
     AudioTransport* transport_ = nullptr;
     TransportConfig tcfg_;
     PlanCompiler compiler_;
@@ -187,6 +197,12 @@ private:
     std::unique_ptr<float[]> xfScratch_;
     int   xfScratchFrames_ = 0;
     int   xfScratchOut_ = 0;
+
+    // Скретч RT под плеер: kPlayerMaxChannels × maxPlayerFrames_.
+    std::unique_ptr<float[]> plBuf_;
+    int   maxPlayerFrames_ = 64;
+    std::vector<const float*> inAll_;    // входы текущего блока (device + player)
+    std::vector<const float*> inPart_;   // входы части блока (крупный блок)
 
 public:
     // Анализатор спектра мастер-выхода (для UI). RT только копирует

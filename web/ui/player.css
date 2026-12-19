@@ -1,0 +1,45 @@
+/* ==========================================================================
+   MIX.G — окно многоканального плеера (модалка).
+   Нейтральные переменные темы (--bg1/--line/--fg/--info/--dim), без хардкода
+   синего: стиль согласован со всеми темами.
+   ========================================================================== */
+.pl-backdrop { position:fixed; inset:0; z-index:1000; display:flex; align-items:center; justify-content:center;
+  background:rgba(4,8,14,.72); backdrop-filter:blur(2px); }
+.pl-dialog { width:min(560px,94vw); max-height:min(84vh,720px); display:flex; flex-direction:column; gap:10px;
+  padding:14px 16px 16px; overflow:auto;
+  background:var(--bg1,#121820); border:1px solid var(--line,#2a3442); border-radius:10px;
+  box-shadow:0 18px 60px rgba(0,0,0,.6); color:var(--fg,#dfe7f0); }
+.pl-head { display:flex; align-items:baseline; gap:10px; }
+.pl-title { font:700 15px 'Segoe UI'; letter-spacing:.04em; text-transform:uppercase; }
+.pl-count { font:500 12px 'Segoe UI'; color:var(--dim,#9aa4b2); margin-left:auto; }
+.pl-close { background:none; border:none; color:var(--dim,#9aa4b2); font:700 20px 'Segoe UI'; cursor:pointer; padding:0 4px; }
+.pl-close:hover { color:var(--fg,#dfe7f0); }
+
+.pl-loadrow { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+.pl-filelbl { font:500 12px 'Segoe UI'; color:var(--dim,#9aa4b2); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1; min-width:0; }
+
+.pl-transport { display:flex; align-items:center; gap:8px; }
+.pl-btn { min-width:44px; height:40px; padding:0 12px; font:700 14px 'Segoe UI'; cursor:pointer; border-radius:8px;
+  color:var(--dim,#9aa4b2); background:var(--panel,#1c1e24); border:1px solid var(--edge,#2a3442); }
+.pl-btn:hover:not(:disabled) { color:var(--fg,#dfe7f0); border-color:var(--edgeHi,#414755); }
+.pl-btn:disabled { opacity:.4; cursor:default; }
+.pl-btn.on { color:var(--info,#4fc3f7); border-color:var(--info,#4fc3f7); }
+.pl-play.on { box-shadow:0 0 0 1px var(--info,#4fc3f7) inset; }
+.pl-loop { font-size:11px; letter-spacing:.05em; }
+.pl-time { margin-left:auto; font:600 12px ui-monospace,monospace; color:var(--dim,#9aa4b2); }
+
+.pl-seek { display:flex; }
+.pl-seekbar { width:100%; height:22px; accent-color:var(--info,#4fc3f7); }
+
+.pl-map { min-height:60px; }
+.pl-empty { font:500 12px 'Segoe UI'; color:var(--faint,#67707e); padding:10px 2px; }
+.pl-mapgrid { display:flex; flex-direction:column; gap:4px; }
+.pl-maprow { display:grid; grid-template-columns:120px 1fr; align-items:center; gap:10px; }
+.pl-maphead { margin-bottom:2px; }
+.pl-maph { font:600 10px 'Segoe UI'; letter-spacing:.08em; text-transform:uppercase; color:var(--faint,#67707e); }
+.pl-mapch { font:600 12.5px 'Segoe UI'; color:var(--dim,#9aa4b2); }
+.pl-mapsel { width:100%; }
+.pl-hint { font:500 11px 'Segoe UI'; color:var(--faint,#67707e); }
+
+html.touch .pl-btn { min-height:44px; }
+html.touch .pl-mapsel { min-height:44px; }

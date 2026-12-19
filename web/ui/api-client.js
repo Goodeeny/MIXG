@@ -126,6 +126,25 @@ export const api = {
     `/api/show/scene/remove?name=${encodeURIComponent(name)}` + (show ? `&show=${encodeURIComponent(show)}` : ''),
     { method: 'DELETE' }),
 
+  /* --- Многоканальный плеер (входы каналов: physInput = 1000 + k) --- */
+  playerStatus: () => j('/api/player/status'),
+  playerLoadPath: (path) => post('/api/player/load', { path }),
+  /** Загрузка файла: FormData с полем file (multipart). */
+  playerUpload: async (formData) => {
+    const r = await fetch(BASE + '/api/player/load', { method: 'POST', body: formData });
+    const text = await r.text();
+    let data = null;
+    try { data = text ? JSON.parse(text) : null; } catch { data = { raw: text }; }
+    if (!r.ok) throw new Error(data && data.error ? data.error : `HTTP ${r.status}`);
+    return data;
+  },
+  playerUnload: () => post('/api/player/unload', {}),
+  playerPlay: () => post('/api/player/play', {}),
+  playerPause: () => post('/api/player/pause', {}),
+  playerStop: () => post('/api/player/stop', {}),
+  playerSeek: (body) => post('/api/player/seek', body),
+  playerLoop: (on) => post('/api/player/loop', { on: !!on }),
+
   /** Метаданные сущности: {kind, ch, name?, input?, group?, main?, phase?, post_master?} */
   entityUpdate: (body) => post('/api/entity/update', body),
   /** Удаление ПОСЛЕДНЕЙ сущности вида (индексы остальных не сдвигаются). */

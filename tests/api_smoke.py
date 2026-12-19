@@ -219,6 +219,46 @@ def main():
         delete('/api/show/remove?name=smoke%20show')
         if any(sh.get('name') == 'smoke show' for sh in get('/api/show/list').get('shows', [])):
             fails.append('show/remove: шоу осталось')
+
+        # 10. Многоканальный плеер: WAV (2 канала, 1 с, 48к) → load/play/status/seek/stop.
+        #     Канал стрипа 0 назначаем на виртуальный вход плеера (1000+0).
+        import struct as _struct
+        def _wav2(path, frames=48000, rate=48000):
+            data = bytearray()
+            for i in range(frames):
+                l = int(0.25 * 32767 * (1 if (i // 100) % 2 else -1))
+                r = -l
+                data += _struct.pack('<hh', l, r)
+            hdr = b'RIFF' + _struct.pack('<I', 36 + len(data)) + b'WAVE'
+            hdr += b'fmt ' + _struct.pack('<IHHIIHH', 16, 1, 2, rate, rate * 4, 4, 16)
+            hdr += b'data' + _struct.pack('<I', len(data))
+            open(path, 'wb').write(hdr + bytes(data))
+        import tempfile as _tf
+        _w = os.path.join(_tf.mkdtemp(prefix='mixg-player-'), 'sine2ch.wav')
+        _wav2(_w)
+        r = post('/api/player/load', {'path': _w})
+        if not r.get('ok') or not r.get('loaded'): fails.append(f'player/load: {r}')
+        if r.get('channels') != 2 or r.get('frames') != 48000: fails.append(f'player/load: метаданные {r}')
+        post('/api/entity/update', {'kind': 'strip', 'ch': 0, 'input': 1000})
+        r = post('/api/player/play', {})
+        if not r.get('playing'): fails.append(f'player/play: {r}')
+        time.sleep(0.35)
+        st2 = get('/api/player/status')
+        if st2.get('position', 0) <= 0: fails.append(f'player/status: позиция не растёт {st2}')
+        r = post('/api/player/seek', {'frame': 1000})
+        if r.get('position') != 1000: fails.append(f'player/seek: {r}')
+        r = post('/api/player/loop', {'on': True})
+        if not r.get('loop'): fails.append(f'player/loop: {r}')
+        r = post('/api/player/stop', {})
+        if r.get('playing') or r.get('position') != 0: fails.append(f'player/stop: {r}')
+        # Пустой путь / несуществующий файл — 400.
+        try:
+            post('/api/player/load', {'path': '/nonexistent/nope.wav'})
+            fails.append('player/load: несуществующий файл принят')
+        except urllib.error.HTTPError as e:
+            if e.code != 400: fails.append(f'player/load bad: код {e.code}, ждали 400')
+        post('/api/player/unload', {})
+        post('/api/entity/update', {'kind': 'strip', 'ch': 0, 'input': -1})
     finally:
         try: os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
         except Exception: pass

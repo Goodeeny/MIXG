@@ -1681,7 +1681,6 @@ function renderSideRail() {
   rail.appendChild(mkBtn('SENDAUX', currentMode === 'aux' ? 'on' : '', sendView('aux')));
   // MUTEGROUP: короткий клик — панель кнопок мьют-групп ниже; долгий тап/
   // клик — экран настройки групп (назначение участников).
-  if (mgPanelOpen) rail.appendChild(buildMuteGroupPanel());
   rail.appendChild(mkSideBtnWithLong('MUTEGROUP', (mgVisible || mgPanelOpen) ? 'on' : '', () => {
     vgVisible = false; settingsVisible = false; mgPanelOpen = !mgPanelOpen;
     render();
@@ -1694,6 +1693,8 @@ function renderSideRail() {
     mgVisible = false; mgPanelOpen = false; settingsVisible = false; vgVisible = !vgVisible;
     if (vgVisible) renderViewGroup(); else render();
   }));
+  // Панель мьют-групп — ПОД кнопкой VIEWGROUP, два ряда по 4 кнопки.
+  if (mgPanelOpen) rail.appendChild(buildMuteGroupPanel());
   const spacer = document.createElement('div');
   spacer.className = 'side-spacer';
   rail.appendChild(spacer);
@@ -1737,30 +1738,53 @@ function mkSideBtnWithLong(label, cls, onClick, onLong, title) {
   return b;
 }
 
-/* Панель мьют-групп в боковой панели (под кнопками): вертикальный столбец
-   кнопок 1..8. Клик — toggle группы (fast-path: master.muteGroupN), без
-   ухода с текущего экрана. Красная = группа заглушена. */
+/* Панель мьют-групп ПОД кнопкой VIEWGROUP: 8 кнопок в два ряда по 4.
+   Нажатие — мьют всех участников группы (fast-path: master.muteGroupN=1),
+   отпускание (или повторное нажатие) — размьют. Красная = заглушена.
+   Так же работает и с планшетом (pointerdown/pointerup + отмена при уходе). */
 function buildMuteGroupPanel() {
   const box = document.createElement('div');
   box.className = 'side-groups';
   for (let g = 0; g < 8; ++g) {
     const on = !!(session.muteGroups && session.muteGroups[g]);
-    // итог: toggle ИЛИ mute любого участника
-    const mem = (session.muteGroupMembers && session.muteGroupMembers[g]) || [];
-    const anyMute = mem.some(m => {
-      const it = (m.kind === 'strip' ? session.strips : session.buses).find(x => x.id === m.id);
-      return it && it.mute;
-    });
     const b = document.createElement('button');
-    b.className = 'side-btn side-grp' + ((on || anyMute) ? ' muted' : '') + (on ? ' on' : '');
+    b.className = 'side-btn side-grp' + (on ? ' muted on' : '');
     b.textContent = String(g + 1);
-    b.title = `Мьют-группа ${g + 1}${on ? ' — заглушена' : ''} (долгий тап по MUTEGROUP — настройка)`;
-    b.addEventListener('click', () => {
-      const next = !(session.muteGroups && session.muteGroups[g]);
-      api.param('master', 0, 'muteGroup' + g, next ? 1 : 0)
+    b.title = `Мьют-группа ${g + 1}: нажать — заглушить, отпустить — размьютить`;
+    const apply = (muted) => {
+      api.param('master', 0, 'muteGroup' + g, muted ? 1 : 0)
         .then(() => refreshState(false))
-        .then(() => renderSideRail())
+        .then(() => {
+          const cur = document.querySelector(`.side-groups .side-grp[data-g="${g}"]`);
+          if (cur) cur.classList.toggle('muted', muted);
+        })
         .catch(e => toast(e.message, true));
+    };
+    b.dataset.g = String(g);
+    let sawPointer = false;   // после pointer-событий браузерный click игнорируем
+    // Нажал — заглушил группу (пока держишь).
+    b.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      sawPointer = true;
+      b._down = true;
+      b.classList.add('muted');
+      apply(true);
+    });
+    // Отжал/ушел — размьютил.
+    const release = () => {
+      if (!b._down) return;
+      b._down = false;
+      b.classList.remove('muted');
+      apply(false);
+    };
+    b.addEventListener('pointerup', release);
+    b.addEventListener('pointerleave', release);
+    b.addEventListener('pointercancel', release);
+    // Программный/клавиатурный click (без pointer-событий) — переключатель.
+    b.addEventListener('click', () => {
+      if (sawPointer) { sawPointer = false; return; }
+      const next = !(session.muteGroups && session.muteGroups[g]);
+      apply(next);
     });
     box.appendChild(b);
   }

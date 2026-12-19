@@ -135,7 +135,12 @@ export const api = {
     const text = await r.text();
     let data = null;
     try { data = text ? JSON.parse(text) : null; } catch { data = { raw: text }; }
-    if (!r.ok) throw new Error(data && data.error ? data.error : `HTTP ${r.status}`);
+    if (!r.ok) {
+      const msg = data && data.error ? data.error
+        : r.status === 413 ? 'Файл слишком большой для загрузки'
+        : `HTTP ${r.status}`;
+      throw new Error(msg);
+    }
     return data;
   },
   playerUnload: () => post('/api/player/unload', {}),

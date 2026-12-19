@@ -40,6 +40,9 @@ Api::Api(Session& s) : session_(s) {}
 bool Api::start(const std::string& bindAddr, int port, std::string& err) {
     auto* svr = new httplib::Server();
     server_ = svr;
+    // Загрузка аудиофайлов в плеер (multipart) и CLAP-состояний: дефолтные
+    // 100 МБ httplib мало для 8-канального WAV (5 мин 16 бит ≈ 230 МБ).
+    svr->set_payload_max_length(1024ull * 1024 * 1024);   // 1 ГиБ
 
     // Движок/транспорт/спектр — ApiEngine.cpp.
     api::registerEngineRoutes(svr, session_);

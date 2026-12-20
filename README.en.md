@@ -121,8 +121,9 @@ sh run.sh restart --in plughw:0,0 --out plughw:0,0 --in-ch 18 --out-ch 18 --peri
 > **XR18 (Behringer, USB, S32, 48 kHz only).** Typical console launch — `--in plughw:0,0 --out plughw:0,0 --period 64 --in-ch 18 --out-ch 18`.
 > The engine itself substitutes `hw:` with `plughw:` for non-FLOAT devices (libasound conversion to S32/interleaved; direct `hw:` with FLOAT is also supported).
 > Period: UI offers 32…1024, engine accepts up to 8192 (the device/plug layer may impose its own — the engine converts frames then).
-> On XR18 64/96/128 are verified: A/B measurement `tools/alsa_ab_results.md` — 0 xrun/drift (`wait` model, no `snd_pcm_link`); load tests — 10 min @ 64 (0 xrun) and 1 hour @ 128 (0 xrun, ~32% DSP, RTA 512 bins).
-> Stability depends on CPU tuning (governor, C-states, xHCI IRQ on RT cores — see below); without it rare xruns are possible, the engine survives them (drop+prepare, no connection loss). Known limitations/bugs — in [LESSONS.md](LESSONS.md) and commits; the project is under development.
+> On XR18 64/96/128 are verified: A/B measurement `tools/alsa_ab_results.md` — 0 xrun/drift (`wait` model, no `snd_pcm_link`).
+> Load tests (0 xrun): 1 hour @ 128 under full synthetic load (18 channels, 5 subgroups, 5 AUX, 4 FX, master, RTA 512 bins, ~32% DSP — `LOADTEST_1H_2026-12-10.md`); 1 h 09 min @ 64 on a real user model (10 channels, 3 buses, 2 FX, ~19 plugins, 16-ch player, ~60% external CPU load — DSP ~5–8%, peak processing 276/1333 µs). The 48-sample block is verified: it starts and holds 0 xrun after RT tuning (no hour-long 48-sample log was saved).
+> Stability at small blocks 48/64 depends on CPU tuning (governor, C-states, xHCI IRQ on RT cores — see below): without it xruns appear (`LOADTEST_10M_BLOCK64_2026-12-10.md`: 39 xrun before tuning → 0 after, `RT_TUNING_2026-12-10.md`), and the engine survives them (drop+prepare, no connection loss). Known limitations/bugs — in [LESSONS.md](LESSONS.md) and commits; the project is under development.
 
 ### RT stability (needed for small blocks 32–128)
 

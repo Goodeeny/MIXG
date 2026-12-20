@@ -525,6 +525,12 @@ function renderSelect(b) {
 function renderLed(ctx) {
   const box = el('div', 'clip-row');
   const led = el('div', 'clip-led');
+  // Тап/клик по клип-лампе — сброс всех clip-флагов (визуал останется
+  // до следующего кадра). Без этого сброса пользователь не может погасить
+  // залипшую лампу с 10" планшета.
+  led.title = 'Клип — нажать, чтобы сбросить';
+  led.style.cursor = 'pointer';
+  led.addEventListener('click', () => { fetch('/api/clip/clear', { method: 'POST' }).catch(() => {}); });
   const val = el('span', 'clip-val', '');
   box.append(led, val);
   // Живое значение фейдера (дБ) рядом с клип-LED, как в референсе/UI.html.

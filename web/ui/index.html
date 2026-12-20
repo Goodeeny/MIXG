@@ -1865,7 +1865,7 @@ function bindChipDrag(lane, track, srcDeck) {
       if (Math.abs(dx) < 5) return;
       drag.active = true;
       lane.classList.add('ribbon-dragging');
-      lane.setPointerCapture?.(e.pointerId);
+      try { lane.setPointerCapture?.(e.pointerId); } catch { /* no active pointer */ }
     }
     shift = drag.s0 + dx;
     clamp(); apply();
@@ -1876,7 +1876,7 @@ function bindChipDrag(lane, track, srcDeck) {
     drag = null;
     lane.classList.remove('ribbon-dragging');
     if (wasActive) {
-      lane.releasePointerCapture?.(e.pointerId);
+      try { lane.releasePointerCapture?.(e.pointerId); } catch { /* no active pointer */ }
       rail._suppress = true;
       setTimeout(() => { rail._suppress = false; }, 0);
     }
@@ -3141,7 +3141,7 @@ document.addEventListener('contextmenu', e => { e.preventDefault(); });
     // Лента EDIT (.edit-ribbon) скроллится сама (overflow-x) и принимает
     // клики по чипам (.edit-block) — не перехватываем: иначе свайп #lane
     // съедает клик и выбор канала мышью не срабатывает.
-    if (e.target.closest('button, input, select, textarea, .fader, .knob, .panner, .pan-line, canvas, .chk, .edit-ribbon')) return;
+    if (e.target.closest('button, input, select, textarea, .fader, .fader-fill-wrap, .fader-cap, .fader-cap-svg, .knob, .kb-hybrid, .panner, .panner-cv, .pan-line, canvas, .chk, .edit-ribbon, .ch-meter')) return;
     // Не захватываем capture сразу: иначе двойной клик по стрипу
     // не генерирует dblclick (захват ленты перехватывает второй клик).
     // Запоминаем старт; drag начинаем только после сдвига > порога.
@@ -3154,7 +3154,7 @@ document.addEventListener('contextmenu', e => { e.preventDefault(); });
       if (Math.abs(dx) < 5) return;   // ещё не свайп — не мешаем dblclick
       drag.active = true;
       lane.classList.add('dragging');
-      lane.setPointerCapture?.(e.pointerId);
+      try { lane.setPointerCapture?.(e.pointerId); } catch { /* no active pointer */ }
     }
     scroller.scrollLeft = drag.left - dx;
   });
@@ -3163,7 +3163,7 @@ document.addEventListener('contextmenu', e => { e.preventDefault(); });
     const wasActive = drag.active;
     drag = null;
     lane.classList.remove('dragging');
-    if (wasActive) lane.releasePointerCapture?.(e.pointerId);
+    if (wasActive) { try { lane.releasePointerCapture?.(e.pointerId); } catch { /* ignore */ } }
   };
   lane.addEventListener('pointerup', end);
   lane.addEventListener('pointercancel', end);

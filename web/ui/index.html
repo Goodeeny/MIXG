@@ -9,15 +9,12 @@
 <link rel="stylesheet" href="settings.css">
 <link rel="stylesheet" href="subgroups.css">
 <link rel="stylesheet" href="player.css">
-<link rel="stylesheet" href="themes.css">
-<link rel="stylesheet" href="theme-ref.css">
-<link rel="stylesheet" href="theme-aurora.css">
 <link rel="stylesheet" href="theme-zed.css">
 <script>
   /* Тема — до отрисовки, чтобы не мигать. */
   try {
-    var _t = localStorage.getItem('mixg.theme') || 'ref';
-    document.documentElement.setAttribute('data-theme', _t);
+    // Тема только одна — Zed (старые сохранённые 'ref'/'aurora'/… ведут на неё).
+    document.documentElement.setAttribute('data-theme', 'zed');
   } catch (e) {}
 </script>
 <style>
@@ -363,8 +360,7 @@ editBtn.style.display = 'none'; document.body.append(editBtn);
 let editor = null, props = null;
 
 /* ---------- тема оформления (через theme.js: гибрид B+A) ---------- */
-{ let cur = 'ref'; try { cur = localStorage.getItem('mixg.theme') || 'ref'; } catch (e) {}
-  applyTheme(cur); }
+applyTheme('zed');
 
 /* ---------- уведомления ---------- */
 function toast(text, isErr) {
@@ -1338,13 +1334,8 @@ async function renderSettingsScreen() {
     }),
     reload: () => { refreshAll(); },
     theme: {
-      current: (document.documentElement.getAttribute('data-theme') || 'ref'),
+      current: (document.documentElement.getAttribute('data-theme') || 'zed'),
       list: [
-        { id: 'ref',    name: 'Референс',  desc: '1:1 по approved-референсу', preview: { bg: '#14161a', accent: '#4fc3f7' } },
-        { id: 'aurora', name: 'Aurora',    desc: 'графит + циан, стекло',      preview: { bg: '#0e1116', accent: '#38bdf8' } },
-        { id: 'default',name: 'Стандарт',  desc: 'объёмный, зелёно-серый',        preview: { bg: '#1a1e24', accent: '#5bd6a4' } },
-        { id: 'live',   name: 'Live',      desc: 'плоская, янтарный акцент',    preview: { bg: '#14161a', accent: '#ab9c37' } },
-        { id: 'lmx',    name: 'LMX',       desc: 'плоская, синий акцент',       preview: { bg: '#14171b', accent: '#4ea3ff' } },
         { id: 'zed',    name: 'Zed',       desc: 'тёмная редакторная, спокойная', preview: { bg: '#1f2127', accent: '#5ac1fe' } },
       ],
       // Смена темы: CSS-переменные + событие mixg-theme (канвасы/SVG сами

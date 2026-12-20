@@ -200,26 +200,22 @@ function drawArcIndicator(g, st) {
   const accent = col(t, st.accent, t.a2);
   g.clearRect(0, 0, size, size);
 
-  // тёмная дорожка дуги.
+  // LSP-стиль: тонкая тёмная дорожка дуги, тонкая акцентная дуга без ореола,
+  // короткий тонкий указатель (а не толстая линия от центра).
   g.beginPath(); g.arc(cx, cy, R - 2, a0, a1);
-  g.strokeStyle = 'rgba(0,0,0,.55)'; g.lineWidth = 4.5; g.lineCap = 'round'; g.stroke();
+  g.strokeStyle = 'rgba(0,0,0,.5)'; g.lineWidth = 2.5; g.lineCap = 'round'; g.stroke();
 
-  // дуга значения + лёгкое свечение (без shadowBlur — два прохода).
   if (Math.abs(ang - arc) > 0.001) {
-    const drawArc = (lw, alpha) => {
-      g.beginPath();
-      g.arc(cx, cy, R - 2, Math.min(arc, ang), Math.max(arc, ang));
-      g.strokeStyle = alpha < 1 ? hexA(accent, alpha) : accent;
-      g.lineWidth = lw; g.lineCap = 'round'; g.stroke();
-    };
-    drawArc(9, 0.18);     // мягкия ореол дуги
-    drawArc(4.5, 1);      // сама дуга
+    g.beginPath();
+    g.arc(cx, cy, R - 2, Math.min(arc, ang), Math.max(arc, ang));
+    g.strokeStyle = accent; g.lineWidth = 2.5; g.lineCap = 'round'; g.stroke();
   }
 
-  // указатель.
-  g.beginPath(); g.moveTo(cx, cy);
+  // указатель: короткая черта от 0.42R до 0.74R (как у LSP).
+  g.beginPath();
+  g.moveTo(cx + Math.cos(ang) * (R * 0.42), cy + Math.sin(ang) * (R * 0.42));
   g.lineTo(cx + Math.cos(ang) * (R * 0.74), cy + Math.sin(ang) * (R * 0.74));
-  g.strokeStyle = t.knobIndicator || accent; g.lineWidth = 3; g.lineCap = 'round';
+  g.strokeStyle = t.knobIndicator || accent; g.lineWidth = 2; g.lineCap = 'round';
   g.stroke();
 }
 
@@ -247,17 +243,35 @@ function svgEl(name, attrs) {
 }
 
 /* Круглый cap фейдера: градиентный корпус + цветная линза-шар. 1:1 эталон.
-   Единый вид во всех темах (knobStyle больше не влияет). */
+   flat-тема (knobStyle:flat) — плоский корпус (панель + тонкая обводка)
+   и плоская цветная метка-индикатор, без бликов и глянца. */
 export function faderCapSvg({ size = 40, color = null, neutral = false, tokens } = {}) {
   const t = tokens || {};
   const s = Math.max(8, size);
   const r = s / 2;
+  const flat = t.knobStyle === 'flat';
   const svg = svgEl('svg', {
     viewBox: `0 0 ${s} ${s}`,
     class: 'fader-cap-svg__inner', 'aria-hidden': 'true',
     preserveAspectRatio: 'xMidYMid meet',
   });
   const uid = 'cap' + Math.random().toString(36).slice(2, 8);
+  if (flat) {
+    // Плоский корпус: светлее панели, тонкая обводка; внутри — плоская
+    // метка цвета полосы (как ручка в плоских темах).
+    const fill = neutral ? 'var(--panel2)' : 'var(--raised)';
+    svg.append(svgEl('circle', {
+      cx: r, cy: r, r: r - 1, fill,
+      stroke: 'var(--edgeHi)', 'stroke-width': 1.5,
+    }));
+    const lr = r * 0.40;
+    svg.append(svgEl('circle', {
+      cx: r, cy: r, r: lr,
+      fill: color || 'var(--fc)',
+      stroke: 'var(--edge)', 'stroke-width': 1,
+    }));
+    return svg;
+  }
   const defs = svgEl('defs');
   // Корпус: объемный радиальный градиент.
   const body = svgEl('radialGradient', { id: uid + 'b', cx: '34%', cy: '28%', r: '75%' });
@@ -331,14 +345,14 @@ export function knobBodySvg({ size = 40, tokens } = {}) {
   defs.append(bg, body);
   svg.append(defs);
   const R = r - 1;
-  // объёмный: внешний диск с градиентом и бликом сверху.
-  svg.append(svgEl('circle', { cx: r, cy: r, r: R, fill: `url(#${uid}g)` }));
-  svg.append(svgEl('path', {
-    d: describeArc(r, r, R - 0.8, Math.PI * 1.05, Math.PI * 1.95),
-    fill: 'none', stroke: 'rgba(255,255,255,.14)', 'stroke-width': 1.2 }));
-  // внутреннее тело диска.
+  // LSP-стиль: матовый диск (лёгкий градиент), тонкий ободок, без глянца.
+  svg.append(svgEl('circle', { cx: r, cy: r, r: R, fill: `url(#${uid}g)`,
+    stroke: 'rgba(0,0,0,.75)', 'stroke-width': 1 }));
+  svg.append(svgEl('circle', { cx: r, cy: r, r: R - 1.6, fill: 'none',
+    stroke: 'rgba(255,255,255,.08)', 'stroke-width': 1 }));
+  // тело диска — тот же градиент чуть темнее, с тонкой внутренней границей.
   svg.append(svgEl('circle', { cx: r, cy: r, r: R * 0.8, fill: `url(#${uid}b)`,
-    stroke: 'rgba(0,0,0,.85)', 'stroke-width': 1.6 }));
+    stroke: 'rgba(0,0,0,.55)', 'stroke-width': 1 }));
   return svg;
 }
 

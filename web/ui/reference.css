@@ -1056,7 +1056,7 @@ body.gesturing .props-panel{pointer-events:none;opacity:.85}
 .top .brand{display:flex;align-items:baseline;font:800 calc(var(--u)*1.08) 'Segoe UI';
   letter-spacing:.01em;color:#e8ebf0;margin-right:calc(var(--u)*0.7);flex:0 0 auto}
 .top .brand .brand-dot,.top .brand .brand-g{color:var(--info)}
-.top .modes{align-items:center;gap:calc(var(--u)*0.16);flex:0 0 auto}
+.top .modes{align-items:center;gap:calc(var(--u)*0.16);flex:0 1 auto;min-width:0;overflow:hidden}
 .top .mode{height:calc(var(--u)*2.0);font-size:calc(var(--fs)*1.25);padding:0 calc(var(--u));
   display:inline-flex;align-items:center;gap:calc(var(--u)*0.28)}
 .top .mode .mode-ico{opacity:.85;display:inline-flex;transform:scale(1.35);transform-origin:center}
@@ -1104,6 +1104,12 @@ body.gesturing .props-panel{pointer-events:none;opacity:.85}
 html.touch .mute-btn, /* в стрипах высота задаётся шаблоном — не форсим */
 html.touch .solo-btn{ font-size: calc(var(--fs)*1.05) }
 
+/* SOLO/MUTE в стрипе: визуально оставляем компактными (20–22 px, шаблон в u),
+   но делаем широкую hit-зону (см. ::after ниже): растягивать кнопку
+   визуально нельзя — она наезжает на панораму сверху и LED/метр снизу. */
+html.touch .strip .block:has(> .mute-btn),
+html.touch .strip .block:has(> .solo-btn){ z-index: 3; }
+
 /* ХИТ-ЗОНЫ для мелких кнопок: визуал не меняем (он зашит в шаблон/u),
    но увеличиваем область нажатия пальцем через ::after (не влияет на
    layout). На 10" палец ≈60 CSS px, а кнопки в стрипе 20–22 px. */
@@ -1131,12 +1137,23 @@ html.touch .xpt{ position: relative; }
    Размер cap задаёт JS inline (по высоте) — не перебиваем width/height,
    только расширяем hit-area через ::after (cap уже position:absolute). */
 html.touch .fader-cap-svg::after{ content:''; position:absolute; inset:-8px; z-index:2; }
+/* Plate-cap (мастер): родной ::after отключён (display:none) — занимаем его под хит. */
+html.touch .fader-cap.plate::after{ display:block; content:''; position:absolute; inset:-8px; }
 
 html.touch .edit-tab{ min-height: var(--tap); font-size: calc(var(--fs)*1.6);
   padding-left: calc(var(--u)*0.7); padding-right: calc(var(--u)*0.7) }
 
 html.touch .mode,
 html.touch .top .mode{ height: max(44px, calc(var(--u)*2.2)); }
+/* Узкий сенсорный экран (10" 1024-1280): кнопки меню компактнее по ширине,
+   чтобы топбар влез целиком (7 вкладок + метры + DSP/XRUN). */
+@media (max-width: 1320px){
+  html.touch .top .mode{ padding: 0 calc(var(--u)*0.55); letter-spacing:.02em;
+    font-size: clamp(11px, calc(var(--fs)*1.05), 14px); }
+  html.touch .top .mode .mode-ico{ display:none; }
+  html.touch .top .brand{ margin-right: calc(var(--u)*0.3); }
+  html.touch .top-meter{ gap: calc(var(--u)*0.3); }
+}
 
 html.touch .zone-add{ width: 44px }
 

@@ -23,7 +23,7 @@
 <style>
   /* Каркас окна: топ + сабменю + тело(1fr) + нижний ряд чипов(auto). */
   html,body{margin:0;height:100%;overflow:hidden}
-  body{display:grid;grid-template-rows:auto auto 1fr auto;overflow:hidden}
+  body{display:grid;grid-template-rows:auto auto 1fr auto;grid-template-columns:minmax(0,1fr);overflow:hidden}
 
   .top{grid-row:1;display:flex;align-items:center;gap:calc(var(--u)*0.5);padding:0 calc(var(--u)*0.9);
        border-bottom:1px solid var(--edge);background:rgba(20,22,26,.86);z-index:10;min-height:calc(var(--u)*2.85)}

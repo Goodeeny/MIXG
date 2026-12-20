@@ -193,9 +193,10 @@ export const GlassKnobView = { draw: drawKnobGlass };
 function drawArcIndicator(g, st) {
   const size = st.size;
   const cx = size / 2, cy = size / 2;
-  // Пропорции как в LSP: кольцо у самого края, толщина ≈ 12% диаметра.
-  const R = size / 2 - 1;              // центр кольца у края
+  // Кольцо НЕ должно упираться в край canvas (иначе обрезается квадратом):
+  // отступаем на половину толщины + 1.5px запаса.
   const lw = Math.max(2, size * 0.12); // толщина дуги ≈ 12% диаметра
+  const R = size / 2 - lw / 2 - 1.5;   // радиус по центру кольца
   const a0 = Math.PI * 0.75, a1 = Math.PI * 2.25;
   const ang = a0 + (a1 - a0) * st.frac;
   const arc = st.fromCenter === true ? (a0 + a1) / 2 : a0;
@@ -215,7 +216,7 @@ function drawArcIndicator(g, st) {
   }
 
   // указатель: короткая черта (как у LSP).
-  const ir = size / 2 - lw - 1;
+  const ir = R - lw / 2 - 2;
   g.beginPath();
   g.moveTo(cx + Math.cos(ang) * (ir * 0.30), cy + Math.sin(ang) * (ir * 0.30));
   g.lineTo(cx + Math.cos(ang) * (ir * 0.85), cy + Math.sin(ang) * (ir * 0.85));

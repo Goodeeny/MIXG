@@ -370,6 +370,7 @@ mixg_add_test(mixg_pdc_test     tests/pdc_test.cpp)
 mixg_add_test(mixg_routing_test tests/routing_test.cpp)
 mixg_add_test(mixg_solo_test    tests/solo_test.cpp)
 mixg_add_test(mixg_auxfx_test   tests/auxfx_test.cpp)
+mixg_add_test(mixg_width_test   tests/width_test.cpp)
 mixg_add_test(mixg_slotparams_test tests/slotparams_test.cpp)
 mixg_add_test(mixg_slotmove_test   tests/slotmove_test.cpp)
 

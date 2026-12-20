@@ -138,6 +138,7 @@ struct StripNodeState {
     std::atomic<float>   faderDb{0.0f};
     std::atomic<float>   trimDb{0.0f};
     std::atomic<float>   inputDb{0.0f};      // подтяжка входа (до цепочки)
+    std::atomic<float>   width{100.0f};      // ширина стереобазы, % (0..200)
     std::atomic<float>   pan{0.0f};
     std::atomic<uint8_t> mute{0};
     std::atomic<int>     muteGroup{-1};     // 0..7 (-1 = без группы)
@@ -188,6 +189,7 @@ struct StripNodeState {
     float curMute  = 1.0f;
     float curMainPanL = 0.70710678f; // сглаживание панорамы канала→main (равномощн.)
     float curMainPanR = 0.70710678f; // центр моно: cos/sin 45° (pan=0)
+    float curWidth = 1.0f;           // сглаживание ширины стереобазы (1.0 = 100%)
     float curSend[kMaxSends]{};   // сглаживание уровней посылов
     float curSendPanL[kMaxSends]{}; // сглаживание pan посыла (L) в стерео-назначение
     float curSendPanR[kMaxSends]{}; // сглаживание pan посыла (R)

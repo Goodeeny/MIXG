@@ -581,6 +581,7 @@ async function refreshState(renderAfter = true) {
       value: s.fader_db ?? 0,
       pan: s.pan ?? 0,
       trim: s.trim_db ?? 0,
+      width: s.width ?? 100,
       inputDb: s.input_db ?? 0,
       inputDelay: s.input_delay_ms ?? 0,
       phase: !!s.phase,
@@ -2520,10 +2521,12 @@ function renderEdit(screen) {
         } catch (e) { toast(e.message, true); }
         return;
       }
-      // Trim и задержка входа — через entity/update (движок: trimDb fast, inputDelay structural).
-      if (patch.trim !== undefined || patch.input_delay_ms !== undefined) {
+      // Trim, ширина стерео и задержка входа — через entity/update
+      // (движок: trim/width — fast, inputDelay structural).
+      if (patch.trim !== undefined || patch.width !== undefined || patch.input_delay_ms !== undefined) {
         const body = { kind, ch: item.id };
         if (patch.trim !== undefined) { body.trim_db = patch.trim; item.trim = patch.trim; }
+        if (patch.width !== undefined) { body.width = patch.width; item.width = patch.width; }
         if (patch.input_delay_ms !== undefined) { body.input_delay_ms = patch.input_delay_ms; item.inputDelay = patch.input_delay_ms; }
         try { await api.entityUpdate(body); } catch (e) { toast(e.message, true); }
         return;

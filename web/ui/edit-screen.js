@@ -576,6 +576,19 @@ function cfgPane(item, kind, { onUpdate, busItems, outs, onDelete, monoMode } = 
     field('Фаза', phase);
   }
 
+  // Ширина стереобазы — только у стерео-канала (0% моно → 100% штатная →
+  // >100% расширение). У моно-канала ширины нет.
+  if (kind === 'strip' && item.stereo) {
+    const wKnob = makeKnob({
+      min: 0, max: 200, value: item.width ?? 100, size: KNOB_SIZE, label: 'Ширина',
+      step: 1, pixelsForFull: 320, curve: 1.2,
+      format: (x) => `${Math.round(x)}%`,
+      hint: 'Стереобаза: 0% — моно (в центр), 100% — штатная ширина, >100% — шире',
+      onChange: (v) => onUpdate?.({ width: Math.round(v) }),
+    });
+    field('Ширина стерео', wKnob);
+  }
+
   // Trim и задержка входа — КНОБЫ (в той же секции «Режим и источник»).
   if (kind !== 'master') {
     const trimKnob = makeKnob({

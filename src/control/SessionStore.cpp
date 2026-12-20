@@ -174,6 +174,7 @@ bool SessionStore::save(const std::string& path, std::string& error,
             { "input_r", s.physInputR.load(std::memory_order_relaxed) },
             { "stereo", !!s.stereo.load(std::memory_order_relaxed) },
             { "fader_db", v(s.faderDb) }, { "pan", v(s.pan) },
+            { "width", v(s.width) },
             { "trim_db", v(s.trimDb) },
             { "input_db", v(s.inputDb) },
             { "input_delay_ms", v(s.inputDelayMs) },
@@ -320,6 +321,7 @@ bool SessionStore::load(const std::string& path, std::string& error) {
         s.physInput.store(-1);
         s.physInputR.store(-1);
         s.stereo.store(0);
+        s.width.value.store(100.0f);
         s.groupAssign.store(-1);
         s.mainSend.store(1);
         for (int b = 0; b < kMaxSends; ++b) {
@@ -340,6 +342,7 @@ bool SessionStore::load(const std::string& path, std::string& error) {
             s.stereo.store(x.value("stereo", false) ? 1 : 0);
             s.faderDb.value.store(x.value("fader_db", 0.0f));
             s.pan.value.store(x.value("pan", 0.0f));
+            s.width.value.store(x.value("width", 100.0f));
             s.trimDb.value.store(x.value("trim_db", 0.0f));
             s.inputDb.value.store(x.value("input_db", 0.0f));
             s.inputDelayMs.value.store(x.value("input_delay_ms", 0.0f));

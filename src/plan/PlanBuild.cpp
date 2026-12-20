@@ -92,6 +92,7 @@ void buildStrip(const StripModel& src, StripNodeState& dst, int stripId,
     dst.faderDb.store(paramValue(src.faderDb), std::memory_order_relaxed);
     dst.trimDb.store(paramValue(src.trimDb),   std::memory_order_relaxed);
     dst.pan.store(paramValue(src.pan),         std::memory_order_relaxed);
+    dst.width.store(paramValue(src.width),     std::memory_order_relaxed);
     // inputDb — подтяжка сразу после АЦП, до trim и цепочки вставок.
     dst.inputDb.store(paramValue(src.inputDb), std::memory_order_relaxed);
     dst.mute.store(paramFlag(src.mute) ? 1 : 0, std::memory_order_relaxed);

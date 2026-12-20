@@ -77,6 +77,7 @@ void registerMixerRoutes(httplib::Server* svr, Session& session) {
                 // trim и inputDb редактируются в CFG: без них UI показывал бы 0
                 // и затирал реальные значения при следующем изменении.
                 { "trim_db", s.trimDb.value.load() },
+                { "width", s.width.value.load() },
                 { "input_db", s.inputDb.value.load() },
                 { "input_delay_ms", s.inputDelayMs.value.load() },
                 { "input", s.physInput.load() },
@@ -294,6 +295,7 @@ void registerMixerRoutes(httplib::Server* svr, Session& session) {
             s.solo.store(0);
             s.phase.store(0);
             s.trimDb.value.store(0.0f);
+            s.width.value.store(100.0f);
             s.inputDb.value.store(0.0f);
             s.inputDelayMs.value.store(0.0f);
             s.faderDb.value.store(0.0f);
@@ -684,6 +686,14 @@ void registerMixerRoutes(httplib::Server* svr, Session& session) {
                     s.trimDb.value.store(v, std::memory_order_relaxed);
                     if (Plan* p = session.planForWrite(); p && ch < p->strips.size())
                         p->strips[ch].trimDb.store(v, std::memory_order_relaxed);
+                }
+                if (j.contains("width")) {
+                    float v = j.value("width", 100.0f);
+                    if (v < 0.0f) v = 0.0f;
+                    if (v > 200.0f) v = 200.0f;
+                    s.width.value.store(v, std::memory_order_relaxed);
+                    if (Plan* p = session.planForWrite(); p && ch < p->strips.size())
+                        p->strips[ch].width.store(v, std::memory_order_relaxed);
                 }
                 if (j.contains("input_db")) {
                     const float v = j.value("input_db", 0.0f);

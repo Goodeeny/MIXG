@@ -37,25 +37,27 @@ const GROUP_TITLES = ['1', '2', '3', '4', '5', '6', '7', '8'];
 export function renderMuteGroupScreen({
   groups = [], active = 0, onSelectGroup, onToggle, onAssign, onOpen,
   strips = [], buses = [], auxes = [], fx = [],
+  tabsHost = null,
 }) {
   const root = el('div', 'grp-screen');
   const g = Math.max(0, Math.min(7, active | 0));
   const cur = groups.find(x => x.id === g) || { id: g, toggle: false, muted: false, members: [] };
   const members = new Set((cur.members || []).map(m => `${m.kind}:${m.id}`));
 
-  // --- ряд групп (8 кнопок) ---
-  const row = el('div', 'grp-btns');
+  // --- ряд групп: 8 вкладок (в subtop, если передан tabsHost; иначе в теле) ---
+  // Вкладки в стиле edit-tab, но красные: неактивные тёмно-красные, активная ярче.
+  const row = el('div', 'grp-tabs grp-tabs-vt' + (tabsHost ? '' : ' grp-btns'));
   const mkGroupBtn = (id) => {
     const st = groups.find(x => x.id === id) || { toggle: false, muted: false, members: [] };
     const n = (st.members || []).length;
-    const b = el('button', 'grp-btn' + (st.muted ? ' muted' : ''), `${GROUP_TITLES[id]}${n ? `<span class="grp-n">${n}</span>` : ''}`);
-    b.classList.toggle('on', id === g);
+    const b = el('button', 'grp-tab' + (id === g ? ' active' : '') + (st.muted ? ' muted' : ''),
+      `${GROUP_TITLES[id]}${n ? `<span class="grp-n">${n}</span>` : ''}`);
     b.title = `Мьют-группа ${id + 1}: ${n} уч. · ${st.muted ? 'заглушена' : 'активна'}`;
     b.addEventListener('click', () => onSelectGroup?.(id));
     return b;
   };
   for (let id = 0; id < 8; ++id) row.appendChild(mkGroupBtn(id));
-  root.appendChild(row);
+  (tabsHost || root).appendChild(row);
 
   // --- выделенная группа: переключатель «заглушить группу» ---
   const head = el('div', 'grp-head');

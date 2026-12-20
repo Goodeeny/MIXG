@@ -2151,6 +2151,7 @@ function renderMuteGroup() {
   const host = renderMuteGroupScreen({
     groups, active: mgActive, strips: session.strips, buses: session.buses,
     auxes: session.auxes, fx: session.fx,
+    tabsHost: sub,
     onSelectGroup: (g) => { mgActive = g; renderMuteGroup(); },
     onToggle: (g, on) => {
       // fast-path: target=master param=muteGroupN; без refreshState.

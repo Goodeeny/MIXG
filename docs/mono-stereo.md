@@ -1,5 +1,7 @@
 # MIX.G — моно/стерео архитектура (проект)
 
+[English](mono-stereo.en.md) | **Русский**
+
 Ревизия 2025-12-04. Ветка `feature/mono-stereo-channels`.
 
 ## Правило

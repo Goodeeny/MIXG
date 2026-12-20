@@ -1,5 +1,7 @@
 # Профиль RT-цикла и оптимизации
 
+[English](profiling.en.md) | **Русский**
+
 Ревизия 2026-12-03. Инструмент: `tests/prof.cpp` → `./build/mixg_prof`.
 
 ## Зачем

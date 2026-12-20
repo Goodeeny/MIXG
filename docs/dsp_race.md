@@ -1,5 +1,7 @@
 # Замер всех DSP: наши ядра, LSP, Calf
 
+[English](dsp_race.en.md) | **Русский**
+
 Ревизия 2026-12-03. Машина: Intel N150, gcc 14, `-O3 -march=native`.
 Инструмент: `tools/lsp/all_bench.cpp`, сборка `tools/lsp/build_race.sh`.
 

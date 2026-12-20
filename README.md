@@ -1,5 +1,7 @@
 # MIX.G
 
+[English](README.en.md) | **Русский**
+
 **Headless live-микшер для цифровой консоли**: C++17-движок на чистом ALSA (без JUCE, DPF, PipeWire как обязательного слоя), веб-интерфейс для планшета/мыши, минимальная сквозная задержка и детерминированный real-time поток. Один бинарь — сервер HTTP + аудио-движок; интерфейс открывается в браузере.
 
 > ⚠️ **Проект в активной разработке.** API, формат сессий, набор плагинов и UI меняются без обратной совместимости; возможны ошибки, недоделанные функции и регрессии. Не используйте на ответственном живом выступлении без собственного тестирования.
@@ -43,14 +45,14 @@
 ### UI (веб, `web/ui/`)
 
 - **Стартовый экран**: выбор HW-устройства (открытие с макс. числом входов/выходов), частота/блок, кнопка Start; прогресс сканирования плагинов (`boot-screen.js`, `start-dialog.js`). Движок по умолчанию не стартует сам — запускается из UI/API (`--no-start`).
-- **Верхнее меню**: `MIX`, `CHANNELS`, `SUBGROUP`, `FX`, `AUX`, `SETTINGS` (вкладки в subtop): `CFG` (создание/список сущностей), `ROUTING` (In|OUT патчинг), `AUDIO` (устройство, старт/стоп), `SCENE` (сохранение/загрузка), `THEME`.
+- **Верхнее меню**: `MIX`, `CHANNELS`, `SUBGROUP`, `FX`, `AUX`, `PLAYER`, `SETTINGS` (вкладки в subtop): `CFG` (создание/список сущностей, +MONO/+STEREO), `ROUTING` (матрица IN/OUT, стерео-каналы `Ch-N (L/R)`), `AUDIO` (устройство, старт/стоп), `SCENE` (шоу/сцены), `THEME`.
 - **MIX / VIEW** — стрипы выбранного набора; **EDIT** — CFG выбранного стрипа + 8 слотов (единый стиль, пустые слоты не сдвигаются), универсальный стрип, чипы навигации (выбранный канал слева, остальные в риббоне, мастер справа), боковая панель.
 - **SENDFX / SENDAUX** — стрипы посылов каналов в выбранную шину, кнопки шин в subtop.
 - **Пикер плагинов**: двух колоночный (фильтры по типу: нативные/CLAP, категории, производителю + поиск), динамически подхватывает новые ядра.
 - **Графические UI плагинов**: EQ8/PEQ (RTA до 512 бинов, кривая АЧХ, GR-полоса от точки D, кривая ключ-фильтра, сайдчейн), GEQ (слайдеры на всю область), LSP/Calf/Dragonfly панели; кнобы, точки-ручки (drag = частота/гейн, pinch/колесо = добротность), единый размер и стиль.
 - **Пресеты плагинов** — панель над слотом в EDIT (сохранить/загрузить/удалить; файлы `~/.config/mixg/presets/<тип>/`).
 - **Шоу и сцены** (SETTINGS → SCENE): шоу = набор сцен, сцена = снимок микса (звук + раскладка UI); создание/выбор шоу, сохранить/восстановить/переименовать/удалить сцену (`~/.config/mixg/shows/<шоу>/`).
-- **PLAYER** — модальное окно плеера в боковой панели.
+- **PLAYER** — экран плеера: транспорт, каналы с формой волны и прогрессом, список треков плейлиста (плейлисты в `~/.config/mixg/playlists/`).
 - **Темы**: `ref`, `aurora`, `default`, `live`, `lmx`, `zed` — View-слой отделён от логики (контракт: скелет элемента + визуал темы); каталоги `ui-theme-*.html`, макеты `mix-static*.html`.
 - Отключено контекстное меню (правый клик / долгий тап); управление мышью и пальцем; элементы умещаются в окне (без лишних скроллов).
 
@@ -156,7 +158,8 @@ sh tools/virtual-device.sh stop
 | Сессии/сцены | `GET /api/session/list`, `/api/session/layout`, `POST /api/session/save|load`, `DELETE /api/session/remove`, `POST /api/clip/clear` (старый формат; UI перешёл на шоу/сцены) |
 | Шоу/сцены | `GET /api/show/list`, `POST /api/show/create|select`, `DELETE /api/show/remove?name=`; `GET /api/show/scene/list?show=`, `POST /api/show/scene/save|recall|rename`, `DELETE /api/show/scene/remove?show=&name=` |
 | Пресеты | `GET /api/presets/list?type=`, `POST /api/presets/save|load`, `DELETE /api/presets/remove?type=&name=` |
-| Плеер | `GET /api/player/status`, `POST /api/player/load` (multipart `file` или `{path}`), `/unload`, `/play`, `/pause`, `/stop`, `/seek {frame\|pos}`, `/loop {on}` |
+| Плеер | `GET /api/player/status`, `POST /api/player/load` (multipart `file` или `{path}`), `/unload`, `/play`, `/pause`, `/stop`, `/seek {frame\|pos}`, `/loop {on}`, `GET /api/player/waveform` |
+| Плейлисты | `GET /api/playlist/list|get`, `POST /api/playlist/create|select|rename|add|remove_track|move_track`, `DELETE /api/playlist/remove` |
 
 Пример:
 

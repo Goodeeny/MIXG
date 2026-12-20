@@ -1,5 +1,7 @@
 # MIX.G × PipeWire — рабочие настройки и найденные грабли
 
+[English](pipewire-transport.en.md) | **Русский**
+
 Ревизия 2026-12-04, ветка `feature/pipewire-transport`, XR18 18×18 @ 48k.
 
 ## Итоговое состояние

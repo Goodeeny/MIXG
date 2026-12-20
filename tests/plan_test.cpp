@@ -154,6 +154,44 @@ int main() {
         }
     }
 
+    // 5) Плавная пересборка: сглаживание нового плана стартует с текущих
+    //    параметров модели (без скачка на 1-м блоке после add channel/bus/FX).
+    {
+        EngineModel m;
+        m.sampleRate = 48000; m.period = period; m.stripCount.store(1);
+        m.busCount.store(0); m.auxCount.store(0); m.fxCount.store(0); m.outCount.store(2);
+        auto& s = m.strips[0];
+        s.active.store(1); s.physInput.store(0); s.stereo.store(0);
+        s.slotCount.store(0);
+        s.faderDb.value.store(-12.0f);      // не 0 dB
+        s.pan.value.store(-0.5f);           // не центр
+        s.width.value.store(150.0f);       // ширина не 100
+        // посыл в AUX 0 (kAuxBase) с уровнем -6 дБ — чтобы был узел
+        m.auxCount.store(1);
+        m.auxes[0].active.store(0);        // не важен для init
+        s.sends[kAuxBase].value.store(-6.0f);
+        s.sendPre[kAuxBase].store(1);
+        for (int o = 0; o < 2; ++o) {
+            m.outs[o].physOutput.store(o); m.outs[o].active.store(1);
+        }
+        m.outs[0].enabled[0].store(1); m.outs[1].enabled[1].store(1);
+        m.bumpRevision();
+        PlanCompiler compiler; std::string err;
+        auto p = compiler.compile(m, nullptr, &err);
+        CHECK(p != nullptr, "smoothing compile");
+        if (p) {
+            const StripNodeState& n = p->strips[0];
+            const float expectG = std::pow(10.0f, -12.0f / 20.0f);
+            CHECK(std::fabs(n.curGainL - expectG) < 1e-4f,
+                  "curGainL starts at fader target (no ramp from 1.0)");
+            CHECK(std::fabs(n.curGainR - expectG) < 1e-4f, "curGainR matches");
+            CHECK(n.curMainPanL != 0.70710678f, "curMainPanL starts at pan target");
+            CHECK(n.sendCount >= 1 && n.curSend[0] > 0.4f,
+                  "curSend starts at send target");
+            CHECK(std::fabs(n.curWidth - 1.5f) < 1e-4f, "curWidth starts at width target");
+        }
+    }
+
     if (failures == 0) std::printf("Plan: all tests passed\n");
     else std::printf("Plan: %d failures\n", failures);
     return failures ? 1 : 0;

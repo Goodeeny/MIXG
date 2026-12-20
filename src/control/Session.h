@@ -135,6 +135,7 @@ private:
     bool        recompileLocked(std::string& err);
     void        rtCallback(const float* const* in, int nIn,
                            float* const* out, int nOut, int frames);
+    void        startPendingFade() noexcept;
     void        crossfadeChunk(const float* const* in, int nIn,
                                float* const* out, int nOut, int n) noexcept;
     void        pushSpectrum(Plan& p, int frames) noexcept;
@@ -192,7 +193,9 @@ private:
     // Старый план жив grace (DeferredFree) — один блок фейда безопасен.
     Plan* xfLast_ = nullptr;   // план, который RT исполнял в прошлый раз
     Plan* xfPrev_ = nullptr;   // прежний план, который сейчас догоняет
+    Plan* xfPending_ = nullptr; // план, ждущий окончания текущего фейда
     int   xfLeft_ = 0;         // сколько сэмплов осталось фейда
+    int   xfTotal_ = 1;        // полная длина фейда (сэмплов)
     // Скретч для выхода старого плана (kMaxDevOut × maxFrames), control-alloc.
     std::unique_ptr<float[]> xfScratch_;
     int   xfScratchFrames_ = 0;

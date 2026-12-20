@@ -1,5 +1,6 @@
 #include "plan/PlanCompiler.h"
 
+#include "core/Dsp.h"
 #include "plan/PlanBuild.h"
 #include "plan/PlanPdc.h"
 #include "plan/PlanRouting.h"
@@ -73,6 +74,17 @@ std::unique_ptr<Plan> PlanCompiler::compile(const EngineModel& model,
                                      std::memory_order_relaxed);
     plan->master.emergencyMute.store(detail::paramFlag(model.master.emergencyMute) ? 1 : 0,
                                      std::memory_order_relaxed);
+    // Инициализация сглаживания мастера под текущие параметры (без скачка
+    // на 1-м блоке после пересборки плана).
+    {
+        const float gdb = detail::paramValue(model.master.gainDb);
+        const float panM = detail::paramValue(model.master.pan);
+        const float thr  = detail::paramValue(model.master.limiterThresh);
+        plan->master.curGain = dbToLin(gdb);
+        plan->master.curPanL = panM > 0.0f ? 1.0f - panM : 1.0f;
+        plan->master.curPanR = panM < 0.0f ? 1.0f + panM : 1.0f;
+        plan->master.curLim  = (thr > 0.0f) ? std::min(1.0f, dbToLin(thr)) : 1.0f;
+    }
     // Цепочка вставок мастера (как у канала).
     {
         int lat = 0;
@@ -91,6 +103,8 @@ std::unique_ptr<Plan> PlanCompiler::compile(const EngineModel& model,
                                       std::memory_order_relaxed);
         plan->monoMaster.mute.store(detail::paramFlag(model.monoMaster.mute) ? 1 : 0,
                                     std::memory_order_relaxed);
+        plan->monoMaster.curGain = dbToLin(detail::paramValue(model.monoMaster.gainDb));
+        plan->monoMaster.curMute = detail::paramFlag(model.monoMaster.mute) ? 0.0f : 1.0f;
         int lat = 0;
         detail::buildChain(plan->monoMaster.chain, kMaxSlots, model.monoMaster.slots,
                            model.monoMaster.slotCount.load(std::memory_order_relaxed),

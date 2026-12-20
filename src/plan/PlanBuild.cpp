@@ -13,6 +13,69 @@ float* allocFrames(int frames) {
     return new float[static_cast<size_t>(frames)]();
 }
 
+// Инициализация сглаживания узлов под текущие параметры модели.
+// Без этого новый план стартует с дефолтных cur* (1.0 / 0.707 / 0) и на
+// первом блоке плавно «догоняет» реальные фейдер/панораму/посылы — это
+// слышимый скачок при пересборке плана (добавление канала/шины/FX и т.п.).
+// Задавая cur* равными целям, первый блок начинается без рампы.
+void initStripSmoothing(StripNodeState& s) {
+    const float faderLin = dbToLin(s.faderDb.load(std::memory_order_relaxed));
+    s.curGainL = faderLin;
+    s.curGainR = faderLin;
+    const bool muted = s.mute.load(std::memory_order_relaxed) != 0;
+    s.curMute = muted ? 0.0f : 1.0f;
+    const float pan = s.pan.load(std::memory_order_relaxed);
+    const bool stereo = s.stereo.load(std::memory_order_relaxed) != 0;
+    if (!stereo) {
+        constexpr float kScale = -0.831783138f;
+        const float panPos = (pan + 1.0f) * 0.5f;
+        auto law = [](float x) { return x * (kScale * x + 1.0f - kScale); };
+        s.curMainPanL = law(1.0f - panPos);
+        s.curMainPanR = law(panPos);
+    } else {
+        s.curMainPanL = (pan > 0.0f) ? (1.0f - pan) : 1.0f;
+        s.curMainPanR = (pan < 0.0f) ? (1.0f + pan) : 1.0f;
+    }
+    for (int k = 0; k < s.sendCount; ++k) {
+        s.curSend[k] = dbToLin(s.sendDb[k].load(std::memory_order_relaxed));
+    }
+    float w = s.width.load(std::memory_order_relaxed) / 100.0f;
+    if (w < 0.0f) w = 0.0f;
+    if (w > 2.0f) w = 2.0f;
+    s.curWidth = w;
+}
+
+void initBusSmoothing(BusNodeState& b) {
+    const float g = dbToLin(b.faderDb.load(std::memory_order_relaxed));
+    b.curGain = g;
+    b.curMute = b.mute.load(std::memory_order_relaxed) ? 0.0f : 1.0f;
+    const float pan = b.pan.load(std::memory_order_relaxed);
+    b.curPanL = (pan > 0.0f) ? (1.0f - pan) : 1.0f;
+    b.curPanR = (pan < 0.0f) ? (1.0f + pan) : 1.0f;
+    for (int k = 0; k < b.sendCount; ++k)
+        b.curSend[k] = dbToLin(b.sendDb[k].load(std::memory_order_relaxed));
+}
+
+void initAuxSmoothing(AuxNodeState& a) {
+    a.curGain = dbToLin(a.faderDb.load(std::memory_order_relaxed));
+    a.curMute = a.mute.load(std::memory_order_relaxed) ? 0.0f : 1.0f;
+    const float pan = a.pan.load(std::memory_order_relaxed);
+    a.curPanL = (pan > 0.0f) ? (1.0f - pan) : 1.0f;
+    a.curPanR = (pan < 0.0f) ? (1.0f + pan) : 1.0f;
+}
+
+void initFxSmoothing(FxNodeState& f) {
+    f.curGain = dbToLin(f.faderDb.load(std::memory_order_relaxed));
+    f.curMute = f.mute.load(std::memory_order_relaxed) ? 0.0f : 1.0f;
+    const float pan = f.pan.load(std::memory_order_relaxed);
+    f.curPanL = (pan > 0.0f) ? (1.0f - pan) : 1.0f;
+    f.curPanR = (pan < 0.0f) ? (1.0f + pan) : 1.0f;
+    const float dry = f.dryDb.load(std::memory_order_relaxed);
+    f.curDry = (dry <= kSilenceDb) ? 0.0f : dbToLin(dry);
+    for (int k = 0; k < f.sendCount; ++k)
+        f.curSend[k] = dbToLin(f.sendDb[k].load(std::memory_order_relaxed));
+}
+
 DelayLine makeDelay(int size) {
     DelayLine d;
     const int sz = std::max(1, size);
@@ -159,6 +222,8 @@ void buildStrip(const StripModel& src, StripNodeState& dst, int stripId,
     buildChain(dst.chain, kMaxSlots, src.slots,
                src.slotCount.load(std::memory_order_relaxed), sampleRate, frames,
                &dst.chainCount, &dst.ownLatency, kScDomainStrip);
+    // Сглаживание стартует с текущих параметров (без скачка на 1-м блоке).
+    initStripSmoothing(dst);
 }
 
 void buildBus(const BusModel& src, BusNodeState& dst, int busId,
@@ -203,6 +268,7 @@ void buildBus(const BusModel& src, BusNodeState& dst, int busId,
     buildChain(dst.chain, kMaxSlots, src.slots,
                src.slotCount.load(std::memory_order_relaxed), sampleRate, frames,
                &dst.chainCount, &dst.ownLatency, kScDomainBus);
+    initBusSmoothing(dst);
 }
 
 void buildOut(const OutputModel& src, OutputNodeState& dst, int sampleRate) {
@@ -240,6 +306,7 @@ void buildAux(const AuxModel& src, AuxNodeState& dst, int auxId,
     buildChain(dst.chain, kMaxSlots, src.slots,
                src.slotCount.load(std::memory_order_relaxed), sampleRate, frames,
                &dst.chainCount, &dst.ownLatency, kScDomainNone);
+    initAuxSmoothing(dst);
 }
 
 void buildFx(const FxModel& src, FxNodeState& dst, int fxId,
@@ -277,6 +344,7 @@ void buildFx(const FxModel& src, FxNodeState& dst, int fxId,
     buildChain(dst.chain, kMaxSlots, src.slots,
                src.slotCount.load(std::memory_order_relaxed), sampleRate, frames,
                &dst.chainCount, &dst.ownLatency, kScDomainNone);
+    initFxSmoothing(dst);
 }
 
 } // namespace mixg::detail

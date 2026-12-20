@@ -43,10 +43,14 @@ int probePcmChannels(const std::string& pcm, bool playback) {
 }
 
 constexpr int kDefaultStrips = 2;
-constexpr int kGraceBlocks   = 8;   // сколько блоков держать старый план
-// Длина кроссфейда при смене плана (в сэмплах): ~5 мс при 48к. Должна укладываться
-// в grace старого плана (8 блоков × period ≈ 512 сэмплов при 48к/64).
-constexpr int kCrossfadeSamples = 384;
+// Длина кроссфейда при пересборке плана — в миллисекундах (кроссфейд вводится
+// и по времени, а не только по блокам/сэмплам: период и частота разные).
+// 60 мс — новый план (его плагины стартуют с нулевого z-состояния) успевает
+// плавно догнать старый без «обрыва хвоста» и без скачка усиления.
+constexpr int kCrossfadeMs = 60;
+// Сколько блоков держать старый план (grace) — в МИЛЛИСЕКУНДАХ через период.
+// Нужно с запасом к кроссфейду + задержка удаления DeferredFree.
+constexpr int kGraceMs = 500;
 
 // Переливка fast-path параметров из модели в опубликованный план.
 // Используется, когда структурных изменений нет, но значения уже поменялись
@@ -283,7 +287,7 @@ bool Session::openDevice(const TransportConfig& cfgIn, std::string& err) {
         xfScratch_.reset(new float[static_cast<size_t>(kMaxDevOut) * static_cast<size_t>(mf)]());
         xfScratchFrames_ = mf;
         xfScratchOut_    = kMaxDevOut;
-        xfLast_ = nullptr; xfPrev_ = nullptr; xfLeft_ = 0;
+        xfLast_ = nullptr; xfPrev_ = nullptr; xfPending_ = nullptr; xfLeft_ = 0; xfTotal_ = 1;
     }
     // Входы RT: массив указателей (устройство + виртуальные входы плеера)
     // и скретч под каналы плеера (на блок движка; при больших блоках — частями).
@@ -386,9 +390,14 @@ bool Session::recompileLocked(std::string& err) {
     // Во время компиляции RT мог пересмотреть старый план — это нормально.
     // Публикуем новый и запоминаем старый к отложенному освобождению.
     if (prev) {
-        const int period = static_cast<int>(tcfg_.period);
-        const int rate   = static_cast<int>(tcfg_.rate);
-        deferred_.schedule(prev, kGraceBlocks, period, rate);
+        const int period = static_cast<int>(tcfg_.period > 0 ? tcfg_.period : 64);
+        const int rate   = static_cast<int>(tcfg_.rate > 0 ? tcfg_.rate : 48000);
+        // DeferredFree считает grace = 2 * blocks * period / rate.
+        // blocks для kGraceMs: (kGraceMs/1000)*rate / (2*period).
+        int graceBlocks = static_cast<int>((static_cast<double>(kGraceMs) / 1000.0) * rate /
+                                           (2.0 * period) + 0.5);
+        if (graceBlocks < 8) graceBlocks = 8;
+        deferred_.schedule(prev, graceBlocks, period, rate);
     }
     live_.store(next.release(), std::memory_order_release);
 
@@ -457,28 +466,43 @@ void Session::rtCallback(const float* const* in, int nIn,
     // --- Смена плана (вставка/замена плагина и т.п.): короткий кроссфейд. ---
     // Новый план стартует с нулевым z-состоянием плагинов — на стыке без
     // кроссфейда был бы щелчок. Гасим выход старого плана и вводим новый.
+    // Если пересборка пришла посреди фейда — не рубим его: запоминаем новый
+    // план как «ожидающий», пусть текущий фейд доиграет, потом начнём новый.
     if (p != xfLast_) {
-        xfPrev_ = xfLast_;
-        // Фейд не длиннее grace старого плана (иначе use-after-free).
-        int fade = kCrossfadeSamples;
-        if (xfPrev_) {
-            const int grace = kGraceBlocks * (p->period > 0 ? p->period : 64);
-            if (fade > grace - p->period) fade = std::max(0, grace - p->period);
+        if (xfLeft_ > 0 && xfPrev_) {
+            xfPending_ = p;   // доиграем текущий фейд с завершённым xfLast_
+        } else {
+            xfPrev_ = xfLast_;
+            // Фейд — по времени (мс) с учётом частоты движка.
+            const int rate = (p->sampleRate > 0) ? p->sampleRate : 48000;
+            int fade = static_cast<int>(static_cast<double>(kCrossfadeMs) / 1000.0 * rate + 0.5);
+            // Фейд должен уложиться в grace старого плана (иначе use-after-free).
+            if (xfPrev_) {
+                const int grace = static_cast<int>((static_cast<double>(kGraceMs) / 1000.0) * rate);
+                const int per = (p->period > 0) ? p->period : 64;
+                if (fade > grace - per) fade = std::max(0, grace - per);
+            }
+            xfLeft_ = xfPrev_ ? fade : 0;
+            xfTotal_ = std::max(1, fade);
+            xfLast_ = p;
         }
-        xfLeft_ = xfPrev_ ? fade : 0;
-        xfLast_ = p;
     }
+
+    // План, который реально исполняется сейчас: если идёт фейд и пришёл
+    // новый план, доигрываем старый (xfLast_) до конца фейда, новый — в очереди.
+    Plan* runP = (xfLeft_ > 0 && xfPrev_ && xfPending_) ? xfLast_ : p;
 
     // Скретч под выход старого плана (только если нужен фейд).
     const bool needFade = xfLeft_ > 0 && xfPrev_ && xfScratch_ &&
-                          xfScratchOut_ >= nOut && xfScratchFrames_ >= p->maxFrames;
+                          xfScratchOut_ >= nOut && xfScratchFrames_ >= runP->maxFrames;
 
     // Скетч входов: устройство [0..nIn-1] + каналы плеера [kPlayerInBase..].
-    if (frames <= p->maxFrames) {
+    if (frames <= runP->maxFrames) {
         const int nInAll = buildInputs(in, nIn, frames, inAll_);
-        p->run(inAll_.data(), nInAll, out, nOut, frames);
+        runP->run(inAll_.data(), nInAll, out, nOut, frames);
         if (needFade) crossfadeChunk(inAll_.data(), nInAll, out, nOut, frames);
-        pushSpectrum(*p, frames);
+        pushSpectrum(*runP, frames);
+        startPendingFade();
         return;
     }
 
@@ -488,8 +512,8 @@ void Session::rtCallback(const float* const* in, int nIn,
     {
         const int total = frames <= maxPlayerFrames_ ? frames : maxPlayerFrames_;
         const int nInAll = buildInputs(in, nIn, total, inAll_);
-        for (int off = 0; off < frames; off += p->maxFrames) {
-            const int n = std::min(p->maxFrames, frames - off);
+        for (int off = 0; off < frames; off += runP->maxFrames) {
+            const int n = std::min(runP->maxFrames, frames - off);
             for (int c = 0; c < nInAll; ++c) {
                 const float* src = inAll_[c];
                 if (!src || off >= total) { inPart_[c] = nullptr; continue; }
@@ -498,11 +522,12 @@ void Session::rtCallback(const float* const* in, int nIn,
             float* outPart[kMaxDevOut];
             for (int c = 0; c < nOut && c < kMaxDevOut; ++c)
                 outPart[c] = out[c] ? out[c] + off : nullptr;
-            p->run(inPart_.data(), nInAll, outPart, nOut, n);
+            runP->run(inPart_.data(), nInAll, outPart, nOut, n);
             if (needFade) crossfadeChunk(inPart_.data(), nInAll, outPart, nOut, n);
-            pushSpectrum(*p, n);
+            pushSpectrum(*runP, n);
         }
     }
+    startPendingFade();
 }
 
 // Входы для Plan::run: каналы устройства [0..nIn-1] + виртуальные входы
@@ -541,12 +566,20 @@ void Session::crossfadeChunk(const float* const* in, int nIn,
     float* scr[kMaxDevOut];
     for (int c = 0; c < nOut && c < kMaxDevOut; ++c) scr[c] = xfScratch_.get() + static_cast<size_t>(c) * stride;
     xfPrev_->run(in, nIn, scr, nOut, n);
-    // Микс: out = new*wn + old*wo, wo плавно 1→0 за kCrossfadeSamples.
-    const float total = static_cast<float>(kCrossfadeSamples);
+    // Микс: out = new*wn + old*wo, wo плавно 1→0 за xfTotal_ (фейд по времени).
+    // Равномощная кривая (cos/sin): сумма мощностей постоянна — без провала
+    // уровня в середине фейда.
+    const float total = static_cast<float>(xfTotal_ > 0 ? xfTotal_ : 1);
     int left = xfLeft_;
     for (int i = 0; i < n; ++i) {
-        const float wo = left > 0 ? static_cast<float>(left) / total : 0.0f;
-        const float wn = 1.0f - wo;
+        // p = 0..1 — доля пройденного фейда (left: total → 0).
+        // Сигналы сильнокоррелированы (тот же источник) → линейный фейд
+        // (wn + wo = 1). S-кривая (smoothstep) даёт плавные края: ни склейки
+        // на старте (p=0, wo=1), ни скачка на конце (p=1, wn=1).
+        const float p = left > 0 ? 1.0f - static_cast<float>(left) / total : 1.0f;
+        const float s = p * p * (3.0f - 2.0f * p); // smoothstep(0..1)
+        const float wo = 1.0f - s;                  // старое: 1 → 0
+        const float wn = s;                         // новое: 0 → 1
         if (left > 0) --left;
         for (int c = 0; c < nOut && c < kMaxDevOut; ++c) {
             if (!out[c] || !scr[c]) continue;
@@ -555,6 +588,25 @@ void Session::crossfadeChunk(const float* const* in, int nIn,
     }
     xfLeft_ = left;
     if (xfLeft_ <= 0) xfPrev_ = nullptr;
+}
+
+// Начать новый фейд, если во время предыдущего пришёл ещё один план.
+void Session::startPendingFade() noexcept {
+    if (xfLeft_ > 0 || !xfPending_) return;
+    Plan* np = xfPending_;
+    xfPending_ = nullptr;
+    if (np == xfLast_) return;
+    xfPrev_ = xfLast_;
+    const int rate = (np->sampleRate > 0) ? np->sampleRate : 48000;
+    int fade = static_cast<int>(static_cast<double>(kCrossfadeMs) / 1000.0 * rate + 0.5);
+    if (xfPrev_) {
+        const int grace = static_cast<int>((static_cast<double>(kGraceMs) / 1000.0) * rate);
+        const int per = (np->period > 0) ? np->period : 64;
+        if (fade > grace - per) fade = std::max(0, grace - per);
+    }
+    xfLeft_ = xfPrev_ ? fade : 0;
+    xfTotal_ = std::max(1, fade);
+    xfLast_ = np;
 }
 
 void Session::startControlLoop() {

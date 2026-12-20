@@ -195,8 +195,8 @@ function drawArcIndicator(g, st) {
   const cx = size / 2, cy = size / 2;
   // Кольцо НЕ должно упираться в край canvas (иначе обрезается квадратом):
   // отступаем на половину толщины + 1.5px запаса.
-  const lw = Math.max(2, size * 0.12); // толщина дуги ≈ 12% диаметра
-  const R = size / 2 - lw / 2 - 1.5;   // радиус по центру кольца
+  const lw = Math.max(2, size * 0.095); // толщина кольца/заполнения (чуть тоньше)
+  const R = size / 2 - lw / 2 - 1.5;    // радиус по центру кольца
   const a0 = Math.PI * 0.75, a1 = Math.PI * 2.25;
   const ang = a0 + (a1 - a0) * st.frac;
   const arc = st.fromCenter === true ? (a0 + a1) / 2 : a0;
@@ -204,9 +204,9 @@ function drawArcIndicator(g, st) {
   const accent = col(t, st.accent, t.a2);
   g.clearRect(0, 0, size, size);
 
-  // тёмная дорожка (непрошедшая часть дуги) — толстая, как в LSP.
+  // тёмная дорожка (непрошедшая часть дуги) — темнее фона, той же толщины.
   g.beginPath(); g.arc(cx, cy, R, a0, a1);
-  g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = lw; g.lineCap = 'round'; g.stroke();
+  g.strokeStyle = 'rgba(0,0,0,.6)'; g.lineWidth = lw; g.lineCap = 'round'; g.stroke();
 
   // акцентная дуга значения — той же толщины, без ореола.
   if (Math.abs(ang - arc) > 0.001) {
@@ -220,7 +220,7 @@ function drawArcIndicator(g, st) {
   g.beginPath();
   g.moveTo(cx + Math.cos(ang) * (ir * 0.30), cy + Math.sin(ang) * (ir * 0.30));
   g.lineTo(cx + Math.cos(ang) * (ir * 0.85), cy + Math.sin(ang) * (ir * 0.85));
-  g.strokeStyle = t.knobIndicator || accent; g.lineWidth = Math.max(1.5, size * 0.035); g.lineCap = 'round';
+  g.strokeStyle = t.knobIndicator || accent; g.lineWidth = Math.max(2, size * 0.055); g.lineCap = 'round';
   g.stroke();
 }
 

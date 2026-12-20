@@ -218,7 +218,9 @@ html.touch .rt-matrix-btn{min-height:44px;font-size:14px;padding:0 16px}
 .grp-tabs { display:flex; gap:2px; align-items:stretch; align-self:stretch; height:100%; }
 .grp-tab {
   position:relative; font:700 13px 'Segoe UI'; letter-spacing:.05em; text-transform:uppercase;
-  align-self:stretch; height:100%; padding:0 16px; margin:0; cursor:pointer;
+  align-self:stretch; height:100%; width:calc(var(--u)*6); min-width:0;
+  padding:0 4px; margin:0; cursor:pointer; text-align:center;
+  overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
   color:#c98a8a; background:linear-gradient(180deg,#3a1f22,#2a1416);
   border:1px solid #5a2c30; border-bottom:none; border-radius:8px 8px 0 0;
 }

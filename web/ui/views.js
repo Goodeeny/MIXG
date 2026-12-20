@@ -345,14 +345,10 @@ export function knobBodySvg({ size = 40, tokens } = {}) {
   defs.append(bg, body);
   svg.append(defs);
   const R = r - 1;
-  // LSP-стиль: матовый диск (лёгкий градиент), тонкий ободок, без глянца.
+  // LSP-стиль (упрощённо): один матовый диск с лёгким градиентом и тонкой
+  // тёмной обводкой — без внутреннего кольца, бликов и глянца.
   svg.append(svgEl('circle', { cx: r, cy: r, r: R, fill: `url(#${uid}g)`,
     stroke: 'rgba(0,0,0,.75)', 'stroke-width': 1 }));
-  svg.append(svgEl('circle', { cx: r, cy: r, r: R - 1.6, fill: 'none',
-    stroke: 'rgba(255,255,255,.08)', 'stroke-width': 1 }));
-  // тело диска — тот же градиент чуть темнее, с тонкой внутренней границей.
-  svg.append(svgEl('circle', { cx: r, cy: r, r: R * 0.8, fill: `url(#${uid}b)`,
-    stroke: 'rgba(0,0,0,.55)', 'stroke-width': 1 }));
   return svg;
 }
 

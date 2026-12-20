@@ -842,19 +842,12 @@ export function renderStrip(screen, template, ctx, opts = {}) {
   const resolved = resolveStrip(tpl, H);
 
   // Стерео-метры канала: R-метр (props.stereoOnly) рисуется только
-  // у стерео-канала. У моно-канала один метр, растянутый на место
-  // обоих (иначе между шкалой и краем остаётся дырка).
+  // у стерео-канала. У моно-канала один L-метр нормальной ширины.
   const isStereoChan = !!(ctx.item && ctx.item.stereo);
   let resolvedEff = resolved;
   if (!isStereoChan) {
-    const lEntry = resolved.find(({ b }) => b.props && b.props.stereoPair);
     const rEntry = resolved.find(({ b }) => b.props && b.props.stereoOnly);
-    if (lEntry && rEntry) {
-      const span = (rEntry.b.x + rEntry.b.w) - lEntry.b.x;      // ширина двух метров
-      resolvedEff = resolved
-        .filter(e => e !== rEntry)
-        .map(e => e === lEntry ? { b: { ...lEntry.b, w: span }, y: e.y, h: e.h } : e);
-    }
+    if (rEntry) resolvedEff = resolved.filter(e => e !== rEntry);
   }
 
   // Блоки с props.body (метр/шкала/фейдер) оборачиваем в ОДИН контейнер

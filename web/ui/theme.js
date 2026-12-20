@@ -19,7 +19,7 @@ export const ZED_TOKENS = {
   ok:'#7fd88f', warn:'#bfa079', danger:'#ef7177', info:'#5ac1fe',
   a1:'#7fd88f', a2:'#5ac1fe', a3:'#a99de0', a4:'#d8b06a',
   a5:'#d98ba5', a6:'#6fc7c0', a7:'#c9c08a', a8:'#9aa5b1',
-  knobStyle:'solid',
+  knobStyle:'flat',
   knobBody:['#4a4e58','#33363d','#24262c'],
   knobIndicator:'#5ac1fe',
   meterGrad:['#7fd88f','#7fd88f','#d8b06a','#ef7177'],

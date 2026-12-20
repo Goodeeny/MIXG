@@ -192,7 +192,10 @@ export const GlassKnobView = { draw: drawKnobGlass };
    st: { size, frac, fromCenter, accent, tokens } */
 function drawArcIndicator(g, st) {
   const size = st.size;
-  const cx = size / 2, cy = size / 2, R = size / 2 - 6;
+  const cx = size / 2, cy = size / 2;
+  // Пропорции как в LSP: кольцо у самого края, толщина ≈ 12% диаметра.
+  const R = size / 2 - 1;              // центр кольца у края
+  const lw = Math.max(2, size * 0.12); // толщина дуги ≈ 12% диаметра
   const a0 = Math.PI * 0.75, a1 = Math.PI * 2.25;
   const ang = a0 + (a1 - a0) * st.frac;
   const arc = st.fromCenter === true ? (a0 + a1) / 2 : a0;
@@ -200,22 +203,23 @@ function drawArcIndicator(g, st) {
   const accent = col(t, st.accent, t.a2);
   g.clearRect(0, 0, size, size);
 
-  // LSP-стиль: тонкая тёмная дорожка дуги, тонкая акцентная дуга без ореола,
-  // короткий тонкий указатель (а не толстая линия от центра).
-  g.beginPath(); g.arc(cx, cy, R - 2, a0, a1);
-  g.strokeStyle = 'rgba(0,0,0,.5)'; g.lineWidth = 2.5; g.lineCap = 'round'; g.stroke();
+  // тёмная дорожка (непрошедшая часть дуги) — толстая, как в LSP.
+  g.beginPath(); g.arc(cx, cy, R, a0, a1);
+  g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = lw; g.lineCap = 'round'; g.stroke();
 
+  // акцентная дуга значения — той же толщины, без ореола.
   if (Math.abs(ang - arc) > 0.001) {
     g.beginPath();
-    g.arc(cx, cy, R - 2, Math.min(arc, ang), Math.max(arc, ang));
-    g.strokeStyle = accent; g.lineWidth = 2.5; g.lineCap = 'round'; g.stroke();
+    g.arc(cx, cy, R, Math.min(arc, ang), Math.max(arc, ang));
+    g.strokeStyle = accent; g.lineWidth = lw; g.lineCap = 'round'; g.stroke();
   }
 
-  // указатель: короткая черта от 0.42R до 0.74R (как у LSP).
+  // указатель: короткая черта (как у LSP).
+  const ir = size / 2 - lw - 1;
   g.beginPath();
-  g.moveTo(cx + Math.cos(ang) * (R * 0.42), cy + Math.sin(ang) * (R * 0.42));
-  g.lineTo(cx + Math.cos(ang) * (R * 0.74), cy + Math.sin(ang) * (R * 0.74));
-  g.strokeStyle = t.knobIndicator || accent; g.lineWidth = 2; g.lineCap = 'round';
+  g.moveTo(cx + Math.cos(ang) * (ir * 0.30), cy + Math.sin(ang) * (ir * 0.30));
+  g.lineTo(cx + Math.cos(ang) * (ir * 0.85), cy + Math.sin(ang) * (ir * 0.85));
+  g.strokeStyle = t.knobIndicator || accent; g.lineWidth = Math.max(1.5, size * 0.035); g.lineCap = 'round';
   g.stroke();
 }
 

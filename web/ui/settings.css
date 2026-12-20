@@ -283,7 +283,7 @@ html.touch .grp-chk{width:32px;height:32px;font-size:18px}
 /* ===== MUTEGROUP: панель кнопок групп в side-rail (короткий клик) =====
    Кнопки мьют-групп всегда с красноватым оттенком (это мьют-контрол);
    в активном (заглушённом) состоянии — ярко-красные, без синих границ. */
-.side-groups { display:grid; grid-template-columns:repeat(4, 1fr); gap:calc(var(--u)*0.3);
+.side-groups { display:grid; grid-template-columns:repeat(2, 1fr); gap:calc(var(--u)*0.3);
   width:100%; flex:0 0 auto; }
 .side-rail .side-groups .side-btn { width:auto; min-width:0; height:calc(var(--u)*2.4); padding:0; flex:0 0 auto;
   color:var(--mute-fg, #ffb3b3);

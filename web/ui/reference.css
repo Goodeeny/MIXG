@@ -1073,7 +1073,7 @@ body.gesturing .props-panel{pointer-events:none;opacity:.85}
 
 /* Верхние вертикальные метры: один canvas (рисуется в index.html, drawTopMeters) */
 .top-meters{display:flex;align-items:flex-end;gap:2px;height:calc(var(--u)*2.1);
-  padding:0;overflow:hidden;max-width:40vw}
+  padding:0;overflow:visible;flex:0 0 auto}
 .top-meters-cv{display:block;width:100%;height:100%}
 /* Старые DOM-столбики (.tmv) больше не создаются — правило оставлено на
    случай старых раскладок/тем, которые могут их стилизовать. */

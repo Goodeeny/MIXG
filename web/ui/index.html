@@ -837,13 +837,27 @@ function sizeTopMetersCanvas() {
   const box = cv.parentElement;
   if (!box) return;
   // Ширина полосы = по столбику на каждый метер (как раньше в DOM: 0.22u,
-  // мастер 0.34u + отступ 0.3u, gap 2px). Без этого flex-бокс схлопывается
-  // до 0 и канвас получает 1×1.
+  // мастер 0.34u, gap 2px). Без этого flex-бокс схлопывается до 0 и
+  // канвас получает 1×1. Если столбики слишком узкие (< 3px) — расширяем их,
+  // чтобы все метры влезли и были заметны (вместо обрезки по max-width).
   const u = M.getU();
   const gap = 2;
+  const slotW = (c) => (c.master ? Math.max(5, u * 0.34) : Math.max(4, u * 0.22));
   let w = 2;
-  for (const c of _topMeters.cols) w += (c.master ? Math.max(4, u * 0.34) : Math.max(3, u * 0.22)) + gap;
-  w = Math.max(1, Math.min(Math.round(w), Math.round(Math.max(120, window.innerWidth * 0.4))));
+  for (const c of _topMeters.cols) w += slotW(c) + gap;
+  const maxW = Math.max(160, window.innerWidth * 0.5);
+  // Если всё не влезает — уплотняем gap, но не обрезаем метры.
+  let gapUse = gap;
+  let total = 2;
+  for (const c of _topMeters.cols) total += slotW(c) + gapUse;
+  if (total > maxW) {
+    const n = _topMeters.cols.length || 1;
+    const slots = _topMeters.cols.reduce((s, c) => s + slotW(c), 0);
+    gapUse = Math.max(1, (maxW - 2 - slots) / n);
+    total = 2 + slots + gapUse * n;
+  }
+  _topMeters._gap = gapUse;
+  w = Math.max(1, Math.round(total));
   const r = box.getBoundingClientRect();
   const dpr = Math.max(1, devicePixelRatio || 1);
   const h = Math.max(1, Math.round(r.height || u * 2.1));
@@ -876,11 +890,11 @@ function drawTopMeters() {
   g.clearRect(0, 0, W, H);
   const n = _topMeters.cols.length;
   if (!n) return;
-  // Геометрия та же, что была в CSS: столбик 0.22u, мастер 0.34u + отступ 0.3u.
+  // Геометрия та же, что считает sizeTopMetersCanvas (slotW + _gap),
+  // чтобы столбики не выходили за канвас и все метры были видны.
   const u = M.getU();
-  const gap = 2;
-  const bw = Math.max(3, u * 0.22);
-  const bwM = Math.max(4, u * 0.34);
+  const gap = _topMeters._gap != null ? _topMeters._gap : 2;
+  const slotW = (col) => (col.master ? Math.max(5, u * 0.34) : Math.max(4, u * 0.22));
   let x = 2;
   const grad = g.createLinearGradient(0, H, 0, 0);
   grad.addColorStop(0, '#3ddc84'); grad.addColorStop(0.7, '#ffd23f'); grad.addColorStop(1, '#ff6b6b');
@@ -888,7 +902,7 @@ function drawTopMeters() {
   gradM.addColorStop(0, '#4fc3f7'); gradM.addColorStop(0.7, '#ffd23f'); gradM.addColorStop(1, '#ff6b6b');
   const flat = getTokens().knobStyle === 'flat';
   for (const col of _topMeters.cols) {
-    const w = col.master ? bwM : bw;
+    const w = slotW(col);
     // фон-дорожка
     g.fillStyle = '#0f1216';
     g.fillRect(x, 2, w, H - 4);

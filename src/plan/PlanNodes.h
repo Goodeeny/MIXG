@@ -418,26 +418,7 @@ struct MasterNodeState {
     // Ballistics (PPM 20 дБ/с).
     float masterSmoothL = -120.0f;
     float masterSmoothR = -120.0f;
-    // True-peak: оценка inter-sample по 4× передискретизации (дБTP).
-    std::atomic<float> masterTruePeakDb{-120.0f};
-    std::atomic<uint8_t> masterTpClip{0};
-    float tpStateL[8]{};   // история для полифазного FIR (L)
-    float tpStateR[8]{};   // (R)
-    float masterTpSmooth = -120.0f;
-    // K-meter (K-20): RMS-подобный с интеграцией + гейт; шкала −60..+20.
-    std::atomic<float> masterKmeterDb{-60.0f};
-    float kSmoothPow = 0.0f;   // интегральное среднее мощности
-    // LUFS (BS.1770): K-weighting + momentary(400мс)/short(3с)/integrated.
-    KWeight lufsK[2];          // L,R
-    std::atomic<float> lufsMomentary{-70.0f};
-    std::atomic<float> lufsShort{-70.0f};
-    std::atomic<float> lufsIntegrated{-70.0f};
-    double lufsBlkSq = 0.0;    // накопитель мощности текущего блока(100мс)
-    int    lufsBlkCnt = 0;     // сэмплов в блоке
-    float  lufsRing[30]{};     // кольцо мощностей блоков (для short; момент=4)
-    int    lufsRingPos = 0;
-    double lufsIntSum = 0.0;   // накопление для integrated (с absolute gate)
-    long   lufsIntCnt = 0;
+    // True-peak / K-meter / LUFS убраны: мастер меряется sample-peak + clip.
 
     // Цепочка вставок мастера (до гейна/панорамы).
     int       chainCount = 0;

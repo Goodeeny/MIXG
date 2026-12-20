@@ -125,39 +125,6 @@ inline void mixNoGain(float* dst, const float* src, PFrames n) noexcept {
     mixNoGainSimd(dst, src, n);
 }
 
-// --- True-peak (inter-sample) оценка: 4× передискретизация ---
-// Полифазный 4-фазный FIR (windowed sinc, 8 taps/фаза) — лёгкий, точнее
-// sample-peak на ~0.5 дБ. Возвращает максимум |inter-sample| по блоку.
-// state — история 8 предыдущих сэмплов (обновляется).
-namespace detail_tp {
-// Коэффициенты 4 фаз × 8 taps (нормированные, окно Ханна).
-static const float kTpCoef[4][8] = {
-    { 0.000000f, -0.027651f,  0.000000f,  0.311912f,  0.715739f,  0.027651f, -0.055502f,  0.027651f },
-    {-0.018507f,  0.000000f,  0.182941f,  0.635979f,  0.235956f, -0.054178f,  0.036987f, -0.018778f },
-    { 0.027651f, -0.055502f,  0.027651f,  0.715739f,  0.311912f,  0.000000f, -0.027651f,  0.000000f },
-    {-0.018778f,  0.036987f, -0.054178f,  0.235956f,  0.635979f,  0.182941f,  0.000000f, -0.018507f },
-};
-} // namespace detail_tp
-
-inline float truePeakBlock(const float* buf, PFrames n, float (&hist)[8]) noexcept {
-    float peak = 0.0f;
-    for (PFrames i = 0; i < n; ++i) {
-        // сдвиг истории
-        for (int k = 7; k > 0; --k) hist[k] = hist[k - 1];
-        hist[0] = buf[i];
-        const float a = std::fabs(buf[i]);
-        if (a > peak) peak = a;
-        // 4 inter-sample фазы
-        for (int ph = 0; ph < 4; ++ph) {
-            float v = 0.0f;
-            const float* c = detail_tp::kTpCoef[ph];
-            for (int k = 0; k < 8; ++k) v += c[k] * hist[k];
-            v = std::fabs(v);
-            if (v > peak) peak = v;
-        }
-    }
-    return peak;
-}
 
 // Плавный gain от g0 к g1 за n сэмплов. Возвращает конечное значение.
 inline float rampGain(float* buf, PFrames n, float g0, float g1) noexcept {
@@ -217,29 +184,5 @@ inline void setupFpu() noexcept {
 #endif
 }
 
-// --- LUFS / BS.1770: K-weighting (2 biquad) + блочная мощность ---
-// Коэффициенты K-weighting стадии 1 (high-shelf) и 2 (high-pass) для 48 kHz.
-// Для других FS коэффициенты пересчитываются; у нас 48k — фиксируем.
-struct KWeight {
-    // Стадия 1: high shelf (+4 dB @ ~1500 Гц)
-    float s1b0 = 1.53512485958697f, s1b1 = -2.69169618940638f, s1b2 = 1.19839281085285f;
-    float s1a1 = -1.69065929318241f, s1a2 = 0.73248077421585f;
-    // Стадия 2: high-pass (~38 Гц)
-    float s2b0 = 1.0f, s2b1 = -2.0f, s2b2 = 1.0f;
-    float s2a1 = -1.99004745483398f, s2a2 = 0.99007225036621f;
-    float x1 = 0, x2 = 0, y1 = 0, y2 = 0;   // стадия 1 состояние
-    float u1 = 0, u2 = 0, v1 = 0, v2 = 0;   // стадия 2 состояние
-
-    float process(float x) noexcept {
-        // стадия 1
-        float y = s1b0 * x + s1b1 * x1 + s1b2 * x2 - s1a1 * y1 - s1a2 * y2;
-        x2 = x1; x1 = x; y2 = y1; y1 = y;
-        // стадия 2
-        float v = s2b0 * y + s2b1 * u1 + s2b2 * u2 - s2a1 * v1 - s2a2 * v2;
-        u2 = u1; u1 = y; v2 = v1; v1 = v;
-        return v;
-    }
-    void reset() noexcept { x1 = x2 = y1 = y2 = u1 = u2 = v1 = v2 = 0; }
-};
 
 } // namespace mixg

@@ -93,7 +93,7 @@ function drawKnob(g, st) {
 
 /* ============================ METER ============================ */
 function drawMeter(g, st) {
-  const { w, h, level, peak, tp, tokens } = st;
+  const { w, h, level, peak, tokens } = st;
   g.clearRect(0, 0, w, h);
   if (level > 0.002) {
     const barH = h * level, y = h - barH;
@@ -109,10 +109,7 @@ function drawMeter(g, st) {
     const py = h - h * peak;
     g.fillStyle = '#fff'; g.fillRect(0, Math.max(0, py - 1), w, 1.5);
   }
-  if (tp != null) {
-    const ty = h - h * tp;
-    g.fillStyle = '#ffb300'; g.fillRect(0, Math.max(0, ty - 1), w, 2);
-  }
+
 }
 
 /* ============================ PANNER ============================ */

@@ -28,7 +28,7 @@
 /* Версия КОДОВЫХ шаблонов. Повышайте при изменении геометрии шаблонов
    (channel/subgroup/aux/fx/master): сохранённые сессии со старой версией
    получат новые шаблоны из кода, а пользовательские зоны/правки сохранятся. */
-export const TEMPLATES_REV = 21;
+export const TEMPLATES_REV = 22;
 export const BLOCK_KINDS = {
   knob:   { label: 'Кноб',      component: 'knob',   minW: 2, minH: 4 },
   fader:  { label: 'Фейдер',    component: 'fader',  minW: 2, minH: 8 },
@@ -382,7 +382,8 @@ function stripHeadAndBody(withPan = true, stereoMeter = false) {
  *   PAN (кноб + L/R)  y0..4.8
  *   SOLO  x1.3 w3.6  y4.8 h1.5
  *   CLIP  x1.3 w0.7  y7.8
- *   METR  x1.5 w0.33 (тело)  +  ФЕЙДЕР x3.0 w2.6 (тело, плашка)
+ *   METR  L/R (x1.2/1.75 w0.34) — как у шин (моно-канал: L≈R в движке)
+ *   ФЕЙДЕР x3.0 w2.6 (тело, плашка)
  *   MUTE  x1.24 w3.6  снизу  +  ИМЯ (h3.4) снизу
  */
 export function channelTemplate() {
@@ -393,9 +394,11 @@ export function channelTemplate() {
       props: { text: 'SOLO', style: 'solo' },
       bind: { target: 'channel', param: 'solo' } }),
     makeBlock('led', { x: 1.1, y: 7.6, w: 2.6, h: 0.9, bind: { target: 'channel', param: 'clip' } }),
-    makeBlock('meter', { x: 1.5, y: 8.8, w: 0.34, h: 20, props: { fill: true, body: true },
+    makeBlock('meter', { x: 1.2, y: 8.8, w: 0.34, h: 20, props: { fill: true, chan: 'L', body: true },
                          bind: { target: 'channel', param: 'meter' } }),
-    makeBlock('scale', { x: 1.95, y: 8.8, w: 1.05, h: 20, props: { body: true } }),
+    makeBlock('meter', { x: 1.75, y: 8.8, w: 0.34, h: 20, props: { fill: true, chan: 'R', body: true },
+                         bind: { target: 'channel', param: 'meter' } }),
+    makeBlock('scale', { x: 2.15, y: 8.8, w: 0.85, h: 20, props: { body: true } }),
     makeBlock('fader', { x: 3.0, y: 8.8, w: 2.6, h: 20, props: { body: true },
                          bind: { target: 'channel', param: 'faderDb' } }),
     makeBlock('button', { x: 1.24, y: 0, w: 3.62, h: 1.6, offset: 2.8, anchor: 'bottom',

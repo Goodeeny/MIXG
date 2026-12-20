@@ -1001,9 +1001,8 @@ void Session::clearClips() noexcept {
     for (int i = 0; i < p->buses.size(); ++i)  p->buses[i].clip.store(0, std::memory_order_relaxed);
     for (int i = 0; i < p->auxes.size(); ++i)  p->auxes[i].clip.store(0, std::memory_order_relaxed);
     for (int i = 0; i < p->fx.size(); ++i)     p->fx[i].clip.store(0, std::memory_order_relaxed);
-    // Мастер (включая true-peak клип). Раньше не сбрасывался — лампа залипала.
+    // Мастер. Раньше не сбрасывался — лампа залипала.
     p->master.masterClip.store(0, std::memory_order_relaxed);
-    p->master.masterTpClip.store(0, std::memory_order_relaxed);
 }
 
 std::vector<float> Session::inputPeaks() const {

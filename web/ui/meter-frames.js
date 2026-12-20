@@ -6,14 +6,14 @@
      секции повторяются:
        u8 kind (0 strip,1 bus,2 aux,3 fx,4 master), u16 count
        записи count: u16 id, i16 dbL, i16 dbR, u8 rflags
-       master (kind=4): + i16 tp,k,lufsM,lufsS,lufsI
+       master (kind=4): count=1, без доп. полей
      если flags&1: в конце u8 kind=5, u16 bins, bins × u8 (dB+120)
 
    dB кодируется как int16 = round(db*100).
    ========================================================================== */
 
 export const METER_KIND = { STRIP: 0, BUS: 1, AUX: 2, FX: 3, MASTER: 4, SPECTRUM: 5 };
-const RFLAG_CLIP = 1, RFLAG_TPCLIP = 2;
+const RFLAG_CLIP = 1;
 
 function b64ToBytes(b64) {
   const bin = atob(b64);
@@ -58,15 +58,7 @@ export function decodeMeterFrame(bytes) {
       else if (kind === METER_KIND.BUS) out.buses.push(rec);
       else if (kind === METER_KIND.AUX) out.auxes.push(rec);
       else if (kind === METER_KIND.FX) out.fx.push(rec);
-      else if (kind === METER_KIND.MASTER) {
-        rec.tpClip = !!(rf & RFLAG_TPCLIP);
-        rec.truePeakDb = i16() / 100;
-        rec.kmeterDb = i16() / 100;
-        rec.lufsM = i16() / 100;
-        rec.lufsS = i16() / 100;
-        rec.lufsI = i16() / 100;
-        out.master = rec;
-      }
+      else if (kind === METER_KIND.MASTER) out.master = rec;
     }
   }
 

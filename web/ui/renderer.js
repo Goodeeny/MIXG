@@ -402,7 +402,6 @@ class MeterCanvas {
     this.target = 0;     // целевой
     this.peak = 0;       // пик (линия)
     this.primed = false; // был ли первый setTarget — с ним shown сразу = target
-    this.tp = null;      // true-peak db→доля (только мастер)
     this.ro = new ResizeObserver(() => this.resize());
     this.ro.observe(wrap);
     this.resize();
@@ -426,7 +425,7 @@ class MeterCanvas {
     // сразу встаём на текущий уровень, а не поднимаемся от 0 «рывком».
     if (!this.primed) { this.shown = this.target; this.peak = Math.max(this.peak, this.shown); this.primed = true; }
   }
-  setTruePeak(frac) { this.tp = (frac == null || !isFinite(frac)) ? null : clamp(frac, 0, 1); }
+
   tick() {
     if (!this.wrap.isConnected) { cancelAnimationFrame(this._raf); this.ro.disconnect(); return; }
     // Атака быстро, спад медленно (в долях шкалы за кадр).
@@ -441,7 +440,7 @@ class MeterCanvas {
   draw() {
     // Визуализация — через View (тема может подменить drawMeter).
     meterView().draw(this.g, {
-      w: this.w, h: this.h, level: this.shown, peak: this.peak, tp: this.tp,
+      w: this.w, h: this.h, level: this.shown, peak: this.peak,
       tokens: getTokens(),
     });
   }
@@ -774,16 +773,8 @@ export function renderBlock(screen, b, ctx) {
         const src = ch === 'L' ? (ctx.levelL || ctx.level)
                   : ch === 'R' ? (ctx.levelR || ctx.level)
                   : (ctx.level || 0);
-        // Стерео-канал (два линкованных входа): два бара L/R в одном блоке.
-        if (!ch && ctx.item && ctx.item.stereo) {
-          const wrap = el('div', 'ch-meter-stereo');
-          const mL = renderMeter(ctx.levelL || 0); mL.dataset.chan = 'L';
-          const mR = renderMeter(ctx.levelR || 0); mR.dataset.chan = 'R';
-          mL.classList.add('fill'); mR.classList.add('fill');
-          wrap.append(mL, mR);
-          inner = wrap;
-          break;
-        }
+        // Стерео-канал уже имеет два блока-метра L/R в шаблоне (как у шин) —
+        // два бара в одном блоке не рисуем, иначе стерео-канал получал 4 бара.
         const meter = renderMeter(src || 0);
         if (ch) meter.dataset.chan = ch;
         // props.fill: метр заполняет ширину блока (а не 26% от него).

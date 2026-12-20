@@ -16,9 +16,8 @@
 //   u16  id
 //   i16  dbL              // дБ ×100 (clamp -12000..+600)
 //   i16  dbR
-//   u8   rflags           // bit0 clip, bit1 tpClip
-//   -- если kind=4 (master) count==1, после записи ещё:
-//   i16  truePeakDb, i16 kmeterDb, i16 lufsM, i16 lufsS, i16 lufsI
+//   u8   rflags           // bit0 clip
+//   -- master (kind=4): count==1, без доп. полей (TP/K/LUFS убраны)
 //   -- если в flags bit0 установлен, в конце кадра спектр-секция:
 //   u8   kind = 5, u16 bins, bins × u8 (dB, офсет +120 -> 0..126)
 #pragma once
@@ -40,8 +39,7 @@ enum MeterKind : uint8_t {
 };
 
 enum MeterRecordFlags : uint8_t {
-    kFlagClip   = 1u << 0,
-    kFlagTpClip = 1u << 1,
+    kFlagClip = 1u << 0,
 };
 
 namespace detail_mf {
@@ -128,22 +126,15 @@ inline std::vector<uint8_t> buildMeterFrame(const Plan* p, uint32_t seq,
                   s.meterPeakR.load(std::memory_order_relaxed), fl);
     });
 
-    // Мастер: 1 запись + доп. метрики (TP/K/LUFS).
+    // Мастер: 1 запись (peak L/R + clip), без доп. метрик.
     {
         const auto& m = p->master;
         put8(b, kMeterMaster);
         put16(b, 1);
-        uint8_t fl = 0;
-        if (m.masterClip.load(std::memory_order_relaxed) != 0)   fl |= kFlagClip;
-        if (m.masterTpClip.load(std::memory_order_relaxed) != 0) fl |= kFlagTpClip;
+        const uint8_t fl = (m.masterClip.load(std::memory_order_relaxed) != 0) ? kFlagClip : 0;
         putRecord(b, 0,
                   m.masterPeakL.load(std::memory_order_relaxed),
                   m.masterPeakR.load(std::memory_order_relaxed), fl);
-        put16(b, static_cast<uint16_t>(dbToI16(m.masterTruePeakDb.load(std::memory_order_relaxed))));
-        put16(b, static_cast<uint16_t>(dbToI16(m.masterKmeterDb.load(std::memory_order_relaxed))));
-        put16(b, static_cast<uint16_t>(dbToI16(m.lufsMomentary.load(std::memory_order_relaxed))));
-        put16(b, static_cast<uint16_t>(dbToI16(m.lufsShort.load(std::memory_order_relaxed))));
-        put16(b, static_cast<uint16_t>(dbToI16(m.lufsIntegrated.load(std::memory_order_relaxed))));
     }
 
     // Спектр: uint8 dB, офсет +120 (0 = -120 дБ, 126 = +6 дБ).

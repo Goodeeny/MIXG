@@ -190,33 +190,10 @@
     50%{transform:scale(1.06);box-shadow:0 0 0 2px rgba(0,0,0,.5), 0 2px 5px rgba(0,0,0,.7),
       0 0 26px 6px color-mix(in srgb, var(--fc) 90%, transparent),
       inset 0 2px 3px rgba(255,255,255,.55)}}
-  /* Мастер: M/I мини-бары — внутри стрипа, справа от L/R-метра */
+  /* Мастер: мини-бары M/I/TP убраны (мастер меряется sample-peak + clip). */
   .master-sub{display:flex;align-items:stretch;height:100%}
   .master-sub > .zone-wrap{flex:0 0 auto}
   .master-col .strip, .mix-master .strip{width:100%}
-  .master-bars{position:absolute;display:flex;gap:calc(var(--u)*0.06);
-    align-items:stretch;flex:0 0 auto;pointer-events:none;z-index:5}
-  .mv-col{display:flex;flex-direction:column;align-items:center;
-    width:calc(var(--u)*0.42);flex:0 0 auto}
-  .mv-val{font:calc(var(--u)*0.28) ui-monospace,monospace;color:var(--dim);
-    height:calc(var(--u)*0.95);overflow:hidden;text-align:center}
-  .mv-track{flex:1;width:calc(var(--u)*0.28);min-height:calc(var(--u)*2);
-    background:rgba(255,255,255,.08);border-radius:calc(var(--u)*0.1);
-    overflow:hidden;display:flex;align-items:flex-end;margin:calc(var(--u)*0.2) 0}
-  .mv-bar{width:100%;height:0;border-radius:inherit;transition:height .08s linear;
-    background:var(--info)}
-  .mt-k-bar{background:var(--warn)}
-  .mt-m-bar,.mt-s-bar,.mt-i-bar{background:#7bd88f}
-  .mt-tp-bar{background:var(--danger)}
-  .mv-lbl{font:calc(var(--u)*0.32) ui-monospace,monospace;color:var(--faint);
-    padding-top:calc(var(--u)*0.06)}
-  .mt-tp-led{width:calc(var(--u)*0.24);height:calc(var(--u)*0.24);border-radius:50%;
-    background:var(--faint);opacity:.4;flex:0 0 auto;margin-top:calc(var(--u)*0.06)}
-  .mt-tp-led.on{background:var(--danger);opacity:1;
-    box-shadow:0 0 calc(var(--u)*0.4) var(--danger)}
-  /* True-peak tail — горизонтальная линия на мастер-метре */
-  .ch-meter-tp{position:absolute;left:0;right:0;height:2px;background:var(--warn);
-    opacity:.85;pointer-events:none;display:none}
 </style>
 </head>
 <body>
@@ -783,8 +760,6 @@ function applyMeters() {
       if (mm._meter) {
         mm._meter.setTarget(frac.shown);
         mm._meter.peak = Math.max(mm._meter.shown, frac.peak);   // пик из общего балестика
-        if (kind === 'master' && m.truePeakDb != null && m.truePeakDb > -119)
-          mm._meter.setTruePeak(clipToFrac(m.truePeakDb));
       }
     });
 
@@ -792,24 +767,6 @@ function applyMeters() {
     if (led) setClipLed(led, !!m.clip, kind, id, now);
   });
 
-  // Мастер: вертикальные бары TP/K/M/S/I + числа.
-  if (masterColEl && meters.master) {
-    const mm = meters.master;
-    const fracTo = (db, lo, hi) => Math.max(0, Math.min(1, ((db ?? lo) - lo) / (hi - lo)));
-    const set = (valCls, barCls, db, lo, hi) => {
-      const v = masterColEl.querySelector('.' + valCls);
-      if (v) v.textContent = fmtDb(db ?? lo);
-      const b = masterColEl.querySelector('.' + barCls);
-      if (b) b.style.height = (fracTo(db, lo, hi) * 100).toFixed(1) + '%';
-    };
-    set('mt-lufs-m', 'mt-m-bar', mm.lufsM, -40, 0);
-    set('mt-lufs-i', 'mt-i-bar', mm.lufsI, -40, 0);
-    // TP — только число + LED клипа (без столбика: дублировал бы стерео-пик).
-    const tpv = masterColEl.querySelector('.mt-tp');
-    if (tpv) tpv.textContent = fmtDb(mm.truePeakDb ?? -120);
-    const tpled = masterColEl.querySelector('.mt-tp-led');
-    if (tpled) tpled.classList.toggle('on', !!mm.tpClip);
-  }
 
   // Верхние вертикальные метры — все каналы/шины/AUX/FX + мастер.
   updateTopMeters(byZone, now);
@@ -855,7 +812,8 @@ function renderTopMeters() {
 
 const _tmvBall = new Map();   // key -> {shown}
 function updateTopMeters(byZone, now) {
-  const toFrac = db => Math.max(0, Math.min(1, ((db ?? -60) + 60) / 60));
+  // Шкала та же, что у полос: −60…+10 дБ.
+  const toFrac = db => Math.max(0, Math.min(1, ((db ?? -60) + 60) / 70));
   const upd = (key, db) => {
     const fill = _topMetersMeta.get(key);
     if (!fill) return;
@@ -1546,33 +1504,7 @@ function renderMasterRail(mixScreen) {
   masterCol.appendChild(stripHost);
   masterCol.appendChild(sideRail);
 
-  // Мини-бары M/I (LUFS momentary + integrated) рядом с метрами; TP — LED.
-  const rows = [['M', 'mt-lufs-m', 'mt-m-bar'], ['I', 'mt-lufs-i', 'mt-i-bar']];
-  let html = '';
-  for (const [lbl, valCls, barCls] of rows) {
-    html += '<div class="mv-col ' + barCls + '-col">' +
-            '<div class="mv-val ' + valCls + '">−∞</div>' +
-            '<div class="mv-track"><div class="mv-bar ' + barCls + '"></div></div>' +
-            '<div class="mv-lbl">' + lbl + '</div></div>';
-  }
-  const bars = document.createElement('div');
-  bars.className = 'master-bars';
-  bars.innerHTML = html;
-  const stripEl = masterCol.querySelector('[data-zone="master"]');
-  if (stripEl) {
-    stripEl.appendChild(bars);
-    const place = () => {
-      const meters = stripEl.querySelectorAll('.ch-meter');
-      if (!meters.length) return;
-      const sr = stripEl.getBoundingClientRect();
-      const lastR = meters[meters.length - 1].getBoundingClientRect();
-      bars.style.left = (lastR.right - sr.left + 1) + 'px';
-      bars.style.top  = (lastR.top - sr.top) + 'px';
-      bars.style.height = lastR.height + 'px';
-    };
-    requestAnimationFrame(place);
-    window.addEventListener('resize', place);
-  }
+  // Мини-бары M/I/TP убраны: мастер меряется sample-peak + clip.
 }
 
 /* Нижний ряд чипов-имён.

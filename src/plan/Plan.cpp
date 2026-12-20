@@ -156,7 +156,7 @@ int Plan::run(const float* const* in, int numIn,
     master.curPanL = panLT;
     master.curPanR = panRT;
 
-    // Метр мастера: sample-peak + ballistics + true-peak + K-meter.
+    // Метр мастера: sample-peak + ballistics (PPM 20 дБ/с) + клип.
     {
         const int rate = sampleRate > 0 ? sampleRate : 48000;
         const float fall = 20.0f * static_cast<float>(n) / static_cast<float>(rate);
@@ -174,78 +174,6 @@ int Plan::run(const float* const* in, int numIn,
         master.masterPeakDb.store(std::max(master.masterSmoothL, master.masterSmoothR),
                                   std::memory_order_relaxed);
         if (peak > 1.0f) master.masterClip.store(1, std::memory_order_relaxed);
-
-        // True-peak (4× oversampling) — inter-sample clip детектится точнее.
-        const float tpL = truePeakBlock(masterL, n, master.tpStateL);
-        const float tpR = truePeakBlock(masterR, n, master.tpStateR);
-        const float tp = tpL > tpR ? tpL : tpR;
-        const float tpDb = tp > 1e-6f ? 20.0f * std::log10(tp) : -120.0f;
-        master.masterTpSmooth = (tpDb > master.masterTpSmooth) ? tpDb
-                                  : std::max(-120.0f, master.masterTpSmooth - fall);
-        master.masterTruePeakDb.store(master.masterTpSmooth, std::memory_order_relaxed);
-        if (tp > 1.0f) master.masterTpClip.store(1, std::memory_order_relaxed);
-
-        // K-meter (K-20): интегральная мощность с обрезкой тишины (gate -70 dB).
-        {
-            float pow = 0.0f;
-            for (PFrames i = 0; i < n; ++i) {
-                pow += masterL[i] * masterL[i] + masterR[i] * masterR[i];
-            }
-            pow /= (2.0f * static_cast<float>(n));
-            // сглаживание (RMS-окно ~300 мс) и гейт
-            const float a = 1.0f - std::exp(-static_cast<float>(n) / (0.3f * static_cast<float>(rate)));
-            master.kSmoothPow += a * (pow - master.kSmoothPow);
-            float kdb = master.kSmoothPow > 1e-12f ? 10.0f * std::log10(master.kSmoothPow) : -120.0f;
-            if (kdb < -70.0f) kdb = -70.0f;  // gate
-            kdb += 20.0f;  // K-20: +20 дБ headroom
-            master.masterKmeterDb.store(kdb, std::memory_order_relaxed);
-        }
-
-        // LUFS (BS.1770): K-weighting → блоки по 100 мс → momentary/short/integrated.
-        {
-            const int blk = rate / 10;   // 100 мс блок
-            double sq = 0.0;
-            for (PFrames i = 0; i < n; ++i) {
-                const float l = master.lufsK[0].process(masterL[i]);
-                const float r = master.lufsK[1].process(masterR[i]);
-                sq += double(l) * l + double(r) * r;
-            }
-            master.lufsBlkSq += sq;
-            master.lufsBlkCnt += static_cast<int>(n);
-            if (master.lufsBlkCnt >= blk) {
-                // средняя мощность блока по каналам
-                const double pw = master.lufsBlkSq / (double(master.lufsBlkCnt) * 2.0);
-                const float blockLufs = pw > 1e-12 ? -0.691f + 10.0f * std::log10((float)pw) : -200.0f;
-                master.lufsBlkSq = 0.0; master.lufsBlkCnt = 0;
-                // кольцо (для short 30 блоков = 3 с)
-                master.lufsRing[master.lufsRingPos] = (float)pw;
-                master.lufsRingPos = (master.lufsRingPos + 1) % 30;
-                // momentary = последние 4 блока (400 мс)
-                double msum = 0; int mcnt = 0;
-                for (int k = 1; k <= 4; ++k) {
-                    double v = master.lufsRing[(master.lufsRingPos - k + 30) % 30];
-                    if (v > 0) { msum += v; ++mcnt; }
-                }
-                if (mcnt) {
-                    float mdb = (float)(-0.691 + 10.0 * std::log10(msum / mcnt));
-                    master.lufsMomentary.store(mdb, std::memory_order_relaxed);
-                }
-                // short = 30 блоков (3 с)
-                double ssum = 0; int scnt = 0;
-                for (int k = 0; k < 30; ++k) { double v = master.lufsRing[k]; if (v > 0) { ssum += v; ++scnt; } }
-                if (scnt) {
-                    float sdb = (float)(-0.691 + 10.0 * std::log10(ssum / scnt));
-                    master.lufsShort.store(sdb, std::memory_order_relaxed);
-                }
-                // integrated: absolute gate −70 LUFS, накопление
-                if (blockLufs > -70.0f) {
-                    master.lufsIntSum += pw;
-                    master.lufsIntCnt += 1;
-                    float idb = (float)(-0.691 + 10.0 * std::log10(master.lufsIntSum / master.lufsIntCnt));
-                    master.lufsIntegrated.store(idb, std::memory_order_relaxed);
-                }
-            }
-        }
     }
 
     // AUX в «режиме матрицы» (postMaster): питаются посчитанным мастером

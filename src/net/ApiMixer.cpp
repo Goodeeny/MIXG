@@ -1226,12 +1226,6 @@ void registerMixerRoutes(httplib::Server* svr, Session& session) {
             master["dbL"] = p->master.masterPeakL.load(std::memory_order_relaxed);
             master["dbR"] = p->master.masterPeakR.load(std::memory_order_relaxed);
             master["clip"] = p->master.masterClip.load(std::memory_order_relaxed) != 0;
-            master["truePeakDb"] = p->master.masterTruePeakDb.load(std::memory_order_relaxed);
-            master["tpClip"] = p->master.masterTpClip.load(std::memory_order_relaxed) != 0;
-            master["kmeterDb"] = p->master.masterKmeterDb.load(std::memory_order_relaxed);
-            master["lufsM"] = p->master.lufsMomentary.load(std::memory_order_relaxed);
-            master["lufsS"] = p->master.lufsShort.load(std::memory_order_relaxed);
-            master["lufsI"] = p->master.lufsIntegrated.load(std::memory_order_relaxed);
         }
         json j = { { "strips", strips }, { "buses", buses },
                    { "auxes", auxes }, { "fx", fx }, { "master", master } };

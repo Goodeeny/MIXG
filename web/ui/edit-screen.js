@@ -466,7 +466,7 @@ function sidechainPane({ slot, kind, itemId, slotIdx, sources, onSc }) {
 }
 
 /* ---------- CFG: конфигурация канала ---------- */
-function cfgPane(item, kind, { onUpdate, busItems, onDelete, monoMode } = {}) {
+function cfgPane(item, kind, { onUpdate, busItems, outs, onDelete, monoMode } = {}) {
   const wrap = el('div', 'cfg');
 
   // Секция по функциональности: заголовок + свой грид.
@@ -629,6 +629,40 @@ function cfgPane(item, kind, { onUpdate, busItems, onDelete, monoMode } = {}) {
       'Питается сигналом мастера (после его фейдера) — обрабатывается после мастера. ' +
       'В мастер не возвращается (только физ. выход: SETTINGS → ROUTING → OUT).'));
     grid.appendChild(hint);
+
+    // Задержка выхода AUX: у физических выходов, куда идёт этот AUX
+    // (enabled[outSrcAux(id)]), поле delayMs. outSrcAux = 2 + kMaxBuses + a.
+    const OUT_AUX_BASE = 2 + 16;   // kMaxBuses = 16
+    const auxId = item.id ?? 0;
+    const myOuts = (outs || []).filter(o => (o.enabled || [])[OUT_AUX_BASE + auxId]);
+    if (myOuts.length) {
+      const dMs = myOuts[0].delayMs ?? 0;
+      const outVal = el('div', 'cfg-delay-val');
+      const setOutInfo = (ms) => {
+        outVal.textContent = `${ms.toFixed(1)} мс` +
+          (myOuts.length > 1 ? ` · выходов: ${myOuts.map(o => (o.phys ?? o.id) + 1).join(', ')}` : '');
+      };
+      setOutInfo(dMs);
+      let oSendTimer = 0, oLastSent = dMs;
+      const sendOutDelay = (ms) => {
+        clearTimeout(oSendTimer);
+        oSendTimer = setTimeout(() => {
+          if (Math.abs(ms - oLastSent) < 0.001) return;
+          oLastSent = ms;
+          for (const o of myOuts) onUpdate?.({ output_delay_ms: Math.round(ms * 10) / 10, output_id: o.id });
+        }, 60);
+      };
+      const outKnob = makeKnob({
+        min: 0, max: 500, value: dMs, size: KNOB_SIZE, label: 'Out Delay',
+        step: 0.1, pixelsForFull: 1400, curve: 2.2,
+        format: (x) => `${x.toFixed(1)} мс`,
+        hint: 'Задержка выхода AUX (шаг 0.1 мс)',
+        onChange: (v) => { setOutInfo(v); sendOutDelay(v); },
+      });
+      const outWrap = el('div', 'cfg-delay');
+      outWrap.append(outKnob, outVal);
+      field('Задержка выхода', outWrap);
+    }
   }
 
   // Моно-мастер (Main M/C, как в X32): режим суммы L/R.
@@ -794,7 +828,7 @@ export function buildEditTabs(screen, {
 export function renderEditScreen({
   screen, session, activeIndex, onSelectIndex, onSlotPick, onSlotSkip, onTabChange,
   onSlotReplace, onSlotClear, onSlotToggleBypass, onSlotParam, onCfgChange,
-  cfgKindOf, cfgBusItems, clapParamLoader, onEntityDelete,
+  cfgKindOf, cfgBusItems, cfgOuts, clapParamLoader, onEntityDelete,
   onSlotMoveLeft, onSlotMoveRight, meterOf, onEditParam,
   templateScreen, onAddChannel, slotsEnabled = true,
   scSources, onSidechain, showTabsInline = true, onPresetLoaded, toast,
@@ -856,6 +890,7 @@ export function renderEditScreen({
   if (activeTab === 0) {
     pane.appendChild(cfgPane(item, itemKind, {
       busItems: cfgBusItems,
+      outs: cfgOuts,
       monoMode: session.monoMaster ? session.monoMaster.mode : 0,
       onUpdate: patch => onCfgChange?.(item, patch),
       onDelete: onEntityDelete

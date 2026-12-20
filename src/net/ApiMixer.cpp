@@ -213,6 +213,20 @@ void registerMixerRoutes(httplib::Server* svr, Session& session) {
             }
             j["mute_groups"] = groups;
         }
+        // Выходы (для CFG AUX: задержка выхода) — id/phys/enabled/delay_ms.
+        {
+            json outs = json::array();
+            for (int o = 0; o < m.outCount.load(); ++o) {
+                const auto& out = m.outs[static_cast<size_t>(o)];
+                json en = json::array();
+                for (int s = 0; s < kMaxOutSrc; ++s)
+                    en.push_back(out.enabled[s].load(std::memory_order_relaxed) ? 1 : 0);
+                outs.push_back({ { "id", o }, { "phys", out.physOutput.load(std::memory_order_relaxed) },
+                                 { "enabled", en },
+                                 { "delay_ms", out.delayMs.value.load(std::memory_order_relaxed) } });
+            }
+            j["outs"] = outs;
+        }
         res.set_content(j.dump(), "application/json");
     });
 
@@ -1132,6 +1146,24 @@ void registerMixerRoutes(httplib::Server* svr, Session& session) {
         } catch (const std::exception&) { res.status = 400; }
     });
 
+    // POST /api/output/delay {"out":N,"delay_ms":X} — фиксированная задержка
+    // выхода (0..kMaxOutputDelayMs). Structural: меняет delaySamples/PDC —
+    // plan recompile.
+    svr->Post("/api/output/delay", [&session](const httplib::Request& req, httplib::Response& res) {
+        try {
+            auto j = json::parse(req.body);
+            EngineModel& m = session.model();
+            const int o = j.value("out", -1);
+            if (o < 0 || o >= m.outCount.load()) { res.status = 400; return; }
+            float ms = j.value("delay_ms", 0.0f);
+            if (ms < 0.f) ms = 0.f;
+            if (ms > kMaxOutputDelayMs) ms = kMaxOutputDelayMs;
+            m.outs[static_cast<size_t>(o)].delayMs.value.store(ms, std::memory_order_relaxed);
+            session.requestRecompile();
+            res.set_content(json{ {"ok", true}, {"delay_ms", ms} }.dump(), "application/json");
+        } catch (const std::exception&) { res.status = 400; }
+    });
+
     // GET /api/routing — снимок для вкладки ROUTING: входы/выходы, каналы
     // (вход+группа), шины, AUX/FX, кросс-поинты выходов.
     svr->Get("/api/routing", [&session](const httplib::Request& req, httplib::Response& res) {
@@ -1168,7 +1200,8 @@ void registerMixerRoutes(httplib::Server* svr, Session& session) {
             for (int s = 0; s < kMaxOutSrc; ++s)
                 en.push_back(out.enabled[s].load(std::memory_order_relaxed) ? 1 : 0);
             outs.push_back({ { "id", o }, { "phys", out.physOutput.load(std::memory_order_relaxed) },
-                             { "enabled", en } });
+                             { "enabled", en },
+                             { "delay_ms", out.delayMs.value.load(std::memory_order_relaxed) } });
         }
         const int plCh = session.player().channels();
         const int plRate = session.player().rate();

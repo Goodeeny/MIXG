@@ -661,7 +661,8 @@ async function refreshState(renderAfter = true) {
       session.muteGroups[g.id] = !!g.toggle;
       session.muteGroupMembers[g.id] = g.members || [];
     }
-    session.outs = (st.outs || []).map((o, i) => ({ id: o.id ?? i, phys: o.phys ?? i }));
+    session.outs = (st.outs || []).map((o, i) => ({ id: o.id ?? i, phys: o.phys ?? i,
+      enabled: o.enabled || [], delayMs: o.delay_ms ?? 0 }));
     session.ready = true;
     // Перепривязать кэш ctx (liveCtx) к новым объектам session.*:
     // refreshState(false) (напр., после клика MUTEGROUP) заменяет массивы
@@ -2510,6 +2511,15 @@ function renderEdit(screen) {
         if (session.monoMaster) session.monoMaster.mode = patch.mono_mode;
         return;
       }
+      // Задержка выхода (CFG AUX): у выхода, куда идёт AUX, — structural.
+      if (patch.output_delay_ms !== undefined && patch.output_id !== undefined) {
+        try {
+          const o = session.outs.find(x => x.id === patch.output_id);
+          if (o) o.delayMs = patch.output_delay_ms;
+          await api.outputDelay(patch.output_id, patch.output_delay_ms);
+        } catch (e) { toast(e.message, true); }
+        return;
+      }
       // Trim и задержка входа — через entity/update (движок: trimDb fast, inputDelay structural).
       if (patch.trim !== undefined || patch.input_delay_ms !== undefined) {
         const body = { kind, ch: item.id };
@@ -2526,6 +2536,7 @@ function renderEdit(screen) {
     },
     cfgKindOf: kindOf,
     cfgBusItems: session.buses,
+    cfgOuts: session.outs,
 
     // Сайдчейн: источники — в том же домене (каналы для strip, шины для bus).
     scSources: (() => {

@@ -100,6 +100,7 @@ export const api = {
   outputPatch: (body) => post('/api/output/patch', body),
   /** Бинарный кросс-поинт матрицы: {out, source, enabled} */
   outputSet: (out, source, enabled) => post('/api/output/set', { out, source, enabled }),
+  outputDelay: (out, delayMs) => post('/api/output/delay', { out, delay_ms: delayMs }),
   /** Снимок для вкладки ROUTING */
   routing: () => j('/api/routing'),
 

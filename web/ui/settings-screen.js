@@ -57,7 +57,9 @@ function renderCfg(ctx) {
       row.addEventListener('click', () => ctx.onOpen(c.kind, it.id));
       const del = el('button', 'set-cfg-del', '×');
       del.title = 'Удалить (последний)';
-      del.addEventListener('click', (e) => { e.stopPropagation(); ctx.onRemove(c.kind); });
+      // id передаём: канал удаляется КОНКРЕТНЫЙ (strip/remove ch=id);
+      // шины/AUX/FX — только последние (их индексы связаны, движок проверит).
+      del.addEventListener('click', (e) => { e.stopPropagation(); ctx.onRemove(c.kind, it.id); });
       row.append(del);
       list.appendChild(row);
     }

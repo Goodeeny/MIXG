@@ -1225,8 +1225,21 @@ async function renderSettingsScreen() {
       closeSettingsModal();
       currentMode = 'edit'; editor.screen = editorScreenFor('edit'); render();
     }),
-    onRemove: guard(async (kind) => {
-      const k = kind === 'channels' ? 'strip' : kind === 'subgroup' ? 'bus' : kind;
+    onRemove: guard(async (kind, id) => {
+      if (kind === 'channels') {
+        // Конкретный канал (id = индекс модели), а не «последний активный».
+        const ch = (id ?? session.strips[session.strips.length - 1]?.id);
+        if (ch == null) return;
+        try { await api.stripRemove(ch); } catch (e) { toast(e.message, true); return; }
+        await refreshState(); refreshAll();
+        return;
+      }
+      const k = kind === 'subgroup' ? 'bus' : kind;
+      const list = kind === 'subgroup' ? session.buses : kind === 'fx' ? session.fx : session.auxes;
+      if (id != null && list.length && list[list.length - 1]?.id !== id) {
+        toast('Сабгруппы/AUX/FX удаляются только последними', true);
+        return;
+      }
       await api.entityRemove(k); await refreshState(); refreshAll();
     }),
     onPatchInput: guard(async (ch, input) => {

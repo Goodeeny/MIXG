@@ -53,7 +53,7 @@
 - **Пресеты плагинов** — панель над слотом в EDIT (сохранить/загрузить/удалить; файлы `~/.config/mixg/presets/<тип>/`).
 - **Шоу и сцены** (SETTINGS → SCENE): шоу = набор сцен, сцена = снимок микса (звук + раскладка UI); создание/выбор шоу, сохранить/восстановить/переименовать/удалить сцену (`~/.config/mixg/shows/<шоу>/`).
 - **PLAYER** — экран плеера: транспорт, каналы с формой волны и прогрессом, список треков плейлиста (плейлисты в `~/.config/mixg/playlists/`).
-- **Темы**: `ref`, `aurora`, `default`, `live`, `lmx`, `zed` — View-слой отделён от логики (контракт: скелет элемента + визуал темы); каталоги `ui-theme-*.html`, макеты `mix-static*.html`.
+- **Темы**: `ref`, `aurora`, `default`, `live`, `lmx`, `zed` — View-слой отделён от логики (контракт: скелет элемента + визуал темы).
 - Отключено контекстное меню (правый клик / долгий тап); управление мышью и пальцем; элементы умещаются в окне (без лишних скроллов).
 
 ## Сборка
@@ -203,7 +203,7 @@ src/net       HTTP/JSON API (Api*, ApiMixer, ApiEngine, ApiPlugins, ApiFrames, A
 src/clap      CLAP-хост: Scanner, PluginBridge, ClapKernel
 plugins/      внешние модули ABI (lsp, calf, dragonfly) → build/plugins/*.so
 include/      mixg_plugin.h — C ABI внешних DSP-модулей
-web/ui        веб-интерфейс (ES-модули + CSS тем), каталоги и макеты
+web/ui        веб-интерфейс (ES-модули + CSS тем)
 tests         C++ поведенческие тесты, бенчмарки, API smoke, loadtest-скрипты
 tools         нагрузочные тесты, виртуальное устройство, lsp/fetch, bench LSP
 docs          архитектурные заметки (sidechain, mono-stereo, lsp_catalog, dsp_lsp_port, …)

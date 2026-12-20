@@ -841,11 +841,27 @@ export function renderStrip(screen, template, ctx, opts = {}) {
   }
   const resolved = resolveStrip(tpl, H);
 
+  // Стерео-метры канала: R-метр (props.stereoOnly) рисуется только
+  // у стерео-канала. У моно-канала один метр, растянутый на место
+  // обоих (иначе между шкалой и краем остаётся дырка).
+  const isStereoChan = !!(ctx.item && ctx.item.stereo);
+  let resolvedEff = resolved;
+  if (!isStereoChan) {
+    const lEntry = resolved.find(({ b }) => b.props && b.props.stereoPair);
+    const rEntry = resolved.find(({ b }) => b.props && b.props.stereoOnly);
+    if (lEntry && rEntry) {
+      const span = (rEntry.b.x + rEntry.b.w) - lEntry.b.x;      // ширина двух метров
+      resolvedEff = resolved
+        .filter(e => e !== rEntry)
+        .map(e => e === lEntry ? { b: { ...lEntry.b, w: span }, y: e.y, h: e.h } : e);
+    }
+  }
+
   // Блоки с props.body (метр/шкала/фейдер) оборачиваем в ОДИН контейнер
   // с отступом (margin) от краёв — они визуально одна группа.
   const MARGIN = 0.18;  // в единицах u
-  const bodyItems = resolved.filter(({ b }) => b.props && b.props.body);
-  const rest      = resolved.filter(({ b }) => !(b.props && b.props.body));
+  const bodyItems = resolvedEff.filter(({ b }) => b.props && b.props.body);
+  const rest      = resolvedEff.filter(({ b }) => !(b.props && b.props.body));
 
   if (bodyItems.length) {
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;

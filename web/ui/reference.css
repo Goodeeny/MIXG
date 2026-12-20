@@ -713,6 +713,13 @@ body.gesturing .props-panel{pointer-events:none;opacity:.85}
 .gate-cv{width:100%;height:100%;display:block}
 .gate-knobs{display:grid;grid-template-columns:repeat(2,auto);gap:10px 14px;align-content:start}
 .gate-ro{font:600 11px ui-monospace,monospace;color:#ffb0b0;margin-left:10px}
+/* Cabinet IR */
+.cabir-selrow{display:flex;align-items:center;gap:8px;margin:6px 0}
+.cabir-label{font:600 11px 'Segoe UI';color:var(--dim);letter-spacing:.04em}
+.cabir-select{flex:1;min-width:160px}
+.cabir-graph{height:150px;background:#0a0a0f;border:1px solid var(--edge);border-radius:8px;overflow:hidden}
+.cabir-cv{width:100%;height:100%;display:block}
+.cabir-knobs{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-top:8px}
 .native-wrap{display:flex;flex-direction:column;gap:8px}
 
 /* ==========================================================================
@@ -902,24 +909,26 @@ body.gesturing .props-panel{pointer-events:none;opacity:.85}
    -------------------------------------------------------------------------- */
 .lsp-card .lsp-brand{font:800 12px 'Segoe UI';letter-spacing:.04em;color:var(--a2);
   padding:2px 8px;border:1px solid var(--edge);border-radius:6px;background:var(--panel2)}
-.lsp-main{display:grid;grid-template-columns:1fr 44px;gap:10px;align-items:stretch;
-  height:clamp(150px,30vh,240px);overflow:hidden;width:100%;max-width:560px}
+.lsp-main{display:grid;grid-template-columns:1.2fr 1fr 64px;gap:10px;align-items:stretch;
+  height:clamp(180px,32vh,280px);overflow:hidden;width:100%}
 .lsp-main > *{min-height:0;min-width:0}
 .lsp-leftcol{display:flex;flex-direction:column;gap:6px;min-width:0;min-height:0;height:100%;overflow:hidden}
-.lsp-plot{position:relative;flex:1 1 auto;min-height:0;background:#0b0d12;border:1px solid var(--edge);
+.lsp-plot,.lsp-env{position:relative;height:100%;background:#0b0d12;border:1px solid var(--edge);
   border-radius:8px;overflow:hidden}
-.lsp-plot-cv{display:block;width:100%;height:100%}
-.lsp-env{position:relative;flex:0 0 34%;min-height:0;max-height:120px;background:#0b0d12;border:1px solid var(--edge);
-  border-radius:8px;overflow:hidden;padding:0}
-.lsp-env-cv{display:block;width:100%;height:100%}
-.lsp-env-cap{position:absolute;top:2px;left:5px;z-index:1;font:700 9px 'Segoe UI';
+.lsp-plot-cv,.lsp-env-cv{display:block;width:100%;height:100%}
+.lsp-env-cap,.lsp-plot-cap{position:absolute;top:3px;left:6px;z-index:1;font:700 9px 'Segoe UI';
   letter-spacing:.08em;color:var(--faint);pointer-events:none}
-.lsp-meter{display:flex;flex-direction:column;align-items:center;gap:4px}
+.lsp-meter{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:56px}
 .lsp-meter-cap{font:700 9px 'Segoe UI';letter-spacing:.08em;color:var(--faint)}
 .lsp-meter-cv{width:100%;flex:1 1 auto;min-height:0;border-radius:4px}
 .lsp-meter-val{font:600 10px ui-monospace,monospace;color:var(--dim)}
-.lsp-knobs{display:grid;grid-template-columns:repeat(auto-fill,minmax(72px,1fr));
-  gap:12px 8px;margin-top:4px;max-height:300px;overflow-y:auto;
+/* Секции ручек (как в LSP: Sidechain · Main · Filters · Mix) */
+.lsp-sect{margin-top:8px;border:1px solid var(--edge);border-radius:8px;padding:6px 8px 10px;
+  background:rgba(255,255,255,.015)}
+.lsp-sect-cap{font:700 10px 'Segoe UI';letter-spacing:.08em;text-transform:uppercase;
+  color:var(--dim);margin-bottom:4px}
+.lsp-knobs{display:grid;grid-template-columns:repeat(auto-fill,minmax(74px,1fr));
+  gap:12px 8px;max-height:300px;overflow-y:auto;
   scrollbar-width:none;-ms-overflow-style:none}
 .lsp-knobs::-webkit-scrollbar{display:none}
 

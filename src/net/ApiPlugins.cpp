@@ -5,11 +5,13 @@
 #include "clap/PluginBridge.h"
 #include "clap/Scanner.h"
 #include "plan/KernelRegistry.h"
+#include "dsp/CabIr.h"
 
 #include <httplib.h>
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <fstream>
 #include <string>
 #include <vector>
 #include <atomic>
@@ -60,6 +62,55 @@ const ChainNode* slotNode(Session& session, const std::string& kind, int ch, int
 } // namespace
 
 void registerPluginRoutes(httplib::Server* svr, Session& session) {
+    // GET /api/ir/list — список импульсов кабинетов (~/.config/mixg/ir) для
+    // слота ircab. Файлы — имена внутри каталога; индекс = порядок в списке.
+    svr->Get("/api/ir/list", [](const httplib::Request&, httplib::Response& res) {
+        json items = json::array();
+        for (const auto& f : dsp::cabIrList()) items.push_back(f);
+        json r = { { "ok", true }, { "dir", dsp::cabIrDir() }, { "items", items } };
+        res.set_content(r.dump(), "application/json");
+    });
+
+    // GET /api/ir/wave?idx=N&bins=128 — пики импульса для отрисовки формы волны.
+    svr->Get("/api/ir/wave", [](const httplib::Request& req, httplib::Response& res) {
+        const int idx  = req.has_param("idx") ? std::stoi(req.get_param_value("idx")) : 0;
+        const int bins = req.has_param("bins") ? std::stoi(req.get_param_value("bins")) : 128;
+        std::vector<float> pk(static_cast<size_t>(bins), 0.f);
+        const int n = dsp::cabIrWave(idx, pk.data(), bins);
+        json arr = json::array();
+        for (int i = 0; i < n; ++i) arr.push_back(json(std::round(pk[static_cast<size_t>(i)] * 1000.0f) / 1000.0f));
+        json r = { { "ok", true }, { "idx", idx }, { "bins", bins }, { "peaks", arr } };
+        res.set_content(r.dump(), "application/json");
+    });
+
+    // POST /api/ir/upload — multipart (file) или JSON {"path": ...}: положить
+    // импульс в каталог ~/.config/mixg/ir. Имя файла — из field.
+    svr->Post("/api/ir/upload", [](const httplib::Request& req, httplib::Response& res) {
+        std::string name, content;
+        if (req.is_multipart_form_data()) {
+            if (!req.form.has_file("file")) { res.status = 400; res.set_content(R"({"error":"no file field"})", "application/json"); return; }
+            const auto fd = req.form.get_file("file");
+            name = fd.filename.empty() ? "ir.wav" : fd.filename;
+            content.assign(fd.content.begin(), fd.content.end());
+        } else {
+            res.status = 400; res.set_content(R"({"error":"multipart file required"})", "application/json"); return;
+        }
+        std::error_code ec;
+        fs::create_directories(dsp::cabIrDir(), ec);
+        std::string safe;
+        for (char c : name) {
+            if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
+                c == '_' || c == '-' || c == '.' || c == ' ') safe.push_back(c);
+        }
+        if (safe.empty()) safe = "ir.wav";
+        const std::string path = std::string(dsp::cabIrDir()) + "/" + safe;
+        std::ofstream out(path, std::ios::binary | std::ios::trunc);
+        out.write(content.data(), static_cast<std::streamsize>(content.size()));
+        if (!out) { res.status = 500; res.set_content(R"({"error":"save failed"})", "application/json"); return; }
+        json r = { { "ok", true }, { "name", safe }, { "items", dsp::cabIrList() } };
+        res.set_content(r.dump(), "application/json");
+    });
+
     // GET /api/plugins — список CLAP-плагинов + нативные ядра (диалог выбора).
     svr->Get("/api/plugins", [](const httplib::Request&, httplib::Response& res) {
         json list = json::array();

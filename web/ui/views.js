@@ -48,25 +48,6 @@ function drawKnob(g, st) {
   const arc = st.fromCenter === true ? (a0 + a1) / 2 : a0;
   const t = st.tokens;
   const accent = col(t, st.accent, t.a2);
-  const panel2 = getComputedStyle(document.documentElement).getPropertyValue('--panel2').trim() || t.panel2;
-  const edge   = getComputedStyle(document.documentElement).getPropertyValue('--edge').trim()   || t.edge;
-  const edgeHi = getComputedStyle(document.documentElement).getPropertyValue('--edgeHi').trim() || t.edgeHi;
-
-  // Плоский вид: сплошные цвета, без градиентов и свечения.
-  if (t.knobStyle === 'flat') {
-    g.beginPath(); g.arc(cx, cy, R, 0, 7); g.fillStyle = panel2; g.fill();
-    g.lineWidth = 1; g.strokeStyle = edge; g.stroke();
-    g.beginPath(); g.arc(cx, cy, R - 2, a0, a1);
-    g.strokeStyle = edge; g.lineWidth = 4; g.lineCap = 'round'; g.stroke();
-    g.beginPath(); g.arc(cx, cy, R - 2, Math.min(arc, ang), Math.max(arc, ang));
-    g.strokeStyle = accent; g.lineWidth = 4; g.stroke();
-    g.beginPath(); g.arc(cx, cy, R * .8, 0, 7); g.fillStyle = panel2; g.fill();
-    g.strokeStyle = edgeHi; g.lineWidth = 1; g.stroke();
-    g.beginPath(); g.moveTo(cx, cy);
-    g.lineTo(cx + Math.cos(ang) * (R * .74), cy + Math.sin(ang) * (R * .74));
-    g.strokeStyle = accent; g.lineWidth = 3; g.lineCap = 'round'; g.stroke();
-    return;
-  }
 
   // Объёмный вид (solid): градиентный диск + свечение дуги/указателя.
   const kb = t.knobBody || ['#3c4250', '#242731', '#13151a'];
@@ -127,22 +108,6 @@ function drawPanner(g, st) {
   const ang = a0 + (a1 - a0) * ((pan + 1) / 2), mid = (a0 + a1) / 2;
   const t = tokens;
   const accent = col(t, st.accent, t.a2);
-  const flat = t.knobStyle === 'flat';
-
-  if (flat) {
-    const discCol = t.faint || '#5b606a', ringCol = t.dim || '#8b909a';
-    g.beginPath(); g.arc(cx, cy, R, 0, 7); g.fillStyle = discCol; g.fill();
-    g.strokeStyle = ringCol; g.lineWidth = Math.max(2, R * 0.11); g.stroke();
-    g.beginPath(); g.arc(cx, cy, R - 2, a0, a1);
-    g.strokeStyle = ringCol; g.lineWidth = 3; g.lineCap = 'round'; g.stroke();
-    g.beginPath(); g.arc(cx, cy, R - 2, Math.min(mid, ang), Math.max(mid, ang));
-    g.strokeStyle = accent; g.lineWidth = 3; g.stroke();
-    g.beginPath();
-    g.moveTo(cx + Math.cos(ang) * (R * .28), cy + Math.sin(ang) * (R * .28));
-    g.lineTo(cx + Math.cos(ang) * (R * .82), cy + Math.sin(ang) * (R * .82));
-    g.strokeStyle = ringCol; g.lineWidth = Math.max(2, R * 0.11); g.lineCap = 'round'; g.stroke();
-    return;
-  }
 
   // Объёмный диск (эталон): внешнее кольцо-градиент, тёмная дорожка дуги,
   // active-дуга со свечением, тело диска, указатель.
@@ -282,35 +247,17 @@ function svgEl(name, attrs) {
 }
 
 /* Круглый cap фейдера: градиентный корпус + цветная линза-шар. 1:1 эталон.
-   flat-тема (knobStyle:flat) — плоский корпус (панель + тонкая обводка)
-   и плоская цветная метка-индикатор, без бликов и глянца. */
+   Единый вид во всех темах (knobStyle больше не влияет). */
 export function faderCapSvg({ size = 40, color = null, neutral = false, tokens } = {}) {
   const t = tokens || {};
   const s = Math.max(8, size);
   const r = s / 2;
-  const flat = t.knobStyle === 'flat';
   const svg = svgEl('svg', {
     viewBox: `0 0 ${s} ${s}`,
     class: 'fader-cap-svg__inner', 'aria-hidden': 'true',
     preserveAspectRatio: 'xMidYMid meet',
   });
   const uid = 'cap' + Math.random().toString(36).slice(2, 8);
-  if (flat) {
-    // Плоский корпус: светлее панели, тонкая обводка; внутри — плоская
-    // метка цвета полосы (как ручка в плоских темах).
-    const fill = neutral ? 'var(--panel2)' : 'var(--raised)';
-    svg.append(svgEl('circle', {
-      cx: r, cy: r, r: r - 1, fill,
-      stroke: 'var(--edgeHi)', 'stroke-width': 1.5,
-    }));
-    const lr = r * 0.40;
-    svg.append(svgEl('circle', {
-      cx: r, cy: r, r: lr,
-      fill: color || 'var(--fc)',
-      stroke: 'var(--edge)', 'stroke-width': 1,
-    }));
-    return svg;
-  }
   const defs = svgEl('defs');
   // Корпус: объемный радиальный градиент.
   const body = svgEl('radialGradient', { id: uid + 'b', cx: '34%', cy: '28%', r: '75%' });
@@ -366,7 +313,6 @@ export function knobBodySvg({ size = 40, tokens } = {}) {
   const t = tokens || {};
   const s = Math.max(8, size);
   const r = s / 2;
-  const flat = t.knobStyle === 'flat';
   const svg = svgEl('svg', {
     viewBox: `0 0 ${s} ${s}`, class: 'knob-svg__inner',
     'aria-hidden': 'true', preserveAspectRatio: 'xMidYMid meet',
@@ -385,13 +331,6 @@ export function knobBodySvg({ size = 40, tokens } = {}) {
   defs.append(bg, body);
   svg.append(defs);
   const R = r - 1;
-  if (flat) {
-    svg.append(svgEl('circle', { cx: r, cy: r, r: R, fill: 'var(--panel2)',
-      stroke: 'var(--edge)', 'stroke-width': 1 }));
-    svg.append(svgEl('circle', { cx: r, cy: r, r: R * 0.8, fill: 'var(--panel2)',
-      stroke: 'var(--edgeHi)', 'stroke-width': 1 }));
-    return svg;
-  }
   // объёмный: внешний диск с градиентом и бликом сверху.
   svg.append(svgEl('circle', { cx: r, cy: r, r: R, fill: `url(#${uid}g)` }));
   svg.append(svgEl('path', {

@@ -32,6 +32,7 @@ add_library(mixg_rt STATIC
     src/alsa/AlsaEngine.cpp
     src/dsp/EQ8.cpp
     src/dsp/LspDsp.cpp
+    src/dsp/CabIr.cpp
     src/dsp/Gate.cpp
     src/dsp/Compressor.cpp
     src/dsp/Delay.cpp
@@ -78,7 +79,11 @@ endif()
 # ---------- Опционально: LSP DSP (ускорение EQ8) ----------
 if(MIXG_LSP_DSP)
     set(_lspu "${MIXG_LSP_DSP_ROOT}")
-    set(_lspu_lib "${_lspu}/.build/target/lsp-dsp-units/liblsp-dsp-units-1.0.39.a")
+    # Версия lsp-dsp-units: ищем последнюю собранную (1.0.40+, иначе 1.0.39).
+    file(GLOB _lspu_libs "${_lspu}/.build/target/lsp-dsp-units/liblsp-dsp-units-*.a")
+    list(SORT _lspu_libs)
+    list(REVERSE _lspu_libs)
+    list(GET _lspu_libs 0 _lspu_lib)
     if(NOT EXISTS "${_lspu_lib}")
         message(FATAL_ERROR
             "MIXG_LSP_DSP=ON, но нет ${_lspu_lib}.\n"
@@ -128,6 +133,28 @@ if(MIXG_LSP_DSP)
         COMMAND ${CMAKE_COMMAND} -E make_directory "${_plugin_out}"
         COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:mixg-lsp> "${_plugin_out}/"
         COMMENT "Копирую mixg-lsp.so в ${_plugin_out}")
+
+    # ---------- Внешний модуль IR-конвольвера кабинетов (mixg-cab.so) ----------
+    add_library(mixg-cab MODULE
+        plugins/cab/CabModule.cpp
+        src/dsp/CabIr.cpp
+    )
+    # (CabIr.cpp в mixg_rt — API перечисляет каталог импульсов; в модуле —
+    # дескриптор ядра для движка через ABI.)
+    target_include_directories(mixg-cab PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
+        "${_lspu}/modules/lsp-common-lib/include"
+        "${_lspu}/modules/lsp-dsp-lib/include"
+        "${_lspu}/include")
+    target_compile_definitions(mixg-cab PRIVATE MIXG_HAVE_LSP_DSP=1)
+    target_compile_options(mixg-cab PRIVATE -O3 -Wall -Wno-unused-parameter)
+    set_target_properties(mixg-cab PROPERTIES PREFIX "" OUTPUT_NAME "mixg-cab")
+    target_link_libraries(mixg-cab PRIVATE "${_lspu_lib}" sndfile expat)
+    add_custom_command(TARGET mixg-cab POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${_plugin_out}"
+        COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:mixg-cab> "${_plugin_out}/"
+        COMMENT "Копирую mixg-cab.so в ${_plugin_out}")
 endif()
 
 # ---------- Внешний модуль Dragonfly Reverb (mixg-dragonfly.so) ----------

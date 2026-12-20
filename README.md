@@ -34,11 +34,12 @@
 | `delay`, `delayfx` | задержка с sync/divider от глобального BPM/TAP |
 | `reverb` | алгоритмический реверб |
 | `gen` | генератор сигнала (синус/шум — для тестов) |
-| LSP-ядра: `lspgate`, `lspcomp`, `lsplimiter`, `lspeq16`, `lspgeq32`, `lspmbcomp`, `lspdeesser` | порты алгоритмов LSP в нашем `KernelDesc` |
+| LSP-ядра: `lspgate`, `lspcomp`, `lsplimiter`, `lspeq16`, `lspgeq32`, `lspmbcomp`, `lspdeesser` | порты алгоритмов LSP в нашем `KernelDesc` (на `lsp-dsp-units` 1.0.40) |
 | Calf-ядра: `calfchorus`, `calfphaser` | хорус / фейзер |
 | Dragonfly-ядра: `dfhall`, `dfroom`, `dfearly`, `dfplate` | ревербы Dragonfly |
+| `ircab` | IR-конвольвер кабинетов (гитара/бас) на `lsp-dsp-units::Convolver`; импульсы — `~/.config/mixg/ir/*.wav` (11 популярных кабинетов в комплекте; свои — загрузкой в слоте) |
 
-**Внешние модули** (`plugins/*.so`, ABI `include/mixg_plugin.h`, версия 3): `mixg-lsp.so`, `mixg-calf.so`, `mixg-dragonfly.so` — собираются вместе с проектом (при наличии `extern/*`) в `build/plugins/` и загружаются движком при старте; регистрируются наравне со встроенными ядрами (параметры, метры, графики/PLOT для UI).
+**Внешние модули** (`plugins/*.so`, ABI `include/mixg_plugin.h`, версия 3): `mixg-lsp.so`, `mixg-calf.so`, `mixg-dragonfly.so`, `mixg-cab.so` — собираются вместе с проектом (при наличии `extern/*`) в `build/plugins/` и загружаются движком при старте; регистрируются наравне со встроенными ядрами (параметры, метры, графики/PLOT для UI).
 
 **CLAP-хост** (`src/clap`): сканирование, загрузка, state/params, метры и графики от CLAP-плагинов (например AmpForge/Bass.G), динамические графики для UI.
 

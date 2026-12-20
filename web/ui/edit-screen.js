@@ -17,6 +17,7 @@ import { renderStrip } from './renderer.js';
 import { templateFor } from './layout-model.js';
 import { renderEq8 } from './native-eq8.js';
 import { renderGate } from './native-gate.js';
+import { renderCabIr } from './native-cab.js';
 import { renderAmpForge } from './native-ampforge.js';
 import { renderLsp } from './native-lsp.js';
 import { renderLspEq } from './native-lspeq.js';
@@ -965,7 +966,7 @@ export function renderEditScreen({
             holder.appendChild(slot.type === 'dfhall' ? renderDragonfly(common) : renderDragonflyGeneric(common));
           })
           .catch(() => { holder.innerHTML = ''; holder.appendChild(simpleNative()); });
-      } else if (slot.type === 'eq8' || slot.type === 'gate' || slot.type === 'ampforge') {
+      } else if (slot.type === 'eq8' || slot.type === 'gate' || slot.type === 'ampforge' || slot.type === 'ircab') {
         const holder = el('div', 'native-wrap');
         holder.appendChild(el('div', 'clap-loading', 'Загрузка параметров…'));
         pane.appendChild(holder);
@@ -984,6 +985,9 @@ export function renderEditScreen({
                   sc: slot.sc, scSources, onSidechain });
             } else if (slot.type === 'ampforge') {
               card = renderAmpForge({ params, setParam, onBypass: bypassArg,
+                  bypass: !!slot.bypass, kind: kindCode, ch: chId, slotIdx, host: holder });
+            } else if (slot.type === 'ircab') {
+              card = renderCabIr({ params, setParam, onBypass: bypassArg,
                   bypass: !!slot.bypass, kind: kindCode, ch: chId, slotIdx, host: holder });
             } else {
               card = renderGate({ params, setParam, onBypass: bypassArg,

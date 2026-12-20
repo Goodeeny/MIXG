@@ -53,7 +53,9 @@ const LIVE_TOKENS = {
   ok:'#05ee00', warn:'#ab9c37', danger:'#e40000', info:'#2d7f83',
   a1:'#ab9c37', a2:'#ab9c37', a3:'#ab9c37', a4:'#ab9c37',
   a5:'#ab9c37', a6:'#ab9c37', a7:'#ab9c37', a8:'#ab9c37',
-  knobStyle:'flat',
+  knobStyle:'solid',
+  knobBody:['#9a9fa6','#6f757d','#4a4f56'],
+  knobIndicator:'#afafaf',
   meterGrad:['#05ee00','#05ee00','#05ee00','#05ee00'],
   bodyBg:'#14161a',
 };
@@ -67,7 +69,9 @@ const LMX_TOKENS = {
   ok:'#3ddc84', warn:'#ffd23f', danger:'#ff5252', info:'#4ea3ff',
   a1:'#4ea3ff', a2:'#3ddc84', a3:'#b07cf0', a4:'#ffb74d',
   a5:'#f06292', a6:'#4db6ac', a7:'#ffd23f', a8:'#90a4ae',
-  knobStyle:'flat',
+  knobStyle:'solid',
+  knobBody:['#9a9fa6','#6f757d','#4a4f56'],
+  knobIndicator:'#afafaf',
   bodyBg:'#14171b',
 };
 
@@ -83,7 +87,7 @@ const ZED_TOKENS = {
   ok:'#7fd88f', warn:'#bfa079', danger:'#ef7177', info:'#5ac1fe',
   a1:'#7fd88f', a2:'#5ac1fe', a3:'#a99de0', a4:'#d8b06a',
   a5:'#d98ba5', a6:'#6fc7c0', a7:'#c9c08a', a8:'#9aa5b1',
-  knobStyle:'flat',
+  knobStyle:'solid',
   knobBody:['#4a4e58','#33363d','#24262c'],
   knobIndicator:'#5ac1fe',
   meterGrad:['#7fd88f','#7fd88f','#d8b06a','#ef7177'],

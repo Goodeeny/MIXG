@@ -1,15 +1,24 @@
-// MIX.G — многоканальный файловый плеер (control-сторона + RT-кольца).
+// MIX.G — многоканальный файловый плеер (потоковое декодирование + очередь треков).
 //
-// Источник звука для виртуальных входов: канал канала-стрипа можно назначить
-// на вход «плеер: канал k» — physInput = kPlayerInBase + k (см. Types.h).
-// Файл декодируется целиком в control-потоке в float-буферы по каналам
-// (libsndfile → float, тот же порядок каналов, что в файле), а RT просто
-// читает из них по позиции: никаких блокировок и аллокаций в RT.
+// Источник звука для виртуальных входов: на канал стрипа можно назначить вход
+// «плеер: канал k» — physInput = kPlayerInBase + k (см. Types.h).
 //
-// Смена файла в RT: control публикует новый «снимок» атомарным указателем
-// (std::shared_ptr с atomic_load/atomic_store), старый живёт, пока RT держит
-// копию. Позиция/транспорт — атомики. Передискретизация — линейная при
-// несовпадении частоты файла и движка (качеству хватает, плеер — не мастер).
+// ПОТОКОВОЕ ЧТЕНИЕ (без полной загрузки перед стартом):
+//   * load() читает ТОЛЬКО заголовок (libsndfile) → каналы/частота/кадры
+//     известны сразу, воспроизведение стартует немедленно;
+//   * фоновый поток-декодер читает файл блоками и кладёт кадры в КОЛЬЦО
+//     (один писатель — декодер, один читатель — RT; в RT никаких блокировок):
+//     когда кольцо заполнено, декодер ждёт, пока читатель освободит место;
+//   * RT читает то, что уже декодировано; недогруженное — тишина, позиция
+//     при этом стоит (ждём данные).
+//
+// БЕСШОВНАЯ СМЕНА ТРЕКА: у плеера есть очередь «текущий → следующий».
+// Декодер, дочитав текущий трек, сразу декодирует следующий в ТО ЖЕ кольцо и
+// публикует переключение. RT, дойдя до конца текущего трека, применяет его
+// и продолжает с первого кадра следующего — без паузы и без пересборки плана.
+//
+// Позиция/транспорт — атомики. Ресемплинг — линейный при несовпадении частоты
+// файла и движка (плеер — не мастер: качеству достаточно).
 #pragma once
 
 #include <atomic>
@@ -25,80 +34,95 @@ constexpr int kPlayerWaveBins    = 512;   // точек формы волны н
 constexpr int kPlayerInBase      = 1000;   // physInput = kPlayerInBase + канал файла
 constexpr int kPlayerInLimit     = kPlayerInBase + kPlayerMaxChannels;
 
-struct PlayerBuffer {
-    int    channels  = 0;
-    int    frames    = 0;            // кадров в файле
-    int    rate      = 48000;        // частота файла
-    std::vector<float> data;         // interleaved: [frame * channels + ch]
-    // Пики формы волны для UI: по kPlayerWaveBins точек на канал (max |x|).
-    std::vector<std::vector<float>> peaks;   // [channels][kPlayerWaveBins], 0..1
-};
+// Кадров в кольце: 2^18 = 262144 (≈5.5 c @48k; 32 кан. × 4 б = 32 МБ).
+constexpr int kPlayerRingFrames  = 1 << 18;
 
 class Player {
 public:
-    Player()
-        : buf_(std::make_shared<PlayerBuffer>()) {}
+    Player();
+    ~Player();
+
+    Player(const Player&)            = delete;
+    Player& operator=(const Player&) = delete;
 
     /// Загрузить файл (WAV/AIFF/FLAC/OGG/…). Потокобезопасно (control-поток).
+    /// Читает ТОЛЬКО заголовок; декодирование в кольцо идёт в фоне.
     /// false — ошибка (текст в err). При успехе позиция = 0, состояние — пауза.
     bool load(const std::string& path, std::string& err);
+
+    /// Как load, но сразу ставит воспроизведение (переход на трек из плейлиста).
+    bool loadAndPlay(const std::string& path, std::string& err);
+
+    /// Очередь: следующий файл, который декодер начнёт декодировать сразу после
+    /// текущего (в то же кольцо). nextIndex — его индекс в плейлисте для UI
+    /// (-1 — нет). Пустой путь — снять следующий.
+    void setNextTrack(const std::string& path, int nextIndex = -1);
+    void clearNextTrack();
+
+    /// Очередь треков плейлиста (цепочка бесшовных переключений): пары
+    /// (путь, индекс). Первый — следующий после текущего; после переключения
+    /// декодер берёт следующий и т.д. Пустой список — снять очередь.
+    struct QueuedTrack { std::string path; int index = -1; };
+    void setQueue(std::vector<QueuedTrack> tracks);
 
     /// Освободить буфер (плеер «пуст»).
     void unload();
 
     /// Управление транспортом (control-поток; RT их только читает).
-    void play()  noexcept { playing_.store(true,  std::memory_order_release); }
-    void pause() noexcept { playing_.store(false, std::memory_order_release); }
-    void stop()  noexcept {
-        playing_.store(false, std::memory_order_release);
-        pos_.store(0, std::memory_order_release);
-    }
+    void play()  noexcept;
+    void pause() noexcept;
+    void stop()  noexcept;
     void seek(int frame) noexcept;
-    void setLoop(bool on) noexcept { loop_.store(on, std::memory_order_relaxed); }
+    void setLoop(bool on) noexcept;
 
     bool   playing() const noexcept { return playing_.load(std::memory_order_acquire); }
     bool   loop()    const noexcept { return loop_.load(std::memory_order_relaxed); }
     int    position() const noexcept { return static_cast<int>(pos_.load(std::memory_order_relaxed) >> kFracBits); }
-    const PlayerBuffer* snapshot() const noexcept {
-        std::shared_ptr<const PlayerBuffer> p =
-            std::atomic_load_explicit(&constBuf_, std::memory_order_acquire);
-        return p.get();   // жив, пока control не подменит указатель (см. load)
-    }
     int    channels() const noexcept { return channels_.load(std::memory_order_relaxed); }
     int    frames()   const noexcept { return frames_.load(std::memory_order_relaxed); }
     int    rate()     const noexcept { return rate_.load(std::memory_order_relaxed); }
     std::string name() const;
 
+    /// Следующий трек очереди (пусто — нет) и его индекс для UI (-1 — нет).
+    std::string nextName() const;
+    int    nextIndex() const noexcept { return nextIndex_.load(std::memory_order_relaxed); }
+    /// Индекс СЕЙЧАС ИГРАЮЩЕГО трека в плейлисте (-1 — не задан).
+    int    currentIndex() const noexcept { return curIndex_.load(std::memory_order_relaxed); }
+    void   setCurrentIndex(int idx) noexcept { curIndex_.store(idx, std::memory_order_relaxed); }
+
+    /// Сколько кадров текущего трека уже декодировано; дочитан ли текущий файл.
+    int    decodedFrames() const noexcept { return decoded_.load(std::memory_order_relaxed); }
+    bool   streamDone() const noexcept { return streamDone_.load(std::memory_order_relaxed); }
+
     /// Выдача блока в RT: дописать `frames` кадров каналов плеера.
     /// dst[c] — буфер канала c (c < channels()), куда ПЕРЕЗАПИСЫВАЮТСЯ значения.
-    /// Возвращает true, если играет (есть данные; при конце — последний блок
-    /// дополняется нулями). RT-safe: без блокировок/аллокаций.
+    /// Возвращает true, если играет (недостающее — нули, позиция не двигается).
+    /// RT-safe: без блокировок/аллокаций.
     bool render(int frames, float* const* dst, int channels) noexcept;
 
-    /// Пики формы волны текущего файла (kPlayerWaveBins точек на канал).
-    /// Копия под загрузкой control-потока: возвращает по ссылке через буфер.
-    const std::vector<std::vector<float>>& waveform() const {
-        static const std::vector<std::vector<float>> kEmpty;
-        if (!buf_) return kEmpty;
-        return buf_->peaks;
-    }
+    /// Пики формы волны текущего трека (kPlayerWaveBins на канал), заполняются
+    /// по мере декодирования. Копия под лёгким мьютексом.
+    std::vector<std::vector<float>> waveform() const;
     int waveformBins() const noexcept { return kPlayerWaveBins; }
 
     /// Частота движка (задаёт control/API перед рендером).
     void setEngineRate(int rate) noexcept { engineRate_.store(rate, std::memory_order_relaxed); }
     int  engineRate() const noexcept { return engineRate_.load(std::memory_order_relaxed); }
 
+    /// Последняя ошибка декодера.
+    std::string lastError() const;
+
+    /// Обновить метаданные/пики текущего трека после бесшовного переключения
+    /// (зовёт control-loop; RT сам этого не делает — там нельзя mutex).
+    void syncMetaAfterSwitch();
+
 private:
-    // «Текущий» буфер: control подменяет под мьютексом, RT читает снапшот
-    // под atomic_load. Держим также владеющий shared_ptr (buf_) — любой
-    // уже взятый RT указатель остаётся валидным до конца блока.
-    mutable std::shared_ptr<const PlayerBuffer> constBuf_;
-    std::shared_ptr<PlayerBuffer> buf_;
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
 
     std::atomic<bool>     playing_{false};
     std::atomic<bool>     loop_{false};
-    // Позиция в кадрах ФАЙЛА, фиксированная точка 32.32: RT читает и пишет
-    // единственный атомик (линейная интерполяция при ресемплинге).
+    // Позиция в кадрах ФАЙЛА, фиксированная точка 32.32.
     static constexpr int kFracBits = 32;
     static constexpr double kFracOne = 4294967296.0;   // 2^32
     std::atomic<int64_t>  pos_{0};
@@ -106,10 +130,17 @@ private:
     std::atomic<int>      channels_{0};
     std::atomic<int>      frames_{0};
     std::atomic<int>      rate_{0};
-    std::string           name_;             // только control-поток
+    std::atomic<int>      decoded_{0};
+    std::atomic<bool>     streamDone_{false};
+    std::atomic<int>      nextIndex_{-1};
+    std::atomic<int>      curIndex_{-1};
+    std::atomic<bool>     quit_{false};
 
-    bool loadLocked(const std::string& path, std::string& err);
-    void unloadInternal();
+    void startDecoder();
+    void stopDecoder();
+    void decoderLoop();
+    bool decodeTrack(const std::string& path, bool isNext);
+    friend struct PlayerImplAccess;
 };
 
 } // namespace mixg

@@ -391,8 +391,10 @@ export function renderPlayerScreen(ctx) {
     if (!S.currentList || idx < 0 || idx >= S.tracks.length) return;
     S.selTrack = idx;
     try {
-      const st = await ctx.api.playerLoadFromPlaylist(S.currentList, idx);
+      let st = await ctx.api.playerLoadFromPlaylist(S.currentList, idx);
       S.waveformFor = '';   // другой файл — другую форму
+      // Выбор трека в плейлисте — сразу воспроизводить (а не только грузить).
+      if (!st.playing) { try { st = await ctx.api.playerPlay(); } catch (e) { /* ignore */ } }
       applyStatus(st);
       await loadWaveform(st.name);
       renderChannels(); renderPlaylist();
@@ -479,7 +481,17 @@ export function renderPlayerScreen(ctx) {
     if (S.poll) clearInterval(S.poll);
     S.poll = setInterval(async () => {
       if (!document.contains(root)) { clearInterval(S.poll); S.poll = 0; return; }
+      const prevName = S.status.name;
       await refresh();
+      // Бесшовное переключение на следующий трек (очередь плейлиста в движке):
+      // имя файла сменилось — обновить форму волны и выделение в плейлисте.
+      if (S.status.loaded && S.status.name && S.status.name !== prevName) {
+        S.waveformFor = '';
+        await loadWaveform(S.status.name);
+        const ci = S.status.currentIndex;
+        S.selTrack = (ci != null && ci >= 0) ? ci : S.selTrack;
+        renderChannels(); renderPlaylist();
+      }
     }, 250);
   })();
 

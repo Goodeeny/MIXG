@@ -20,7 +20,7 @@
 - **Send rules**: channel → subgroup/master/physical output, channel → FX/AUX; subgroup → AUX; FX → AUX; AUX → nowhere (physical output only).
 - **PDC** (plugin delay compensation), **solo** (including solo-in-place), **sidechain** (including another band/channel), **global TAP/BPM** to sync delays.
 - **Universal strip**: one component works as channel / subgroup / FX / AUX / master / send (including `sendFX`/`sendAUX` with independent level and pan).
-- **Multichannel file player**: WAV/AIFF/FLAC/OGG → virtual inputs `Player k` (physInput = 1000 + k, up to 32 file channels), transport play/pause/stop/seek/loop; every file channel is mapped to a mixer channel (PLAYER screen or CFG → Source).
+- **Multichannel file player**: WAV/AIFF/FLAC/OGG → virtual inputs `Player k` (physInput = 1000 + k, up to 32 file channels), transport play/pause/stop/seek/loop; every file channel is mapped to a mixer channel (PLAYER screen or CFG → Source). Streaming decode: playback starts from the header, the file is read in the background into a ring buffer; the next playlist track is pre-decoded — seamless gapless track switch.
 - **Levels/technical**: block 32…1024 samples (default 64; UI offers 32/48/64/96/128/192/256/512/1024, engine accepts up to 8192), 32-bit float internally, up to 256 input/output channels, XR18 18×18, virtual `snd-aloop` device for a test bench.
 
 ### DSP
@@ -161,7 +161,7 @@ All responses are JSON; POST parameters are a JSON body. Main routes:
 | Sessions/scenes | `GET /api/session/list`, `/api/session/layout`, `POST /api/session/save|load`, `DELETE /api/session/remove`, `POST /api/clip/clear` (legacy format; the UI moved to shows/scenes) |
 | Shows/scenes | `GET /api/show/list`, `POST /api/show/create|select`, `DELETE /api/show/remove?name=`; `GET /api/show/scene/list?show=`, `POST /api/show/scene/save|recall|rename`, `DELETE /api/show/scene/remove?show=&name=` |
 | Presets | `GET /api/presets/list?type=`, `POST /api/presets/save|load`, `DELETE /api/presets/remove?type=&name=` |
-| Player | `GET /api/player/status`, `POST /api/player/load` (multipart `file` or `{path}`), `/unload`, `/play`, `/pause`, `/stop`, `/seek {frame\|pos}`, `/loop {on}`, `GET /api/player/waveform` |
+| Player | `GET /api/player/status` (`decoded`, `streamDone`, `next`, `nextIndex`, `currentIndex`), `POST /api/player/load` (multipart `file` or `{path}`), `/unload`, `/play`, `/pause`, `/stop`, `/seek {frame\|pos}`, `/loop {on}`, `GET /api/player/waveform` |
 | Playlists | `GET /api/playlist/list|get`, `POST /api/playlist/create|select|rename|add|remove_track|move_track`, `DELETE /api/playlist/remove` |
 
 Example:

@@ -22,6 +22,8 @@ struct StripModel {
     StripModel() {
         // Посыл по умолчанию выключен, иначе strip отправляет во все шины.
         for (int b = 0; b < kMaxSends; ++b) sends[b].value.store(kSendOffDb);
+        // Ширина стереобазы по умолчанию 100% (не сворачивать в моно!).
+        width.value.store(100.0f);
     }
 
     std::string name;

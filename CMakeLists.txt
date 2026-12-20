@@ -403,6 +403,16 @@ target_include_directories(mixg_session_test PRIVATE
 target_compile_options(mixg_session_test PRIVATE -O2 -Wall -Wextra -Wno-unused-parameter)
 add_test(NAME mixg_session_test COMMAND mixg_session_test)
 
+# Тест потокового плеера (потоковый декодер, бесшовная смена трека).
+add_executable(mixg_player_stream_test
+    tests/player_stream_test.cpp
+    src/control/Player.cpp
+)
+target_link_libraries(mixg_player_stream_test PRIVATE pthread ${SNDFILE_LIB})
+target_include_directories(mixg_player_stream_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_compile_options(mixg_player_stream_test PRIVATE -O2 -Wall -Wextra -Wno-unused-parameter)
+add_test(NAME mixg_player_stream_test COMMAND mixg_player_stream_test)
+
 add_executable(mixg_cfgmodel_test
     tests/cfgmodel_test.cpp
     src/control/Session.cpp

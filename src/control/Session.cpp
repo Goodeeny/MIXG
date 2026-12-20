@@ -711,6 +711,9 @@ void Session::controlLoop() {
             recompileLocked(err);
         }
         deferred_.collect();
+        // Плеер: если RT бесшовно переключился на следующий трек — обновить
+        // метаданные/пики для UI (RT делает это только атомиками).
+        player_.syncMetaAfterSwitch();
         // FFT — вне RT, и ТОЛЬКО когда есть подписчик спектра, не чаще ~20 Гц.
         // Раньше считали ~500 Гц постоянно (каждый цикл) — зря грузили CPU.
         if (spectrumSubs_.load(std::memory_order_relaxed) > 0) {

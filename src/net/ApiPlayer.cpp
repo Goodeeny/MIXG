@@ -63,6 +63,13 @@ json statusJson(Player& pl) {
         { "channels", pl.channels() },
         { "name", pl.name() },
         { "base", kPlayerInBase },
+        // Потоковое декодирование: сколько кадров уже в кольце, дочитан ли файл,
+        // какой трек следующий (очередь плейлиста).
+        { "decoded", pl.decodedFrames() },
+        { "streamDone", pl.streamDone() },
+        { "next", pl.nextName() },
+        { "nextIndex", pl.nextIndex() },
+        { "currentIndex", pl.currentIndex() },
     };
 }
 
@@ -139,7 +146,7 @@ void registerPlayerRoutes(httplib::Server* svr, Session& session) {
         Player& pl = session.player();
         const int ch = pl.channels();
         json peaks = json::array();
-        const auto& wf = pl.waveform();
+        const auto wf = pl.waveform();
         for (int c = 0; c < ch && c < static_cast<int>(wf.size()); ++c) {
             json row = json::array();
             for (float v : wf[static_cast<size_t>(c)]) row.push_back(json(std::round(v * 1000.0f) / 1000.0f));
@@ -164,6 +171,16 @@ void registerPlayerRoutes(httplib::Server* svr, Session& session) {
             if (path.empty()) { sendErr(res, 400, "у трека нет пути"); return; }
             std::string err;
             if (!session.player().load(path, err)) { sendErr(res, 400, err); return; }
+            session.player().setCurrentIndex(idx);
+            // Очередь: треки плейлиста после выбранного декодируются в то же
+            // кольцо по мере доигрывания — бесшовные переключения без пауз.
+            std::vector<Player::QueuedTrack> q;
+            const int n = static_cast<int>(pj["tracks"].size());
+            for (int k = idx + 1; k < n; ++k) {
+                const std::string np = pj["tracks"][static_cast<size_t>(k)].value("path", "");
+                if (!np.empty()) q.push_back(Player::QueuedTrack{np, k});
+            }
+            session.player().setQueue(std::move(q));
             res.set_content(statusJson(session.player()).dump(), "application/json");
         } catch (const std::exception&) { sendErr(res, 400, "bad request"); }
     });

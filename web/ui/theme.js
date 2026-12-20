@@ -133,8 +133,26 @@ export function applyTheme(id) {
   try { applyViewVars(name => pickView(name), t.tokens); } catch (e) { /* ignore */ }
   try { localStorage.setItem('mixg.theme', _currentId); } catch { /* ignore */ }
   // уведомить слушателей (canvas-рисователи перерисуются).
-  document.dispatchEvent(new CustomEvent('mixg-theme', { detail: { id: _currentId, tokens: t.tokens } }));
+  notifyThemeChange({ id: _currentId, tokens: t.tokens });
   return _currentId;
+}
+
+/* Реестр слушателей темы: вместо document.addEventListener на КАЖДЫЙ
+   knob/fader/panner (сотни) — один реестр, чистка мёртвых по fn.__dead
+   (или fn() → false). Слушатель сам знает, жив ли его DOM. */
+const _themeSubs = new Set();
+export function onThemeChange(fn) {
+  if (typeof fn !== 'function') return () => {};
+  _themeSubs.add(fn);
+  return () => { _themeSubs.delete(fn); };
+}
+function notifyThemeChange(detail) {
+  for (const fn of [..._themeSubs]) {
+    try {
+      if (fn.__dead && fn.__dead()) { _themeSubs.delete(fn); continue; }
+      fn(detail);
+    } catch { _themeSubs.delete(fn); }
+  }
 }
 
 function kebab(s) { return s.replace(/[A-Z]/g, m => '-' + m.toLowerCase()); }

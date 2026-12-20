@@ -273,7 +273,7 @@ import { showSubgroups } from './subgroups.js';
 import { showBusPicker } from './bus-picker.js';
 import { renderPlayerScreen, stopPlayerPolling } from './player.js';
 import { renderSettingsTab } from './settings-screen.js';
-import { applyTheme } from './theme.js';
+import { applyTheme, getTokens } from './theme.js';
 import { renderRouting } from './routing-screen.js';
 import { renderMuteGroupScreen, renderViewGroupScreen } from './group-screens.js';
 import { api, startMeterPolling } from './api-client.js';
@@ -724,6 +724,27 @@ function setClipLed(led, clipNow, kind, id, now) {
   led.classList.toggle('on', now < st.until);
 }
 
+// Кэш элементов метра: на каждый кадр не ищем DOM и не делаем .find() по массивам.
+// Инвалидируется при render()/refreshState/смене DOM (делегат  __stripElsDirty).
+let _stripElsCache = null;      // [{el, kind, id}]
+function invalidateStripMeterCache() { _stripElsCache = null; }
+function getStripMeterEls() {
+  if (_stripElsCache) return _stripElsCache;
+  const masterColEl = document.getElementById('masterCol');
+  const els = [
+    ...deck.querySelectorAll('[data-strip-id]'),
+    ...(masterColEl ? masterColEl.querySelectorAll('[data-strip-id]') : []),
+  ];
+  _stripElsCache = els.map(el => ({
+    el,
+    kind: el.dataset.zone,
+    id: Number(el.dataset.stripId),
+    meters: [...el.querySelectorAll('.ch-meter')],
+    led: el.querySelector('.clip-led'),
+  }));
+  return _stripElsCache;
+}
+
 function applyMeters() {
   const byZone = {
     channels: meters.strips,
@@ -731,28 +752,25 @@ function applyMeters() {
     aux:      meters.auxes,
     fx:       meters.fx
   };
-  const masterColEl = document.getElementById('masterCol');
-  const clipToFrac = db => Math.max(0, Math.min(1, (db + 60) / 70));
   const now = performance.now();
+  const clipToFrac = db => Math.max(0, Math.min(1, (db + 60) / 70));
+  // Карта id → метр (O(1) на полосу): строим один раз на кадр.
+  const mapOf = (arr) => { const m = new Map(); for (const x of (arr || [])) m.set(x.id, x); return m; };
+  const byId = {
+    channels: mapOf(byZone.channels), subgroup: mapOf(byZone.subgroup),
+    aux: mapOf(byZone.aux), fx: mapOf(byZone.fx),
+  };
 
-  // Мастер-стрип живёт в #masterCol (СОСЕД deck, не внутри него) — раньше
-  // deck.querySelectorAll('#masterCol [data-strip-id]') ничего не находил:
-  // мастер-метр не получал target и не рисовался. Берём оба контейнера.
-  const stripEls = [
-    ...deck.querySelectorAll('[data-strip-id]'),
-    ...(masterColEl ? masterColEl.querySelectorAll('[data-strip-id]') : []),
-  ];
-  stripEls.forEach(el => {
-    const kind = el.dataset.zone;
-    const id = Number(el.dataset.stripId);
-
+  for (const rec of getStripMeterEls()) {
+    if (!rec.el.isConnected) { invalidateStripMeterCache(); break; }
+    const kind = rec.kind;
     // Мастер — единственная полоса, метер не по id, а общий.
     const m = kind === 'master'
       ? (meters.master || null)
-      : (byZone[kind] || []).find(x => x.id === id);
-    if (!m) return;
+      : (byId[kind] ? byId[kind].get(rec.id) : null);
+    if (!m) continue;
 
-    el.querySelectorAll('.ch-meter').forEach(mm => {
+    for (const mm of rec.meters) {
       const chan = mm.dataset.chan;
       const rawDb = chan === 'L' ? (m.dbL ?? m.db)
                   : chan === 'R' ? (m.dbR ?? m.db)
@@ -762,24 +780,25 @@ function applyMeters() {
         mm._meter.setTarget(frac.shown);
         mm._meter.peak = Math.max(mm._meter.shown, frac.peak);   // пик из общего балестика
       }
-    });
+    }
 
-    const led = el.querySelector('.clip-led');
-    if (led) setClipLed(led, !!m.clip, kind, id, now);
-  });
-
+    if (rec.led) setClipLed(rec.led, !!m.clip, kind, rec.id, now);
+  }
 
   // Верхние вертикальные метры — все каналы/шины/AUX/FX + мастер.
   updateTopMeters(byZone, now);
 }
 
 // Построение вертикальных метров в верхней полосе (по структуре сессии).
-// ВАЖНО: DOM пересоздаётся ТОЛЬКО при смене состава (добавили/убрали канал и т.п.).
-// Раньше функция делала box.innerHTML='' на каждый refreshState (в т.ч. после
-// каждого клика MUTEGROUP) — все верхние метры мигали в 0 («дёргались»),
-// пока не придёт следующий кадр метрок.
-const _topMetersMeta = new Map();   // key -> bar element
-let _topMetersSig = '';
+// Раньше DOM пересоздавался на каждый refreshState и каждый кадр метра
+// писал style.height всем столбикам (300+ мутаций/с). Теперь — ОДИН canvas:
+// один draw на кадр метра, без DOM-мутаций.
+const _topMeters = {
+  cv: null, ctx: null, dpr: 1,
+  cols: [],            // [{key, master}]
+  sig: '',
+  ball: new Map(),     // key -> {shown}
+};
 function renderTopMeters() {
   const box = document.getElementById('topMeters');
   if (!box) return;
@@ -796,41 +815,115 @@ function renderTopMeters() {
   addGroup(session.fx, 'fx');
   if (session.master && session.ready) keys.push('master:0');
   const sig = keys.join(',');
-  if (sig === _topMetersSig && _topMetersMeta.size === keys.length) return;  // состав тот же — не трогаем DOM
-  _topMetersSig = sig;
+  if (sig === _topMeters.sig) return;   // состав тот же — не трогаем DOM
+  _topMeters.sig = sig;
   box.innerHTML = '';
-  _topMetersMeta.clear();
-  for (const key of keys) {
-    const col = document.createElement('div');
-    col.className = key === 'master:0' ? 'tmv tmv-master' : 'tmv';
-    const fill = document.createElement('div');
-    fill.className = 'tmv-fill';
-    col.append(fill);
-    box.append(col);
-    _topMetersMeta.set(key, fill);
+  if (!_topMeters.cv) {
+    _topMeters.cv = document.createElement('canvas');
+    _topMeters.cv.className = 'top-meters-cv';
+    _topMeters.cv.width = 1; _topMeters.cv.height = 1;
+  }
+  box.appendChild(_topMeters.cv);
+  _topMeters.cols = keys.map(k => ({ key: k, master: k === 'master:0' }));
+  _topMeters.ball.clear();
+  bindTopMetersResize();
+  sizeTopMetersCanvas();
+  drawTopMeters();
+}
+
+function sizeTopMetersCanvas() {
+  const cv = _topMeters.cv;
+  if (!cv) return;
+  const box = cv.parentElement;
+  if (!box) return;
+  // Ширина полосы = по столбику на каждый метер (как раньше в DOM: 0.22u,
+  // мастер 0.34u + отступ 0.3u, gap 2px). Без этого flex-бокс схлопывается
+  // до 0 и канвас получает 1×1.
+  const u = M.getU();
+  const gap = 2;
+  let w = 2;
+  for (const c of _topMeters.cols) w += (c.master ? Math.max(4, u * 0.34) : Math.max(3, u * 0.22)) + gap;
+  w = Math.max(1, Math.min(Math.round(w), Math.round(Math.max(120, window.innerWidth * 0.4))));
+  const r = box.getBoundingClientRect();
+  const dpr = Math.max(1, devicePixelRatio || 1);
+  const h = Math.max(1, Math.round(r.height || u * 2.1));
+  _topMeters.dpr = dpr;
+  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
+    cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+  }
+  cv.style.width = w + 'px'; cv.style.height = h + 'px';
+  box.style.width = w + 'px';
+  _topMeters.ctx = cv.getContext('2d');
+  if (_topMeters.ctx) _topMeters.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+
+let _topMetersSizeObs = null;
+function bindTopMetersResize() {
+  if (_topMetersSizeObs) return;
+  const cv = _topMeters.cv;
+  if (!cv || typeof ResizeObserver === 'undefined') return;
+  const box = cv.parentElement;
+  if (!box) return;
+  _topMetersSizeObs = new ResizeObserver(() => { sizeTopMetersCanvas(); drawTopMeters(); });
+  _topMetersSizeObs.observe(box);
+}
+
+function drawTopMeters() {
+  const g = _topMeters.ctx, cv = _topMeters.cv;
+  if (!g) return;
+  const W = cv.clientWidth, H = cv.clientHeight;
+  if (W < 1 || H < 1) return;
+  g.clearRect(0, 0, W, H);
+  const n = _topMeters.cols.length;
+  if (!n) return;
+  // Геометрия та же, что была в CSS: столбик 0.22u, мастер 0.34u + отступ 0.3u.
+  const u = M.getU();
+  const gap = 2;
+  const bw = Math.max(3, u * 0.22);
+  const bwM = Math.max(4, u * 0.34);
+  let x = 2;
+  const grad = g.createLinearGradient(0, H, 0, 0);
+  grad.addColorStop(0, '#3ddc84'); grad.addColorStop(0.7, '#ffd23f'); grad.addColorStop(1, '#ff6b6b');
+  const gradM = g.createLinearGradient(0, H, 0, 0);
+  gradM.addColorStop(0, '#4fc3f7'); gradM.addColorStop(0.7, '#ffd23f'); gradM.addColorStop(1, '#ff6b6b');
+  const flat = getTokens().knobStyle === 'flat';
+  for (const col of _topMeters.cols) {
+    const w = col.master ? bwM : bw;
+    // фон-дорожка
+    g.fillStyle = '#0f1216';
+    g.fillRect(x, 2, w, H - 4);
+    const st = _topMeters.ball.get(col.key);
+    const frac = st ? st.shown : 0;
+    if (frac > 0.001) {
+      const bh = Math.max(1, (H - 4) * frac);
+      g.fillStyle = (flat || col.master) ? gradM : grad;
+      if (flat && !col.master) g.fillStyle = '#3ddc84';
+      g.fillRect(x, H - 2 - bh, w, bh);
+    }
+    x += w + gap;
+    if (x > W) break;
   }
 }
 
-const _tmvBall = new Map();   // key -> {shown}
 function updateTopMeters(byZone, now) {
   // Шкала та же, что у полос: −60…+10 дБ.
   const toFrac = db => Math.max(0, Math.min(1, ((db ?? -60) + 60) / 70));
-  const upd = (key, db) => {
-    const fill = _topMetersMeta.get(key);
-    if (!fill) return;
-    let st = _tmvBall.get(key);
-    if (!st) { st = { shown: 0 }; _tmvBall.set(key, st); }
+  if (!_topMeters.cv) return;
+  const byKey = {};
+  const put = (kind, arr) => { for (const m of (arr || [])) byKey[kind + ':' + m.id] = m; };
+  put('channels', byZone.channels); put('subgroup', byZone.subgroup);
+  put('aux', byZone.aux); put('fx', byZone.fx);
+  for (const col of _topMeters.cols) {
+    const m = col.master ? meters.master : byKey[col.key];
+    let st = _topMeters.ball.get(col.key);
+    if (!st) { st = { shown: 0 }; _topMeters.ball.set(col.key, st); }
+    const db = m ? Math.max(m.dbL ?? m.db ?? -60, m.dbR ?? -60) : -60;
     const target = toFrac(db);
     // быстрый рост, медленный спад
     if (target > st.shown) st.shown = target;
     else st.shown = Math.max(target, st.shown - 0.02);
-    fill.style.height = (st.shown * 100).toFixed(1) + '%';
-  };
-  for (const m of (byZone.channels || [])) upd('channels:' + m.id, Math.max(m.dbL ?? m.db ?? -60, m.dbR ?? -60));
-  for (const m of (byZone.subgroup || [])) upd('subgroup:' + m.id, Math.max(m.dbL ?? m.db ?? -60, m.dbR ?? -60));
-  for (const m of (byZone.aux || [])) upd('aux:' + m.id, Math.max(m.dbL ?? m.db ?? -60, m.dbR ?? -60));
-  for (const m of (byZone.fx || [])) upd('fx:' + m.id, Math.max(m.dbL ?? m.db ?? -60, m.dbR ?? -60));
-  if (meters.master) upd('master:0', Math.max(meters.master.dbL ?? meters.master.db ?? -60, meters.master.dbR ?? -60));
+  }
+  drawTopMeters();
 }
 
 // "−12.3" или "−∞"
@@ -885,6 +978,8 @@ function ballistic(el, target, now) {
    ========================================================================== */
 function render() {
   renderGen++;
+  // DOM будет пересобран — сбросить кэш элементов метра (см. getStripMeterEls).
+  invalidateStripMeterCache();
   modesEl.querySelectorAll('.mode').forEach(b => {
     if (b.dataset.view != null) {
       b.classList.toggle('active', !routingVisible && b.dataset.view === viewFilter);
@@ -1459,6 +1554,7 @@ function renderMasterRail(mixScreen) {
   const masterCol = document.getElementById('masterCol');
   if (!masterCol) return;
   masterCol.innerHTML = '';
+  invalidateStripMeterCache();
   // Сервисная панель создаётся ВСЕГДА (даже если мастер-стрипа нет).
   const sideRail = document.createElement('div');
   sideRail.className = 'side-rail';
@@ -1934,6 +2030,25 @@ function mkSideBtnWithLong(label, cls, onClick, onLong, title) {
    Нажатие — мьют всех участников группы (fast-path: master.muteGroupN=1),
    отпускание (или повторное нажатие) — размьют. Красная = заглушена.
    Нажатие фиксирует состояние (toggle), повторное — снимает. */
+/* Локальное обновление DOM для mute-группы g (без перерисовки/refreshState).
+   Нужно и панели групп под боковой панелью, и экрану MUTEGROUP. */
+function applyMuteGroupDom(g, on) {
+  const cur = document.querySelector(`.side-groups .side-grp[data-g="${g}"]`);
+  if (cur) cur.classList.toggle('muted', !!on);
+  document.querySelectorAll('.strip').forEach(el => {
+    const z = el.dataset.zone, id = Number(el.dataset.stripId);
+    const item = z === 'channels' ? session.strips.find(x => x.id === id)
+               : z === 'subgroup' ? session.buses.find(x => x.id === id)
+               : z === 'aux' ? session.auxes.find(x => x.id === id)
+               : z === 'fx' ? session.fx.find(x => x.id === id) : null;
+    if (!item) return;
+    const inGroup = item.muteGroup === g;
+    if (inGroup) el.classList.toggle('group-muted', !!on);
+    const mb = el.querySelector('.mute-btn');
+    if (mb && inGroup) mb.classList.toggle('on', !!on || item.mute);
+  });
+}
+
 function buildMuteGroupPanel() {
   const box = document.createElement('div');
   box.className = 'side-groups';
@@ -1944,30 +2059,15 @@ function buildMuteGroupPanel() {
     b.textContent = String(g + 1);
     b.title = `Мьют-группа ${g + 1}: нажать — зафиксировать мьют, повторное нажатие — снять`;
     const apply = (muted) => {
-      // Оптимистично: локальный снимок сразу (refreshState(false) позже
-      // подтвердит), и перерисовка стрипов — MUTE участников группы.
+      // Оптимистично: локальный снимок + DOM сразу. Без refreshState() —
+      // это fast-path флаг (master.muteGroupN), /api/state здесь не нужен
+      // (17 КБ + пересборка массивов на каждый клик). Только при ошибке
+      // движка — полный refreshState для сверки.
       if (!session.muteGroups) session.muteGroups = [];
       session.muteGroups[g] = !!muted;
+      applyMuteGroupDom(g, muted);
       api.param('master', 0, 'muteGroup' + g, muted ? 1 : 0)
-        .then(() => refreshState(false))
-        .then(() => {
-          const cur = document.querySelector(`.side-groups .side-grp[data-g="${g}"]`);
-          if (cur) cur.classList.toggle('muted', muted);
-          // Стрипы/чипы: кнопка MUTE и общая подсветка участников группы.
-          document.querySelectorAll('.strip').forEach(el => {
-            const z = el.dataset.zone, id = Number(el.dataset.stripId);
-            const item = z === 'channels' ? session.strips.find(x => x.id === id)
-                       : z === 'subgroup' ? session.buses.find(x => x.id === id)
-                       : z === 'aux' ? session.auxes.find(x => x.id === id)
-                       : z === 'fx' ? session.fx.find(x => x.id === id) : null;
-            if (!item) return;
-            const inGroup = item.muteGroup === g;
-            if (inGroup) el.classList.toggle('group-muted', !!muted);
-            const mb = el.querySelector('.mute-btn');
-            if (mb && inGroup) mb.classList.toggle('on', !!muted || item.mute);
-          });
-        })
-        .catch(e => toast(e.message, true));
+        .catch(e => { session.muteGroups[g] = !muted; applyMuteGroupDom(g, !muted); toast(e.message, true); refreshState(false); });
     };
     b.dataset.g = String(g);
     // Одно действие на жест: pointerdown/up + следующий за ним браузерный
@@ -2048,13 +2148,12 @@ function renderMuteGroup() {
     auxes: session.auxes, fx: session.fx,
     onSelectGroup: (g) => { mgActive = g; renderMuteGroup(); },
     onToggle: (g, on) => {
-      // fast-path: target=master param=muteGroupN
+      // fast-path: target=master param=muteGroupN; без refreshState.
       if (!session.muteGroups) session.muteGroups = [];
       session.muteGroups[g] = !!on;
       api.param('master', 0, 'muteGroup' + g, on ? 1 : 0)
-        .then(() => refreshState(false))
-        .then(() => { renderMuteGroup(); })
-        .catch(e => toast(e.message, true));
+        .then(() => { applyMuteGroupDom(g, on); renderMuteGroup(); })
+        .catch(e => { session.muteGroups[g] = !on; toast(e.message, true); refreshState(false); });
     },
     onAssign: (kind, id, g) => {
       api.entityUpdate({ kind, ch: id, mute_group: g })
@@ -3068,9 +3167,95 @@ document.addEventListener('contextmenu', e => { e.preventDefault(); });
   }, { passive: false });
 })();
 
-window.addEventListener('resize', () => {
+// Ресайз окна: НЕ полный render() (он пересоздавал DOM и терял состояние
+// метро/канвасов — «рывок» метра). Только пересчёт u, ширин/высот шаблонов
+// и лёгкий ре-расклад блоков (top/left/width/height по новому u).
+let _resizeTimer = 0;
+function onWindowResize() {
   M.applyU();
-  render();          // геометрия блоков в px зависит от u — перерисовываем
+  // Геометрия стрипов — из шаблонов (translate в px), поэтому нужен новый u.
+  fitStripWidths();
+  if (session.ready) {
+    const scr = screenFor(currentMode === 'edit' ? 'edit' : 'mix');
+    const mixScr = screenFor('mix');
+    fitTemplatesToLane(mixScr);
+    if (scr !== mixScr) fitTemplatesToLane(scr);
+    relayoutStrips();
+  }
+  renderTopMeters();
+  sizeTopMetersCanvas();
+  drawTopMeters();
+}
+
+// Пересчитать px-геометрию блоков УЖЕ НАРИСОВАННЫХ стрипов по новому u
+// (без пересоздания DOM: метры/канвасы/фокус/балестика сохраняются).
+// Раскладка блока внутри полосы задана template: left/top/width/height =
+// (x/y/w/h)*u; у body-блоков (метр/шкала/фейдер) — общая группа .strip-group.
+function relayoutStrips() {
+  const u = M.getU();
+  const gX = u, gY = u;
+  document.querySelectorAll('.strip[data-ref]').forEach(strip => {
+    const ref = strip.dataset.ref || '';
+    const kind = strip.dataset.zone || ref.split(':')[0];
+    const tpl = M.templateFor(screenFor(currentMode === 'edit' ? 'edit' : 'mix'), kind)
+             || M.templateFor(screenFor('mix'), kind);
+    if (!tpl) return;
+    const H = tpl.h;
+    const resolved = M.resolveStrip(tpl, H);
+    const isStereo = !!strip.querySelector('.strip-st-badge');
+    // body-группа: пересчитать её рамку и body-блоки.
+    const grp = strip.querySelector('.strip-group');
+    const bodyItems = resolved.filter(({ b }) => b.props && b.props.body && (isStereo || !b.props.stereoOnly));
+    if (grp && bodyItems.length) {
+      const MARGIN = 0.18;
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      for (const { b, y, h } of bodyItems) {
+        minX = Math.min(minX, b.x); maxX = Math.max(maxX, b.x + b.w);
+        minY = Math.min(minY, y);   maxY = Math.max(maxY, y + h);
+      }
+      const m = MARGIN * gX;
+      const grpW = (maxX - minX) * gX - 2 * m;
+      const grpH = (maxY - minY) * gY - 2 * m;
+      grp.style.left = (minX * gX + m) + 'px';
+      grp.style.top = (minY * gY + m) + 'px';
+      grp.style.width = grpW + 'px';
+      grp.style.height = grpH + 'px';
+      // Блоки группы — в порядке resolved (как их создал renderStrip).
+      const nodes = [...grp.children];
+      let k = 0;
+      for (const { b, y, h } of bodyItems) {
+        const node = nodes[k++];
+        if (!node) break;
+        let left = b.x * gX - (minX * gX + m);
+        let width = b.w * gX;
+        if (left + width > grpW) width = Math.max(1, grpW - left);
+        node.style.left = left + 'px';
+        node.style.width = width + 'px';
+        node.style.height = grpH + 'px';
+      }
+    }
+    // Остальные блоки — прямо в strip.
+    const rest = resolved.filter(({ b }) => !(b.props && b.props.body));
+    const restNodes = [...strip.children].filter(n => !n.classList.contains('strip-group')
+      && !n.classList.contains('strip-st-badge'));
+    let k = 0;
+    for (const { b, y, h } of rest) {
+      const node = restNodes[k++];
+      if (!node) break;
+      node.style.top = (y * gY) + 'px';
+      node.style.left = (b.x * gX) + 'px';
+      node.style.width = (b.w * gX) + 'px';
+      node.style.height = (h * gY) + 'px';
+    }
+  });
+  // Фейдеры/шкалы/кнопки уже созданные — переложить (их layout() — замыкание).
+  // Проще всего: лёгкий триггер — броадкаст ресайза (layout-функции и RO).
+  window.dispatchEvent(new Event('mixg-relayout'));
+}
+
+window.addEventListener('resize', () => {
+  if (_resizeTimer) cancelAnimationFrame(_resizeTimer);
+  _resizeTimer = requestAnimationFrame(() => { _resizeTimer = 0; onWindowResize(); });
 });
 
 /* ==========================================================================

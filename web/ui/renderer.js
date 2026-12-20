@@ -13,7 +13,7 @@
 import {
   BLOCK_KINDS, ZONE_KINDS, blockStyle, gridX, gridY, resolveStrip
 } from './layout-model.js';
-import { getTokens, meterView, knobView, arcView } from './theme.js';
+import { getTokens, meterView, knobView, arcView, onThemeChange } from './theme.js';
 import { faderCapSvg, knobBodySvg } from './views.js';
 
 /* Резолв CSS-цвета с элемента в копнкретный hex/rgb (учитывает var).
@@ -131,16 +131,18 @@ function renderKnob(screen, b, value, onChange) {
   };
   queueMicrotask(draw);
   window.addEventListener('resize', draw);
+  window.addEventListener('mixg-relayout', draw);
   const roK = new ResizeObserver(() => { if (wrap.isConnected) draw(); else roK.disconnect(); });
   try { roK.observe(wrap); } catch (e) { /* ignore */ }
   const onTheme = () => {
-    if (!canvas.isConnected) { document.removeEventListener('mixg-theme', onTheme); return; }
+    if (!canvas.isConnected) { return; }
     const old = cv.querySelector('svg');
     const svg = knobBodySvg({ size: 40, tokens: getTokens() });
     if (old) cv.replaceChild(svg, old); else cv.prepend(svg);
     draw();
   };
-  document.addEventListener('mixg-theme', onTheme);
+  onTheme.__dead = () => !canvas.isConnected;
+  onThemeChange(onTheme);
 
   let drag = null;
   cv.style.cursor = 'ns-resize';
@@ -295,7 +297,8 @@ function renderFader(b, value, onChange, ctx, param) {
       if (old) cap.replaceChild(svg, old); else cap.prepend(svg);
     }
   };
-  document.addEventListener('mixg-theme', onTheme);
+  onTheme.__dead = () => !cap.isConnected;
+  onThemeChange(onTheme);
   // Цвет полосы наследуется (--fc от .strip) — не перебиваем его b.color.
 
   const min = b.props.min ?? -60, max = b.props.max ?? 10;
@@ -334,6 +337,7 @@ function renderFader(b, value, onChange, ctx, param) {
   };
   queueMicrotask(layout);
   window.addEventListener('resize', layout);
+  window.addEventListener('mixg-relayout', layout);
 
   let drag = null;
   // Тяга через window-listeners, а не setPointerCapture на cap: каптив
@@ -434,11 +438,18 @@ class MeterCanvas {
     // Пик: держим максимум, потом медленно опускаем.
     if (this.shown > this.peak) this.peak = this.shown;
     else this.peak = Math.max(this.shown, this.peak - 0.004);
-    this.draw();
+    // Не рисуем, если ничего не изменилось (тишина/статика): 23 канваса
+    // не тратят рисование каждый rAF-кадр.
+    if (this._drawnL == null || Math.abs(this.shown - this._drawnL) > 1e-4
+        || Math.abs(this.peak - this._drawnP) > 1e-4) {
+      this._drawnL = this.shown; this._drawnP = this.peak;
+      this.draw();
+    }
     this._raf = requestAnimationFrame(() => this.tick());
   }
   draw() {
     // Визуализация — через View (тема может подменить drawMeter).
+    this._drawnL = this.shown; this._drawnP = this.peak;
     meterView().draw(this.g, {
       w: this.w, h: this.h, level: this.shown, peak: this.peak,
       tokens: getTokens(),
@@ -521,7 +532,13 @@ function renderLed(ctx) {
   const fmt = (db) => (!isFinite(db) || db <= -60) ? '−∞'
     : (db > 0 ? '+' : '') + db.toFixed(1);
   if (typeof fv === 'function') {
-    const tick = () => { if (!box.isConnected) return; val.textContent = fmt(fv()); requestAnimationFrame(tick); };
+    let last = null;
+    const tick = () => {
+      if (!box.isConnected) return;
+      const t = fmt(fv());
+      if (t !== last) { last = t; val.textContent = t; }
+      requestAnimationFrame(tick);
+    };
     requestAnimationFrame(tick);
   } else if (fv != null) {
     val.textContent = fmt(fv);
@@ -630,13 +647,14 @@ function renderPanner(b, value, onChange, ctx, param) {
   const ro = new ResizeObserver(() => { if (wrap.isConnected) draw(); else ro.disconnect(); });
   ro.observe(cv);
   const onTheme = () => {
-    if (!canvas.isConnected) { document.removeEventListener('mixg-theme', onTheme); return; }
+    if (!canvas.isConnected) { return; }
     const old = cv.querySelector('svg');
     const svg = knobBodySvg({ size: 64, tokens: getTokens() });
     if (old) cv.replaceChild(svg, old); else cv.prepend(svg);
     draw();
   };
-  document.addEventListener('mixg-theme', onTheme);
+  onTheme.__dead = () => !canvas.isConnected;
+  onThemeChange(onTheme);
 
   let drag = null;
   // Внешнее обновление (правит СОСЕДНИЙ паннер того же параметра).

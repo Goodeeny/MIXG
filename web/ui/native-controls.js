@@ -12,7 +12,7 @@
 
 import { api } from './api-client.js';
 import { subscribeMeterFrames } from './meter-frames.js';
-import { getTheme, getTokens, knobView, arcView } from './theme.js';
+import { getTheme, getTokens, knobView, arcView, onThemeChange } from './theme.js';
 import { knobBodySvg } from './views.js';
 
 /* Резолв CSS-цвета с элемента (учитывает var-цепочки) для canvas. */
@@ -93,12 +93,14 @@ export function makeKnob({ min, max, value, label = '', unit = '', log = false,
   };
   // Перерисовка при смене темы.
   const onTheme = () => {
+    if (!kb.isConnected) return;
     const old = kb.querySelector('svg');
     const svg = knobBodySvg({ size, tokens: getTokens() });
     if (old) kb.replaceChild(svg, old); else kb.prepend(svg);
     draw();
   };
-  document.addEventListener('mixg-theme', onTheme);
+  onTheme.__dead = () => !kb.isConnected;
+  onThemeChange(onTheme);
 
   let drag = null;
   const onMove = (e) => {

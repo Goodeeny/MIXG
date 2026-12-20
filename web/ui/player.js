@@ -155,6 +155,34 @@ export function renderPlayerScreen(ctx) {
     } catch (e) { S.waveform = null; }
   };
 
+  /* Кто из каналов микшера «слушает» вход base+k.
+     Возвращает {strip, side}, side = '' (моно) | 'L' | 'R' (стерео).
+     Стерео-канал: L = input, R = input_r; если input_r не задан —\n     R = auto (input+1), но в списке этот вход тоже показываем как R. */
+  const ownerOf = (strips, k, base) => {
+    const inIdx = base + k;
+    for (const s of strips) {
+      if ((s.input ?? -1) === inIdx) return { strip: s, side: s.stereo ? 'L' : '' };
+    }
+    for (const s of strips) {
+      if (!s.stereo) continue;
+      const inR = (s.inputR != null && s.inputR >= 0) ? s.inputR : ((s.input ?? -1) >= 0 ? s.input + 1 : -1);
+      if (inR === inIdx) return { strip: s, side: 'R' };
+    }
+    return null;
+  };
+
+  /* Опции выбора для списка: моно — один пункт, стерео — два (L и R). */
+  const mapOptions = (strips) => {
+    const out = [];
+    for (const s of strips) {
+      const nm = s.name || `CH ${(s.id ?? 0) + 1}`;
+      if (!s.stereo) { out.push({ value: String(s.id), label: nm, strip: s, side: '' }); continue; }
+      out.push({ value: `${s.id}:L`, label: `${nm} L`, strip: s, side: 'L' });
+      out.push({ value: `${s.id}:R`, label: `${nm} R`, strip: s, side: 'R' });
+    }
+    return out;
+  };
+
   const renderChannels = () => {
     waveList.innerHTML = '';
     const st = S.status;
@@ -168,10 +196,13 @@ export function renderPlayerScreen(ctx) {
     for (let k = 0; k < st.channels; ++k) {
       const row = el('div', 'pl-chan');
       // кто из микшерных каналов назначен на это канал файла
-      const owner = strips.find(s => (s.input ?? -1) === base + k);
+      const own = ownerOf(strips, k, base);
+      const owner = own ? own.strip : null;
       const head = el('div', 'pl-chanhead');
       const chName = el('span', 'pl-chanch', `Файл ${k + 1}`);
-      const to = el('span', 'pl-chanto', owner ? `→ ${owner.name || ('CH ' + (owner.id + 1))}` : '— не назначен —');
+      const to = el('span', 'pl-chanto', owner
+        ? `→ ${owner.name || ('CH ' + (owner.id + 1))}` + (own.side ? ' ' + own.side : '')
+        : '— не назначен —');
       head.append(chName, to);
       const cv = el('canvas', 'pl-wave');
       cv.dataset.ch = String(k);
@@ -195,26 +226,49 @@ export function renderPlayerScreen(ctx) {
       return;
     }
     const base = st.base || 1000;
+    const opts = mapOptions(strips);
     for (let k = 0; k < st.channels; ++k) {
       const sel = el('select', 'cfg-select pl-mapsel');
       const none = el('option', null, '— не назначен —'); none.value = '-1'; sel.appendChild(none);
-      let owner = null;
-      for (const s of strips) {
-        const o = el('option', null, s.name || `CH ${(s.id ?? 0) + 1}`);
-        o.value = String(s.id);
-        if ((s.input ?? -1) === base + k) { o.selected = true; owner = s; }
+      const own = ownerOf(strips, k, base);
+      for (const op of opts) {
+        const o = el('option', null, op.label);
+        o.value = op.value;
+        if (own && own.strip.id === op.strip.id && own.side === op.side) o.selected = true;
         sel.appendChild(o);
       }
+      // Найти владельца и снять со старого слота (input или input_r).
+      const clearOwner = async (own0) => {
+        if (!own0) return;
+        if (!own0.side) {
+          await ctx.api.entityUpdate({ kind: 'strip', ch: own0.strip.id, input: -1 });
+          own0.strip.input = -1;
+        } else if (own0.side === 'R') {
+          await ctx.api.entityUpdate({ kind: 'strip', ch: own0.strip.id, input_r: -1 });
+          own0.strip.inputR = -1;
+        } else {
+          // L: снимаем только L-вход (R оставляем как задан).
+          await ctx.api.entityUpdate({ kind: 'strip', ch: own0.strip.id, input: -1 });
+          own0.strip.input = -1;
+        }
+      };
       sel.addEventListener('change', async () => {
-        const chId = Number(sel.value);
+        const val = sel.value;
         try {
-          if (owner && owner.id !== chId) {
-            await ctx.api.entityUpdate({ kind: 'strip', ch: owner.id, input: -1 });
-            owner.input = -1;
-          }
-          if (chId >= 0) {
-            const s = strips.find(x => x.id === chId);
-            if (s) { await ctx.api.entityUpdate({ kind: 'strip', ch: chId, input: base + k }); s.input = base + k; }
+          if (own) await clearOwner(own);
+          if (val !== '-1') {
+            const [sidStr, side] = val.split(':');
+            const sid = Number(sidStr);
+            const s = strips.find(x => x.id === sid);
+            if (s) {
+              if (side === 'R') {
+                await ctx.api.entityUpdate({ kind: 'strip', ch: sid, input_r: base + k });
+                s.inputR = base + k;
+              } else {
+                await ctx.api.entityUpdate({ kind: 'strip', ch: sid, input: base + k });
+                s.input = base + k;
+              }
+            }
           }
           ctx.onChanged?.();
         } catch (e) { ctx.toast?.(e?.message || String(e), true); }

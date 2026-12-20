@@ -590,6 +590,7 @@ async function refreshState(renderAfter = true) {
       phase: !!s.phase,
       mute: !!s.mute, solo: !!s.solo,
       input: s.input,
+      inputR: s.input_r ?? -1,
       group: s.group,
       muteGroup: s.mute_group ?? -1,
       main: !!s.main,
@@ -1044,8 +1045,8 @@ function routingChannel(c) {
     }
     return null;
   }).filter(Boolean);
-  return { id: c.id, name: c.name, input: c.input, stereo: !!c.stereo,
-           group: c.group ?? -1, sends };
+  return { id: c.id, name: c.name, input: c.input, input_r: c.input_r ?? -1,
+           stereo: !!c.stereo, group: c.group ?? -1, sends };
 }
 
 async function renderRoutingScreen() {
@@ -1066,6 +1067,10 @@ async function renderRoutingScreen() {
     handlers: {
       onPatchInput: guard(async (ch, input) => {
         await api.entityUpdate({ kind: 'strip', ch, input });
+        await refreshState(); render();
+      }),
+      onPatchInputR: guard(async (ch, inputR) => {
+        await api.entityUpdate({ kind: 'strip', ch, input_r: inputR });
         await refreshState(); render();
       }),
       onAssign: guard(async (ch, group) => {
@@ -1202,6 +1207,9 @@ async function renderSettingsScreen() {
     }),
     onPatchInput: guard(async (ch, input) => {
       await api.entityUpdate({ kind: 'strip', ch, input }); await refreshState(); refreshAll();
+    }),
+    onPatchInputR: guard(async (ch, inputR) => {
+      await api.entityUpdate({ kind: 'strip', ch, input_r: inputR }); await refreshState(); refreshAll();
     }),
     onOutputSet: guard(async (out, source, enabled) => {
       await api.outputSet(out, source, enabled); await refreshState(); refreshAll();

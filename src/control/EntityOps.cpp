@@ -98,6 +98,7 @@ bool removeLastEntity(Session& session, const std::string& kind, std::string& er
         StripModel& s = m.strips[static_cast<size_t>(last)];
         s.active.store(0);
         s.physInput.store(-1);
+        s.physInputR.store(-1);
         s.stereo.store(0);
         s.mute.store(0);
         s.solo.store(0);

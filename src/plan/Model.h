@@ -40,7 +40,10 @@ struct StripModel {
     // Стерео-канал: источника два (physInput, physInput+1).
     std::atomic<uint8_t> stereo{0};
 
-    std::atomic<int>     physInput{-1};   // индекс в карте входов устройства
+    std::atomic<int>     physInput{-1};   // индекс в карте входов устройства (L для стерео)
+    // Правый вход стерео-канала. -1 = авто (physInput+1); ≥0 — задан явно
+    // (роутинг L и R отдельно, как в матрице IN).
+    std::atomic<int>     physInputR{-1};
     std::atomic<int>     groupAssign{-1}; // шина-родитель main (-1 = прямой мастер)
     std::atomic<int>     muteGroup{-1};   // мьют-группа 0..7 (-1 = без группы)
     std::atomic<uint8_t> mainSend{1};     // main включён (иначе канал молчит в master)

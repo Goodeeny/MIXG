@@ -82,6 +82,7 @@ function renderRoutingTab(ctx) {
     onTab: (k) => { routingSubTab = k; },
     handlers: {
       onPatchInput: ctx.onPatchInput,
+      onPatchInputR: ctx.onPatchInputR,
       onOutputSet: ctx.onOutputSet,
       onAddOutput: ctx.onAddOutput,
       onRemoveChannel: () => {},

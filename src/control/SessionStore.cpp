@@ -170,6 +170,8 @@ bool SessionStore::save(const std::string& path, std::string& error,
         strips.push_back({
             { "id", i }, { "name", s.name },
             { "input", s.physInput.load(std::memory_order_relaxed) },
+            { "input_r", s.physInputR.load(std::memory_order_relaxed) },
+            { "stereo", !!s.stereo.load(std::memory_order_relaxed) },
             { "fader_db", v(s.faderDb) }, { "pan", v(s.pan) },
             { "trim_db", v(s.trimDb) },
             { "input_db", v(s.inputDb) },
@@ -312,6 +314,8 @@ bool SessionStore::load(const std::string& path, std::string& error) {
         s.slotCount.store(0);
         s.name.clear();
         s.physInput.store(-1);
+        s.physInputR.store(-1);
+        s.stereo.store(0);
         s.groupAssign.store(-1);
         s.mainSend.store(1);
         for (int b = 0; b < kMaxSends; ++b) {
@@ -328,6 +332,8 @@ bool SessionStore::load(const std::string& path, std::string& error) {
             StripModel& s = m.strips[static_cast<size_t>(id)];
             s.name = x.value("name", "CH " + std::to_string(id + 1));
             s.physInput.store(x.value("input", -1));
+            s.physInputR.store(x.value("input_r", -1));
+            s.stereo.store(x.value("stereo", false) ? 1 : 0);
             s.faderDb.value.store(x.value("fader_db", 0.0f));
             s.pan.value.store(x.value("pan", 0.0f));
             s.trimDb.value.store(x.value("trim_db", 0.0f));

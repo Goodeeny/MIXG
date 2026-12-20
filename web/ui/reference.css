@@ -1243,7 +1243,20 @@ html.touch .gen-row .nk-val{ font-size: 12px }
 .preset-name{height:30px;min-width:160px;padding:0 8px;border-radius:6px;
   font:12.5px 'Segoe UI';color:var(--txt);background:#0d0f12;border:1px solid var(--edgeHi)}
 
-/* ROUTING IN: стерео-каналы — канал (L/R), крест L + метка R в соседней строке */
+/* ROUTING IN (как в референсе): строки — каналы, колонки — входы.
+   Стерео-канал — две подстроки L/R под общим именем (in-chan, rowSpan 2). */
+.patch-tbl .in-chan{background:#171a20;border-left:1px solid #2a2d33;border-right:1px solid #2a2d33;
+  border-top:1px solid #2a2d33;border-bottom:1px solid #2a2d33;vertical-align:middle;
+  text-align:center;white-space:nowrap;padding:4px 8px;font:700 12px 'Segoe UI';color:var(--txt)}
+.patch-tbl .in-sub{background:#171a20;color:var(--dim);font:700 11px 'Segoe UI';
+  text-align:center;vertical-align:middle;padding:0 6px;width:22px;min-width:22px;
+  border-right:1px solid #2a2d33}
+/* Заголовок и пустышка колонки L/R (у моно-каналов) */
+.patch-tbl thead .in-sub-h{width:22px;min-width:22px;font:600 9px ui-monospace,monospace;
+  color:var(--faint);writing-mode:vertical-rl;transform:rotate(180deg);
+  background:#1b1d22;border-bottom:1px solid #2a2d33}
+.patch-tbl .in-sub-sp{background:#14161a;width:22px;min-width:22px}
+.patch-tbl tr+tr .in-sub{border-top:1px solid #23262c}
 .xpt-r{display:inline-block;margin-left:2px;font:700 9px ui-monospace,monospace;color:var(--ok,#3ddc84);
   vertical-align:middle;line-height:1;letter-spacing:.02em}
 .xpt:disabled{opacity:.3;cursor:default}

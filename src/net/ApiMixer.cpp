@@ -80,6 +80,7 @@ void registerMixerRoutes(httplib::Server* svr, Session& session) {
                 { "input_db", s.inputDb.value.load() },
                 { "input_delay_ms", s.inputDelayMs.value.load() },
                 { "input", s.physInput.load() },
+                { "input_r", s.physInputR.load() },
                 { "stereo", !!s.stereo.load() },
                 { "group", s.groupAssign.load() },
                 { "mute_group", s.muteGroup.load() },
@@ -269,6 +270,7 @@ void registerMixerRoutes(httplib::Server* svr, Session& session) {
             s.name = j.value("name", "CH " + std::to_string(idx + 1));
             // Вход НЕ назначается автоматом (только если явно задан input).
             s.physInput.store(j.value("input", -1));
+            s.physInputR.store(j.value("input_r", -1));
             // Моно/стерео при создании (стерео = два соседних входа N, N+1).
             s.stereo.store(j.value("stereo", false) ? 1 : 0, std::memory_order_relaxed);
             s.active.store(1);
@@ -320,6 +322,7 @@ void registerMixerRoutes(httplib::Server* svr, Session& session) {
             if (ch < 0 || ch >= kMaxStrips) { res.status = 400; return; }
             m.strips[ch].active.store(0);
             m.strips[ch].physInput.store(-1);
+            m.strips[ch].physInputR.store(-1);
             m.strips[ch].stereo.store(0);
             m.strips[ch].mute.store(0);
             m.strips[ch].solo.store(0);
@@ -621,6 +624,16 @@ void registerMixerRoutes(httplib::Server* svr, Session& session) {
                     const bool isPlayer = (inp >= kPlayerInBase && inp < kPlayerInLimit);
                     if (!isDev && !isPlayer) { res.status = 400; return; }
                     s.physInput.store(inp, std::memory_order_relaxed);
+                    structural = true;
+                }
+                if (j.contains("input_r")) {
+                    // Правый вход стерео-канала (L = input, R = input_r).
+                    // -1 = авто (input+1).
+                    const int inp = j.value("input_r", -1);
+                    const bool isDev = (inp == -1) || (inp >= 0 && inp < kMaxDevIn);
+                    const bool isPlayer = (inp >= kPlayerInBase && inp < kPlayerInLimit);
+                    if (!isDev && !isPlayer) { res.status = 400; return; }
+                    s.physInputR.store(inp, std::memory_order_relaxed);
                     structural = true;
                 }
                 if (j.contains("group")) {
@@ -1131,6 +1144,7 @@ void registerMixerRoutes(httplib::Server* svr, Session& session) {
             if (!s.active.load()) continue;
             channels.push_back({ { "id", i }, { "name", s.name },
                                  { "input", s.physInput.load(std::memory_order_relaxed) },
+                                 { "input_r", s.physInputR.load(std::memory_order_relaxed) },
                                  { "stereo", !!s.stereo.load(std::memory_order_relaxed) },
                                  { "group", s.groupAssign.load(std::memory_order_relaxed) } });
         }

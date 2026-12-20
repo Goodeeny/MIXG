@@ -141,9 +141,13 @@ void buildStrip(const StripModel& src, StripNodeState& dst, int stripId,
     dst.postMono = allocFrames(frames);
     dst.stereo.store(src.stereo.load(std::memory_order_relaxed) ? 1 : 0,
                      std::memory_order_relaxed);
-    // Второй физический вход для стерео-пары — соседний канал.
-    dst.physInputR = src.stereo.load(std::memory_order_relaxed)
-                     ? (src.physInput.load(std::memory_order_relaxed) + 1) : -1;
+    // Второй физический вход стерео-пары: явный physInputR, иначе соседний.
+    {
+        const int inL = src.physInput.load(std::memory_order_relaxed);
+        const int inR = src.physInputR.load(std::memory_order_relaxed);
+        dst.physInputR = src.stereo.load(std::memory_order_relaxed)
+                         ? (inR >= 0 ? inR : (inL >= 0 ? inL + 1 : -1)) : -1;
+    }
     // Буфер ключа: каждый канал создаёт его всегда — на него могут ссылаться
     // чужие сайдчейны. Плата — 0.25 КБ на канал при блоке 64.
     dst.scKey = allocFrames(frames);

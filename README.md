@@ -107,6 +107,7 @@ cmake --build build -j"$(nproc)"
 | `--irq-cpus <l>` | привязка ALSA-потоков к ядрам |
 | `--bind` / `--port` | адрес и порт HTTP |
 | `--no-start` | только HTTP; движок стартует через API/UI |
+| `--no-rt-tune` | не применять RT-тюнинг при запуске (по умолчанию — применяется, если есть root) |
 
 В фоне:
 
@@ -125,7 +126,7 @@ sh run.sh restart --in plughw:0,0 --out plughw:0,0 --in-ch 18 --out-ch 18 --peri
 
 ### RT-стабильность (нужна для малых блоков 32–128)
 
-Ключ к нулю xrun — RT-поток на **isolated ядрах** (`isolcpus`), CPU в `performance`, отключённые C-states и IRQ USB-карты на тех же ядрах, что и RT-поток (удобно — `sudo sh tools/rt_tune.sh`). В `/proc/cmdline`:
+Ключ к нулю xrun — RT-поток на **isolated ядрах** (`isolcpus`), CPU в `performance`, отключённые C-states и IRQ USB-карты на тех же ядрах, что и RT-поток. **Тюнинг применяется автоматически при запуске**: `sh run.sh` вызывает `sudo -n sh tools/rt_tune.sh` (если sudo без пароля; иначе — предупреждение), а сам бинарь `mixg`, запущенный от root (`sudo ./build/mixg …`), применяет его при старте — `governor=performance`, C-states off, IRQ xHCI на RT-ядра, `rt_runtime=-1`, `watchdog=0`, удержание `cpu_dma_latency=0`. Отключить: `MIXG_NO_RT_TUNE=1` или флаг `--no-rt-tune`. Вручную: `sudo sh tools/rt_tune.sh`. В `/proc/cmdline`:
 
 ```
 isolcpus=0,1 nohz_full=0,1 rcu_nocbs=0,1 irqaffinity=2,3

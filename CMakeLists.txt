@@ -251,6 +251,7 @@ add_executable(mixg
     src/control/Session.cpp
     src/control/SessionStore.cpp
     src/control/Player.cpp
+    src/control/RtTune.cpp
     src/control/EntityOps.cpp
     src/net/Api.cpp
     src/net/ApiSession.cpp
@@ -351,6 +352,7 @@ add_executable(mixg_session_test
     src/control/Session.cpp
     src/control/SessionStore.cpp
     src/control/Player.cpp
+    src/control/RtTune.cpp
     src/control/EntityOps.cpp
     src/net/Api.cpp
     src/net/ApiSession.cpp
@@ -378,6 +380,7 @@ add_executable(mixg_cfgmodel_test
     src/control/Session.cpp
     src/control/SessionStore.cpp
     src/control/Player.cpp
+    src/control/RtTune.cpp
     src/control/EntityOps.cpp
     src/net/Api.cpp
     src/net/ApiSession.cpp
@@ -406,6 +409,7 @@ add_executable(mixg_entityops_test
     src/control/Session.cpp
     src/control/SessionStore.cpp
     src/control/Player.cpp
+    src/control/RtTune.cpp
     src/control/EntityOps.cpp
     src/net/Api.cpp
     src/net/ApiSession.cpp

@@ -4,6 +4,7 @@
 #include "transport/TransportConfig.h"
 #include "control/Session.h"
 #include "control/RtCpus.h"
+#include "control/RtTune.h"
 #include "net/Api.h"
 
 #include <csignal>
@@ -52,6 +53,7 @@ int main(int argc, char** argv) {
 #endif
     std::string bind = "0.0.0.0";
     bool   startNow = true;
+    bool   rtTune  = true;    // применять RT-тюнинг стенда при запуске (--no-rt-tune — выкл.)
 
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
@@ -69,6 +71,8 @@ int main(int argc, char** argv) {
         else if (a == "--rt-cpus") rtCpus = next("");
         else if (a == "--irq-cpus") irqCpus = next("");
         else if (a == "--no-start") startNow = false;
+        else if (a == "--no-rt-tune") rtTune = false;
+        else if (a == "--rt-tune") rtTune = true;
         else if (a == "--help" || a == "-h") {
             std::printf("MIX.G — headless live mixer\n"
                         "  --in <pcm>     ALSA capture device (default: default)\n"
@@ -83,13 +87,27 @@ int main(int argc, char** argv) {
                         "  --irq-cpus <l> pin ALSA streams to CPUs, e.g. 2,3\n"
                         "  --bind <addr>  HTTP bind address (default: 0.0.0.0)\n"
                         "  --port <n>     HTTP port (default: 8080)\n"
-                        "  --no-start     open HTTP only, engine from API\n");
+                        "  --no-start     open HTTP only, engine from API\n"
+                        "  --no-rt-tune   do not apply RT tuning at startup (default: apply if root)\n");
             return 0;
         }
     }
 
     std::signal(SIGINT, onSignal);
     std::signal(SIGTERM, onSignal);
+
+    // RT-тюнинг стенда при запуске: governor=performance, C-states off,
+    // IRQ USB-аудио на RT-ядра, rt_runtime=-1, watchdog=0, cpu_dma_latency=0.
+    // Нужен root; без прав — тихо пропускаем (кроме подсказки в stderr).
+    // MIXG_NO_RT_TUNE=1 или --no-rt-tune отключает.
+    if (rtTune) {
+        const char* env = std::getenv("MIXG_NO_RT_TUNE");
+        if (!env || !*env || std::strcmp(env, "0") == 0) {
+            mixg::RtTuneResult tr = mixg::applyRtTune(/*silent=*/false);
+            if (tr.needRoot)
+                std::fprintf(stderr, "MIX.G: RT tuning skipped (not root); for 0 xrun run: sudo sh tools/rt_tune.sh\n");
+        }
+    }
 
     // RT-память: до первого pw_init/Session — успеть разлочить всё, что
     // успело аллоцироваться, и запретить будущие page faults.

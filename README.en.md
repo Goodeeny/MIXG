@@ -107,6 +107,7 @@ External DSP modules are built only when `extern/*` is present (otherwise a stat
 | `--irq-cpus <l>` | pin ALSA threads to cores |
 | `--bind` / `--port` | HTTP address and port |
 | `--no-start` | HTTP only; the engine is started via API/UI |
+| `--no-rt-tune` | do not apply RT tuning at startup (applied by default when root) |
 
 In the background:
 
@@ -125,7 +126,7 @@ sh run.sh restart --in plughw:0,0 --out plughw:0,0 --in-ch 18 --out-ch 18 --peri
 
 ### RT stability (needed for small blocks 32–128)
 
-The key to zero xruns is the RT thread on **isolated cores** (`isolcpus`), CPU in `performance`, C-states disabled and the USB card IRQ on the same cores as the RT thread (conveniently — `sudo sh tools/rt_tune.sh`). In `/proc/cmdline`:
+The key to zero xruns is the RT thread on **isolated cores** (`isolcpus`), CPU in `performance`, C-states disabled and the USB card IRQ on the same cores as the RT thread. **The tuning is applied automatically at startup**: `sh run.sh` calls `sudo -n sh tools/rt_tune.sh` (if passwordless sudo is available; otherwise a warning), and the `mixg` binary itself, when started as root (`sudo ./build/mixg …`), applies it at startup — `governor=performance`, C-states off, xHCI IRQ on RT cores, `rt_runtime=-1`, `watchdog=0`, holding `cpu_dma_latency=0`. Disable: `MIXG_NO_RT_TUNE=1` or the `--no-rt-tune` flag. Manually: `sudo sh tools/rt_tune.sh`. In `/proc/cmdline`:
 
 ```
 isolcpus=0,1 nohz_full=0,1 rcu_nocbs=0,1 irqaffinity=2,3

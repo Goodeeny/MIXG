@@ -18,9 +18,32 @@
 # RT: движок сам привязывает RT-поток к isolcpus из /proc/cmdline (--rt-cpus
 # не нужен). На стенде: isolcpus=0,1 → RT на cpu0,1, max_wake ~3-4 мс, 0 xrun.
 #
+# RT-тюнинг (governor=performance, C-states off, IRQ USB-аудио на RT-ядра,
+# rt_runtime=-1, watchdog=0, cpu_dma_latency=0) применяется автоматически
+# при запуске: `sudo -n sh tools/rt_tune.sh` (если sudo без пароля) и/или
+# самим движком при запуске от root. Отключить: MIXG_NO_RT_TUNE=1 или --no-rt-tune.
+#
 # Лог: /tmp/mixg.log
 set -e
 cd "$(dirname "$0")"
+
+# --- RT-тюнинг стенда: автоматически перед запуском движка ---
+if [ "${MIXG_NO_RT_TUNE:-0}" != "1" ]; then
+  case " $* " in
+    *" --no-rt-tune "*) : ;;
+    *)
+      if [ -f tools/rt_tune.sh ]; then
+        if [ "$(id -u)" = "0" ]; then
+          sh tools/rt_tune.sh > /tmp/mixg_rt_tune.log 2>&1 && echo "RT-тюнинг применён" || echo "RT-тюнинг: не применился (см. /tmp/mixg_rt_tune.log)" >&2
+        elif command -v sudo >/dev/null 2>&1 && sudo -n true 2>/dev/null; then
+          sudo -n sh tools/rt_tune.sh > /tmp/mixg_rt_tune.log 2>&1 && echo "RT-тюнинг применён (sudo)" || echo "RT-тюнинг: не применился (см. /tmp/mixg_rt_tune.log)" >&2
+        else
+          echo "RT-тюнинг: нет прав (запустите: sudo sh tools/rt_tune.sh)" >&2
+        fi
+      fi
+      ;;
+  esac
+fi
 
 BIN=./build/mixg
 LOG=${MIXG_LOG:-/tmp/mixg.log}

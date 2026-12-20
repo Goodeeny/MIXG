@@ -1109,14 +1109,20 @@ void registerMixerRoutes(httplib::Server* svr, Session& session) {
                 out.enabled[outSrcMasterR(0)].store(on ? 1 : 0);
             }
             if (j.contains("bus")) {
-                for (int b = 0; b < kMaxBuses; ++b) out.enabled[outSrcBus(b)].store(0);
+                for (int b = 0; b < kMaxBuses; ++b) {
+                    out.enabled[outSrcBusL(b)].store(0);
+                    out.enabled[outSrcBusR(b)].store(0);
+                }
                 const int b = j.value("bus", -1);
-                if (b >= 0 && b < m.busCount.load()) out.enabled[outSrcBus(b)].store(1);
+                if (b >= 0 && b < m.busCount.load()) out.enabled[outSrcBusL(b)].store(1);
             }
             if (j.contains("aux")) {
-                for (int a = 0; a < kMaxAuxes; ++a) out.enabled[outSrcAux(a)].store(0);
+                for (int a = 0; a < kMaxAuxes; ++a) {
+                    out.enabled[outSrcAuxL(a)].store(0);
+                    out.enabled[outSrcAuxR(a)].store(0);
+                }
                 const int a = j.value("aux", -1);
-                if (a >= 0 && a < m.auxCount.load()) out.enabled[outSrcAux(a)].store(1);
+                if (a >= 0 && a < m.auxCount.load()) out.enabled[outSrcAuxL(a)].store(1);
             }
             out.active.store(1);
             m.bumpRevision();
@@ -1182,13 +1188,20 @@ void registerMixerRoutes(httplib::Server* svr, Session& session) {
         }
         json buses = json::array();
         for (int b = 0; b < m.busCount.load(); ++b) {
-            buses.push_back({ { "id", b }, { "name", m.buses[static_cast<size_t>(b)].name } });
+            // Шипы всегда стерео: источники в выходной матрице — два слота
+            // (L/R) для парного патча (OUT n ← L, OUT n+1 ← R).
+            buses.push_back({ { "id", b }, { "name", m.buses[static_cast<size_t>(b)].name },
+                              { "stereo", true },
+                              { "src_l", outSrcBusL(b) },
+                              { "src_r", outSrcBusR(b) } });
         }
         json auxes = json::array();
         for (int a = 0; a < m.auxCount.load(); ++a)
             auxes.push_back({ { "id", a }, { "name", m.auxes[static_cast<size_t>(a)].name },
                               { "stereo", !!m.auxes[static_cast<size_t>(a)].stereo.load() },
-                              { "post_master", !!m.auxes[static_cast<size_t>(a)].postMaster.load() } });
+                              { "post_master", !!m.auxes[static_cast<size_t>(a)].postMaster.load() },
+                              { "src_l", outSrcAuxL(a) },
+                              { "src_r", outSrcAuxR(a) } });
         json fx = json::array();
         for (int f = 0; f < m.fxCount.load(); ++f) {
             fx.push_back({ { "id", f }, { "name", m.fx[static_cast<size_t>(f)].name } });

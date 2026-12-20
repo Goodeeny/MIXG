@@ -238,26 +238,30 @@ int Plan::run(const float* const* in, int numIn,
             && monoMaster.mode.load(std::memory_order_relaxed) != 0)
             mixNoGain(dst, monoMaster.mono, n);
 
+        // Сабгруппы: слот L (outSrcBusL) — левый канал стерео-шины; слот R — правый.
+        // Моно-шина (busR == nullptr) отдаёт весь сигнал только через L.
         const int nb = std::min<int>(kMaxBuses, buses.size());
         for (int b = 0; b < nb; ++b) {
-            if (!o.enable[outSrcBus(b)].load(std::memory_order_relaxed)) continue;
-            const float* src = buses[static_cast<size_t>(b)].busL;
-            if (src) mixNoGain(dst, src, n);
+            const BusNodeState& bn = buses[static_cast<size_t>(b)];
+            const bool leftSlot = o.enable[outSrcBusL(b)].load(std::memory_order_relaxed) != 0;
+            const bool rightSlot = o.enable[outSrcBusR(b)].load(std::memory_order_relaxed) != 0;
+            if (!leftSlot && !rightSlot) continue;
+            // Стерео-шина: L-слот = левый канал, R-слот = правый. Моно-шина
+            // (busR == nullptr): весь сигнал в L-слоте.
+            if (leftSlot && bn.busL) mixNoGain(dst, bn.busL, n);
+            if (rightSlot && bn.busR) mixNoGain(dst, bn.busR, n);
         }
 
+        // AUX: слот L = левый канал (для моно-AUX — единственный буфер),
+        // слот R = правый канал стерео-AUX (парный выход).
         const int na = std::min<int>(kMaxAuxes, auxes.size());
         for (int a = 0; a < na; ++a) {
-            if (!o.enable[outSrcAux(a)].load(std::memory_order_relaxed)) continue;
             const AuxNodeState& an = auxes[static_cast<size_t>(a)];
-            // Моно-выход: (L+R)/2 — без веса 0.5 моно-выход удваивает уровень.
-            if (an.auxL && an.auxR) {
-                // Стерео-AUX в моно-выход: (L+R)/2 — без веса 0.5 моно удваивает.
-                mixWithGain(dst, an.auxL, n, 0.5f);
-                mixWithGain(dst, an.auxR, n, 0.5f);
-            } else if (an.auxL) {
-                // МОНО-AUX: один буфер, суммировать не с чем — 0.5 дал бы −6 дБ.
-                mixNoGain(dst, an.auxL, n);
-            }
+            const bool leftSlot = o.enable[outSrcAuxL(a)].load(std::memory_order_relaxed) != 0;
+            const bool rightSlot = o.enable[outSrcAuxR(a)].load(std::memory_order_relaxed) != 0;
+            if (!leftSlot && !rightSlot) continue;
+            if (leftSlot && an.auxL) mixNoGain(dst, an.auxL, n);
+            if (rightSlot && an.auxR) mixNoGain(dst, an.auxR, n);
         }
 
         const int d = o.pdc.delay;

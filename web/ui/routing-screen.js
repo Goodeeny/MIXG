@@ -347,29 +347,68 @@ export function renderRouting({ data, handlers = {}, tab = 'in', hideBuses = fal
     } else {
       const hr = el('tr');
       hr.appendChild(el('th', 'rowlbl', 'SRC \\ OUT'));
+      hr.appendChild(el('th', 'in-sub-h', 'L/R'));
       outs.forEach(o => hr.appendChild(colHead('OUT ' + (o.id + 1), 'phys ' + ((o.phys ?? o.id) + 1))));
       // Источники: MasterL, MasterR, шины, AUX.
-      // Индексы: PlanMatrix.h (outSrc*): 0/1 master, 2+b bus, 2+B+a aux,
-      // последний — моно-мастер.
+      // Индексы: PlanMatrix.h: 0/1 master, 2+2b/2+2b+1 — шины L/R,
+      // 2+2B+2a / 2+2B+2a+1 — AUX L/R, последний — моно-мастер.
       const nb = d.numBusSrc || 16, na = d.numAuxSrc || 16;
+      const baseAux = 2 + 2 * nb;
+      const monoMaster = baseAux + 2 * na;
+      // Стерео-источник (шина/стерео-AUX) — блок из двух строк L / R под
+      // общим именем (rowSpan 2), как стерео-каналы в IN. Моно-источник — одна
+      // строка (слот L = единственный буфер).
       const srcs = [
         { s: 0, label: 'MASTER L' },
         { s: 1, label: 'MASTER R' },
-        ...buses.map(b => ({ s: 2 + b.id, label: b.name || ('BUS ' + (b.id + 1)) })),
-        ...auxes.map(a => ({ s: 2 + nb + a.id, label: a.name || ('AUX ' + (a.id + 1)) })),
-        { s: 2 + nb + na, label: 'MONO (M/C)' },
+        ...buses.map(b => ({ label: b.name || ('BUS ' + (b.id + 1)), sl: 2 + 2 * b.id, sr: 2 + 2 * b.id + 1 })),
+        ...auxes.map(a => a.stereo
+          ? { label: a.name || ('AUX ' + (a.id + 1)), sl: baseAux + 2 * a.id, sr: baseAux + 2 * a.id + 1 }
+          : { s: baseAux + 2 * a.id, label: a.name || ('AUX ' + (a.id + 1)) }),
+        { s: monoMaster, label: 'MONO (M/C)' },
       ];
-      const rows = srcs.map(src => {
+      const mkRow = (label, s, suffix) => {
         const tr = el('tr');
-        tr.appendChild(el('td', 'rowlbl', src.label));
+        tr.appendChild(el('td', 'rowlbl', suffix ? `${label} ${suffix}` : label));
+        if (suffix == null) tr.appendChild(el('td', 'in-sub-sp'));
         outs.forEach(o => {
           const td = el('td');
-          const on = (o.enabled && o.enabled[src.s]) === 1;
-          td.appendChild(xpt(on, `${src.label} → OUT ${o.id + 1}`,
-            () => handlers.onOutputSet?.(o.id, src.s, !on)));
+          const on = (o.enabled && o.enabled[s]) === 1;
+          td.appendChild(xpt(on, `${label}${suffix ? ' ' + suffix : ''} → OUT ${o.id + 1}`,
+            () => handlers.onOutputSet?.(o.id, s, !on)));
           tr.appendChild(td);
         });
         return tr;
+      };
+      const rows = [];
+      srcs.forEach(src => {
+        if (src.sl != null) {
+          // Стерео-источник: две строки L/R, имя — rowSpan 2.
+          const nameTd = el('td', 'rowlbl in-chan');
+          nameTd.rowSpan = 2;
+          nameTd.textContent = src.label;
+          const ltr = el('tr');
+          const rtr = el('tr');
+          ltr.appendChild(nameTd);
+          ltr.appendChild(el('td', 'rowlbl in-sub', 'L'));
+          // строка R: колонка L/R — это подпись R (как у стерео-каналов в IN)
+          rtr.appendChild(el('td', 'rowlbl in-sub', 'R'));
+          outs.forEach(o => {
+            const tdL = el('td');
+            const onL = (o.enabled && o.enabled[src.sl]) === 1;
+            tdL.appendChild(xpt(onL, `${src.label} L → OUT ${o.id + 1}`,
+              () => handlers.onOutputSet?.(o.id, src.sl, !onL)));
+            ltr.appendChild(tdL);
+            const tdR = el('td');
+            const onR = (o.enabled && o.enabled[src.sr]) === 1;
+            tdR.appendChild(xpt(onR, `${src.label} R → OUT ${o.id + 1}`,
+              () => handlers.onOutputSet?.(o.id, src.sr, !onR)));
+            rtr.appendChild(tdR);
+          });
+          rows.push(ltr, rtr);
+        } else {
+          rows.push(mkRow(src.label, src.s));
+        }
       });
       outPane.appendChild(table(hr, rows));
     }

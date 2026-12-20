@@ -20,7 +20,8 @@ namespace fs = std::filesystem;
 
 // Формат меняется только вместе с loader'ом. Старые файлы читаются, новые
 // пишутся с текущей версией; несовпадение мажора — явный отказ.
-constexpr int kProto = 1;
+// proto 2: в выходной матрице у шин и AUX по два слота (L/R).
+constexpr int kProto = 2;
 
 float v(const Param& p) noexcept { return p.value.load(std::memory_order_relaxed); }
 bool  f(const std::atomic<uint8_t>& a) noexcept { return a.load(std::memory_order_relaxed) != 0; }
@@ -214,6 +215,7 @@ bool SessionStore::save(const std::string& path, std::string& error,
             { "fader_db", v(x.faderDb) }, { "pan", v(x.pan) },
             { "mute", f(x.mute) }, { "mute_group", x.muteGroup.load(std::memory_order_relaxed) },
             { "post_master", f(x.postMaster) },
+            { "stereo", f(x.stereo) },
             { "slots", slotsToJson(x.slots, x.slotCount.load()) },
             { "plugin_state", pluginStates(session_, "aux", a) }
         });
@@ -288,8 +290,10 @@ bool SessionStore::load(const std::string& path, std::string& error) {
         return false;
     }
 
+    // proto 1 (до парных слотов L/R) читается: его индексы источников
+    // выходов переводятся в новый расклад при разборе outputs (см. ниже).
     const int proto = j.value("proto", 0);
-    if (proto != kProto) {
+    if (proto != kProto && proto != 1) {
         error = "unsupported session proto " + std::to_string(proto) +
                 " (expected " + std::to_string(kProto) + ")";
         return false;
@@ -388,6 +392,7 @@ bool SessionStore::load(const std::string& path, std::string& error) {
             a.mute.store(x.value("mute", false) ? 1 : 0);
             a.muteGroup.store(x.value("mute_group", -1));
             a.postMaster.store(x.value("post_master", false) ? 1 : 0);
+            a.stereo.store(x.value("stereo", false) ? 1 : 0);
             if (x.contains("slots")) slotsFromJson(x["slots"], a.slots, a.slotCount);
             a.active.store(1);
             maxAux = std::max(maxAux, id);
@@ -418,6 +423,8 @@ bool SessionStore::load(const std::string& path, std::string& error) {
     m.fxCount.store(maxFx + 1);
 
     // Выходы: «sources» — плоские индексы источников (PlanMatrix.h).
+    // Старые сессии (до парных слотов L/R) писали: 2+b = шина, 2+B+a = AUX.
+    // Их индексы переводятся в новый расклад (слот L = 2+2b / 2+2B+2a).
     if (j.contains("outputs") && j["outputs"].is_array()) {
         int maxOut = 0;
         for (const auto& x : j["outputs"]) {
@@ -431,7 +438,20 @@ bool SessionStore::load(const std::string& path, std::string& error) {
             if (x.contains("sources") && x["sources"].is_array()) {
                 for (const auto& src : x["sources"]) {
                     const int i = src.get<int>();
-                    if (i >= 0 && i < kMaxOutSrc) o.enabled[i].store(1);
+                    if (i < 0) continue;
+                    // Старый индекс шины/AUX (2+b / 2+B+a) — переводим в слот L
+                    // нового расклада: у шин/AUX теперь по два слота (L/R).
+                    // Ориентируемся на версию протокола: старый протокол
+                    // (proto=1) не знал парных слотов.
+                    int mapped = i;
+                    if (j.value("proto", 1) < 2) {
+                        constexpr int kOldMonoMaster = 2 + kMaxBuses + kMaxAuxes;
+                        if (i >= 2 && i < 2 + kMaxBuses) mapped = outSrcBusL(i - 2);
+                        else if (i >= 2 + kMaxBuses && i < kOldMonoMaster)
+                            mapped = outSrcAuxL(i - (2 + kMaxBuses));
+                        else if (i == kOldMonoMaster) mapped = outSrcMonoMaster(0);
+                    }
+                    if (mapped >= 0 && mapped < kMaxOutSrc) o.enabled[mapped].store(1);
                 }
             }
             if (id + 1 > maxOut) maxOut = id + 1;

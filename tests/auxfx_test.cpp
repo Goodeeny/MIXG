@@ -259,6 +259,35 @@ int main() {
         }
     }
 
+    // 7b) СТЕРЕО-AUX → ПАРА физвыходов: L и R по отдельным слотам (L → OUT n,
+    //     R → OUT n+1). Слот L отдаёт только левый канал, слот R — правый.
+    {
+        EngineModel m;
+        baseModel(m, 1);
+        m.auxCount.store(1);
+        m.auxes[0].active.store(1);
+        m.auxes[0].stereo.store(1);
+        m.strips[0].mainSend.store(0);
+        m.strips[0].sends[kAuxBase].value.store(0.0f);
+        m.strips[0].sendPan[kAuxBase].value.store(-1.0f); // посыл — крайний левый
+        m.strips[0].sendPre[kAuxBase].store(1);
+        // Выход 0 — AUX L (слот L), выход 1 — AUX R (слот R).
+        m.outs[0].enabled[outSrcMasterL(0)].store(0);
+        m.outs[1].enabled[outSrcMasterR(0)].store(0);
+        m.outs[0].enabled[outSrcAuxL(0)].store(1);
+        m.outs[1].enabled[outSrcAuxR(0)].store(1);
+
+        auto p = compiler.compile(m, nullptr, &err);
+        CHECK(p != nullptr, "compile stereo aux pair outputs");
+        if (p) {
+            const Out y = runConst(*p, 0.5f);
+            CHECK(y.o0 > 0.45f, "aux L slot reaches OUT 0");
+            CHECK(std::fabs(y.o1) < 1e-3f, "aux R slot has no cross-talk");
+            CHECK(std::fabs(y.mL) < 1e-4f && std::fabs(y.mR) < 1e-4f,
+                  "stereo aux pair does not leak to master");
+        }
+    }
+
     // 7) Метр мастера: сигнал канала → мастер → masterPeakDb растёт.
     // Именно это читает индикатор мастера в UI (/api/meters → master.db).
     // Раньше такой проверки не было: «звук есть, а индикатор молчит»

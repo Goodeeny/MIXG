@@ -469,36 +469,36 @@ function sidechainPane({ slot, kind, itemId, slotIdx, sources, onSc }) {
 function cfgPane(item, kind, { onUpdate, busItems, outs, onDelete, monoMode } = {}) {
   const wrap = el('div', 'cfg');
 
-  // Секция по функциональности: заголовок + свой грид.
+  // Секция по функциональности: заголовок + сетка полей.
   const section = (title) => {
     const sec = el('div', 'cfg-section');
-    sec.appendChild(el('div', 'cfg-section-title', title));
+    if (title) sec.appendChild(el('div', 'cfg-section-title', title));
     const grid = el('div', 'cfg-grid');
     sec.appendChild(grid);
     wrap.appendChild(sec);
     return grid;
   };
-  // Сгруппированные поля строим в соответствующие гриды.
-  let grid = section('Идентификация');
-  const field = (label, node) => {
-    const f = el('label', 'cfg-field');
-    f.append(el('span', 'cfg-label', label), node);
+  let grid = null;
+  const field = (label, node, span) => {
+    const f = el('label', 'cfg-field' + (span ? ' ' + span : ''));
+    if (label) f.append(el('span', 'cfg-label', label), node); else f.append(node);
     grid.appendChild(f);
     return node;
   };
 
-  const name = el('input', 'cfg-input'); name.value = item.name || '';
-  // Имя фиксируется по blur/Enter, а не на каждый символ: иначе пересборка
-  // плана (и подмена DOM) дёргается на каждой букве.
+  // ---- 1. Идентификация: крупное имя + цвет ----
+  grid = section('Идентификация');
+  const name = el('input', 'cfg-input cfg-name-input'); name.value = item.name || '';
+  // Имя фиксируется по blur/Enter (не на каждый символ: пересборка плана).
   const commitName = () => {
     const v = name.value.trim();
     if (v && v !== item.name) onUpdate?.({ name: v });
   };
   name.addEventListener('blur', commitName);
   name.addEventListener('keydown', e => { if (e.key === 'Enter') name.blur(); });
-  field('Имя', name);
+  field('Имя', name, 'cfg-span2');
 
-  // Цвет — только метаданные UI (в модели цвета нет: это свойство раскладки).
+  // Цвет — только метаданные UI (в модели цвета нет: свойство раскладки).
   const colors = el('div', 'cfg-colors');
   ['--a1','--a2','--a3','--a4','--a5','--a6','--a7','--a8'].forEach(c => {
     const sw = el('button', 'cfg-sw');
@@ -506,21 +506,36 @@ function cfgPane(item, kind, { onUpdate, busItems, outs, onDelete, monoMode } = 
     sw.addEventListener('click', () => {
       colors.querySelectorAll('.cfg-sw').forEach(x => x.classList.remove('on'));
       sw.classList.add('on');
-      onUpdate?.({ color: c });   // применить сразу (см. onCfgChange → render)
+      onUpdate?.({ color: c });
     });
     if (c === item.color) sw.classList.add('on');
     colors.appendChild(sw);
   });
-  field('Цвет', colors);
+  field('Цвет', colors, 'cfg-span2');
 
-  // Вход — физический канал устройства (у шин/AUX/FX входа нет).
+  // ---- 2. Режим и источник: моно/стерео, вход, фаза, trim, задержка ----
+  grid = section(kind === 'strip' ? 'Режим и источник' : 'Режим');
+  if (kind === 'strip' || kind === 'aux') {
+    const mode = el('label', 'cfg-chk');
+    const cb = el('span', 'chk' + (item.stereo ? ' on' : ''));
+    cb.append(el('span', 'chk-box'),
+      document.createTextNode(kind === 'aux'
+        ? 'Стерео (два линкованных выхода)'
+        : 'Стерео (два линкованных входа)'));
+    cb.addEventListener('click', () => {
+      const on = !cb.classList.contains('on');
+      cb.classList.toggle('on', on);
+      item.stereo = on;
+      onUpdate?.({ stereo: on });
+    });
+    mode.appendChild(cb);
+    field('', mode);
+  }
   if (kind === 'strip') {
-    grid = section('Источник');
     const inp = el('select', 'cfg-select');
     inp.append(el('option', null, 'None'));
     const cur = item.input ?? -1;
-    // Входы: физканалы устройства (0..devCount-1) + виртуальные входы плеера
-    // (kPlayerInBase = 1000 + канал файла, см. src/control/Player.h).
+    // Входы: физканалы устройства + виртуальные входы плеера (kPlayerInBase = 1000).
     const PL_BASE = 1000, PL_MAX = 32;
     const devCount = Math.max(8, Math.min(64, window.__mixgInCh || 8));
     let count = Math.max(devCount, (cur >= 0 && cur < PL_BASE) ? cur + (item.stereo ? 2 : 1) : 0);
@@ -530,8 +545,6 @@ function cfgPane(item, kind, { onUpdate, busItems, outs, onDelete, monoMode } = 
       if (i === cur) o.selected = true;
       inp.appendChild(o);
     }
-    // Плеер: входы 1000+k (показываем, если плеер загружен, либо текущий вход
-    // уже плеерный — иначе список был бы бесконечно длинным).
     const plCh = window.__mixgPlayerChannels || 0;
     if (plCh > 0 || cur >= PL_BASE) {
       const n = Math.max(plCh, cur >= PL_BASE ? (cur - PL_BASE + 1) : 0, 1);
@@ -561,9 +574,66 @@ function cfgPane(item, kind, { onUpdate, busItems, outs, onDelete, monoMode } = 
     });
     phase.appendChild(ph);
     field('Фаза', phase);
+  }
 
-    // Маршрутизация: сабгруппа — КНОПКАМИ (выбор одной).
-    grid = section('Маршрутизация');
+  // Trim и задержка входа — КНОБЫ (в той же секции «Режим и источник»).
+  if (kind !== 'master') {
+    const trimKnob = makeKnob({
+      min: -24, max: 24, value: item.trim ?? 0, size: KNOB_SIZE, label: 'Trim', unit: 'dB',
+      hint: 'Подстройка входа до цепочки',
+      onChange: (v) => onUpdate?.({ trim: Math.round(v * 10) / 10 }),
+    });
+    field('Trim', trimKnob);
+
+    // Задержка входа: кноб 0..500 мс (движок: inputDelayMs, пересборка).
+    // Показываем эквивалент в метрах/футах (скорость звука 343 м/с).
+    const dMs = item.inputDelay ?? 0;
+    const SPEED = 343.0;
+    const mDist = (ms) => ms / 1000 * SPEED;
+    const ftDist = (ms) => mDist(ms) / 0.3048;
+    const delayVal = el('div', 'cfg-delay-val');
+    const setDelayInfo = (ms) => {
+      delayVal.textContent = `${ms.toFixed(1)} мс · ${mDist(ms).toFixed(2)} м · ${ftDist(ms).toFixed(2)} фут`;
+    };
+    setDelayInfo(dMs);
+    let dSendTimer = 0, dLastSent = dMs;
+    const sendDelay = (ms) => {
+      clearTimeout(dSendTimer);
+      dSendTimer = setTimeout(() => {
+        if (Math.abs(ms - dLastSent) < 0.001) return;
+        dLastSent = ms;
+        onUpdate?.({ input_delay_ms: Math.round(ms * 10) / 10 });
+      }, 60);
+    };
+    const delayKnob = makeKnob({
+      min: 0, max: 500, value: dMs, size: KNOB_SIZE, label: 'Delay',
+      step: 0.1, pixelsForFull: 1400, curve: 2.2,
+      format: (x) => `${x.toFixed(1)} мс`,
+      hint: 'Задержка входа (шаг 0.1 мс; ниже — точнее, выше — быстрее)',
+      onChange: (v) => { setDelayInfo(v); sendDelay(v); },
+    });
+    const delayWrap = el('div', 'cfg-delay');
+    delayWrap.append(delayKnob, delayVal);
+    field('Задержка входа', delayWrap, 'cfg-span2');
+  }
+
+  // ---- 3. Мьют-группа (каналы, шины, AUX, FX) ----
+  if (kind === 'strip' || kind === 'bus' || kind === 'aux' || kind === 'fx') {
+    grid = section('Мьют-группа');
+    const row = el('div', 'cfg-btnrow cfg-btnrow-grp');
+    const mk = (label, val, active) => {
+      const b = el('button', 'cfg-btn cfg-btn-sm' + (active ? ' on' : ''), label);
+      b.addEventListener('click', () => onUpdate?.({ mute_group: val }));
+      return b;
+    };
+    row.appendChild(mk('—', -1, (item.muteGroup ?? -1) < 0));
+    for (let g = 0; g < 8; ++g) row.appendChild(mk(String(g + 1), g, item.muteGroup === g));
+    field('Группа', row, 'cfg-span2');
+  }
+
+  // ---- 4. Выход / маршрутизация ----
+  if (kind === 'strip') {
+    grid = section('Выход');
     const groups = busItems || [];
     const row = el('div', 'cfg-btnrow');
     const mk = (label, val, active) => {
@@ -574,31 +644,10 @@ function cfgPane(item, kind, { onUpdate, busItems, outs, onDelete, monoMode } = 
     row.appendChild(mk('Master', -1, !(item.group >= 0)));
     groups.forEach((g, i) => row.appendChild(mk(g.name || `BUS ${i + 1}`, i, item.group === i)));
     if (!groups.length) row.appendChild(el('span', 'cfg-label', 'Сабгрупп ещё нет'));
-    field('Выход / Сабгруппа', row);
+    field('Мастер / Сабгруппа', row, 'cfg-span2');
   }
-
-  // Моно/стерео — у канала и AUX (шины и мастер всегда стерео).
-  if (kind === 'strip' || kind === 'aux') {
-    grid = section('Режим');
-    const mode = el('label', 'cfg-chk');
-    const cb = el('span', 'chk' + (item.stereo ? ' on' : ''));
-    cb.append(el('span', 'chk-box'),
-      document.createTextNode(kind === 'aux'
-        ? 'Стерео (два линкованных выхода)'
-        : 'Стерео (два линкованных входа)'));
-    cb.addEventListener('click', () => {
-      const on = !cb.classList.contains('on');
-      cb.classList.toggle('on', on);
-      item.stereo = on;
-      onUpdate?.({ stereo: on });
-    });
-    mode.appendChild(cb);
-    field('Вход', mode);
-  }
-
-  // FX: слышимость в мастер — реальный флаг движка.
-  // AUX в мастер НИКОГДА не возвращается — только на физвыод.
   if (kind === 'fx') {
+    grid = section('Выход');
     const toMaster = el('label', 'cfg-chk');
     const cb = el('span', 'chk' + (item.toMaster ? ' on' : ''));
     cb.append(el('span', 'chk-box'), document.createTextNode('Слышен в мастере'));
@@ -610,10 +659,8 @@ function cfgPane(item, kind, { onUpdate, busItems, outs, onDelete, monoMode } = 
     toMaster.appendChild(cb);
     field('Возврат', toMaster);
   }
-
-  // AUX: «режим матрицы» — AUX питается сигналом мастера (post-master)
-  // и обрабатывается после него; на выход — как обычный AUX.
   if (kind === 'aux') {
+    grid = section('Выход');
     const row = el('label', 'cfg-chk');
     const cb = el('span', 'chk' + (item.postMaster ? ' on' : ''));
     cb.append(el('span', 'chk-box'), document.createTextNode('Режим матрицы (post-master)'));
@@ -624,17 +671,20 @@ function cfgPane(item, kind, { onUpdate, busItems, outs, onDelete, monoMode } = 
     });
     row.appendChild(cb);
     field('Монитор', row);
-    const hint = el('div', 'cfg-field');
+    const hint = el('div', 'cfg-field cfg-span2');
     hint.appendChild(el('span', 'cfg-label',
       'Питается сигналом мастера (после его фейдера) — обрабатывается после мастера. ' +
       'В мастер не возвращается (только физ. выход: SETTINGS → ROUTING → OUT).'));
     grid.appendChild(hint);
 
-    // Задержка выхода AUX: у физических выходов, куда идёт этот AUX
-    // (enabled[outSrcAux(id)]), поле delayMs. outSrcAux = 2 + kMaxBuses + a.
-    const OUT_AUX_BASE = 2 + 16;   // kMaxBuses = 16
+    // Задержка выхода AUX: у физвыходов, куда идёт AUX (слоты L или R:
+    // outSrcAuxL = 2 + 2*16 + 2*a, outSrcAuxR = ...+1 — см. PlanMatrix.h).
+    const OUT_AUX_BASE = 2 + 2 * 16;
     const auxId = item.id ?? 0;
-    const myOuts = (outs || []).filter(o => (o.enabled || [])[OUT_AUX_BASE + auxId]);
+    const myOuts = (outs || []).filter(o => {
+        const en = o.enabled || [];
+        return en[OUT_AUX_BASE + 2 * auxId] || en[OUT_AUX_BASE + 2 * auxId + 1];
+    });
     if (myOuts.length) {
       const dMs = myOuts[0].delayMs ?? 0;
       const outVal = el('div', 'cfg-delay-val');
@@ -661,12 +711,11 @@ function cfgPane(item, kind, { onUpdate, busItems, outs, onDelete, monoMode } = 
       });
       const outWrap = el('div', 'cfg-delay');
       outWrap.append(outKnob, outVal);
-      field('Задержка выхода', outWrap);
+      field('Задержка выхода', outWrap, 'cfg-span2');
     }
   }
-
-  // Моно-мастер (Main M/C, как в X32): режим суммы L/R.
   if (kind === 'master') {
+    grid = section('Моно-шина');
     const mmMode = monoMode || 0;
     const sel = el('select', 'cfg-select');
     [['Выкл', 0], ['Моно (L+R)/2', 1], ['Разность (L−R)/2', 2]].forEach(([n, idv]) => {
@@ -677,67 +726,9 @@ function cfgPane(item, kind, { onUpdate, busItems, outs, onDelete, monoMode } = 
     field('Моно-шина (M/C)', sel);
   }
 
-  // Trim и задержка входа — КНОБЫ (секция «Обработка»).
-  if (kind !== 'master') {
-    grid = section('Обработка');
-    const trimKnob = makeKnob({
-      min: -24, max: 24, value: item.trim ?? 0, size: KNOB_SIZE, label: 'Trim', unit: 'dB',
-      hint: 'Подстройка входа до цепочки',
-      onChange: (v) => onUpdate?.({ trim: Math.round(v * 10) / 10 }),
-    });
-    field('Trim', trimKnob);
-
-    // Задержка входа: кноб 0..500 мс (движок: inputDelayMs, пересборка).
-    // Отдельно показываем эквивалент в метрах/футах (скорость звука 343 м/с).
-    const dMs = item.inputDelay ?? 0;
-    const SPEED = 343.0;                      // м/с при 20 °C
-    const mDist = (ms) => ms / 1000 * SPEED;
-    const ftDist = (ms) => mDist(ms) / 0.3048;
-    const delayVal = el('div', 'cfg-delay-val');
-    const setDelayInfo = (ms) => {
-      delayVal.textContent = `${ms.toFixed(1)} мс · ${mDist(ms).toFixed(2)} м · ${ftDist(ms).toFixed(2)} фут`;
-    };
-    setDelayInfo(dMs);
-    // Энкодер: шаг 0.1 мс, растянутая чувствительность (pixelsForFull)
-    // для плавной регулировки; в движок — с троттлингом (пересборка плана).
-    let dSendTimer = 0, dLastSent = dMs;
-    const sendDelay = (ms) => {
-      clearTimeout(dSendTimer);
-      dSendTimer = setTimeout(() => {
-        if (Math.abs(ms - dLastSent) < 0.001) return;
-        dLastSent = ms;
-        onUpdate?.({ input_delay_ms: Math.round(ms * 10) / 10 });
-      }, 60);
-    };
-    const delayKnob = makeKnob({
-      min: 0, max: 500, value: dMs, size: KNOB_SIZE, label: 'Delay',
-      step: 0.1, pixelsForFull: 1400, curve: 2.2,
-      format: (x) => `${x.toFixed(1)} мс`,
-      hint: 'Задержка входа (шаг 0.1 мс; ниже — точнее, выше — быстрее)',
-      onChange: (v) => { setDelayInfo(v); sendDelay(v); },
-    });
-    const delayWrap = el('div', 'cfg-delay');
-    delayWrap.append(delayKnob, delayVal);
-    field('Задержка входа', delayWrap);
-  }
-
-  // Мьют-группа (каналы, шины, AUX, FX): кнопки (— нет — + 8).
-  if (kind === 'strip' || kind === 'bus' || kind === 'aux' || kind === 'fx') {
-    grid = section('Мьют-группа');
-    const row = el('div', 'cfg-btnrow');
-    const mk = (label, val, active) => {
-      const b = el('button', 'cfg-btn cfg-btn-sm' + (active ? ' on' : ''), label);
-      b.addEventListener('click', () => onUpdate?.({ mute_group: val }));
-      return b;
-    };
-    row.appendChild(mk('—', -1, (item.muteGroup ?? -1) < 0));
-    for (let g = 0; g < 8; ++g) row.appendChild(mk(String(g + 1), g, item.muteGroup === g));
-    field('Группа', row);
-  }
-
-  // Удаление — destructive, поэтому с подтверждением вторым нажатием.
+  // ---- 5. Удаление (destructive — подтверждение вторым нажатием) ----
   if (onDelete) {
-    grid = section('Опасная зона');
+    const gridDel = section('Опасная зона');
     const label = kind === 'strip' ? 'Удалить канал'
                 : kind === 'bus'   ? 'Удалить сабгруппу'
                 : kind === 'aux'   ? 'Удалить AUX-шину'
@@ -748,7 +739,7 @@ function cfgPane(item, kind, { onUpdate, busItems, outs, onDelete, monoMode } = 
     del.addEventListener('click', () => {
       if (!armed) {
         armed = true;
-        del.textContent = 'Нажмите ещё раз — канал будет удалён';
+        del.textContent = 'Нажмите ещё раз — будет удалено';
         setTimeout(() => {
           if (!del.isConnected) return;
           armed = false;
@@ -760,7 +751,7 @@ function cfgPane(item, kind, { onUpdate, busItems, outs, onDelete, monoMode } = 
     });
     const f = el('div', 'cfg-field');
     f.appendChild(del);
-    grid.appendChild(f);
+    gridDel.appendChild(f);
   }
 
   return wrap;

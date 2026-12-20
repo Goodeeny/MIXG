@@ -22,9 +22,10 @@ bool removeLastEntity(Session& session, const std::string& kind, std::string& er
             m.strips[static_cast<size_t>(i)].sends[kAuxBase + last].value.store(kSendOffDb);
             m.strips[static_cast<size_t>(i)].sendPre[kAuxBase + last].store(0);
         }
-        // Мониторные выходы: убираем источник из матрицы.
+        // Мониторные выходы: убираем источник (оба слота L/R) из матрицы.
         for (int o = 0; o < kMaxOuts; ++o) {
-            m.outs[static_cast<size_t>(o)].enabled[2 + kMaxBuses + last].store(0);
+            m.outs[static_cast<size_t>(o)].enabled[outSrcAuxL(last)].store(0);
+            m.outs[static_cast<size_t>(o)].enabled[outSrcAuxR(last)].store(0);
         }
         AuxModel& a = m.auxes[static_cast<size_t>(last)];
         a.active.store(0);
@@ -72,9 +73,10 @@ bool removeLastEntity(Session& session, const std::string& kind, std::string& er
             auto& other = m.buses[static_cast<size_t>(b)];
             if (other.outTarget.load() == last + 1) other.outTarget.store(0);
         }
-        // Выходы, где эта шина была источником.
+        // Выходы, где эта шина была источником (оба слота L/R).
         for (int o = 0; o < kMaxOuts; ++o) {
-            m.outs[static_cast<size_t>(o)].enabled[2 + last].store(0);
+            m.outs[static_cast<size_t>(o)].enabled[outSrcBusL(last)].store(0);
+            m.outs[static_cast<size_t>(o)].enabled[outSrcBusR(last)].store(0);
         }
         BusModel& b = m.buses[static_cast<size_t>(last)];
         b.active.store(0);

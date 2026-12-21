@@ -169,7 +169,11 @@ html.touch .set-cfg-col .set-cfg-addrow .set-cfg-add { --cfg-add-h: max(44px, ca
   height:var(--cfg-colh-h); line-height:var(--cfg-colh-h); flex:0 0 auto;
   white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .set-cfg-add { width:100%; }
-.set-cfg-list { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:calc(var(--u)*0.25);
+.set-cfg-list { display:grid; grid-template-columns:repeat(3, minmax(0,1fr));
+  grid-auto-rows:min-content;   /* кнопки не растягиваются по высоте ячейки */
+  align-content:start;          /* и прижаты к верхнему краю списка */
+  align-items:start;            /* сами кнопки — по верху своей ячейки */
+  gap:calc(var(--u)*0.25);
   max-height:70vh; overflow:auto; scrollbar-width:none; overscroll-behavior:contain;
   touch-action:pan-y; -webkit-overflow-scrolling:touch; }
 .set-cfg-list::-webkit-scrollbar { display:none; }
@@ -178,6 +182,7 @@ html.touch .set-cfg-col .set-cfg-addrow .set-cfg-add { --cfg-add-h: max(44px, ca
    та же высота (2.4u, touch ≥44px), тот же шрифт, без кнопки «×». */
 .set-cfg-item {
   display:flex; align-items:center; justify-content:flex-start; gap:6px;
+  align-self:start;   /* не растягиваться на высоту строки сетки */
   width:100%; min-width:0; height:calc(var(--u)*2.4); padding:0 calc(var(--u)*0.45);
   font:700 calc(var(--u)*0.62) 'Segoe UI'; color:var(--dim); text-align:left;
   white-space:nowrap; overflow:hidden; text-overflow:ellipsis;

@@ -19,14 +19,14 @@ const el = (tag, cls, html) => {
 // Частые варианты; поле редактируемое — можно вписать своё.
 const RATES = [44100, 48000, 88200, 96000, 192000];
 const PERIODS = [
-  [32, '32 — минимальная задержка'],
-  [48, '48 — быстрый (планшет)'],
-  [64, '64 — сцена (по умолчанию)'],
-  [96, '96 — устойчиво на слабых USB'],
-  [128, '128 — запись'],
-  [256, '256 — максимум стабильности'],
-  [512, '512 — офис/оверхед'],
-  [1024, '1024 — plug-слой карты']
+  [32, '32 — minimum latency'],
+  [48, '48 — fast (tablet)'],
+  [64, '64 — stage (default)'],
+  [96, '96 — stable on weak USB'],
+  [128, '128 — recording'],
+  [256, '256 — max stability'],
+  [512, '512 — office/overhead'],
+  [1024, '1024 — card plug layer']
 ];
 
 /**
@@ -41,7 +41,7 @@ export function showStartDialog({ devices, current, onStart }) {
   const dlg = el('div', 'pk-dialog sd-dialog');
 
   const head = el('div', 'pk-head');
-  head.append(el('div', 'pk-title', 'Запуск движка'), el('div', 'pk-count', 'ALSA'));
+  head.append(el('div', 'pk-title', 'Engine start'), el('div', 'pk-count', 'ALSA'));
   const close = el('button', 'pk-close', '×');
   head.appendChild(close);
 
@@ -54,7 +54,7 @@ export function showStartDialog({ devices, current, onStart }) {
     wrap.appendChild(el('span', 'cfg-label', label));
     const sel = el('select', 'cfg-select sd-select');
     if (allowEmpty) {
-      const none = el('option', null, '— нет —');
+      const none = el('option', null, '— none —');
       none.value = '';
       sel.appendChild(none);
     }
@@ -68,22 +68,22 @@ export function showStartDialog({ devices, current, onStart }) {
     return { wrap, sel };
   };
 
-  const inSel  = mkDeviceSelect('Вход', list, current?.in ?? '', { allowEmpty: true });
-  const outSel = mkDeviceSelect('Выход', list, current?.out ?? 'default');
+  const inSel  = mkDeviceSelect('Input', list, current?.in ?? '', { allowEmpty: true });
+  const outSel = mkDeviceSelect('Output', list, current?.out ?? 'default');
 
   const row1 = el('div', 'sd-row');
   row1.append(inSel.wrap, outSel.wrap);
 
   // Частота и период
   const rateWrap = el('label', 'sd-field');
-  rateWrap.appendChild(el('span', 'cfg-label', 'Частота, Гц'));
+  rateWrap.appendChild(el('span', 'cfg-label', 'Rate, Hz'));
   const rate = el('input', 'cfg-input');
   rate.type = 'number';
   rate.value = String(current?.rate ?? 48000);
   rateWrap.appendChild(rate);
 
   const periodWrap = el('label', 'sd-field');
-  periodWrap.appendChild(el('span', 'cfg-label', 'Блок, сэмплов'));
+  periodWrap.appendChild(el('span', 'cfg-label', 'Buffer, samples'));
   const period = el('select', 'cfg-select sd-select');
   for (const [v, label] of PERIODS) {
     const o = el('option', null, label);
@@ -97,12 +97,12 @@ export function showStartDialog({ devices, current, onStart }) {
   row2.append(rateWrap, periodWrap);
 
   const hint = el('div', 'sd-hint',
-    'Вход и выход могут быть разными: in с одной карты, out на другую. ' +
-    'Частота должна совпадать с аппаратной — ресемплинг не выполняется.');
+    'Input and output may be different devices: in from one card, out to another. ' +
+    'Rate must match the hardware rate — no resampling is performed.');
 
   const actions = el('div', 'sd-actions');
-  const start = el('button', 'btn-start', 'Открыть устройство');
-  const cancel = el('button', 'btn-editor', 'Отмена');
+  const start = el('button', 'btn-start', 'Open device');
+  const cancel = el('button', 'btn-editor', 'Cancel');
   actions.append(cancel, start);
 
   body.append(row1, row2, hint);
@@ -116,7 +116,7 @@ export function showStartDialog({ devices, current, onStart }) {
   const doStart = async () => {
     if (busy) return;
     busy = true;
-    start.textContent = 'Открытие…';
+    start.textContent = 'Opening…';
     err.textContent = '';
     const cfg = {
       transport: 'alsa',
@@ -130,7 +130,7 @@ export function showStartDialog({ devices, current, onStart }) {
       closeAll();
     } catch (e) {
       err.textContent = e?.message || String(e);
-      start.textContent = 'Попробовать снова';
+      start.textContent = 'Try again';
       busy = false;
     }
   };

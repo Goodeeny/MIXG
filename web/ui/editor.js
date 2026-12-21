@@ -251,20 +251,20 @@ export function buildPropertyPanel({ onAdd, onDelete, onDuplicate, onChanged, on
   panel.innerHTML = `
     <div class="pp-head" data-drag>
       <span class="pp-grip">⠿</span>
-      <span class="pp-title">Свойства</span>
-      <span class="pp-sub" data-sub>блок не выбран</span>
+      <span class="pp-title">Properties</span>
+      <span class="pp-sub" data-sub>no block selected</span>
       <span class="pp-grow"></span>
-      <button class="pp-btn" data-act="dup" title="Дублировать">⧉</button>
-      <button class="pp-btn danger" data-act="del" title="Удалить">✕</button>
-      <button class="pp-btn" data-act="close" title="Закрыть">×</button>
+      <button class="pp-btn" data-act="dup" title="Duplicate">⧉</button>
+      <button class="pp-btn danger" data-act="del" title="Delete">✕</button>
+      <button class="pp-btn" data-act="close" title="Close">×</button>
     </div>
     <div class="pp-body" data-body></div>
     <div class="pp-add">
-      <span class="pp-add-label">Шаблон:</span>
+      <span class="pp-add-label">Template:</span>
       <span data-zones-wrap class="pp-zones"></span>
     </div>
     <div class="pp-add">
-      <span class="pp-add-label">Добавить:</span>
+      <span class="pp-add-label">Add:</span>
       <span data-add-wrap></span>
     </div>`;
   const body = panel.querySelector('[data-body]');
@@ -324,7 +324,7 @@ export function buildPropertyPanel({ onAdd, onDelete, onDuplicate, onChanged, on
 
   // Переключатель редактируемого шаблона (зоны)
   const zonesWrap = panel.querySelector('[data-zones-wrap]');
-  const ZONE_NAMES = { channels:'Каналы', subgroup:'Сабгруппы', aux:'AUX', fx:'FX', master:'Мастер' };
+  const ZONE_NAMES = { channels:'Channels', subgroup:'Subgroups', aux:'AUX', fx:'FX', master:'Master' };
   Object.entries(ZONE_NAMES).forEach(([kind, label]) => {
     const b = document.createElement('button');
     b.className = 'pp-add-btn pp-zone';
@@ -345,7 +345,7 @@ export function buildPropertyPanel({ onAdd, onDelete, onDuplicate, onChanged, on
     const b = document.createElement('button');
     b.className = 'pp-add-btn';
     b.textContent = `${info.icon} ${info.label}`;
-    b.title = `Добавить «${info.label}»`;
+    b.title = `Add «${info.label}»`;
     b.addEventListener('click', () => onAdd(kind));
     addWrap.appendChild(b);
   });
@@ -378,17 +378,17 @@ export function buildPropertyPanel({ onAdd, onDelete, onDuplicate, onChanged, on
   function show(block, scope) {
     body.innerHTML = '';
     if (!block) {
-      sub.textContent = 'блок не выбран';
+      sub.textContent = 'no block selected';
       panel.classList.remove('has-selection');
       return;
     }
     panel.classList.add('has-selection');
-    sub.textContent = `${BLOCK_KINDS[block.kind]?.label || block.kind} · ${scope === 'template' ? 'шаблон зоны' : 'блок экрана'}`;
+    sub.textContent = `${BLOCK_KINDS[block.kind]?.label || block.kind} · ${scope === 'template' ? 'zone template' : 'screen block'}`;
 
     body.appendChild(field('X', num(block.x, v => { block.x = v; onChanged(); }, 0)));
     body.appendChild(field('Y', num(block.y, v => { block.y = v; onChanged(); }, 0)));
-    body.appendChild(field('Ш', num(block.w, v => { block.w = v; onChanged(); }, 1)));
-    body.appendChild(field('В', num(block.h, v => { block.h = v; onChanged(); }, 1)));
+    body.appendChild(field('W', num(block.w, v => { block.w = v; onChanged(); }, 1)));
+    body.appendChild(field('H', num(block.h, v => { block.h = v; onChanged(); }, 1)));
 
     // Цвет
     const colors = document.createElement('div');
@@ -409,7 +409,7 @@ export function buildPropertyPanel({ onAdd, onDelete, onDuplicate, onChanged, on
     const colorRow = document.createElement('div');
     colorRow.className = 'pp-field';
     const cl = document.createElement('span');
-    cl.textContent = 'Цвет';
+    cl.textContent = 'Color';
     colorRow.append(cl, colors);
     body.appendChild(colorRow);
 
@@ -419,7 +419,7 @@ export function buildPropertyPanel({ onAdd, onDelete, onDuplicate, onChanged, on
       inp.type = 'text';
       inp.value = block.props.text;
       inp.addEventListener('input', () => { block.props.text = inp.value; onChanged(); });
-      body.appendChild(field('Текст', inp));
+      body.appendChild(field('Text', inp));
     }
 
     // Привязка
@@ -427,7 +427,7 @@ export function buildPropertyPanel({ onAdd, onDelete, onDuplicate, onChanged, on
     if (allowed.length) {
       const sel = document.createElement('select');
       const none = document.createElement('option');
-      none.value = ''; none.textContent = '— не привязан —';
+      none.value = ''; none.textContent = '— unbound —';
       sel.appendChild(none);
       allowed.forEach(p => {
         const o = document.createElement('option');
@@ -440,7 +440,7 @@ export function buildPropertyPanel({ onAdd, onDelete, onDuplicate, onChanged, on
         onChanged();
         show(block, scope);
       });
-      body.appendChild(field('Привязка', sel));
+      body.appendChild(field('Binding', sel));
     }
 
     // Предупреждения

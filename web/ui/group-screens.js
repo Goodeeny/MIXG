@@ -20,8 +20,8 @@ const el = (tag, cls, html) => {
 
 /* Секции сущностей: подпись + список + ключ зоны (для вьювгрупп). */
 const SECTIONS = (strips, buses, auxes, fx) => [
-  ['КАНАЛЫ',    strips, 'strip',    'channels'],
-  ['САБГРУППЫ', buses,  'bus',      'subgroup'],
+  ['CHANNELS',  strips, 'strip',    'channels'],
+  ['SUBGROUPS', buses,  'bus',      'subgroup'],
   ['FX',        fx,     'fx',       'fx'],
   ['AUX',       auxes,  'aux',      'aux'],
 ];
@@ -55,7 +55,7 @@ export function renderMuteGroupScreen({
     const n = (st.members || []).length;
     const b = el('button', 'grp-tab' + (id === g ? ' active' : '') + (st.muted ? ' muted' : ''),
       `${id + 1}${n ? `<span class="grp-n">${n}</span>` : ''}`);
-    b.title = `Мьют-группа ${id + 1}: ${n} участн. · ${st.muted ? 'заглушена' : 'активна'}`;
+    b.title = `Mute group ${id + 1}: ${n} member(s) · ${st.muted ? 'muted' : 'active'}`;
     b.addEventListener('click', () => onSelectGroup?.(id));
     row.appendChild(b);
   }
@@ -63,13 +63,13 @@ export function renderMuteGroupScreen({
 
   // --- выделенная группа: переключатель «заглушить группу» ---
   const head = el('div', 'grp-head');
-  head.appendChild(el('span', 'grp-title', `Мьют-группа ${g + 1}`));
+  head.appendChild(el('span', 'grp-title', `Mute group ${g + 1}`));
   const tg = el('button', 'grp-toggle' + (cur.toggle ? ' on' : ''), cur.toggle ? 'MUTED' : 'MUTE GROUP');
-  tg.title = 'Заглушить всех участников группы';
+  tg.title = 'Mute all members of the group';
   tg.addEventListener('click', () => onToggle?.(g, !cur.toggle));
   head.appendChild(tg);
-  if (cur.muted && !cur.toggle) head.appendChild(el('span', 'grp-hint', 'заглушена через MUTE участника'));
-  head.appendChild(el('span', 'grp-hint', `участников: ${members.size}`));
+  if (cur.muted && !cur.toggle) head.appendChild(el('span', 'grp-hint', 'muted via member MUTE'));
+  head.appendChild(el('span', 'grp-hint', `members: ${members.size}`));
   root.appendChild(head);
 
   // --- кнопки сущностей по секциям (клик — назначить/снять; без чекбоксов) ---
@@ -82,7 +82,7 @@ export function renderMuteGroupScreen({
       const on = members.has(`${kind}:${it.id}`);
       const b = el('button', 'grp-cell' + (on ? ' on' : ''), it.name || `${label} ${(it.id ?? 0) + 1}`);
       if (it.color) b.style.setProperty('--fc', `var(${it.color})`);
-      b.title = (it.name || '') + ' — ' + (on ? 'убрать из группы' : `назначить в группу ${g + 1}`);
+      b.title = (it.name || '') + ' — ' + (on ? 'remove from group' : `assign to group ${g + 1}`);
       b.addEventListener('click', () => onAssign?.(kind, it.id, on ? -1 : g));
       b.addEventListener('dblclick', () => onOpen?.(kind, it.id));
       grid.appendChild(b);
@@ -91,7 +91,7 @@ export function renderMuteGroupScreen({
     root.appendChild(sec);
   }
   if (!strips.length && !buses.length && !auxes.length && !fx.length)
-    root.appendChild(el('div', 'grp-empty', 'Нет каналов/сабгрупп/AUX/FX — создайте в SETTINGS → CFG'));
+    root.appendChild(el('div', 'grp-empty', 'No channels/subgroups/AUX/FX — create in SETTINGS → CFG'));
 
   return root;
 }
@@ -113,8 +113,8 @@ export function renderViewGroupScreen({
 }) {
   const root = el('div', 'grp-screen vg-screen');
   const ZONES = [
-    ['channels', 'КАНАЛЫ',    strips, 'strip'],
-    ['subgroup', 'САБГРУППЫ', buses,  'bus'],
+    ['channels', 'CHANNELS',  strips, 'strip'],
+    ['subgroup', 'SUBGROUPS', buses,  'bus'],
     ['fx',       'FX',        fx,     'fx'],
     ['aux',      'AUX',       auxes,  'aux'],
   ];
@@ -124,8 +124,8 @@ export function renderViewGroupScreen({
   };
 
   root.appendChild(el('div', 'grp-hint',
-    'Клик по кнопке — включить сущность во вьювгруппе (номер = порядок показа в MIX/EDIT). ' +
-    'Повторный клик — убрать. Пустая группа — ничего не показано.'));
+    'Click a button to include the entity in the view group (number = display order in MIX/EDIT). ' +
+    'Click again to remove. Empty group shows nothing.'));
 
   for (const [zone, label, list] of ZONES) {
     if (!list.length) continue;
@@ -138,7 +138,7 @@ export function renderViewGroupScreen({
     const seqOf = (id) => order.get(id) || 0;
 
     const sec = el('div', 'grp-secup');
-    sec.appendChild(el('div', 'grp-sec', `${label} · выбрано ${order.size} из ${list.length}`));
+    sec.appendChild(el('div', 'grp-sec', `${label} · selected ${order.size} of ${list.length}`));
     const grid = el('div', 'grp-grid vg-grid');
     for (const it of list) {
       const seq = seqOf(it.id);
@@ -149,7 +149,7 @@ export function renderViewGroupScreen({
         const badge = el('span', 'vg-idx', String(seq));
         b.appendChild(badge);
       }
-      b.title = on ? `Убрать из вьювгруппы (позиция ${seq})` : 'Включить во вьювгруппу';
+      b.title = on ? `Remove from view group (position ${seq})` : 'Include in view group';
       b.addEventListener('click', () => onToggle?.(zone, it, !on));
       b.addEventListener('dblclick', () => onOpen?.(zone, it));
       grid.appendChild(b);
@@ -158,7 +158,7 @@ export function renderViewGroupScreen({
     root.appendChild(sec);
   }
   if (!strips.length && !buses.length && !auxes.length && !fx.length)
-    root.appendChild(el('div', 'grp-empty', 'Нет каналов/сабгрупп/AUX/FX — создайте в SETTINGS → CFG'));
+    root.appendChild(el('div', 'grp-empty', 'No channels/subgroups/AUX/FX — create in SETTINGS → CFG'));
 
   return root;
 }

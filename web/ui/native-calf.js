@@ -44,7 +44,7 @@ export function renderCalf({ params, setParam, onBypass, bypass, kind, ch, slotI
   const head = el('div', 'slot-head');
   const brand = el('span', 'lsp-brand', '◈ Calf');
   const name = el('span', 'slot-name', label);
-  const tag = el('span', 'slot-tag', 'нативный');
+  const tag = el('span', 'slot-tag', 'native');
   const bypassBtn = el('button', 'slot-bypass' + (bypass ? ' on' : ''), 'BYPASS');
   bypassBtn.addEventListener('click', () => onBypass?.(!card.classList.contains('bypassed')));
   head.append(brand, name, tag, bypassBtn);
@@ -116,7 +116,7 @@ export function renderCalf({ params, setParam, onBypass, bypass, kind, ch, slotI
 
     if (!plotData.length) {
       ctx.fillStyle = '#4a5160'; ctx.font = '12px sans-serif'; ctx.textAlign = 'center';
-      ctx.fillText('— нет данных АЧХ —', w / 2, h / 2); return;
+      ctx.fillText('— no response data —', w / 2, h / 2); return;
     }
     const n = plotData.length;
     const X = i => (i / (n - 1)) * w;

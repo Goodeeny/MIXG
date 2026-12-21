@@ -148,7 +148,7 @@ export function renderEq8({ params, setParam, onBypass, bypass, kind, ch, slotId
   // --- инструменты над графиком (RTA on/off) ---
   const graphBar = el('div', 'eq-graphbar');
   const rtaBtn = el('button', 'eq-rta-btn on', 'RTA');
-  rtaBtn.title = 'Показать/скрыть живой спектр';
+  rtaBtn.title = 'Show/hide live spectrum';
   graphBar.append(rtaBtn);
   card.append(graphBar);
 
@@ -485,7 +485,7 @@ export function renderEq8({ params, setParam, onBypass, bypass, kind, ch, slotId
     on.append(onCb, document.createTextNode('ON')); top.append(on);
 
     // Тип
-    top.append(el('span', 'eq-lbl', 'Тип'));
+    top.append(el('span', 'eq-lbl', 'Type'));
     if (isDyn) {
       // У динамической полосы свой набор (bell/shelf/HP/LP/notch) —
       // это параметр 59, переключает FILTER-каскад внутри LSP DynBand.
@@ -511,7 +511,7 @@ export function renderEq8({ params, setParam, onBypass, bypass, kind, ch, slotId
 
     // Порядок (только cut)
     if (!isDyn && (tyVal === 3 || tyVal === 4)) {
-      top.append(el('span', 'eq-lbl', 'Порядок'));
+      top.append(el('span', 'eq-lbl', 'Order'));
       const ordSel = el('select', 'eq-select');
       [[0,'12 dB/oct'],[1,'18 dB/oct'],[2,'24 dB/oct'],[3,'36 dB/oct']].forEach(([o, n]) => {
         const op = el('option', null, n); op.value = String(o); ordSel.appendChild(op); });
@@ -543,7 +543,7 @@ export function renderEq8({ params, setParam, onBypass, bypass, kind, ch, slotId
     };
 
     // --- Группа «Полоса» / «Динамическая полоса»: Freq/Gain/Q ---
-    const gBand = group(isDyn ? 'Динамическая полоса' : `Полоса ${(sel|0) + 1}`);
+    const gBand = group(isDyn ? 'Dynamic band' : `Band ${(sel|0) + 1}`);
     mkIn(gBand.row, base + (isDyn ? D.FREQ : B.FREQ), 'Freq');
     mkIn(gBand.row, base + (isDyn ? D.GAIN : B.GAIN), 'Gain');
     mkIn(gBand.row, base + (isDyn ? D.Q : B.Q), 'Q');
@@ -551,7 +551,7 @@ export function renderEq8({ params, setParam, onBypass, bypass, kind, ch, slotId
 
     if (isDyn) {
       // --- Группа «Динамика»: Thr/Ratio/Atk/Rel/Range/Hold ---
-      const gDyn = group('Динамика');
+      const gDyn = group('Dynamics');
       [['Thr', D.THR], ['Ratio', D.RATIO], ['Atk', D.ATK], ['Rel', D.REL],
        ['Range', D.RANGE], ['Hold', D.HOLD]].forEach(([lbl, fld]) => mkIn(gDyn.row, DYN + fld, lbl));
       panel.append(gDyn.g);
@@ -559,13 +559,13 @@ export function renderEq8({ params, setParam, onBypass, bypass, kind, ch, slotId
       // --- Группа «Сайдчейн (ключ)»: источник/фильтр + Freq/Q ---
       if (kind === 'strip' || kind === 'bus') {
         const dynOn = v(DYN + D.ENABLED) !== 0;
-        const gSc = group('Сайдчейн (ключ)');
+        const gSc = group('Sidechain (key)');
 
         const srcSel = el('select', 'eq-select');
         // OFF / SELF — ключ «выключен» / «свой сигнал» (раньше были только
         // другие каналы — при наличии соседних каналов SELF был недоступен).
-        { const o = el('option', null, 'OFF (выкл.)'); o.value = 'off'; srcSel.appendChild(o); }
-        { const o = el('option', null, 'SELF (свой сигнал)'); o.value = 'self'; srcSel.appendChild(o); }
+        { const o = el('option', null, 'OFF'); o.value = 'off'; srcSel.appendChild(o); }
+        { const o = el('option', null, 'SELF (own signal)'); o.value = 'self'; srcSel.appendChild(o); }
         (scSources || []).forEach(s => {
           if (s.id === ch) return;
           const o = el('option', null, s.name || `${kind === 'bus' ? 'BUS' : 'CH'} ${s.id + 1}`);
@@ -577,7 +577,7 @@ export function renderEq8({ params, setParam, onBypass, bypass, kind, ch, slotId
         srcSel.disabled = !dynOn;
 
         const modeSel = el('select', 'eq-select');
-        [['Широкополосный', 0], ['Band-pass', 1], ['Low-pass', 2], ['High-pass', 3]]
+        [['Wideband', 0], ['Band-pass', 1], ['Low-pass', 2], ['High-pass', 3]]
           .forEach(([n, idv]) => { const o = el('option', null, n); o.value = String(idv); if (idv === scState.key_mode) o.selected = true; modeSel.appendChild(o); });
         modeSel.disabled = !dynOn;
 
@@ -608,9 +608,9 @@ export function renderEq8({ params, setParam, onBypass, bypass, kind, ch, slotId
         });
 
         const rowSrc = el('label', 'eq-sc-row');
-        rowSrc.append(el('span', 'eq-sc-lbl', 'Источник'), srcSel);
+        rowSrc.append(el('span', 'eq-sc-lbl', 'Source'), srcSel);
         const rowMode = el('label', 'eq-sc-row');
-        rowMode.append(el('span', 'eq-sc-lbl', 'Фильтр'), modeSel);
+        rowMode.append(el('span', 'eq-sc-lbl', 'Filter'), modeSel);
         gSc.g.insertBefore(rowSrc, gSc.row);
         gSc.g.insertBefore(rowMode, gSc.row);
         gSc.row.append(fk, qk);

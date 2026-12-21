@@ -32,14 +32,14 @@ const el = (tag, cls, html) => {
 /* ---------- Категории (тип обработки) ---------- */
 // Порядок — как в диалоге: сначала частые обработки.
 export const CATEGORIES = [
-  ['dyn',   'Динамика'],
+  ['dyn',   'Dynamics'],
   ['eq',    'EQ'],
   ['delay', 'Delay'],
   ['reverb','Reverb'],
-  ['mod',   'Модуляция'],
-  ['amp',   'Амп/Кабинет'],
-  ['gen',   'Генератор'],
-  ['util',  'Утилиты'],
+  ['mod',   'Modulation'],
+  ['amp',   'Amp/Cab'],
+  ['gen',   'Generator'],
+  ['util',  'Utilities'],
 ];
 
 const CAT_TITLES = Object.fromEntries(CATEGORIES);
@@ -136,8 +136,8 @@ export function showPluginPicker({ catalog, slotLabel, onPick }) {
   // ---- шапка ----
   const head = el('div', 'pk-head');
   head.append(
-    el('div', 'pk-title', `Выбрать плагин — ${slotLabel}`),
-    el('div', 'pk-count', `${all.length} доступно`)
+    el('div', 'pk-title', `Choose plugin — ${slotLabel}`),
+    el('div', 'pk-count', `${all.length} available`)
   );
   const closeBtn = el('button', 'pk-close', '×');
   head.appendChild(closeBtn);
@@ -150,7 +150,7 @@ export function showPluginPicker({ catalog, slotLabel, onPick }) {
   // Правая: поиск + список.
   const right = el('div', 'pk-right');
   const search = el('input', 'pk-search');
-  search.placeholder = 'Поиск по названию…';
+  search.placeholder = 'Search by name…';
   search.spellcheck = false;
   const body = el('div', 'pk-body');
   const err = el('div', 'pk-error');
@@ -165,18 +165,18 @@ export function showPluginPicker({ catalog, slotLabel, onPick }) {
   let cursor = 0;
 
   /* Варианты фильтров строим из каталога (kind-фиксированные, cat/maker — реальные). */
-  const kindEntries = [['all', 'Все'], ['native', 'Нативные'], ['clap', 'CLAP']];
-  const catEntries = [['all', 'Все'],
+  const kindEntries = [['all', 'All'], ['native', 'Native'], ['clap', 'CLAP']];
+  const catEntries = [['all', 'All'],
     ...CATEGORIES.filter(([id]) => all.some(x => x.cat === id))];
   const makers = [...new Set(all.map(x => x.maker))].sort((a, b) => a.localeCompare(b));
-  const makerEntries = [['all', 'Все'], ...makers.map(m => [m, m])];
+  const makerEntries = [['all', 'All'], ...makers.map(m => [m, m])];
 
   const renderFilters = () => {
     left.innerHTML = '';
     left.append(
-      mkFilterSection('Тип', kindEntries, f.kind, (id) => { f.kind = id; apply(); }),
-      mkFilterSection('Категория', catEntries, f.cat, (id) => { f.cat = id; apply(); }),
-      mkFilterSection('Производитель', makerEntries, f.maker, (id) => { f.maker = id; apply(); })
+      mkFilterSection('Type', kindEntries, f.kind, (id) => { f.kind = id; apply(); }),
+      mkFilterSection('Category', catEntries, f.cat, (id) => { f.cat = id; apply(); }),
+      mkFilterSection('Manufacturer', makerEntries, f.maker, (id) => { f.maker = id; apply(); })
     );
   };
 
@@ -192,7 +192,7 @@ export function showPluginPicker({ catalog, slotLabel, onPick }) {
   const renderList = () => {
     body.innerHTML = '';
     if (!filtered.length) {
-      body.appendChild(el('div', 'pk-empty', 'Ничего не найдено'));
+      body.appendChild(el('div', 'pk-empty', 'Nothing found'));
       return;
     }
     // Группировка по kind (Нативные / CLAP) — видимые заголовки.
@@ -200,7 +200,7 @@ export function showPluginPicker({ catalog, slotLabel, onPick }) {
       const group = filtered.filter(x => x.kind === kind);
       if (!group.length) continue;
       body.appendChild(el('div', 'pk-section',
-        kind === 'native' ? 'Встроенные (MIX.G)' : 'CLAP (внешние)'));
+        kind === 'native' ? 'Built-in (MIX.G)' : 'CLAP (external)'));
 
       group.forEach(item => {
         const idx = filtered.indexOf(item);
@@ -212,7 +212,7 @@ export function showPluginPicker({ catalog, slotLabel, onPick }) {
         );
         row.append(leftCol,
           el('span', 'pk-item-kind', kind === 'native'
-            ? `${item.params ?? '?'} пар.`
+            ? `${item.params ?? '?'} params`
             : 'CLAP'));
         row.dataset.idx = String(idx);
         row.addEventListener('click', () => { cursor = idx; choose(); });

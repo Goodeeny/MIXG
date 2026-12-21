@@ -528,7 +528,7 @@ function renderLed(ctx) {
   // Тап/клик по клип-лампе — сброс всех clip-флагов (визуал останется
   // до следующего кадра). Без этого сброса пользователь не может погасить
   // залипшую лампу с 10" планшета.
-  led.title = 'Клип — нажать, чтобы сбросить';
+  led.title = 'Clip — click to reset';
   led.style.cursor = 'pointer';
   led.addEventListener('click', () => { fetch('/api/clip/clear', { method: 'POST' }).catch(() => {}); });
   const val = el('span', 'clip-val', '');
@@ -970,7 +970,7 @@ export function renderZone(screen, zone, items, template, makeCtx, opts = {}) {
   // Мастер — единственный в своём роде, у него ничего не добавляется.
   if (opts.onAdd && zone.kind !== 'master') {
     const add = el('button', 'zone-add', '+');
-    add.title = opts.addTitle || 'Добавить';
+    add.title = opts.addTitle || 'Add';
     add.addEventListener('click', opts.onAdd);
     z.appendChild(add);
   }

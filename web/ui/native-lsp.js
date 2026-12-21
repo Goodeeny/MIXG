@@ -53,7 +53,7 @@ export function renderLsp({ params, setParam, onBypass, bypass, kind, ch, slotId
   const head = el('div', 'slot-head');
   const brand = el('span', 'lsp-brand', type.startsWith('calf') ? '◈ Calf' : '◈ LSP');
   const name = el('span', 'slot-name', label);
-  const tag = el('span', 'slot-tag', 'нативный');
+  const tag = el('span', 'slot-tag', 'native');
   const bypassBtn = el('button', 'slot-bypass' + (bypass ? ' on' : ''), 'BYPASS');
   bypassBtn.addEventListener('click', () => onBypass?.(!card.classList.contains('bypassed')));
   head.append(brand, name, tag, bypassBtn);

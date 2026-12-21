@@ -148,14 +148,14 @@ function clapPluginCard(item, slotIdx, kind, { onParam, onBypass, bypass, fetchP
   const card = el('div', 'slot-card clap' + (bypass ? ' bypassed' : ''));
   const head = el('div', 'slot-head');
   const title = el('span', 'slot-name', 'CLAP');
-  const tag = el('span', 'slot-tag', 'внешний');
+  const tag = el('span', 'slot-tag', 'external');
   const bypassBtn = el('button', 'slot-bypass' + (bypass ? ' on' : ''), 'BYPASS');
   if (onBypass) bypassBtn.addEventListener('click', () => onBypass(!bypass));
   else bypassBtn.disabled = true;
   head.append(title, tag, bypassBtn);
 
   const body = el('div', 'clap-params');
-  body.appendChild(el('div', 'clap-loading', 'Загрузка параметров…'));
+  body.appendChild(el('div', 'clap-loading', 'Loading parameters…'));
   card.append(head, body);
 
   if (!fetchParams) return card;
@@ -166,12 +166,12 @@ function clapPluginCard(item, slotIdx, kind, { onParam, onBypass, bypass, fetchP
     body.innerHTML = '';
     if (!params.length) {
       body.appendChild(el('div', 'clap-loading',
-        'Параметры недоступны: плагин не загружен или его нет на диске.'));
+        'Parameters unavailable: plugin is not loaded or missing from disk.'));
       return;
     }
 
     const search = el('input', 'clap-search');
-    search.placeholder = `Фильтр по имени… (${params.length})`;
+    search.placeholder = `Filter by name… (${params.length})`;
     body.appendChild(search);
 
     const list = el('div', 'clap-list');
@@ -186,14 +186,14 @@ function clapPluginCard(item, slotIdx, kind, { onParam, onBypass, bypass, fetchP
         if (q && !p.name.toLowerCase().includes(q)) continue;
         const row = el('div', 'clap-row');
         const name = el('span', 'clap-name', p.name);
-        name.title = `id ${p.id} · ${p.min}…${p.max} · тип ${clapControlType(p)}`;
+        name.title = `id ${p.id} · ${p.min}…${p.max} · type ${clapControlType(p)}`;
 
         const ctrl = buildClapControl(p, v => onParam?.(p.index, v));
         row.append(name, ctrl.el, ctrl.val);
         list.appendChild(row);
         rows.push({ p, row });
       }
-      if (!list.children.length) list.appendChild(el('div', 'clap-loading', 'Ничего не найдено'));
+      if (!list.children.length) list.appendChild(el('div', 'clap-loading', 'Nothing found'));
     };
 
     search.addEventListener('input', () => renderRows(search.value));
@@ -201,7 +201,7 @@ function clapPluginCard(item, slotIdx, kind, { onParam, onBypass, bypass, fetchP
   }).catch(err => {
     if (!card.isConnected) return;
     body.innerHTML = '';
-    body.appendChild(el('div', 'clap-loading', 'Ошибка: ' + (err?.message || err)));
+    body.appendChild(el('div', 'clap-loading', 'Error: ' + (err?.message || err)));
   });
 
   return card;
@@ -219,14 +219,14 @@ function nativePluginCard(type, { slot, onParam, onBypass } = {}) {
   const head = el('div', 'slot-head');
   const bypassBtn = el('button', 'slot-bypass' + (slot?.bypass ? ' on' : ''), 'BYPASS');
   if (onBypass) {
-    bypassBtn.title = 'Включить/выключить обработку (не меняя ручки)';
+    bypassBtn.title = 'Enable/disable processing (knobs unchanged)';
     bypassBtn.addEventListener('click', () => onBypass(!slot?.bypass));
   } else {
     bypassBtn.disabled = true;
   }
   head.append(
     el('span', 'slot-name', ui?.label || type),
-    el('span', 'slot-tag', 'нативный'),
+    el('span', 'slot-tag', 'native'),
     bypassBtn
   );
   card.appendChild(head);
@@ -248,7 +248,7 @@ function nativePluginCard(type, { slot, onParam, onBypass } = {}) {
       let bpm = 120;
       const eff = () => Math.round(60000 / bpm * (DIVF[divIdx] ?? 0.25) * 10) / 10;
       const knob = makeKnob({ min, max, value: eff(), log: !!log, label: name + ' (SYNC)',
-        size: KNOB_SIZE, onChange: null, format: (x) => `${x.toFixed(1)} мс` });
+        size: KNOB_SIZE, onChange: null, format: (x) => `${x.toFixed(1)} ms` });
       fetch('/api/tempo').then(r => r.json()).then(j => { if (j && j.bpm) { bpm = j.bpm; knob.setValue(eff()); } }).catch(() => {});
       // Живое обновление при смене темпа (tap) — опрос, пока карточка в DOM.
       const timer = setInterval(() => {
@@ -290,7 +290,7 @@ function nativePluginCard(type, { slot, onParam, onBypass } = {}) {
       values[divIdx] = v;
       if (onParam) onParam(divIdx, v);
     });
-    row.append(el('span', 'clap-name', 'Делитель'), sel, toggle);
+    row.append(el('span', 'clap-name', 'Divider'), sel, toggle);
     card.appendChild(row);
   }
   return card;
@@ -309,7 +309,7 @@ function renderGenerator(slot, { onParam, onBypass } = {}) {
   const bypassBtn = el('button', 'slot-bypass' + (slot?.bypass ? ' on' : ''), 'BYPASS');
   if (onBypass) bypassBtn.addEventListener('click', () => onBypass(!slot?.bypass));
   else bypassBtn.disabled = true;
-  head.append(el('span', 'slot-name', 'Generator'), el('span', 'slot-tag', 'нативный'), bypassBtn);
+  head.append(el('span', 'slot-name', 'Generator'), el('span', 'slot-tag', 'native'), bypassBtn);
   card.appendChild(head);
 
   const body = el('div', 'gen-body');
@@ -317,7 +317,7 @@ function renderGenerator(slot, { onParam, onBypass } = {}) {
 
   // Уровень — КНОБ 0..100% (в движок уходит 0..1).
   const levelKnob = (idx, def) => makeKnob({
-    min: 0, max: 100, value: Math.round(val(idx, def) * 100), label: 'уров.', unit: "%", size: KNOB_SIZE,
+    min: 0, max: 100, value: Math.round(val(idx, def) * 100), label: 'lvl', unit: "%", size: KNOB_SIZE,
     onChange: (v) => setP(idx, v / 100)
   });
 
@@ -350,12 +350,12 @@ function renderGenerator(slot, { onParam, onBypass } = {}) {
   };
 
   body.append(
-    row('Белый шум',  { onIdx: 0, levelIdx: 1 }),
-    row('Розовый шум', { onIdx: 2, levelIdx: 3 }),
-    row('Синус 1', { onIdx: 5, levelIdx: 6, freqIdx: 4, freqDef: 1000 }),
-    row('Синус 2', { onIdx: 8, levelIdx: 9, freqIdx: 7, freqDef: 1000 }),
-    row('Синус 3', { onIdx: 11, levelIdx: 12, freqIdx: 10, freqDef: 1000 }),
-    row('Синус 4', { onIdx: 14, levelIdx: 15, freqIdx: 13, freqDef: 1000 })
+    row('White noise',  { onIdx: 0, levelIdx: 1 }),
+    row('Pink noise', { onIdx: 2, levelIdx: 3 }),
+    row('Sine 1', { onIdx: 5, levelIdx: 6, freqIdx: 4, freqDef: 1000 }),
+    row('Sine 2', { onIdx: 8, levelIdx: 9, freqIdx: 7, freqDef: 1000 }),
+    row('Sine 3', { onIdx: 11, levelIdx: 12, freqIdx: 10, freqDef: 1000 }),
+    row('Sine 4', { onIdx: 14, levelIdx: 15, freqIdx: 13, freqDef: 1000 })
   );
   card.appendChild(body);
   return card;
@@ -365,18 +365,18 @@ function renderGenerator(slot, { onParam, onBypass } = {}) {
 function emptySlotCard(slotIndex, onPick, onSkip) {
   const card = el('div', 'slot-card empty');
   const head = el('div', 'slot-head');
-  head.append(el('span', 'slot-name', `Слот ${slotIndex + 1}`),
-              el('span', 'slot-tag', 'пусто'));
+  head.append(el('span', 'slot-name', `Slot ${slotIndex + 1}`),
+              el('span', 'slot-tag', 'empty'));
   card.appendChild(head);
 
   const box = el('div', 'slot-empty-box');
-  box.appendChild(el('div', 'slot-empty-title', 'Плагин не выбран'));
+  box.appendChild(el('div', 'slot-empty-title', 'No plugin selected'));
   box.appendChild(el('div', 'slot-empty-hint',
-    'Выберите плагин или пропустите слот — он останется пустым.'));
+    'Choose a plugin or skip the slot — it will stay empty.'));
 
   const row = el('div', 'slot-empty-actions');
-  const pick = el('button', 'btn slot-pick', 'Выбрать плагин…');
-  const skip = el('button', 'slot-skip', 'Пропустить');
+  const pick = el('button', 'btn slot-pick', 'Choose plugin…');
+  const skip = el('button', 'slot-skip', 'Skip');
   pick.addEventListener('click', onPick);
   skip.addEventListener('click', onSkip);
   row.append(pick, skip);
@@ -395,8 +395,8 @@ function sidechainPane({ slot, kind, itemId, slotIdx, sources, onSc }) {
 
   const card = el('div', 'slot-card sidechain');
   const head = el('div', 'slot-head');
-  head.append(el('span', 'slot-name', 'Сайдчейн'),
-              el('span', 'slot-tag', kind === 'strip' ? 'канал' : 'шина'));
+  head.append(el('span', 'slot-name', 'Sidechain'),
+              el('span', 'slot-tag', kind === 'strip' ? 'channel' : 'bus'));
   card.appendChild(head);
 
   const body = el('div', 'clap-params');
@@ -404,8 +404,8 @@ function sidechainPane({ slot, kind, itemId, slotIdx, sources, onSc }) {
   // — Ключ: OFF / SELF (свой сигнал) / другой источник в домене.
   //   OFF — сайдчейн выключен; SELF — детектор по своему сигналу.
   const srcSel = el('select', 'cfg-select');
-  { const o = el('option', null, 'OFF (выкл.)'); o.value = 'off'; srcSel.appendChild(o); }
-  { const o = el('option', null, 'SELF (свой сигнал)'); o.value = 'self'; srcSel.appendChild(o); }
+  { const o = el('option', null, 'OFF'); o.value = 'off'; srcSel.appendChild(o); }
+  { const o = el('option', null, 'SELF (own signal)'); o.value = 'self'; srcSel.appendChild(o); }
   const selfId = itemId;
   sources.forEach(s => {
     // Самоссылка запрещена (для strip). Для шин движок тоже её не любит.
@@ -430,13 +430,13 @@ function sidechainPane({ slot, kind, itemId, slotIdx, sources, onSc }) {
   srcSel.addEventListener('change', fire);
 
   const row2 = el('label', 'cfg-field');
-  row2.append(el('span', 'cfg-label', 'Ключ'), srcSel);
+  row2.append(el('span', 'cfg-label', 'Key'), srcSel);
   body.append(row2);
   const keyEnabled = !!sc.enabled;
 
   // — Детектор ключа (если ядро его использует)
   const keyModeSel = el('select', 'cfg-select');
-  [['Широкополосный', 0], ['High-pass', 1], ['Low-pass', 2], ['Band-pass', 3]]
+  [['Wideband', 0], ['High-pass', 1], ['Low-pass', 2], ['Band-pass', 3]]
     .forEach(([n, v]) => { const o = el('option', null, n); o.value = String(v); if (v === (sc.key_mode ?? 0)) o.selected = true; keyModeSel.appendChild(o); });
   const keyFreq = el('input', 'cfg-input'); keyFreq.type = 'number';
   keyFreq.min = '20'; keyFreq.max = '20000'; keyFreq.step = '10';
@@ -454,9 +454,9 @@ function sidechainPane({ slot, kind, itemId, slotIdx, sources, onSc }) {
   keyQ.addEventListener('change', fire);
 
   const row3 = el('label', 'cfg-field');
-  row3.append(el('span', 'cfg-label', 'Детектор'), keyModeSel);
+  row3.append(el('span', 'cfg-label', 'Detector'), keyModeSel);
   const row4 = el('label', 'cfg-field');
-  row4.append(el('span', 'cfg-label', 'Частота, Гц'), keyFreq);
+  row4.append(el('span', 'cfg-label', 'Frequency, Hz'), keyFreq);
   const row5 = el('label', 'cfg-field');
   row5.append(el('span', 'cfg-label', 'Q'), keyQ);
   body.append(row3, row4, row5);
@@ -487,7 +487,7 @@ function cfgPane(item, kind, { onUpdate, busItems, outs, onDelete, monoMode } = 
   };
 
   // ---- 1. Идентификация: крупное имя + цвет ----
-  grid = section('Идентификация');
+  grid = section('Identification');
   const name = el('input', 'cfg-input cfg-name-input'); name.value = item.name || '';
   // Имя фиксируется по blur/Enter (не на каждый символ: пересборка плана).
   const commitName = () => {
@@ -496,7 +496,7 @@ function cfgPane(item, kind, { onUpdate, busItems, outs, onDelete, monoMode } = 
   };
   name.addEventListener('blur', commitName);
   name.addEventListener('keydown', e => { if (e.key === 'Enter') name.blur(); });
-  field('Имя', name, 'cfg-span2');
+  field('Name', name, 'cfg-span2');
 
   // Цвет — только метаданные UI (в модели цвета нет: свойство раскладки).
   const colors = el('div', 'cfg-colors');
@@ -511,17 +511,17 @@ function cfgPane(item, kind, { onUpdate, busItems, outs, onDelete, monoMode } = 
     if (c === item.color) sw.classList.add('on');
     colors.appendChild(sw);
   });
-  field('Цвет', colors, 'cfg-span2');
+  field('Color', colors, 'cfg-span2');
 
   // ---- 2. Режим и источник: моно/стерео, вход, фаза, trim, задержка ----
-  grid = section(kind === 'strip' ? 'Режим и источник' : 'Режим');
+  grid = section(kind === 'strip' ? 'Mode and source' : 'Mode');
   if (kind === 'strip' || kind === 'aux') {
     const mode = el('label', 'cfg-chk');
     const cb = el('span', 'chk' + (item.stereo ? ' on' : ''));
     cb.append(el('span', 'chk-box'),
       document.createTextNode(kind === 'aux'
-        ? 'Стерео (два линкованных выхода)'
-        : 'Стерео (два линкованных входа)'));
+        ? 'Stereo (two linked outputs)'
+        : 'Stereo (two linked inputs)'));
     cb.addEventListener('click', () => {
       const on = !cb.classList.contains('on');
       cb.classList.toggle('on', on);
@@ -550,7 +550,7 @@ function cfgPane(item, kind, { onUpdate, busItems, outs, onDelete, monoMode } = 
       const n = Math.max(plCh, cur >= PL_BASE ? (cur - PL_BASE + 1) : 0, 1);
       for (let k = 0; k < Math.min(n, PL_MAX); ++k) {
         const v = PL_BASE + k;
-        const o = el('option', null, `Плеер ${k + 1}`);
+        const o = el('option', null, `Player ${k + 1}`);
         o.value = String(v);
         if (v === cur) o.selected = true;
         inp.appendChild(o);
@@ -561,26 +561,26 @@ function cfgPane(item, kind, { onUpdate, busItems, outs, onDelete, monoMode } = 
       const v = inp.value === 'None' ? -1 : Number(inp.value);
       onUpdate?.({ input: v });
     });
-    field('Вход', inp);
+    field('Input', inp);
 
     // Фаза — тумблер.
     const phase = el('label', 'cfg-chk');
     const ph = el('span', 'chk' + (item.phase ? ' on' : ''));
-    ph.append(el('span', 'chk-box'), document.createTextNode('Инверсия фазы'));
+    ph.append(el('span', 'chk-box'), document.createTextNode('Phase invert'));
     ph.addEventListener('click', () => {
       const on = !ph.classList.contains('on');
       ph.classList.toggle('on', on);
       onUpdate?.({ phase: on });
     });
     phase.appendChild(ph);
-    field('Фаза', phase);
+    field('Phase', phase);
   }
 
   // Trim и задержка входа — КНОБЫ (в той же секции «Режим и источник»).
   if (kind !== 'master') {
     const trimKnob = makeKnob({
       min: -24, max: 24, value: item.trim ?? 0, size: KNOB_SIZE, label: 'Trim', unit: 'dB',
-      hint: 'Подстройка входа до цепочки',
+      hint: 'Input trim before chain',
       onChange: (v) => onUpdate?.({ trim: Math.round(v * 10) / 10 }),
     });
     field('Trim', trimKnob);
@@ -593,7 +593,7 @@ function cfgPane(item, kind, { onUpdate, busItems, outs, onDelete, monoMode } = 
     const ftDist = (ms) => mDist(ms) / 0.3048;
     const delayVal = el('div', 'cfg-delay-val');
     const setDelayInfo = (ms) => {
-      delayVal.textContent = `${ms.toFixed(1)} мс · ${mDist(ms).toFixed(2)} м · ${ftDist(ms).toFixed(2)} фут`;
+      delayVal.textContent = `${ms.toFixed(1)} ms · ${mDist(ms).toFixed(2)} m · ${ftDist(ms).toFixed(2)} ft`;
     };
     setDelayInfo(dMs);
     let dSendTimer = 0, dLastSent = dMs;
@@ -608,18 +608,18 @@ function cfgPane(item, kind, { onUpdate, busItems, outs, onDelete, monoMode } = 
     const delayKnob = makeKnob({
       min: 0, max: 500, value: dMs, size: KNOB_SIZE, label: 'Delay',
       step: 0.1, pixelsForFull: 1400, curve: 2.2,
-      format: (x) => `${x.toFixed(1)} мс`,
-      hint: 'Задержка входа (шаг 0.1 мс; ниже — точнее, выше — быстрее)',
+      format: (x) => `${x.toFixed(1)} ms`,
+      hint: 'Input delay (0.1 ms step; lower — finer, higher — faster)',
       onChange: (v) => { setDelayInfo(v); sendDelay(v); },
     });
     const delayWrap = el('div', 'cfg-delay');
     delayWrap.append(delayKnob, delayVal);
-    field('Задержка входа', delayWrap, 'cfg-span2');
+    field('Input delay', delayWrap, 'cfg-span2');
   }
 
   // ---- 3. Мьют-группа (каналы, шины, AUX, FX) ----
   if (kind === 'strip' || kind === 'bus' || kind === 'aux' || kind === 'fx') {
-    grid = section('Мьют-группа');
+    grid = section('Mute group');
     const row = el('div', 'cfg-btnrow cfg-btnrow-grp');
     const mk = (label, val, active) => {
       const b = el('button', 'cfg-btn cfg-btn-sm' + (active ? ' on' : ''), label);
@@ -628,12 +628,12 @@ function cfgPane(item, kind, { onUpdate, busItems, outs, onDelete, monoMode } = 
     };
     row.appendChild(mk('—', -1, (item.muteGroup ?? -1) < 0));
     for (let g = 0; g < 8; ++g) row.appendChild(mk(String(g + 1), g, item.muteGroup === g));
-    field('Группа', row, 'cfg-span2');
+    field('Group', row, 'cfg-span2');
   }
 
   // ---- 4. Выход / маршрутизация ----
   if (kind === 'strip') {
-    grid = section('Выход');
+    grid = section('Output');
     const groups = busItems || [];
     const row = el('div', 'cfg-btnrow');
     const mk = (label, val, active) => {
@@ -643,38 +643,38 @@ function cfgPane(item, kind, { onUpdate, busItems, outs, onDelete, monoMode } = 
     };
     row.appendChild(mk('Master', -1, !(item.group >= 0)));
     groups.forEach((g, i) => row.appendChild(mk(g.name || `BUS ${i + 1}`, i, item.group === i)));
-    if (!groups.length) row.appendChild(el('span', 'cfg-label', 'Сабгрупп ещё нет'));
-    field('Мастер / Сабгруппа', row, 'cfg-span2');
+    if (!groups.length) row.appendChild(el('span', 'cfg-label', 'No subgroups yet'));
+    field('Master / Subgroup', row, 'cfg-span2');
   }
   if (kind === 'fx') {
-    grid = section('Выход');
+    grid = section('Output');
     const toMaster = el('label', 'cfg-chk');
     const cb = el('span', 'chk' + (item.toMaster ? ' on' : ''));
-    cb.append(el('span', 'chk-box'), document.createTextNode('Слышен в мастере'));
+    cb.append(el('span', 'chk-box'), document.createTextNode('Audible in master'));
     cb.addEventListener('click', () => {
       const on = !cb.classList.contains('on');
       cb.classList.toggle('on', on);
       onUpdate?.({ to_master: on });
     });
     toMaster.appendChild(cb);
-    field('Возврат', toMaster);
+    field('Return', toMaster);
   }
   if (kind === 'aux') {
-    grid = section('Выход');
+    grid = section('Output');
     const row = el('label', 'cfg-chk');
     const cb = el('span', 'chk' + (item.postMaster ? ' on' : ''));
-    cb.append(el('span', 'chk-box'), document.createTextNode('Режим матрицы (post-master)'));
+    cb.append(el('span', 'chk-box'), document.createTextNode('Matrix mode (post-master)'));
     cb.addEventListener('click', () => {
       const on = !cb.classList.contains('on');
       cb.classList.toggle('on', on);
       onUpdate?.({ post_master: on });
     });
     row.appendChild(cb);
-    field('Монитор', row);
+    field('Monitor', row);
     const hint = el('div', 'cfg-field cfg-span2');
     hint.appendChild(el('span', 'cfg-label',
-      'Питается сигналом мастера (после его фейдера) — обрабатывается после мастера. ' +
-      'В мастер не возвращается (только физ. выход: SETTINGS → ROUTING → OUT).'));
+      'Fed by the master signal (after its fader) — processed after the master. ' +
+      'Does not return to master (physical output only: SETTINGS → ROUTING → OUT).'));
     grid.appendChild(hint);
 
     // Задержка выхода AUX: у физвыходов, куда идёт AUX (слоты L или R:
@@ -689,8 +689,8 @@ function cfgPane(item, kind, { onUpdate, busItems, outs, onDelete, monoMode } = 
       const dMs = myOuts[0].delayMs ?? 0;
       const outVal = el('div', 'cfg-delay-val');
       const setOutInfo = (ms) => {
-        outVal.textContent = `${ms.toFixed(1)} мс` +
-          (myOuts.length > 1 ? ` · выходов: ${myOuts.map(o => (o.phys ?? o.id) + 1).join(', ')}` : '');
+        outVal.textContent = `${ms.toFixed(1)} ms` +
+          (myOuts.length > 1 ? ` · outputs: ${myOuts.map(o => (o.phys ?? o.id) + 1).join(', ')}` : '');
       };
       setOutInfo(dMs);
       let oSendTimer = 0, oLastSent = dMs;
@@ -705,41 +705,41 @@ function cfgPane(item, kind, { onUpdate, busItems, outs, onDelete, monoMode } = 
       const outKnob = makeKnob({
         min: 0, max: 500, value: dMs, size: KNOB_SIZE, label: 'Out Delay',
         step: 0.1, pixelsForFull: 1400, curve: 2.2,
-        format: (x) => `${x.toFixed(1)} мс`,
-        hint: 'Задержка выхода AUX (шаг 0.1 мс)',
+        format: (x) => `${x.toFixed(1)} ms`,
+        hint: 'AUX output delay (0.1 ms step)',
         onChange: (v) => { setOutInfo(v); sendOutDelay(v); },
       });
       const outWrap = el('div', 'cfg-delay');
       outWrap.append(outKnob, outVal);
-      field('Задержка выхода', outWrap, 'cfg-span2');
+      field('Output delay', outWrap, 'cfg-span2');
     }
   }
   if (kind === 'master') {
-    grid = section('Моно-шина');
+    grid = section('Mono bus');
     const mmMode = monoMode || 0;
     const sel = el('select', 'cfg-select');
-    [['Выкл', 0], ['Моно (L+R)/2', 1], ['Разность (L−R)/2', 2]].forEach(([n, idv]) => {
+    [['Off', 0], ['Mono (L+R)/2', 1], ['Difference (L−R)/2', 2]].forEach(([n, idv]) => {
       const o = el('option', null, n); o.value = String(idv);
       if (idv === mmMode) o.selected = true; sel.appendChild(o);
     });
     sel.addEventListener('change', () => onUpdate?.({ mono_mode: Number(sel.value) }));
-    field('Моно-шина (M/C)', sel);
+    field('Mono bus (M/C)', sel);
   }
 
   // ---- 5. Удаление (destructive — подтверждение вторым нажатием) ----
   if (onDelete) {
-    const gridDel = section('Опасная зона');
-    const label = kind === 'strip' ? 'Удалить канал'
-                : kind === 'bus'   ? 'Удалить сабгруппу'
-                : kind === 'aux'   ? 'Удалить AUX-шину'
-                : kind === 'fx'    ? 'Удалить FX-канал'
-                : 'Удалить';
+    const gridDel = section('Danger zone');
+    const label = kind === 'strip' ? 'Delete channel'
+                : kind === 'bus'   ? 'Delete subgroup'
+                : kind === 'aux'   ? 'Delete AUX bus'
+                : kind === 'fx'    ? 'Delete FX channel'
+                : 'Delete';
     const del = el('button', 'cfg-danger', label);
     let armed = false;
     del.addEventListener('click', () => {
       if (!armed) {
         armed = true;
-        del.textContent = 'Нажмите ещё раз — будет удалено';
+        del.textContent = 'Click again — will be deleted';
         setTimeout(() => {
           if (!del.isConnected) return;
           armed = false;
@@ -908,7 +908,7 @@ export function renderEditScreen({
       // AmpForge (реальный CLAP-плагин): свой pedalboard-UI вместо списка.
       if (slot.type.includes('com.ampforge.headless') && clapParamLoader) {
         const holder = el('div', 'native-wrap');
-        holder.appendChild(el('div', 'clap-loading', 'Загрузка параметров…'));
+        holder.appendChild(el('div', 'clap-loading', 'Loading parameters…'));
         pane.appendChild(holder);
         const kindCode = itemKind;
         const setParam = (idx, v) => onSlotParam?.(item, slotIdx, idx, v);
@@ -948,7 +948,7 @@ export function renderEditScreen({
         // LSP/Calf-ядра (Gate/Comp/Limiter/EQ/Chorus/Phaser/…): общий экран с
         // ручками по реальным параметрам, графиком и (у LSP) GR-метром.
         const holder = el('div', 'native-wrap');
-        holder.appendChild(el('div', 'clap-loading', 'Загрузка параметров…'));
+        holder.appendChild(el('div', 'clap-loading', 'Loading parameters…'));
         pane.appendChild(holder);
         const kindCode = itemKind;
         const setParam = (idx, v) => onSlotParam?.(item, slotIdx, idx, v);
@@ -976,7 +976,7 @@ export function renderEditScreen({
           .catch(() => { holder.innerHTML = ''; holder.appendChild(simpleNative()); });
       } else if (slot.type === 'dfhall' || slot.type === 'dfroom' || slot.type === 'dfearly' || slot.type === 'dfplate') {
         const holder = el('div', 'native-wrap');
-        holder.appendChild(el('div', 'clap-loading', 'Загрузка параметров…'));
+        holder.appendChild(el('div', 'clap-loading', 'Loading parameters…'));
         pane.appendChild(holder);
         const setParam = (idx, v) => onSlotParam?.(item, slotIdx, idx, v);
         const dfLabels = { dfhall: 'Dragonfly Hall Reverb', dfroom: 'Dragonfly Room Reverb',
@@ -994,7 +994,7 @@ export function renderEditScreen({
           .catch(() => { holder.innerHTML = ''; holder.appendChild(simpleNative()); });
       } else if (slot.type === 'eq8' || slot.type === 'gate' || slot.type === 'ampforge' || slot.type === 'ircab') {
         const holder = el('div', 'native-wrap');
-        holder.appendChild(el('div', 'clap-loading', 'Загрузка параметров…'));
+        holder.appendChild(el('div', 'clap-loading', 'Loading parameters…'));
         pane.appendChild(holder);
         const kindCode = itemKind;               // strip|bus|aux|fx
         const setParam = (idx, v) => onSlotParam?.(item, slotIdx, idx, v);
@@ -1064,11 +1064,11 @@ export function renderEditScreen({
 // Пункты без обработчика показываются приглушёнными, а не молча ничего не делают.
 function showSlotMenu(anchor, slotIdx, onReplace, onClear, onBypass, onMoveLeft, onMoveRight, slotCount) {
   const items = [
-    ['Заменить плагин', onReplace ? () => onReplace(slotIdx) : null],
-    ['Очистить слот',   onClear   ? () => onClear(slotIdx)   : null],
+    ['Replace plugin', onReplace ? () => onReplace(slotIdx) : null],
+    ['Clear slot',   onClear   ? () => onClear(slotIdx)   : null],
     // Порядок обработки важен: гейт до компрессора и наоборот дают разный звук.
-    ['Переместить ◀ влево', (onMoveLeft && slotIdx > 0) ? () => onMoveLeft(slotIdx) : null],
-    ['Переместить ▶ вправо',
+    ['Move ◀ left', (onMoveLeft && slotIdx > 0) ? () => onMoveLeft(slotIdx) : null],
+    ['Move ▶ right',
       (onMoveRight && slotCount != null && slotIdx < slotCount - 1)
         ? () => onMoveRight(slotIdx) : null],
     ['Bypass',           onBypass  ? () => onBypass(slotIdx)  : null]

@@ -27,7 +27,7 @@ export function showBusPicker({ kind, getItems, canAdd = () => true, handlers = 
   const backdrop = el('div', 'pk-backdrop');
   const dlg = el('div', 'pk-dialog sg-dialog');
   const head = el('div', 'pk-head');
-  head.append(el('div', 'pk-title', kind === 'aux' ? 'Мониторные AUX' : 'FX-каналы'));
+  head.append(el('div', 'pk-title', kind === 'aux' ? 'Monitor AUX' : 'FX channels'));
   const closeBtn = el('button', 'pk-close', '×');
   head.appendChild(closeBtn);
   const err = el('div', 'pk-error');
@@ -39,7 +39,7 @@ export function showBusPicker({ kind, getItems, canAdd = () => true, handlers = 
     const items = (getItems ? getItems() : []) || [];
     body.innerHTML = '';
     const top = el('div', 'sg-top');
-    const addBtn = el('button', 'sg-btn primary', `+ Создать ${label}`);
+    const addBtn = el('button', 'sg-btn primary', `+ Create ${label}`);
     addBtn.disabled = !canAdd(items.length);
     addBtn.addEventListener('click', async () => {
       err.textContent = '';
@@ -49,11 +49,11 @@ export function showBusPicker({ kind, getItems, canAdd = () => true, handlers = 
       } catch (e) { err.textContent = e?.message || String(e); }
     });
     top.append(addBtn);
-    if (!items.length) top.append(el('span', 'sg-empty', `Пока нет — создайте первый ${label}.`));
+    if (!items.length) top.append(el('span', 'sg-empty', `None yet — create the first ${label}.`));
     for (const it of items) {
       const b = el('button', 'sg-chip', it.name || `${label} ${it.id + 1}`);
       b.style.setProperty('--fc', `var(${it.color || '--a1'})`);
-      b.title = 'Открыть в EDIT (настройка слотов)';
+      b.title = 'Open in EDIT (slot setup)';
       b.addEventListener('click', () => { handlers.onOpen?.(it.id); closeAll(); });
       top.append(b);
     }

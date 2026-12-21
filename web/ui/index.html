@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ru"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>MIX.G — микшер</title>
+<title>MIX.G — mixer</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23111318'/%3E%3Cpath d='M6 22V10l5 7 5-7v12' stroke='%2334d399' stroke-width='2.4' fill='none'/%3E%3Cpath d='M22 22V10' stroke='%2338bdf8' stroke-width='2.4'/%3E%3Ccircle cx='24.5' cy='16' r='2.2' fill='%23fbbf24'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="reference.css">
 <link rel="stylesheet" href="plugin-picker.css">
@@ -236,22 +236,22 @@
         'background:#0b0f14;color:#ffb0b0;font:13px/1.5 ui-monospace,monospace;padding:32px';
       document.body.appendChild(box);
     }
-    box.textContent = 'Не удалось запустить интерфейс:\n\n' + text +
-      '\n\nАдрес: ' + location.href +
-      '\nНужен http://localhost:8080/ (не file://)';
+    box.textContent = 'Failed to start the interface:\n\n' + text +
+      '\n\nAddress: ' + location.href +
+      '\nNeed http://localhost:8080/ (not file://)';
   };
   window.addEventListener('error', e => {
     if (e.target && e.target.tagName === 'SCRIPT') return;   // ниже
-    show((e.message || 'ошибка') + (e.filename ? '\n' + e.filename + ':' + e.lineno : ''));
+    show((e.message || 'error') + (e.filename ? '\n' + e.filename + ':' + e.lineno : ''));
   });
   window.addEventListener('unhandledrejection', e => {
-    show('Необработанный отказ: ' + (e.reason?.message || e.reason));
+    show('Unhandled rejection: ' + (e.reason?.message || e.reason));
   });
   // Ошибка загрузки самого module-скрипта или его зависимости.
   document.addEventListener('error', e => {
     const t = e.target;
     if (t && (t.tagName === 'SCRIPT' || t.tagName === 'LINK'))
-      show('Не загрузился файл: ' + (t.src || t.href));
+      show('Failed to load file: ' + (t.src || t.href));
   }, true);
 })();
 </script>
@@ -471,12 +471,12 @@ const goView = (v) => {
   render();
 };
 const VIEWS = [
-  ['mix', 'MIX', 'mix', 'Всё: каналы, сабгруппы, FX, AUX'],
-  ['channels', 'CHANNELS', 'edit', 'Только каналы'],
-  ['subgroup', 'SUBGROUP', 'subgroup', 'Только сабгруппы'],
-  ['fx', 'FX', 'fx', 'Только FX'],
-  ['aux', 'AUX', 'aux', 'Только AUX'],
-  ['player', 'PLAYER', 'fx', 'Многоканальный плеер'],
+  ['mix', 'MIX', 'mix', 'All: channels, subgroups, FX, AUX'],
+  ['channels', 'CHANNELS', 'edit', 'Channels only'],
+  ['subgroup', 'SUBGROUP', 'subgroup', 'Subgroups only'],
+  ['fx', 'FX', 'fx', 'FX only'],
+  ['aux', 'AUX', 'aux', 'AUX only'],
+  ['player', 'PLAYER', 'fx', 'Multichannel player'],
 ];
 const viewBtns = [];
 for (const [v, label, icon, title] of VIEWS) {
@@ -489,7 +489,7 @@ for (const [v, label, icon, title] of VIEWS) {
 // ROUT — убран из меню: патчинг теперь в Settings → ROUTING.
 // SETTINGS — встроенный экран с вкладками.
 {
-  const sb = mkNavBtn('SETTINGS', 'settings', 'Настройки (Ctrl+,)');
+  const sb = mkNavBtn('SETTINGS', 'settings', 'Settings (Ctrl+,)');
   sb.id = 'settingsBtn';
   sb.addEventListener('click', () => toggleSettings());
   modesEl.appendChild(sb);
@@ -510,7 +510,7 @@ function buildPlayerSubtop(sub, root) {
   // Импорт файла (multipart в плеер + добавить в текущий плейлист).
   const btnImp = document.createElement('button');
   btnImp.className = 'subtop-tab pl-sub-imp';
-  btnImp.textContent = 'ИМПОРТ ФАЙЛА';
+  btnImp.textContent = 'IMPORT FILE';
   const fileIn = document.createElement('input');
   fileIn.type = 'file'; fileIn.accept = '.wav,.aif,.aiff,.flac,.ogg,.mp3,.m4a,audio/*';
   fileIn.style.display = 'none';
@@ -518,7 +518,7 @@ function buildPlayerSubtop(sub, root) {
     const f = fileIn.files && fileIn.files[0];
     if (!f) return;
     if (root && root._player) {
-      try { await root._player.importFile(f); toast(`Файл загружен: ${f.name}`); }
+      try { await root._player.importFile(f); toast(`File loaded: ${f.name}`); }
       catch (e) { toast(e?.message || String(e), true); }
     }
     fileIn.value = '';
@@ -529,8 +529,8 @@ function buildPlayerSubtop(sub, root) {
   // + ТРЕК — добавить существующие файлы с диска в текущий плейлист (без копирования).
   const btnAdd = document.createElement('button');
   btnAdd.className = 'subtop-tab pl-sub-imp';
-  btnAdd.textContent = '+ ТРЕК';
-  btnAdd.title = 'Добавить файлы с диска в текущий плейлист';
+  btnAdd.textContent = '+ TRACK';
+  btnAdd.title = 'Add files from disk to the current playlist';
   const addIn = document.createElement('input');
   addIn.type = 'file'; addIn.multiple = true;
   addIn.accept = '.wav,.aif,.aiff,.flac,.ogg,.mp3,.m4a,audio/*';
@@ -545,8 +545,8 @@ function buildPlayerSubtop(sub, root) {
       const noPath = files.filter(f => !f.path);
       if (withPath.length) await root._player.addPaths(withPath);
       if (noPath.length) {
-        toast(`Загрузка файлов: ${noPath.length}…`);
-        try { await root._player.importFiles(noPath); toast(`Добавлено в плейлист: ${noPath.length}`); }
+        toast(`Loading files: ${noPath.length}…`);
+        try { await root._player.importFiles(noPath); toast(`Added to playlist: ${noPath.length}`); }
         catch (e) { toast(e?.message || String(e), true); }
       }
     }
@@ -564,7 +564,7 @@ function buildPlayerSubtop(sub, root) {
     const b = document.createElement('button');
     b.className = 'subtop-tab pl-sub-list' + (it.name === cur ? ' active' : '');
     b.textContent = it.name + (it.count ? ` (${it.count})` : '');
-    b.title = 'Выбрать плейлист';
+    b.title = 'Choose playlist';
     b.addEventListener('click', async () => {
       if (root && root._player) { await root._player.selectPlaylist(it.name); }
     });
@@ -573,10 +573,10 @@ function buildPlayerSubtop(sub, root) {
   // новый плейлист
   const bNew = document.createElement('button');
   bNew.className = 'subtop-tab';
-  bNew.textContent = '+ ПЛЕЙЛИСТ';
-  bNew.title = 'Создать новый плейлист';
+  bNew.textContent = '+ PLAYLIST';
+  bNew.title = 'Create a new playlist';
   bNew.addEventListener('click', async () => {
-    const nm = prompt('Название нового плейлиста:', 'playlist ' + (lists.length + 1));
+    const nm = prompt('New playlist name:', 'playlist ' + (lists.length + 1));
     if (!nm || !nm.trim()) return;
     try {
       await api.playlistCreate(nm.trim());
@@ -589,9 +589,9 @@ function buildPlayerSubtop(sub, root) {
   if (cur) {
     const bDel = document.createElement('button');
     bDel.className = 'subtop-tab subtop-back';
-    bDel.textContent = 'УДАЛИТЬ ПЛЕЙЛИСТ';
+    bDel.textContent = 'DELETE PLAYLIST';
     bDel.addEventListener('click', async () => {
-      if (!confirm(`Удалить плейлист «${cur}»?`)) return;
+      if (!confirm(`Delete playlist «${cur}»?`)) return;
       try { await api.playlistRemove(cur); if (root && root._player) { await root._player.refresh(); } }
       catch (e) { toast(e?.message || String(e), true); }
     });
@@ -742,7 +742,7 @@ async function refreshState(renderAfter = true) {
     if (renderAfter) render();
   } catch (e) {
     session.ready = false;
-    setStat('движок не отвечает', 'bad');
+    setStat('engine not responding', 'bad');
   }
 }
 
@@ -1143,7 +1143,7 @@ function render() {
   }
 
   if (!session.ready) {
-    deck.appendChild(notice('Движок не подключён', 'Нажмите «ПУСК», чтобы открыть устройство.'));
+    deck.appendChild(notice('Engine not connected', 'Press START to open the device.'));
     renderMasterRail(screenFor('mix'));
     renderChipRail();
     renderSideRail();
@@ -1193,7 +1193,7 @@ function notice(title, text) {
 function guard(fn) {
   return async (...args) => {
     try { return await fn(...args); }
-    catch (e) { toast(e && e.message ? e.message : 'Ошибка операции', true); }
+    catch (e) { toast(e && e.message ? e.message : 'Operation failed', true); }
   };
 }
 
@@ -1227,7 +1227,7 @@ async function renderRoutingScreen() {
   try { data = await api.routing(); } catch { data = null; }
   if (gen !== renderGen) return;
   deck.innerHTML = '';
-  if (!data) { deck.appendChild(notice('Нет данных', 'Движок недоступен.')); return; }
+  if (!data) { deck.appendChild(notice('No data', 'Engine unavailable.')); return; }
   // Подмешиваем посылы из сессии (sendBase → kind/id).
   data.channels = (data.channels || []).map(c => routingChannel(c));
   // group в /api/routing — 0-based индекс шины или -1.
@@ -1370,7 +1370,7 @@ async function renderSettingsScreen() {
       const k = kind === 'subgroup' ? 'bus' : kind;
       const list = kind === 'subgroup' ? session.buses : kind === 'fx' ? session.fx : session.auxes;
       if (id != null && list.length && list[list.length - 1]?.id !== id) {
-        toast('Сабгруппы/AUX/FX удаляются только последними', true);
+        toast('Subgroups/AUX/FX can only be deleted last', true);
         return;
       }
       await api.entityRemove(k); await refreshState(); refreshAll();
@@ -1401,7 +1401,7 @@ async function renderSettingsScreen() {
     theme: {
       current: (document.documentElement.getAttribute('data-theme') || 'zed'),
       list: [
-        { id: 'zed',    name: 'Zed',       desc: 'тёмная редакторная, спокойная', preview: { bg: '#1f2127', accent: '#5ac1fe' } },
+        { id: 'zed',    name: 'Zed',       desc: 'dark editorial, calm', preview: { bg: '#1f2127', accent: '#5ac1fe' } },
       ],
       // Смена темы: CSS-переменные + событие mixg-theme (канвасы/SVG сами
       // перерисуются) — полный render() не нужен (не пересоздаём DOM метры.
@@ -1414,7 +1414,7 @@ async function renderSettingsScreen() {
   deck.style.padding = '';
   deck.appendChild(renderSettingsTab(settingsTab, ctx));
 }
-const ZONE_LABELS = { channels:'Каналы', subgroup:'Сабгруппы', aux:'AUX', fx:'FX', master:'Мастер' };
+const ZONE_LABELS = { channels:'Channels', subgroup:'Subgroups', aux:'AUX', fx:'FX', master:'Master' };
 
 function zoneItems(kind) {
   let list;
@@ -1474,7 +1474,7 @@ function sendParam(item, kind, param, value) {
   // Без маппинга мастер-фейдер уходил как faderDb и отвергался движком.
   const key = target === 'master' && param === 'faderDb' ? 'gainDb' : param;
   api.param(target, target === 'master' ? 0 : item.id, key, value)
-     .catch(e => toast('параметр не применён: ' + e.message, true));
+     .catch(e => toast('parameter not applied: ' + e.message, true));
 }
 
 /* Выделение сущности. Мастер тоже выделяется — но без id (он один). */
@@ -1757,7 +1757,7 @@ function renderChipRail() {
     const avgMs = sum / (tapTimes.length - 1);
     const bpm = Math.round(60000 / avgMs);
     const delayMs = Math.round(60000 / bpm);
-    tapBtn.textContent = `${bpm} BPM · ${delayMs} мс`;
+    tapBtn.textContent = `${bpm} BPM · ${delayMs} ms`;
     api.setTempo(bpm).catch(() => {});
   });
   masterCell.appendChild(tapBtn);
@@ -1999,7 +1999,7 @@ function renderSideRail() {
   }, () => {
     vgVisible = false; settingsVisible = false; mgVisible = !mgVisible; mgPanelOpen = false;
     if (mgVisible) renderMuteGroup(); else render();
-  }, 'Короткий клик — группы в панели; долгий — настройка'));
+  }, 'Short click — groups panel; long press — settings'));
   // VIEWGROUP: короткий клик — панель 8 кнопок вьювгрупп (голубоватые) в
   // боковой панели; долгий тап/клик — экран редактирования вьювгрупп.
   {
@@ -2011,7 +2011,7 @@ function renderSideRail() {
         mgVisible = false; mgPanelOpen = false; settingsVisible = false; vgVisible = !vgVisible;
         if (vgVisible) renderViewGroup(); else render();
       },
-      'Короткий клик — вьювгруппы в панели; долгий — настройка'));
+      'Short click — view groups panel; long press — settings'));
   }
   // Панель групп — ПОД кнопками: 8 кнопок активного типа (мьют или вьюв).
   if (mgPanelOpen) {
@@ -2137,7 +2137,7 @@ function buildMuteGroupPanel() {
     const b = document.createElement('button');
     b.className = 'side-btn side-grp' + (on ? ' muted on' : '');
     b.textContent = String(g + 1);
-    b.title = `Мьют-группа ${g + 1}: нажать — зафиксировать мьют, повторное нажатие — снять`;
+    b.title = `Mute group ${g + 1}: press — latch mute, press again — release`;
     const apply = (muted) => {
       // Оптимистично: локальный снимок + DOM сразу. Без refreshState() —
       // это fast-path флаг (master.muteGroupN), /api/state здесь не нужен
@@ -2217,8 +2217,8 @@ function buildViewGroupPanel() {
     const n = vgHiddenCount(g);
     b.className = 'side-btn side-grp side-grp-vg' + (active ? ' on' : '') + (n ? ' has-hidden' : '');
     b.textContent = String(g + 1);
-    b.title = `Вьювгруппа ${g + 1}` + (n ? ` (скрыто: ${n})` : '') +
-      ': нажать — применить, повторное нажатие — снять';
+    b.title = `View group ${g + 1}` + (n ? ` (${n} entities)` : '') +
+      ': press — apply, press again — clear';
     b.dataset.vg = String(g);
     let downPointer = -1, pointerAction = false;
     const toggle = () => {
@@ -2315,7 +2315,7 @@ function renderViewGroup() {
     for (let g = 0; g < 8; ++g) {
       const b = elSub('button', 'grp-tab vg-tab' + (g === vgEditing ? ' active' : ''),
         String(g + 1));
-      b.title = `Вьювгруппа ${g + 1}` + (vgActive === g ? ' (активна)' : '');
+      b.title = `View group ${g + 1}` + (vgActive === g ? ' (active)' : '');
       b.addEventListener('click', () => { vgEditing = g; saveVg(); renderViewGroup(); });
       tabs.appendChild(b);
     }
@@ -2404,13 +2404,13 @@ function askAddChannel() {
   back.className = 'askchan-back';
   const dlg = document.createElement('div');
   dlg.className = 'askchan';
-  dlg.innerHTML = '<div class="askchan-title">Новый канал</div>';
+  dlg.innerHTML = '<div class="askchan-title">New channel</div>';
   const mono = document.createElement('button');
-  mono.className = 'askchan-b'; mono.textContent = 'Моно';
+  mono.className = 'askchan-b'; mono.textContent = 'Mono';
   const st = document.createElement('button');
-  st.className = 'askchan-b'; st.textContent = 'Стерео';
+  st.className = 'askchan-b'; st.textContent = 'Stereo';
   const cancel = document.createElement('button');
-  cancel.className = 'askchan-b askchan-cancel'; cancel.textContent = 'Отмена';
+  cancel.className = 'askchan-b askchan-cancel'; cancel.textContent = 'Cancel';
   const row = document.createElement('div'); row.className = 'askchan-row';
   row.append(mono, st, cancel);
   dlg.append(row);
@@ -2514,7 +2514,7 @@ function editTabCallbacks() {
     onSlotClear: async i => {
       try {
         await api.slotRemove(slotCh(cur()), i, kindOf(cur()));
-        toast(`Слот ${i + 1} очищен`);
+        toast(`Slot ${i + 1} cleared`);
         await refreshState();
       } catch (e) { toast(e.message, true); }
     },
@@ -2581,13 +2581,13 @@ function renderEdit(screen) {
       const scr = screenFor(currentMode);
       const n = scr.editSlots ?? 8;
       if (i + 1 < n) { scr.editActiveTab = i + 2; render(); }
-      else toast('Это последний слот');
+      else toast('This is the last slot');
     },
     onSlotReplace: i => pickPlugin(i, items[editIndex], /*replace=*/true),
     onSlotClear: async i => {
       try {
         await api.slotRemove(slotCh(items[editIndex]), i, kindOf(items[editIndex]));
-        toast(`Слот ${i + 1} очищен`);
+        toast(`Slot ${i + 1} cleared`);
         await refreshState();
       } catch (e) { toast(e.message, true); }
     },
@@ -2674,7 +2674,7 @@ function renderEdit(screen) {
         // полосу (sel). Полный render() пересоздаёт экран EDIT и сбрасывал
         // выбор на полосу 1. Снимок модели обновляем без перерисовки.
         await refreshState(false);
-        toast(!body.enabled ? 'Ключ: OFF' : (body.source < 0 ? 'Ключ: SELF (свой сигнал)' : 'Ключ: внешний источник'));
+        toast(!body.enabled ? 'Key: OFF' : (body.source < 0 ? 'Key: SELF (own signal)' : 'Key: external source'));
       } catch (e) { toast(e.message, true); }
     },
 
@@ -2708,14 +2708,14 @@ function renderEdit(screen) {
           // (посылы, группы) не должны сдвигаться. Движок проверяет сам.
           const list = k === 'bus' ? session.buses : k === 'aux' ? session.auxes : session.fx;
           if (list[list.length - 1]?.id !== item.id) {
-            toast('Удалять можно только последнюю в своём ряду', true);
+            toast('Only the last one in a row can be deleted', true);
             return;
           }
           await api.entityRemove(k);
         }
         editIndex = 0;
         await refreshState();
-        toast('Удалено');
+        toast('Deleted');
       } catch (e) { toast(e.message, true); }
     },
 
@@ -2746,13 +2746,13 @@ async function pickPlugin(slotIndex, item, replace = false) {
   try {
     catalog = await api.plugins();
   } catch (e) {
-    toast('Не удалось получить список плагинов: ' + e.message, true);
+    toast('Failed to get plugin list: ' + e.message, true);
     return;
   }
 
   showPluginPicker({
     catalog,
-    slotLabel: `Слот ${slotIndex + 1}`,
+    slotLabel: `Slot ${slotIndex + 1}`,
     onPick: async (sel) => {
       const kind = kindOf(item);
       // Слоты — фиксированные позиции: добавляем ровно в slotIndex.
@@ -2768,12 +2768,12 @@ async function pickPlugin(slotIndex, item, replace = false) {
         // 400 «сущность не найдена» = модель движка разошлась с UI (например,
         // движок перезапущен, а страница осталась со старым списком каналов).
         // Подтягиваем актуальное состояние — и пробуем ещё раз.
-        if (String(e.message || '').includes('не найдена')) {
+        if (String(e.message || '').includes('not found') || String(e.message || '').includes('не найдена')) {
           await refreshState(false);
         }
         throw e;
       }
-      toast(`${sel.name} → слот ${slotIndex + 1}`);
+      toast(`${sel.name} → slot ${slotIndex + 1}`);
       await refreshState();
     }
   });
@@ -2959,7 +2959,7 @@ editBtn.addEventListener('click', () => {
   if (!on) { document.body.classList.remove('gesturing'); props && props.hide(); }
   const hint = document.getElementById('hint');
   hint.style.display = on ? 'block' : 'none';
-  hint.textContent = 'РЕДАКТОР · клик — выделить · тяните — переместить · уголок — размер';
+  hint.textContent = 'EDITOR · click — select · drag — move · corner — resize';
   render();
 });
 
@@ -2997,13 +2997,13 @@ async function openSettings(tab = 'show') {
       onStart: async (cfg) => {
         await api.startEngine(cfg);
         lastCfg = { ...lastCfg, ...cfg };
-        toast(`Открыто: ${cfg.device ?? cfg.out_device} @ ${cfg.rate} Гц`);
+        toast(`Opened: ${cfg.device ?? cfg.out_device} @ ${cfg.rate} Hz`);
         await refreshState();
         await pollStatus();
       },
       onStop: async () => {
         await api.stopEngine();
-        toast('Движок остановлен');
+        toast('Engine stopped');
         await pollStatus();
       }
     },
@@ -3012,7 +3012,7 @@ async function openSettings(tab = 'show') {
       setHz: (v) => {
         meterHz = Math.max(5, Math.min(20, Number(v) || 20));
         localStorage.setItem(METER_HZ_KEY, String(meterHz));
-        toast(`Индикаторы: ${meterHz} Гц`);
+        toast(`Meters: ${meterHz} Hz`);
       }
     },
     sessions: {
@@ -3042,7 +3042,7 @@ function showSubgroupsDialog() {
       onAdd: guard(async (name) => {
         await api.busAdd(name);
         await refreshState();
-        toast(`Сабгруппа «${name}» создана`);
+        toast(`Subgroup «${name}» created`);
       }),
       onAssign: guard(async (stripId, groupId) => {
         // /api/route {strip, group}: group=-1 → мастер (снять с сабгруппы).
@@ -3082,14 +3082,14 @@ async function createShow(name) {
   await api.showSelect(name);
   currentShow = name; currentScene = '';
   await refreshShows();
-  toast(`Шоу «${name}» создано`);
+  toast(`Show «${name}» created`);
 }
 
 async function selectShow(name) {
   await api.showSelect(name);
   currentShow = name;
   await refreshShows();
-  toast(`Текущее шоу: «${name}»`);
+  toast(`Current show: «${name}»`);
 }
 
 async function renameScene(from, to) {
@@ -3104,7 +3104,7 @@ async function saveSession(name = currentScene || 'Scene 1', silent = true) {
   M.saveLocalLayout(layout);
   currentScene = name;
   await refreshShows();
-  if (!silent) toast(`Сцена «${name}» сохранена`);
+  if (!silent) toast(`Scene «${name}» saved`);
 }
 
 async function loadSession(name) {
@@ -3136,8 +3136,8 @@ async function loadSession(name) {
     await refreshShows();
     await refreshState();
     render();
-    toast(`Сцена «${name}» загружена`);
-  } catch (e) { toast('не загрузилось: ' + e.message, true); }
+    toast(`Scene «${name}» loaded`);
+  } catch (e) { toast('failed to load: ' + e.message, true); }
 }
 
 /** Экран активного режима — единственный источник для редактора. */
@@ -3171,7 +3171,7 @@ document.addEventListener('pointerdown', e => {
 document.addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
     e.preventDefault();
-    saveSession(currentScene || 'Scene 1', false).catch(err => toast('не сохранилось: ' + err.message, true));
+    saveSession(currentScene || 'Scene 1', false).catch(err => toast('not saved: ' + err.message, true));
   }
 });
 
@@ -3196,29 +3196,29 @@ async function pollStatus() {
     if (!s.running) {
       // Устройство потеряно (USB выдернули) — движок сам переподключается
       // раз в секунду; сообщаем прямо в шапке, чтобы это не выглядело как «повис».
-      setStat(s.device_lost ? 'нет устройства — переподключение…' : 'остановлен', 'warn');
+      setStat(s.device_lost ? 'no device — reconnecting…' : 'stopped', 'warn');
       if (tmDsp) tmDsp.textContent = s.device_lost ? '—' : '—';
       if (tmXrun) tmXrun.textContent = '—';
       running = false;
-      if (s.device_lost && !_devLostToast) { _devLostToast = true; toast('Аудиоустройство отключено — жду переподключения…', true); }
+      if (s.device_lost && !_devLostToast) { _devLostToast = true; toast('Audio device disconnected — waiting to reconnect…', true); }
       if (!s.device_lost) _devLostToast = false;
     } else {
-      if (_devLostToast) { _devLostToast = false; toast('Аудиоустройство снова доступно'); }
+      if (_devLostToast) { _devLostToast = false; toast('Audio device is back'); }
       if (tmDsp) { tmDsp.textContent = `${s.dsp_load_pct.toFixed(1)}%`;
         tmDsp.classList.toggle('warn', s.dsp_load_pct > 70);
         tmDsp.classList.toggle('bad', s.dsp_load_pct > 90); }
       if (tmXrun) { tmXrun.textContent = String(s.xruns ?? 0);
         tmXrun.classList.toggle('warn', (s.xruns ?? 0) > 0); }
-      setStat(`${s.rate} Гц · блок ${s.period} · ${s.xruns} xrun · ${s.dsp_load_pct.toFixed(1)}%`,
+      setStat(`${s.rate} Hz · buffer ${s.period} · ${s.xruns} xrun · ${s.dsp_load_pct.toFixed(1)}%`,
         s.xruns > 0 ? 'warn' : 'live');
       running = true;
     }
   } catch (e) {
     // Показываем ПРИЧИНУ, а не общее «нет связи».
     const where = location.protocol === 'file:'
-      ? 'открыт файл — нужен http://localhost:8080'
-      : (e?.message || 'ошибка запроса');
-    setStat('нет связи: ' + where, 'bad');
+      ? 'opened as file — use http://localhost:8080'
+      : (e?.message || 'request failed');
+    setStat('no link: ' + where, 'bad');
     if (tmDsp) { tmDsp.textContent = '—'; tmDsp.classList.add('bad'); }
     if (tmXrun) { tmXrun.textContent = '—'; tmXrun.classList.add('bad'); }
   }

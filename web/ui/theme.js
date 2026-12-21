@@ -33,7 +33,7 @@ export const REF_TOKENS = ZED_TOKENS;
 
 /* ---------- Реестр тем (одна) ---------- */
 export const THEMES = {
-  zed: { name:'Zed', desc:'тёмная редакторная, спокойная', tokens: ZED_TOKENS },
+  zed: { name:'Zed', desc:'dark editorial, calm', tokens: ZED_TOKENS },
 };
 
 let _currentId = 'zed';

@@ -19,8 +19,8 @@ const el = (tag, cls, html) => {
   return e;
 };
 
-const fmtSize = b => !b ? '' : b < 1024 ? `${b} Б`
-  : b < 1048576 ? `${(b / 1024).toFixed(1)} КБ` : `${(b / 1048576).toFixed(1)} МБ`;
+const fmtSize = b => !b ? '' : b < 1024 ? `${b} B`
+  : b < 1048576 ? `${(b / 1024).toFixed(1)} KB` : `${(b / 1048576).toFixed(1)} MB`;
 
 const fmtDate = s => {
   if (!s) return '';
@@ -42,7 +42,7 @@ export function showSettings({ tab = 'show', audio = {}, sessions = {}, meter = 
   const dlg = el('div', 'pk-dialog st-dialog');
 
   const head = el('div', 'pk-head');
-  head.append(el('div', 'pk-title', 'Настройки'));
+  head.append(el('div', 'pk-title', 'Settings'));
   const closeBtn = el('button', 'pk-close', '×');
   head.appendChild(closeBtn);
 
@@ -62,7 +62,7 @@ export function showSettings({ tab = 'show', audio = {}, sessions = {}, meter = 
     err.textContent = '';
   };
 
-  [['audio', 'Аудио'], ['show', 'Шоу']].forEach(([id, label]) => {
+  [['audio', 'Audio'], ['show', 'Show']].forEach(([id, label]) => {
     const b = el('button', 'st-tab' + (id === tab ? ' active' : ''), label);
     b.dataset.tab = id;
     b.addEventListener('click', () => setTab(id));
@@ -82,7 +82,7 @@ export function showSettings({ tab = 'show', audio = {}, sessions = {}, meter = 
     return w;
   };
 
-  const mkSelect = (list, value, { allowEmpty, emptyLabel = '— нет —' } = {}) => {
+  const mkSelect = (list, value, { allowEmpty, emptyLabel = '— none —' } = {}) => {
     const sel = el('select', 'cfg-select sd-select');
     if (allowEmpty) {
       const o = el('option', null, emptyLabel);
@@ -107,10 +107,10 @@ export function showSettings({ tab = 'show', audio = {}, sessions = {}, meter = 
   rate.value = String(cur.rate ?? 48000);
 
   const period = el('select', 'cfg-select sd-select');
-  [[32, '32 — минимальная задержка'], [64, '64 — сцена'],
-   [96, '96 — слабый USB'], [128, '128 — запись'],
-   [256, '256 — максимум стабильности'], [512, '512 — оверхед'],
-   [1024, '1024 — plug-слой карты']].forEach(([v, l]) => {
+  [[32, '32 — minimum latency'], [64, '64 — stage'],
+   [96, '96 — weak USB'], [128, '128 — recording'],
+   [256, '256 — max stability'], [512, '512 — overhead'],
+   [1024, '1024 — card plug layer']].forEach(([v, l]) => {
     const o = el('option', null, l);
     o.value = String(v);
     if (v === (cur.period ?? 64)) o.selected = true;
@@ -130,22 +130,22 @@ export function showSettings({ tab = 'show', audio = {}, sessions = {}, meter = 
   }
 
   const grid = el('div', 'st-grid');
-  grid.append(field('Вход', inSel), field('Выход', outSel),
-              field('Частота, Гц', rate), field('Блок, сэмплов', period),
-              field('Входов', inCh), field('Выходов', outCh));
+  grid.append(field('Input', inSel), field('Output', outSel),
+              field('Rate, Hz', rate), field('Buffer, samples', period),
+              field('Inputs', inCh), field('Outputs', outCh));
 
   const statusLine = el('div', 'st-status');
   const refreshStatus = () => {
     const s = audio.status;
     statusLine.textContent = audio.running && s
-      ? `Движок работает · ${s.rate} Гц · блок ${s.period} · ${s.dsp_load_pct?.toFixed(1) ?? '?'}% · xrun ${s.xruns ?? 0}`
-      : 'Движок остановлен';
+      ? `Engine running · ${s.rate} Hz · buffer ${s.period} · ${s.dsp_load_pct?.toFixed(1) ?? '?'}% · xrun ${s.xruns ?? 0}`
+      : 'Engine stopped';
     statusLine.classList.toggle('on', !!audio.running);
   };
 
   const btnRow = el('div', 'st-actions');
-  const startBtn = el('button', 'btn-start', 'Запустить');
-  const stopBtn  = el('button', 'btn-editor', 'Остановить');
+  const startBtn = el('button', 'btn-start', 'Start');
+  const stopBtn  = el('button', 'btn-editor', 'Stop');
   btnRow.append(stopBtn, startBtn);
 
   startBtn.addEventListener('click', async () => {
@@ -173,8 +173,8 @@ export function showSettings({ tab = 'show', audio = {}, sessions = {}, meter = 
   });
 
   audioPane.append(grid, el('div', 'sd-hint',
-    'Вход и выход могут быть разными устройствами. Частота должна совпадать ' +
-    'с аппаратной — ресемплинг не выполняется.'), statusLine, btnRow);
+    'Input and output may be different devices. Rate must match the ' +
+    'hardware rate — no resampling is performed.'), statusLine, btnRow);
 
   /* ======================= ВКЛАДКА SHOW ======================= */
   const showPane = el('div', 'st-pane', '');
@@ -186,8 +186,8 @@ export function showSettings({ tab = 'show', audio = {}, sessions = {}, meter = 
   nameInput.spellcheck = false;
 
   const saveRow = el('div', 'st-actions');
-  const saveBtn = el('button', 'btn-start', 'Сохранить');
-  const saveAsBtn = el('button', 'btn-editor', 'Сохранить как…');
+  const saveBtn = el('button', 'btn-start', 'Save');
+  const saveAsBtn = el('button', 'btn-editor', 'Save as…');
   saveRow.append(saveAsBtn, saveBtn);
 
   const doSave = async (name) => {
@@ -201,7 +201,7 @@ export function showSettings({ tab = 'show', audio = {}, sessions = {}, meter = 
   saveAsBtn.addEventListener('click', () => {
     // «Сохранить как» — то же поле, но с предложением нового имени.
     nameInput.value = '';
-    nameInput.placeholder = 'Название новой сессии…';
+    nameInput.placeholder = 'New session name…';
     nameInput.focus();
   });
 
@@ -214,7 +214,7 @@ export function showSettings({ tab = 'show', audio = {}, sessions = {}, meter = 
     catch (e) { err.textContent = e?.message || String(e); return; }
 
     if (!items.length) {
-      listWrap.appendChild(el('div', 'clap-loading', 'Сохранённых сессий нет'));
+      listWrap.appendChild(el('div', 'clap-loading', 'No saved sessions'));
       return;
     }
     for (const it of items) {
@@ -226,8 +226,8 @@ export function showSettings({ tab = 'show', audio = {}, sessions = {}, meter = 
            [fmtDate(it.modified), fmtSize(it.size)].filter(Boolean).join(' · '))
       );
       const acts = el('div', 'st-item-acts');
-      const open = el('button', 'st-act', 'Открыть');
-      const del  = el('button', 'st-act danger', 'Удалить');
+      const open = el('button', 'st-act', 'Open');
+      const del  = el('button', 'st-act danger', 'Delete');
 
       open.addEventListener('click', async () => {
         err.textContent = '';
@@ -243,8 +243,8 @@ export function showSettings({ tab = 'show', audio = {}, sessions = {}, meter = 
       del.addEventListener('click', async () => {
         if (!armed) {
           armed = true;
-          del.textContent = 'Точно?';
-          setTimeout(() => { if (del.isConnected) { armed = false; del.textContent = 'Удалить'; } }, 3000);
+          del.textContent = 'Sure?';
+          setTimeout(() => { if (del.isConnected) { armed = false; del.textContent = 'Delete'; } }, 3000);
           return;
         }
         try {
@@ -260,10 +260,10 @@ export function showSettings({ tab = 'show', audio = {}, sessions = {}, meter = 
   };
 
   showPane.append(
-    el('div', 'st-section', 'Текущая сессия'),
-    field('Название', nameInput),
+    el('div', 'st-section', 'Current session'),
+    field('Name', nameInput),
     saveRow,
-    el('div', 'st-section', 'Сохранённые сессии'),
+    el('div', 'st-section', 'Saved sessions'),
     listWrap
   );
 
@@ -271,13 +271,13 @@ export function showSettings({ tab = 'show', audio = {}, sessions = {}, meter = 
   if (meter) {
     const hz = el('select', 'cfg-select sd-select');
     for (const v of [20, 15, 12, 10, 5]) {
-      const o = el('option', null, v + ' Гц'); o.value = String(v);
+      const o = el('option', null, v + ' Hz'); o.value = String(v);
       if (v === meter.getHz()) o.selected = true;
       hz.appendChild(o);
     }
     hz.addEventListener('change', () => meter.setHz(Number(hz.value)));
-    showPane.append(el('div', 'st-section', 'Индикаторы'),
-                     field('Частота обновления', hz));
+    showPane.append(el('div', 'st-section', 'Indicators'),
+                     field('Refresh rate', hz));
   }
 
   panes.append(audioPane, showPane);

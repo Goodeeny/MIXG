@@ -28,15 +28,15 @@ const fmtDate = s => {
 /* ============================ CFG ============================ */
 /* Подтверждение удаления (долгий тап по кнопке стрипа в CFG). */
 function confirmDelete(kind, it, onRemove) {
-  const label = { channels: 'канал', subgroup: 'сабгруппу', fx: 'FX', aux: 'AUX' }[kind] || 'стрип';
+  const label = { channels: 'channel', subgroup: 'subgroup', fx: 'FX', aux: 'AUX' }[kind] || 'strip';
   const name = it.name || `${label} ${(it.id ?? 0) + 1}`;
   const back = el('div', 'askchan-back');
   const dlg = el('div', 'askchan');
-  dlg.appendChild(el('div', 'askchan-title', `Удалить «${name}»?`));
+  dlg.appendChild(el('div', 'askchan-title', `Delete «${name}»?`));
   const row2 = el('div', 'askchan-row');
-  const ok = el('button', 'askchan-b', 'Удалить');
+  const ok = el('button', 'askchan-b', 'Delete');
   ok.style.borderColor = '#c94a4a'; ok.style.color = '#ff9a9a';
-  const cancel = el('button', 'askchan-b askchan-cancel', 'Отмена');
+  const cancel = el('button', 'askchan-b askchan-cancel', 'Cancel');
   const close = () => back.remove();
   cancel.addEventListener('click', close);
   back.addEventListener('pointerdown', (e) => { if (e.target === back) close(); });
@@ -78,13 +78,13 @@ function renderCfg(ctx) {
       addRow.append(btn);
     }
     const list = el('div', 'set-cfg-list');
-    if (!c.items.length) list.appendChild(el('div', 'set-cfg-empty', 'пусто'));
+    if (!c.items.length) list.appendChild(el('div', 'set-cfg-empty', 'empty'));
     else for (const it of c.items) {
       // Кнопка-ячейка по размеру как в редакторах MUTEGROUP/VIEWGROUP.
       // Клик — ничего; двойной клик/тап — CFG стрипа; долгий тап/клик —
       // запрос на удаление с подтверждением.
       const row = el('button', 'set-cfg-item grp-cell', it.name || `${c.label} ${(it.id ?? 0) + 1}`);
-      row.title = (it.name || '') + ' — двойной клик: CFG стрипа, долгий тап: удалить';
+      row.title = (it.name || '') + ' — double-click: strip CFG, long-press: delete';
       row.style.setProperty('--fc', `var(${c.color})`);
       let holdTimer = 0, longFired = false, downId = -1, downX = 0, downY = 0;
       const cancelHold = () => { if (holdTimer) { clearTimeout(holdTimer); holdTimer = 0; } };
@@ -150,15 +150,15 @@ function renderRoutingTab(ctx) {
   // (после его фейдера) и обрабатывается после него. В мастер не возвращается.
   const auxes = (ctx.routing && ctx.routing.auxes) || [];
   const sec = el('div', 'patch-sends rt-matrix');
-  sec.appendChild(el('h4', 'patch-h', 'Мастер → матрица (AUX post-master)'));
+  sec.appendChild(el('h4', 'patch-h', 'Master → matrix (AUX post-master)'));
   if (!auxes.length) {
-    sec.appendChild(el('div', 'patch-empty', 'AUX-шин нет — создайте в SETTINGS → CFG.'));
+    sec.appendChild(el('div', 'patch-empty', 'No AUX buses — create one in SETTINGS → CFG.'));
   } else {
     const row = el('div', 'rt-matrix-row');
     auxes.forEach(a => {
       const on = !!a.post_master;
-      const b = el('button', 'rt-matrix-btn' + (on ? ' on' : ''), (a.name || ('AUX ' + (a.id + 1))) + (on ? '  ● пост-мастер' : ''));
-      b.title = (a.name || ('AUX ' + (a.id + 1))) + ' — режим матрицы (post-master): ' + (on ? 'вкл' : 'выкл');
+      const b = el('button', 'rt-matrix-btn' + (on ? ' on' : ''), (a.name || ('AUX ' + (a.id + 1))) + (on ? '  ● post-master' : ''));
+      b.title = (a.name || ('AUX ' + (a.id + 1))) + ' — matrix mode (post-master): ' + (on ? 'on' : 'off');
       b.addEventListener('click', () => ctx.onMasterToAux && ctx.onMasterToAux(a.id, !on));
       row.appendChild(b);
     });
@@ -178,7 +178,7 @@ function renderAudio(ctx) {
   const field = (label, node) => { const w = el('label', 'st-field'); w.append(el('span', 'cfg-label', label), node); return w; };
   const sel = (list, value, allowEmpty) => {
     const s = el('select', 'cfg-select sd-select');
-    if (allowEmpty) { const o = el('option', null, '— нет —'); o.value = ''; if (!value) o.selected = true; s.append(o); }
+    if (allowEmpty) { const o = el('option', null, '— none —'); o.value = ''; if (!value) o.selected = true; s.append(o); }
     for (const d of list) { const o = el('option', null, d); o.value = d; if (d === value) o.selected = true; s.append(o); }
     return s;
   };
@@ -191,20 +191,20 @@ function renderAudio(ctx) {
   [2, 4, 6, 8, 12, 16, 18, 24, 32].forEach(v => { const oi = el('option', null, String(v)); oi.value = String(v); if (v === (cur.inCh ?? 18)) oi.selected = true; inCh.append(oi); const oo = el('option', null, String(v)); oo.value = String(v); if (v === (cur.outCh ?? 18)) oo.selected = true; outCh.append(oo); });
 
   const grid = el('div', 'st-grid');
-  grid.append(field('Вход', inSel), field('Выход', outSel),
-              field('Частота, Гц', rate), field('Блок, сэмплов', period),
-              field('Входов', inCh), field('Выходов', outCh));
+  grid.append(field('Input', inSel), field('Output', outSel),
+              field('Rate, Hz', rate), field('Buffer, samples', period),
+              field('Inputs', inCh), field('Outputs', outCh));
 
   const status = el('div', 'st-status');
   const s0 = a.status;
   status.textContent = a.running && s0
-    ? `Работает · ${s0.rate} Гц · блок ${s0.period} · ${s0.dsp_load_pct?.toFixed(1) ?? '?'}% · xrun ${s0.xruns ?? 0}`
-    : 'Движок остановлен';
+    ? `Running · ${s0.rate} Hz · buffer ${s0.period} · ${s0.dsp_load_pct?.toFixed(1) ?? '?'}% · xrun ${s0.xruns ?? 0}`
+    : 'Engine stopped';
   status.classList.toggle('on', !!a.running);
 
   const err = el('div', 'pk-error');
-  const stBtn = el('button', 'btn-start', 'Запустить');
-  const spBtn = el('button', 'btn-editor', 'Остановить');
+  const stBtn = el('button', 'btn-start', 'Start');
+  const spBtn = el('button', 'btn-editor', 'Stop');
   const row = el('div', 'st-actions'); row.append(spBtn, stBtn);
 
   stBtn.addEventListener('click', async () => {
@@ -220,8 +220,8 @@ function renderAudio(ctx) {
     try { await a.onStop?.(); ctx.reload(); } catch (e) { err.textContent = e?.message || String(e); }
   });
 
-  root.append(el('div', 'st-section', 'Аудиоустройство'), grid,
-    el('div', 'sd-hint', 'Только hardware. Частота должна совпадать с аппаратной.'), status, row, err);
+  root.append(el('div', 'st-section', 'Audio device'), grid,
+    el('div', 'sd-hint', 'Hardware only. Rate must match the hardware rate.'), status, row, err);
   return root;
 }
 
@@ -232,7 +232,7 @@ function renderScene(ctx) {
   const root = el('div', 'set-scene');
   const s = ctx.scenes || {};
   const err = el('div', 'pk-error');
-  const sceneName = el('div', 'st-scene-cur', 'Текущая сцена: <b>' + (s.activeScene || '—') + '</b>');
+  const sceneName = el('div', 'st-scene-cur', 'Current scene: <b>' + (s.activeScene || '—') + '</b>');
 
   /* --- Выбор шоу --- */
   const showSel = el('select', 'cfg-select sd-select st-show-sel');
@@ -247,60 +247,60 @@ function renderScene(ctx) {
     err.textContent = '';
     try { await s.onSelectShow?.(showSel.value); ctx.reload(); } catch (e) { err.textContent = e?.message || String(e); }
   });
-  const newShowIn = el('input', 'cfg-input'); newShowIn.placeholder = 'Новое шоу…'; newShowIn.spellcheck = false;
-  const newShowBtn = el('button', 'btn-editor', '+ Создать шоу');
+  const newShowIn = el('input', 'cfg-input'); newShowIn.placeholder = 'New show…'; newShowIn.spellcheck = false;
+  const newShowBtn = el('button', 'btn-editor', '+ Create show');
   newShowBtn.addEventListener('click', async () => {
     const nm = newShowIn.value.trim(); if (!nm) { newShowIn.focus(); return; }
     err.textContent = '';
     try { await s.onCreateShow?.(nm); newShowIn.value = ''; ctx.reload(); } catch (e) { err.textContent = e?.message || String(e); }
   });
-  const delShowBtn = el('button', 'btn-editor st-show-del', 'Удалить шоу');
+  const delShowBtn = el('button', 'btn-editor st-show-del', 'Delete show');
   let delArmed = false;
   delShowBtn.addEventListener('click', async () => {
-    if (!delArmed) { delArmed = true; delShowBtn.textContent = 'Точно удалить?'; setTimeout(() => { if (delShowBtn.isConnected) { delArmed = false; delShowBtn.textContent = 'Удалить шоу'; } }, 3000); return; }
+    if (!delArmed) { delArmed = true; delShowBtn.textContent = 'Really delete?'; setTimeout(() => { if (delShowBtn.isConnected) { delArmed = false; delShowBtn.textContent = 'Delete show'; } }, 3000); return; }
     err.textContent = '';
-    try { await s.onRemoveShow?.(showSel.value); delArmed = false; delShowBtn.textContent = 'Удалить шоу'; ctx.reload(); } catch (e) { delArmed = false; delShowBtn.textContent = 'Удалить шоу'; err.textContent = e?.message || String(e); }
+    try { await s.onRemoveShow?.(showSel.value); delArmed = false; delShowBtn.textContent = 'Delete show'; ctx.reload(); } catch (e) { delArmed = false; delShowBtn.textContent = 'Delete show'; err.textContent = e?.message || String(e); }
   });
   const showRow = el('div', 'st-show-row'); showRow.append(showSel, newShowIn, newShowBtn, delShowBtn);
 
   /* --- Сохранение сцены --- */
   const nameIn = el('input', 'cfg-input');
-  nameIn.value = s.activeScene || ''; nameIn.placeholder = 'Название сцены…'; nameIn.spellcheck = false;
-  const saveBtn = el('button', 'btn-start', 'Сохранить сцену');
-  const saveAsBtn = el('button', 'btn-editor', 'Сохранить как…');
+  nameIn.value = s.activeScene || ''; nameIn.placeholder = 'Scene name…'; nameIn.spellcheck = false;
+  const saveBtn = el('button', 'btn-start', 'Save scene');
+  const saveAsBtn = el('button', 'btn-editor', 'Save as…');
   const row = el('div', 'st-actions'); row.append(saveAsBtn, saveBtn);
   const doSave = async (name) => {
     err.textContent = '';
     try { await s.onSave?.(name); ctx.reload(); } catch (e) { err.textContent = e?.message || String(e); }
   };
   saveBtn.addEventListener('click', () => doSave(nameIn.value.trim() || 'Scene 1'));
-  saveAsBtn.addEventListener('click', () => { nameIn.value = ''; nameIn.placeholder = 'Название новой сцены…'; nameIn.focus(); });
+  saveAsBtn.addEventListener('click', () => { nameIn.value = ''; nameIn.placeholder = 'New scene name…'; nameIn.focus(); });
 
   /* --- Список сцен текущего шоу --- */
   const list = el('div', 'st-list');
   const items = s.scenes || [];
-  if (!items.length) list.appendChild(el('div', 'clap-loading', 'Сцен нет — сохраните текущий микс как сцену'));
+  if (!items.length) list.appendChild(el('div', 'clap-loading', 'No scenes — save the current mix as a scene'));
   for (const it of items) {
     const rowEl = el('div', 'st-item' + (it.name === s.activeScene ? ' cur' : ''));
     const main = el('div', 'st-item-main');
     main.append(el('span', 'st-item-name', it.name), el('span', 'st-item-meta', fmtDate(it.modified)));
     const acts = el('div', 'st-item-acts');
-    const open = el('button', 'st-act', 'Восстановить');
-    const ren  = el('button', 'st-act', 'Имя');
-    const del  = el('button', 'st-act danger', 'Удалить');
+    const open = el('button', 'st-act', 'Recall');
+    const ren  = el('button', 'st-act', 'Name');
+    const del  = el('button', 'st-act danger', 'Delete');
     open.addEventListener('click', async () => {
       err.textContent = '';
       try { await s.onLoad?.(it.name); ctx.reload(); } catch (e) { err.textContent = e?.message || String(e); }
     });
     ren.addEventListener('click', async () => {
-      const nn = prompt('Новое имя сцены:', it.name);
+      const nn = prompt('New scene name:', it.name);
       if (!nn || nn.trim() === it.name) return;
       err.textContent = '';
       try { await s.onRename?.(it.name, nn.trim()); ctx.reload(); } catch (e) { err.textContent = e?.message || String(e); }
     });
     let armed = false;
     del.addEventListener('click', async () => {
-      if (!armed) { armed = true; del.textContent = 'Точно?'; setTimeout(() => { if (del.isConnected) { armed = false; del.textContent = 'Удалить'; } }, 3000); return; }
+      if (!armed) { armed = true; del.textContent = 'Sure?'; setTimeout(() => { if (del.isConnected) { armed = false; del.textContent = 'Delete'; } }, 3000); return; }
       err.textContent = '';
       try { await s.onRemove?.(it.name); ctx.reload(); } catch (e) { err.textContent = e?.message || String(e); }
     });
@@ -310,9 +310,9 @@ function renderScene(ctx) {
   }
 
   const f = (label, node) => { const w = el('label', 'st-field'); w.append(el('span', 'cfg-label', label), node); return w; };
-  root.append(el('div', 'st-section', 'Шоу'), showRow, sceneName,
-              el('div', 'st-section', 'Сцена'), f('Название', nameIn), row,
-              el('div', 'st-section', 'Сцены шоу'), list, err);
+  root.append(el('div', 'st-section', 'Show'), showRow, sceneName,
+              el('div', 'st-section', 'Scene'), f('Name', nameIn), row,
+              el('div', 'st-section', 'Show scenes'), list, err);
   return root;
 }
 
@@ -333,13 +333,13 @@ function renderTheme(ctx) {
     card.addEventListener('click', () => { t.onSet && t.onSet(th.id); });
     grid.appendChild(card);
   }
-  root.append(el('div', 'st-section', 'Тема оформления'), grid);
+  root.append(el('div', 'st-section', 'Theme'), grid);
 
   // Профиль касания (крупные зоны для пальца): Auto / On / Off.
   const touchMode = (ctx && ctx.theme && ctx.theme.touch) || 'auto';
-  const touchSec = el('div', 'st-section', 'Профиль касания (планшет)');
+  const touchSec = el('div', 'st-section', 'Touch profile (tablet)');
   const touchRow = el('div', 'set-touch-row');
-  const opts = [['auto', 'Авто'], ['on', 'Вкл'], ['off', 'Выкл']];
+  const opts = [['auto', 'Auto'], ['on', 'On'], ['off', 'Off']];
   for (const [id, lbl] of opts) {
     const b = el('button', 'set-touch-btn' + (id === touchMode ? ' on' : ''), lbl);
     b.addEventListener('click', () => {
@@ -348,9 +348,9 @@ function renderTheme(ctx) {
     touchRow.appendChild(b);
   }
   const hint = el('div', 'set-touch-hint',
-    touchMode === 'auto' ? 'Авто: крупные зоны, если сенсор или узкий экран'
-    : touchMode === 'on' ? 'Вкл: крупные зоны касания всегда'
-    : 'Выкл: плотный вид (мышь)');
+    touchMode === 'auto' ? 'Auto: large targets on touch or narrow screens'
+    : touchMode === 'on' ? 'On: large touch targets always'
+    : 'Off: compact view (mouse)');
   touchSec.append(touchRow, hint);
   root.append(touchSec);
 

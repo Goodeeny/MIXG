@@ -1478,3 +1478,29 @@ html.touch .edit-tab{ min-height: var(--tap); }
   html.touch .edit-tab,
   html.touch .subtop-add{ font-size: clamp(11px, calc(var(--fs)*1.05), 14px) !important; }
 }
+
+/* ==========================================================================
+   ЯЗЫК ИНТЕРФЕЙСА: английские тексты во всех панелях; для надписей на
+   кнопках/вкладках/заголовках — CAPS (uppercase). Сделано по классам, чтобы
+   не трогать значения (имена каналов, пресетов, выборы пользователя).
+   ========================================================================== */
+/* Кнопки/табы/заголовки/подписи — всегда CAPS. */
+button, .subtop-tab, .edit-tab, .grp-tab, .grp-tab *,
+.mode, .btn, .btn-editor, .btn-start, .subtop-add, .set-cfg-item, .set-cfg-add,
+.set-cfg-colh, .st-section, .grp-sec, .grp-title, .grp-hint, .grp-empty,
+.cfg-label, .cfg-section-title, .auxfx-title, .eq-group-title, .eq-lbl,
+.nk-lbl, .mini-knob-lab, .preset-lbl, .pp-title, .pp-add-label,
+.af-inlabel, .af-onbtn, .lsp-sect-cap, .lsp-env-cap, .lsp-plot-cap,
+.lsp-meter-cap, .df-slider-cap, .df-choice-cap, .brand, .zone-label,
+.block-label, .side-btn, .set-touch-btn, .st-act, .rt-matrix-btn,
+.patch-colh, .patch-h, .patch-tab, .cfg-btn, .cf-btn, .st-field .cfg-label,
+.set-theme-name, .set-theme-desc, .slot-empty-title, .slot-bypass,
+.mute-btn, .solo-btn, .edit-mini-add, .zone-add, .slot-name, .slot-tag,
+.slot-empty-hint, .send-name, .auxfx-target, .grp-toggle, .grp-btn,
+.grp-cell, .vg-cell, .vg-idx, .st-item-name, .st-item-meta,
+.boot-lbl, .boot-panel-title, .boot-start, .boot-select, .boot-hint,
+.askchan-title, .askchan-b, .pk-close, .pk-title, .pk-count,
+.pl-btn, .pl-sub-imp, .pl-trackdel, .pl-mapsel{
+  text-transform: uppercase !important;
+  font-variant-ligatures: none;
+}

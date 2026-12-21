@@ -23,22 +23,22 @@ import { api } from './api-client.js';
  */
 export function makePresetBar({ type, kind, ch, slotIdx, onLoaded, toast }) {
   const bar = el('div', 'slot-presets');
-  const lbl = el('span', 'preset-lbl', 'Пресет');
+  const lbl = el('span', 'preset-lbl', 'Preset');
   const sel = el('select', 'preset-sel');
-  sel.title = 'Пресет плагина';
+  sel.title = 'Plugin preset';
 
-  const btnSave = el('button', 'preset-btn', 'Сохранить');
-  btnSave.title = 'Сохранить текущие настройки плагина как пресет';
+  const btnSave = el('button', 'preset-btn', 'Save');
+  btnSave.title = 'Save current plugin settings as a preset';
   const btnDel = el('button', 'preset-btn preset-del', '×');
-  btnDel.title = 'Удалить выбранный пресет';
+  btnDel.title = 'Delete the selected preset';
 
   // Строка ввода имени (появляется по «Сохранить»)
   const rowSave = el('div', 'preset-save-row');
   const nameIn = el('input', 'preset-name');
-  nameIn.placeholder = 'Имя пресета…';
+  nameIn.placeholder = 'Preset name…';
   nameIn.spellcheck = false;
   const btnOk = el('button', 'preset-btn preset-ok', 'OK');
-  const btnCancel = el('button', 'preset-btn', 'Отмена');
+  const btnCancel = el('button', 'preset-btn', 'Cancel');
   rowSave.append(nameIn, btnOk, btnCancel);
   rowSave.style.display = 'none';
 
@@ -75,22 +75,22 @@ export function makePresetBar({ type, kind, ch, slotIdx, onLoaded, toast }) {
     if (!name) return;
     try {
       await api.presetLoad({ kind, ch, slot: slotIdx, type, name });
-      say(`Пресет «${name}» загружен`);
+      say(`Preset «${name}» loaded`);
       if (onLoaded) onLoaded();
     } catch (e) {
-      say('Пресет не загружен: ' + e.message);
+      say('Preset not loaded: ' + e.message);
     }
   });
 
   btnDel.addEventListener('click', async () => {
     const name = sel.value;
-    if (!name) { say('Выберите пресет для удаления'); return; }
+    if (!name) { say('Select a preset to delete'); return; }
     try {
       await api.presetRemove(type, name);
-      say(`Пресет «${name}» удалён`);
+      say(`Preset «${name}» deleted`);
       await refreshList('');
     } catch (e) {
-      say('Удаление не удалось: ' + e.message);
+      say('Delete failed: ' + e.message);
     }
   });
 
@@ -104,14 +104,14 @@ export function makePresetBar({ type, kind, ch, slotIdx, onLoaded, toast }) {
 
   const doSave = async () => {
     const name = nameIn.value.trim();
-    if (!name) { say('Введите имя пресета'); nameIn.focus(); return; }
+    if (!name) { say('Enter a preset name'); nameIn.focus(); return; }
     try {
       await api.presetSave({ kind, ch, slot: slotIdx, type, name });
-      say(`Пресет «${name}» сохранён`);
+      say(`Preset «${name}» saved`);
       rowSave.style.display = 'none';
       await refreshList(name);
     } catch (e) {
-      say('Не сохранилось: ' + e.message);
+      say('Save failed: ' + e.message);
     }
   };
   btnOk.addEventListener('click', doSave);

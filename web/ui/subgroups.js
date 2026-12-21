@@ -31,7 +31,7 @@ export function showSubgroups({ getData, canAdd = () => true, handlers = {} } = 
   const backdrop = el('div', 'pk-backdrop');
   const dlg = el('div', 'pk-dialog sg-dialog');
   const head = el('div', 'pk-head');
-  head.append(el('div', 'pk-title', 'Сабгруппы'));
+  head.append(el('div', 'pk-title', 'Subgroups'));
   const closeBtn = el('button', 'pk-close', '×');
   head.appendChild(closeBtn);
   const err = el('div', 'pk-error');
@@ -48,7 +48,7 @@ export function showSubgroups({ getData, canAdd = () => true, handlers = {} } = 
 
     // ---- Верх: создать + кнопки существующих сабгрупп ----
     const top = el('div', 'sg-top');
-    const addBtn = el('button', 'sg-btn primary', '+ Создать');
+    const addBtn = el('button', 'sg-btn primary', '+ Create');
     addBtn.disabled = !canAdd(buses.length);
     addBtn.addEventListener('click', async () => {
       err.textContent = '';
@@ -60,7 +60,7 @@ export function showSubgroups({ getData, canAdd = () => true, handlers = {} } = 
     top.append(addBtn);
 
     if (!buses.length) {
-      top.append(el('span', 'sg-empty', 'Сабгрупп пока нет — создайте первую.'));
+      top.append(el('span', 'sg-empty', 'No subgroups yet — create the first one.'));
     }
     for (const bus of buses) {
       const b = el('button', 'sg-chip' + (bus.id === selBus ? ' sel' : ''),
@@ -78,18 +78,18 @@ export function showSubgroups({ getData, canAdd = () => true, handlers = {} } = 
     if (selBus != null) {
       const bus = buses.find(b => b.id === selBus);
       const sec = el('div', 'sg-section',
-        `Каналы → ${bus ? (bus.name || ('BUS ' + (bus.id + 1))) : ('BUS ' + (selBus + 1))}`);
+        `Channels → ${bus ? (bus.name || ('BUS ' + (bus.id + 1))) : ('BUS ' + (selBus + 1))}`);
       const grid = el('div', 'sg-chgrid');
       if (!channels.length) {
-        grid.append(el('div', 'sg-empty', 'Каналов нет — создайте каналы (EDIT).'));
+        grid.append(el('div', 'sg-empty', 'No channels — create channels (EDIT).'));
       }
       for (const ch of channels) {
         const assignedHere = ch.group === selBus;
         const inOther = ch.group != null && ch.group >= 0 && ch.group !== selBus;
         const c = el('button', 'sg-chip ch' + (assignedHere ? ' on' : ''),
                      (ch.name || `CH ${ch.id + 1}`) + (assignedHere ? ' ✓' : (inOther ? ' ↗' : '')));
-        c.title = assignedHere ? 'В этой сабгруппе (клик — убрать в мастер)'
-                               : 'Клик — ассигнить в эту сабгруппу';
+        c.title = assignedHere ? 'In this subgroup (click — back to master)'
+                               : 'Click to assign to this subgroup';
         c.addEventListener('click', async () => {
           err.textContent = '';
           try {

@@ -134,17 +134,17 @@ export function renderPlayerScreen(ctx) {
   // --- левая часть: транспорт + каналы ---
   const left = el('div', 'pl-left');
   const trans = el('div', 'pl-transport');
-  const playBtn = el('button', 'pl-btn pl-play', '▶'); playBtn.title = 'Пуск / пауза';
-  const stopBtn = el('button', 'pl-btn', '■'); stopBtn.title = 'Стоп (в начало)';
-  const prevBtn = el('button', 'pl-btn', '⏮'); prevBtn.title = 'Предыдущий трек';
-  const nextBtn = el('button', 'pl-btn', '⏭'); nextBtn.title = 'Следующий трек';
-  const loopBtn = el('button', 'pl-btn pl-loop', 'LOOP'); loopBtn.title = 'Зацикливание';
-  const mapBtn = el('button', 'pl-btn pl-mapbtn', 'OUT →'); mapBtn.title = 'Назначение каналов файла каналам микшера';
+  const playBtn = el('button', 'pl-btn pl-play', '▶'); playBtn.title = 'Play / pause';
+  const stopBtn = el('button', 'pl-btn', '■'); stopBtn.title = 'Stop (to start)';
+  const prevBtn = el('button', 'pl-btn', '⏮'); prevBtn.title = 'Previous track';
+  const nextBtn = el('button', 'pl-btn', '⏭'); nextBtn.title = 'Next track';
+  const loopBtn = el('button', 'pl-btn pl-loop', 'LOOP'); loopBtn.title = 'Loop';
+  const mapBtn = el('button', 'pl-btn pl-mapbtn', 'OUT →'); mapBtn.title = 'Map file channels to mixer channels';
   const timeEl = el('span', 'pl-time', '0:00.0 / 0:00.0');
   trans.append(prevBtn, playBtn, stopBtn, nextBtn, loopBtn, mapBtn, timeEl);
   left.appendChild(trans);
 
-  const fileLbl = el('div', 'pl-filelbl', 'файл не выбран');
+  const fileLbl = el('div', 'pl-filelbl', 'no file selected');
   left.appendChild(fileLbl);
 
   const waveList = el('div', 'pl-waves');
@@ -156,8 +156,8 @@ export function renderPlayerScreen(ctx) {
   // --- правая часть: плейлист ---
   const right = el('div', 'pl-right');
   const rightHead = el('div', 'pl-righthead');
-  const listTitle = el('div', 'pl-listtitle', 'ПЛЕЙЛИСТ');
-  const newListBtn = el('button', 'pl-smallbtn', '+'); newListBtn.title = 'Новый плейлист';
+  const listTitle = el('div', 'pl-listtitle', 'PLAYLIST');
+  const newListBtn = el('button', 'pl-smallbtn', '+'); newListBtn.title = 'New playlist';
   rightHead.append(listTitle, newListBtn);
   right.appendChild(rightHead);
   const trackList = el('div', 'pl-tracks');
@@ -173,7 +173,7 @@ export function renderPlayerScreen(ctx) {
     const dur = st.rate ? st.frames / st.rate : 0;
     const cur = st.rate ? st.position / st.rate : 0;
     timeEl.textContent = `${fmtTime(cur)} / ${fmtTime(dur)}`;
-    fileLbl.textContent = st.loaded ? (st.name || '').split('/').pop() : 'файл не выбран';
+    fileLbl.textContent = st.loaded ? (st.name || '').split('/').pop() : 'no file selected';
     fileLbl.title = st.name || '';
     if (typeof window !== 'undefined') window.__mixgPlayerChannels = st.loaded ? st.channels : 0;
     playBtn.textContent = st.playing ? '❚❚' : '▶';
@@ -246,7 +246,7 @@ export function renderPlayerScreen(ctx) {
     waveList.innerHTML = '';
     const st = S.status;
     if (!st.loaded) {
-      waveList.appendChild(el('div', 'pl-empty', 'Загрузите многоканальный файл (кнопка «Импорт файла» вверху или трек из плейлиста справа).'));
+      waveList.appendChild(el('div', 'pl-empty', 'Load a multichannel file (IMPORT FILE button above or a track from the playlist on the right).'));
       return;
     }
     const strips = (ctx.session.strips || []);
@@ -258,14 +258,14 @@ export function renderPlayerScreen(ctx) {
       const own = ownerOf(strips, k, base);
       const owner = own ? own.strip : null;
       const head = el('div', 'pl-chanhead');
-      const chName = el('span', 'pl-chanch', `Файл ${k + 1}`);
+      const chName = el('span', 'pl-chanch', `File ${k + 1}`);
       const to = el('span', 'pl-chanto', owner
         ? `→ ${owner.name || ('CH ' + (owner.id + 1))}` + (own.side ? ' ' + own.side : '')
-        : '— не назначен —');
+        : '— not assigned —');
       head.append(chName, to);
       const cv = el('canvas', 'pl-wave');
       cv.dataset.ch = String(k);
-      cv.title = 'Клик — назначить канал микшера';
+      cv.title = 'Click to assign a mixer channel';
       cv.addEventListener('click', () => { S.mapOpen = true; mapBox.classList.remove('hidden'); renderMap(); });
       row.append(head, cv);
       waveList.appendChild(row);
@@ -278,17 +278,17 @@ export function renderPlayerScreen(ctx) {
     const st = S.status;
     const strips = (ctx.session.strips || []);
     const mapHead = el('div', 'pl-maphead');
-    mapHead.textContent = 'Канал файла → канал микшера';
+    mapHead.textContent = 'File channel → mixer channel';
     mapBox.appendChild(mapHead);
     if (!st.loaded || !strips.length) {
-      mapBox.appendChild(el('div', 'pl-empty', st.loaded ? 'Нет каналов в микшере' : 'Нет файла'));
+      mapBox.appendChild(el('div', 'pl-empty', st.loaded ? 'No mixer channels' : 'No file'));
       return;
     }
     const base = st.base || 1000;
     const opts = mapOptions(strips);
     for (let k = 0; k < st.channels; ++k) {
       const sel = el('select', 'cfg-select pl-mapsel');
-      const none = el('option', null, '— не назначен —'); none.value = '-1'; sel.appendChild(none);
+      const none = el('option', null, '— not assigned —'); none.value = '-1'; sel.appendChild(none);
       const own = ownerOf(strips, k, base);
       for (const op of opts) {
         const o = el('option', null, op.label);
@@ -334,16 +334,16 @@ export function renderPlayerScreen(ctx) {
         renderChannels(); renderMap();
       });
       const line = el('div', 'pl-maprow');
-      line.append(el('span', 'pl-mapch', `Файл ${k + 1}`), sel);
+      line.append(el('span', 'pl-mapch', `File ${k + 1}`), sel);
       mapBox.appendChild(line);
     }
   };
 
   const renderPlaylist = () => {
     trackList.innerHTML = '';
-    listTitle.textContent = S.currentList ? `ПЛЕЙЛИСТ: ${S.currentList}` : 'ПЛЕЙЛИСТ (не выбран)';
+    listTitle.textContent = S.currentList ? `PLAYLIST: ${S.currentList}` : 'PLAYLIST (none)';
     if (!S.tracks.length) {
-      trackList.appendChild(el('div', 'pl-empty', 'Плейлист пуст — добавьте файлы кнопкой «Импорт файла» или перетащите их сюда.'));
+      trackList.appendChild(el('div', 'pl-empty', 'Playlist is empty — add files with IMPORT FILE or drag them here.'));
       return;
     }
     S.tracks.forEach((t, i) => {
@@ -363,20 +363,20 @@ export function renderPlayerScreen(ctx) {
           renderPlaylist();
         } catch (err) { ctx.toast?.(err?.message || String(err), true); }
       };
-      const up = el('button', 'pl-trackmove', '↑'); up.title = 'Выше';
+      const up = el('button', 'pl-trackmove', '↑'); up.title = 'Move up';
       up.disabled = i === 0;
       up.addEventListener('click', (e) => { e.stopPropagation(); move(i - 1); });
-      const down = el('button', 'pl-trackmove', '↓'); down.title = 'Ниже';
+      const down = el('button', 'pl-trackmove', '↓'); down.title = 'Move down';
       down.disabled = i === S.tracks.length - 1;
       down.addEventListener('click', (e) => { e.stopPropagation(); move(i + 1); });
-      const del = el('button', 'pl-trackdel', '×'); del.title = 'Убрать из плейлиста';
+      const del = el('button', 'pl-trackdel', '×'); del.title = 'Remove from playlist';
       del.addEventListener('click', async (e) => {
         e.stopPropagation();
         try { await ctx.api.playlistRemoveTrack(S.currentList, i); await loadPlaylist(S.currentList); }
         catch (err) { ctx.toast?.(err?.message || String(err), true); }
       });
       acts.append(up, down, del);
-      if (!t.exists) { const w = el('span', 'pl-trackmiss', 'нет файла'); w.title = 'Файл не найден на диске'; acts.prepend(w); }
+      if (!t.exists) { const w = el('span', 'pl-trackmiss', 'missing'); w.title = 'File not found on disk'; acts.prepend(w); }
       row.append(n, nameEl, acts);
       row.addEventListener('click', () => { S.selTrack = i; renderPlaylist(); });
       row.addEventListener('dblclick', () => playTrack(i));
@@ -451,7 +451,7 @@ export function renderPlayerScreen(ctx) {
     S.selTrack = idx;
     try {
       let st = await ctx.api.playerLoadFromPlaylist(S.currentList, idx);
-      S.waveformFor = '';   // другой файл — другую форму
+      S.waveformFor = '';   // another file — another waveform
       // Выбор трека в плейлисте — сразу воспроизводить (а не только грузить).
       if (!st.playing) { try { st = await ctx.api.playerPlay(); } catch (e) { /* ignore */ } }
       applyStatus(st);
@@ -502,7 +502,7 @@ export function renderPlayerScreen(ctx) {
     if (S.mapOpen) renderMap();
   });
   newListBtn.addEventListener('click', async () => {
-    const nm = prompt('Название нового плейлиста:', 'playlist ' + (S.lists.length + 1));
+    const nm = prompt('New playlist name:', 'playlist ' + (S.lists.length + 1));
     if (!nm || !nm.trim()) return;
     try {
       await ctx.api.playlistCreate(nm.trim());
@@ -625,7 +625,7 @@ export function renderPlayerScreen(ctx) {
         ctx.onSubtop?.();
         // первый добавленный — сразу в плеер
         if (added && !S.status.loaded) await playTrack(0);
-        if (added) ctx.toast?.(`Добавлено треков: ${added}` + (failed ? `, ошибок: ${failed}` : ''));
+        if (added) ctx.toast?.(`Tracks added: ${added}` + (failed ? `, failed: ${failed}` : ''));
       } catch (e) { ctx.toast?.(e?.message || String(e), true); }
     },
     selectPlaylist: async (name) => {

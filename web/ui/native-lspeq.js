@@ -56,7 +56,7 @@ export function renderLspEq({ params, setParam, onBypass, bypass, kind, ch, slot
   const head = el('div', 'slot-head');
   head.append(el('span', 'lsp-brand', '◈ LSP'),
               el('span', 'slot-name', label || 'LSP Parametric EQ'),
-              el('span', 'slot-tag', 'нативный'));
+              el('span', 'slot-tag', 'native'));
   const bypassBtn = el('button', 'slot-bypass' + (bypass ? ' on' : ''), 'BYPASS');
   bypassBtn.addEventListener('click', () => onBypass?.(!card.classList.contains('bypassed')));
   head.append(bypassBtn);
@@ -65,7 +65,7 @@ export function renderLspEq({ params, setParam, onBypass, bypass, kind, ch, slot
   // ---- RTA кнопка ----
   const graphBar = el('div', 'eq-graphbar');
   const rtaBtn = el('button', 'eq-rta-btn on', 'RTA');
-  rtaBtn.title = 'Показать/скрыть живой спектр';
+  rtaBtn.title = 'Show/hide live spectrum';
   graphBar.append(rtaBtn);
   card.append(graphBar);
 
@@ -324,7 +324,7 @@ export function renderLspEq({ params, setParam, onBypass, bypass, kind, ch, slot
 
     // верхняя строка: тип полосы
     const top = el('div', 'eq-panel-top');
-    top.append(el('span', 'eq-lbl', `Полоса ${b + 1}`));
+    top.append(el('span', 'eq-lbl', `Band ${b + 1}`));
     const sel = el('select', 'eq-select');
     BAND_TYPES.forEach((nm, t) => { const o = el('option', null, nm); o.value = String(t); sel.append(o); });
     sel.value = String(ty);
@@ -339,7 +339,7 @@ export function renderLspEq({ params, setParam, onBypass, bypass, kind, ch, slot
 
     // группа кнобов: Freq / Gain / Q (крупные, одна линия)
     const group = el('div', 'eq-group');
-    group.append(el('div', 'eq-group-title', 'Параметры полосы'));
+    group.append(el('div', 'eq-group-title', 'Band parameters'));
     const row = el('div', 'eq-knobs');
     group.append(row);
 

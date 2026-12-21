@@ -189,7 +189,7 @@ export function renderAmpForge({ params, setParam, onBypass, bypass, kind, ch, s
   const tunerCv = el('canvas', 'af-tunercv');
   const tunerNote = el('div', 'af-tunnote', '—');
   const tunerOn = el('button', 'af-onbtn', 'OFF');
-  tunerOn.title = 'Тюнер вкл/выкл';
+  tunerOn.title = 'Tuner on/off';
   tunerOn.addEventListener('click', () => {
     const nv = val(76, 0) >= 0.5 ? 0 : 1; setP(76, nv);
     tunerOn.textContent = nv ? 'ON' : 'OFF'; tunerOn.classList.toggle('on', !!nv);
@@ -202,7 +202,7 @@ export function renderAmpForge({ params, setParam, onBypass, bypass, kind, ch, s
   utilWrap.append(tunerItem);
 
   /* ---------- палитра педалей ---------- */
-  const pTitle = el('h3', null, 'Педали');
+  const pTitle = el('h3', null, 'Pedals');
   palette.append(pTitle);
   const pals = {};
   function buildPalette() {
@@ -210,7 +210,7 @@ export function renderAmpForge({ params, setParam, onBypass, bypass, kind, ch, s
       const it = el('div', 'af-pitem');
       const sw = el('span', 'af-sw'); sw.style.background = ped.color;
       const btn = el('button', 'af-onbtn', '');
-      btn.title = 'Вкл/выкл педаль (добавить/убрать с доски)';
+      btn.title = 'Pedal on/off (add/remove from board)';
       btn.addEventListener('click', (e) => { e.stopPropagation(); togglePedal(ped.id); });
       it.append(sw, el('span', 'af-pname', ped.title), btn);
       it.addEventListener('click', () => { selectedId = ped.id; renderEditor(); refreshBoard(); });
@@ -243,7 +243,7 @@ export function renderAmpForge({ params, setParam, onBypass, bypass, kind, ch, s
   function refreshBoard() {
     board.innerHTML = '';
     const on = onBoard();
-    if (!on.length) board.append(el('div', 'af-emptyhint', 'Нет включённых педалей. Включите слева (ON).'));
+    if (!on.length) board.append(el('div', 'af-emptyhint', 'No pedals enabled. Enable them on the left (ON).'));
     else on.forEach(p => board.append(makeChip(p)));
     board.querySelectorAll('.af-chip').forEach((c, i) => {
       const pos = c.querySelector('.af-chip-pos'); if (pos) pos.textContent = String(i);
@@ -297,7 +297,7 @@ export function renderAmpForge({ params, setParam, onBypass, bypass, kind, ch, s
   function renderEditor() {
     editor.innerHTML = '';
     if (!selectedId || !pedById[selectedId]) {
-      editor.append(el('div', 'af-emptyhint', 'Нажмите на педаль на доске (или в списке), чтобы её отредактировать.'));
+      editor.append(el('div', 'af-emptyhint', 'Click a pedal on the board (or in the list) to edit it.'));
       return;
     }
     const ped = pedById[selectedId];
@@ -437,19 +437,19 @@ export function renderAmpForge({ params, setParam, onBypass, bypass, kind, ch, s
     refreshBoard(); renderEditor(); refreshUtils();
   };
   const savePreset = () => {
-    const name = prompt('Имя пресета:', 'Preset');
+    const name = prompt('Preset name:', 'Preset');
     if (!name) return;
     localStorage.setItem(PRESET_KEY(kind, ch, slotIdx) + ':' + name, JSON.stringify(snapshot()));
-    flash('Сохранено «' + name + '»');
+    flash('Saved «' + name + '»');
   };
   const loadPreset = () => {
     const names = listPresets();
-    if (!names.length) { flash('Нет сохранённых пресетов'); return; }
-    const name = prompt('Загрузить пресет:\n' + names.join(', '), names[0]);
+    if (!names.length) { flash('No saved presets'); return; }
+    const name = prompt('Load preset:\n' + names.join(', '), names[0]);
     if (!name) return;
     const raw = localStorage.getItem(PRESET_KEY(kind, ch, slotIdx) + ':' + name);
-    if (!raw) { flash('Не найден'); return; }
-    try { applySnapshot(JSON.parse(raw)); flash('Загружено «' + name + '»'); } catch { flash('Ошибка'); }
+    if (!raw) { flash('Not found'); return; }
+    try { applySnapshot(JSON.parse(raw)); flash('Loaded «' + name + '»'); } catch { flash('Error'); }
   };
   const listPresets = () => {
     const pre = PRESET_KEY(kind, ch, slotIdx) + ':';
@@ -464,14 +464,14 @@ export function renderAmpForge({ params, setParam, onBypass, bypass, kind, ch, s
     const data = JSON.stringify(snapshot(), null, 2);
     const blob = new Blob([data], { type: 'application/json' });
     const a = el('a'); a.href = URL.createObjectURL(blob); a.download = 'ampforge.json';
-    a.click(); URL.revokeObjectURL(a.href); flash('Экспорт');
+    a.click(); URL.revokeObjectURL(a.href); flash('Exported');
   };
   const importPreset = () => {
     const inp = el('input'); inp.type = 'file'; inp.accept = '.json,application/json';
     inp.onchange = () => {
       const f = inp.files && inp.files[0]; if (!f) return;
       const rd = new FileReader();
-      rd.onload = () => { try { applySnapshot(JSON.parse(rd.result)); flash('Импорт'); } catch { flash('Ошибка файла'); } };
+      rd.onload = () => { try { applySnapshot(JSON.parse(rd.result)); flash('Imported'); } catch { flash('File error'); } };
       rd.readAsText(f);
     };
     inp.click();
@@ -495,22 +495,22 @@ export function renderAmpForge({ params, setParam, onBypass, bypass, kind, ch, s
     const inp = el('input'); inp.type = 'file'; inp.accept = accept;
     inp.onchange = async () => {
       const f = inp.files && inp.files[0]; if (!f) return;
-      flash('Загрузка ' + ext + '…');
+      flash('Loading ' + ext + '…');
       try {
         const up = await fetch(`/api/slot/state/upload?ext=${encodeURIComponent(ext)}&name=${encodeURIComponent(f.name)}`,
                                { method: 'POST', body: f }).then(x => x.json());
-        if (!up.ok) { flash('Загрузка не удалась'); return; }
+        if (!up.ok) { flash('Upload failed'); return; }
         const s = await fetch('/api/slot/state', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ kind, ch, slot: slotIdx, key: stateKey, value: up.path }),
         }).then(x => x.json());
-        if (!s.ok) { flash('Слот не принял файл'); return; }
+        if (!s.ok) { flash('Slot rejected the file'); return; }
         // Проверяем, что плагин реально применил путь (иначе — невалидный файл).
         const rb = await fetch(`/api/slot/state?kind=${encodeURIComponent(kind)}&ch=${ch}&slot=${slotIdx}&key=${stateKey}`, { cache: 'no-store' }).then(x => x.json());
-        if (rb && rb.value) { flash(ext.toUpperCase() + ' загружен: ' + f.name); }
-        else { flash('Файл отклонён (неверный формат ' + ext + ')'); }
+        if (rb && rb.value) { flash(ext.toUpperCase() + ' loaded: ' + f.name); }
+        else { flash('File rejected (invalid ' + ext + ' format)'); }
         showState();
-      } catch { flash('Ошибка загрузки'); }
+      } catch { flash('Upload error'); }
     };
     inp.click();
   };
@@ -520,8 +520,8 @@ export function renderAmpForge({ params, setParam, onBypass, bypass, kind, ch, s
     try {
       await fetch('/api/slot/state', { method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ kind, ch, slot: slotIdx, key: stateKey, value: '' }) });
-      flash(label + ' сброшен'); showState();
-    } catch { flash('Ошибка'); }
+      flash(label + ' reset'); showState();
+    } catch { flash('Error'); }
   };
 
   presetBar.append(

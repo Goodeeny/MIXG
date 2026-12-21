@@ -138,7 +138,7 @@ export const api = {
     try { data = text ? JSON.parse(text) : null; } catch { data = { raw: text }; }
     if (!r.ok) {
       const msg = data && data.error ? data.error
-        : r.status === 413 ? 'Файл слишком большой для загрузки'
+        : r.status === 413 ? 'File is too large to upload'
         : `HTTP ${r.status}`;
       throw new Error(msg);
     }

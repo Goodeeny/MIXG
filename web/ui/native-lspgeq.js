@@ -37,7 +37,7 @@ export function renderLspGraphicEq({ params, setParam, onBypass, bypass, kind, c
   const head = el('div', 'slot-head');
   const brand = el('span', 'lsp-brand', '◈ LSP');
   const name = el('span', 'slot-name', label || 'LSP Graphic EQ');
-  const tag = el('span', 'slot-tag', 'нативный');
+  const tag = el('span', 'slot-tag', 'native');
   const bypassBtn = el('button', 'slot-bypass' + (bypass ? ' on' : ''), 'BYPASS');
   bypassBtn.addEventListener('click', () => onBypass?.(!card.classList.contains('bypassed')));
   head.append(brand, name, tag, bypassBtn);
@@ -75,7 +75,7 @@ export function renderLspGraphicEq({ params, setParam, onBypass, bypass, kind, c
     };
     render();
     // Подсказка при наведении.
-    const hintText = () => 'Полоса ' + fmtFreq(bandFreq(b)) + ' Гц: ' + (v >= 0 ? '+' : '') + v.toFixed(1) + ' дБ';
+    const hintText = () => 'Band ' + fmtFreq(bandFreq(b)) + ' Hz: ' + (v >= 0 ? '+' : '') + v.toFixed(1) + ' dB';
     const emit = (show) => document.dispatchEvent(new CustomEvent('mixg-hint', { detail: { text: show ? hintText() : '' } }));
     track.addEventListener('pointerenter', () => emit(true));
     track.addEventListener('pointerleave', () => { if (!drag) emit(false); });

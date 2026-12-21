@@ -29,7 +29,7 @@ export function renderLspMb({ params, setParam, onBypass, bypass, kind, ch, slot
   const head = el('div', 'slot-head');
   const brand = el('span', 'lsp-brand', '◈ LSP');
   const name = el('span', 'slot-name', label || 'LSP Multiband Comp');
-  const tag = el('span', 'slot-tag', 'нативный');
+  const tag = el('span', 'slot-tag', 'native');
   const bypassBtn = el('button', 'slot-bypass' + (bypass ? ' on' : ''), 'BYPASS');
   bypassBtn.addEventListener('click', () => onBypass?.(!card.classList.contains('bypassed')));
   head.append(brand, name, tag, bypassBtn);
@@ -103,7 +103,7 @@ export function renderLspMb({ params, setParam, onBypass, bypass, kind, ch, slot
   // Тумблер детектора по внешнему ключу (сайдчейн).
   const scOn = (val(PARAM.SIDECHAIN) || 0) > 0.5;
   const scBtn = el('button', 'lsp-sc-toggle' + (scOn ? ' on' : ''), 'SIDECHAIN SC');
-  scBtn.title = 'Детектор по внешнему ключу (выбери источник ниже)';
+  scBtn.title = 'External key detector (pick the source below)';
   scBtn.addEventListener('click', () => {
     const on = !(val(PARAM.SIDECHAIN) > 0.5);
     setP(PARAM.SIDECHAIN, on ? 1 : 0);

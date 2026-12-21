@@ -39,7 +39,7 @@ export function buildAuxTabs({ kind, busItems, activeBus, onSelectBus }) {
   const tabs = el('div', 'edit-tabs');
   if (!busItems.length) {
     tabs.appendChild(el('div', 'auxfx-empty',
-      kind === 'aux' ? 'AUX-шин пока нет — создайте в SETTINGS → CFG' : 'FX-каналов пока нет — создайте в SETTINGS → CFG'));
+      kind === 'aux' ? 'No AUX buses yet — create one in SETTINGS → CFG' : 'No FX channels yet — create one in SETTINGS → CFG'));
   }
   busItems.forEach((bus, i) => {
     const t = el('button', 'edit-tab' + (i === activeBus ? ' active' : ''), bus.name);

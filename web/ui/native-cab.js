@@ -30,7 +30,7 @@ export function renderCabIr({ params, setParam, onBypass, bypass }) {
 
   const card = el('div', 'slot-card native cab-ir' + (bypass ? ' bypassed' : ''));
   const head = el('div', 'slot-head');
-  head.append(el('span', 'slot-name', 'CABINET IR'), el('span', 'slot-tag', 'нативный'));
+  head.append(el('span', 'slot-name', 'CABINET IR'), el('span', 'slot-tag', 'native'));
   const bypassBtn = el('button', 'slot-bypass' + (bypass ? ' on' : ''), 'BYPASS');
   bypassBtn.addEventListener('click', () => onBypass?.(!card.classList.contains('bypassed')));
   head.append(bypassBtn);
@@ -39,8 +39,8 @@ export function renderCabIr({ params, setParam, onBypass, bypass }) {
   // --- Селектор импульса ---
   const selRow = el('div', 'cabir-selrow');
   const sel = el('select', 'native-select cabir-select');
-  selRow.append(el('span', 'cabir-label', 'Импульс'), sel);
-  const upBtn = el('button', 'cfg-btn-sm cabir-up', 'Загрузить IR…');
+  selRow.append(el('span', 'cabir-label', 'Impulse'), sel);
+  const upBtn = el('button', 'cfg-btn-sm cabir-up', 'Load IR…');
   const fileIn = el('input', 'cabir-file');
   fileIn.type = 'file';
   fileIn.accept = '.wav,.WAV,.flac,.aif,.aiff';
@@ -70,7 +70,7 @@ export function renderCabIr({ params, setParam, onBypass, bypass }) {
     const items = await irList();
     const cur = Math.round(v(P.IR));
     sel.innerHTML = '';
-    if (!items.length) { sel.appendChild(el('option', null, '— нет импульсов в ~/.config/mixg/ir —')); sel.disabled = true; return; }
+    if (!items.length) { sel.appendChild(el('option', null, '— no impulses in ~/.config/mixg/ir —')); sel.disabled = true; return; }
     sel.disabled = false;
     items.forEach((name, i) => {
       const o = el('option', null, name.replace(/\.(wav|flac|aif+)$/i, ''));

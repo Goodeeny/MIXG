@@ -35,7 +35,7 @@ function colHead(label, sub, onDel) {
   if (sub) wrap.appendChild(el('div', 'collbl-sub', sub));
   if (onDel) {
     const d = el('button', 'coldel', '×');
-    d.title = 'Удалить';
+    d.title = 'Delete';
     d.addEventListener('click', onDel);
     wrap.appendChild(d);
   }
@@ -106,7 +106,7 @@ export function renderRouting({ data, handlers = {}, tab = 'in', hideBuses = fal
     const plCh = d.playerChannels || 0;
     const plBase = d.playerBase || 1000;
     const totalIn = nIn + (plCh > 0 ? plCh : 0);
-    bar.append(el('span', 'patch-hint', `${nIn} вх.` + (plCh ? ` + плеер ${plCh} кан.` : '') + ` × ${chans.length} кан.`));
+    bar.append(el('span', 'patch-hint', `${nIn} in` + (plCh ? ` + player ${plCh} ch` : '') + ` × ${chans.length} ch`));
     if (handlers.onAddChannelMono) {
       const bm = el('button', 'patch-add', '+MONO');
       bm.addEventListener('click', () => handlers.onAddChannelMono());
@@ -119,13 +119,13 @@ export function renderRouting({ data, handlers = {}, tab = 'in', hideBuses = fal
       // Колонки — входы: сначала физические, затем виртуальные плеера.
       const inCols = [];
       for (let i = 0; i < nIn; ++i) inCols.push({ idx: i, label: 'In ' + (i + 1), isPlayer: false });
-      for (let k = 0; k < plCh; ++k) inCols.push({ idx: plBase + k, label: 'Пл.' + (k + 1), isPlayer: true });
+      for (let k = 0; k < plCh; ++k) inCols.push({ idx: plBase + k, label: 'PL ' + (k + 1), isPlayer: true });
 
       const hr = el('tr');
       hr.appendChild(el('th', 'rowlbl', 'CH \\ IN'));
       hr.appendChild(el('th', 'in-sub-h', 'L/R'));   // колонка подстрок L/R стерео-каналов
       inCols.forEach(col => hr.appendChild(colHead(col.label,
-        col.isPlayer ? 'плеер' : 'физ', null)));
+        col.isPlayer ? 'player' : 'phys', null)));
 
       const rows = [];
 
@@ -175,8 +175,8 @@ export function renderRouting({ data, handlers = {}, tab = 'in', hideBuses = fal
       });
 
       inPane.appendChild(table(hr, rows));
-      if (!chans.length) inPane.appendChild(el('div', 'patch-empty', 'Каналов нет — создайте «+MONO» или «+STEREO» вверху, затем поставьте кросс-поинт.'));
-      if (totalIn === 0) inPane.appendChild(el('div', 'patch-empty', 'Устройство не открыто и плеер пуст — входов нет.'));
+      if (!chans.length) inPane.appendChild(el('div', 'patch-empty', 'No channels — create +MONO or +STEREO above, then set a crosspoint.'));
+      if (totalIn === 0) inPane.appendChild(el('div', 'patch-empty', 'Device is not open and player is empty — no inputs.'));
     }
   }
 
@@ -188,10 +188,10 @@ export function renderRouting({ data, handlers = {}, tab = 'in', hideBuses = fal
   busPane.style.display = tab === 'buses' ? 'block' : 'none';
   {
     const bar = el('div', 'patch-bar');
-    bar.append(el('span', 'patch-hint', `${chans.length} канала × ${buses.length} сабгрупп`));
+    bar.append(el('span', 'patch-hint', `${chans.length} channels × ${buses.length} subgroups`));
     busPane.appendChild(bar);
 
-    if (!buses.length) busPane.appendChild(el('div', 'patch-empty', 'Нет сабгрупп — создайте в «+SUBGROUP» вверху.'));
+    if (!buses.length) busPane.appendChild(el('div', 'patch-empty', 'No subgroups — create one with +SUBGROUP above.'));
     else {
       const hr = el('tr');
       hr.appendChild(el('th', 'rowlbl', 'CH \\ BUS'));
@@ -219,13 +219,13 @@ export function renderRouting({ data, handlers = {}, tab = 'in', hideBuses = fal
     //   FX → AUX (только)
     //   AUX → никуда
     const sends = el('div', 'patch-sends');
-    sends.appendChild(el('h4', 'patch-h', 'Посылы в AUX / FX'));
+    sends.appendChild(el('h4', 'patch-h', 'Sends to AUX / FX'));
     const targets = [
       ...auxes.map(a => ({ kind: 'aux', id: a.id, label: a.name || ('AUX ' + (a.id + 1)), pre: true })),
       ...fx.map(f => ({ kind: 'fx', id: f.id, label: f.name || ('FX ' + (f.id + 1)), pre: false })),
     ];
     if (!targets.length) {
-      sends.appendChild(el('div', 'patch-empty', 'Нет AUX/FX — создайте в кнопках выше.'));
+      sends.appendChild(el('div', 'patch-empty', 'No AUX/FX — create them with the buttons above.'));
     } else {
       const hr = el('tr');
       hr.appendChild(el('th', 'rowlbl', 'SRC \ SEND'));
@@ -250,13 +250,13 @@ export function renderRouting({ data, handlers = {}, tab = 'in', hideBuses = fal
         if (src.srcKind === 'master') {
           if (t.kind !== 'aux') {
             td.appendChild(el('span', 'send-na', '—'));
-            td.title = 'Мастер можно послать только в AUX (режим матрицы)';
+            td.title = 'Master can only be sent to AUX (matrix mode)';
             return;
           }
           const a = auxes.find(x => x.id === t.id);
           const on = !!(a && a.post_master);
           const b = el('button', 'xpt' + (on ? ' on' : ''), on ? 'M' : '·');
-          b.title = 'Мастер → матрица (AUX в режиме post-master): ' + (on ? 'вкл' : 'выкл');
+          b.title = 'Master → matrix (AUX in post-master mode): ' + (on ? 'on' : 'off');
           b.addEventListener('click', () => handlers.onMasterToAux?.(t.id, !on));
           td.appendChild(b);
           return;
@@ -264,7 +264,7 @@ export function renderRouting({ data, handlers = {}, tab = 'in', hideBuses = fal
         // Запрещённые сочетания: сабгруппа/FX → FX (только AUX).
         if (t.kind === 'fx' && src.srcKind !== 'strip') {
           td.appendChild(el('span', 'send-na', '—'));
-          td.title = 'В FX можно послать только канал';
+          td.title = 'Only channels can be sent to FX';
           return;
         }
         const cur = (src.sends || []).find(s =>
@@ -274,7 +274,7 @@ export function renderRouting({ data, handlers = {}, tab = 'in', hideBuses = fal
         const inp = el('input', 'send-lvl');
         inp.type = 'number'; inp.min = '-60'; inp.max = '6'; inp.step = '0.5';
         inp.value = off ? '-60' : String(level);
-        inp.title = 'Уровень посыла, дБ (низ = выкл)';
+        inp.title = 'Send level, dB (low = off)';
         let panInp = null;
         const fire = () => {
           const v = Math.max(-60, Math.min(6, Number(inp.value)));
@@ -290,7 +290,7 @@ export function renderRouting({ data, handlers = {}, tab = 'in', hideBuses = fal
           panInp.type = 'number'; panInp.min = '-1'; panInp.max = '1';
           panInp.step = '0.1';
           panInp.value = cur && cur.pan != null ? String(cur.pan) : '0';
-          panInp.title = 'Панорама посыла (L−1 … R+1)';
+          panInp.title = 'Send pan (L−1 … R+1)';
           panInp.addEventListener('change', fire);
           td.appendChild(panInp);
         }
@@ -304,9 +304,9 @@ export function renderRouting({ data, handlers = {}, tab = 'in', hideBuses = fal
           lastKind = src.srcKind;
           const hdr = el('tr', 'send-grp');
           const td = el('td', 'rowlbl');
-          td.textContent = src.srcKind === 'master' ? 'Мастер'
-            : src.srcKind === 'strip' ? 'Каналы'
-            : src.srcKind === 'bus' ? 'Сабгруппы' : 'FX';
+          td.textContent = src.srcKind === 'master' ? 'Master'
+            : src.srcKind === 'strip' ? 'Channels'
+            : src.srcKind === 'bus' ? 'Subgroups' : 'FX';
           hdr.appendChild(td);
           targets.forEach(() => hdr.appendChild(el('td', 'send-grp-td')));
           rows.push(hdr);
@@ -320,7 +320,7 @@ export function renderRouting({ data, handlers = {}, tab = 'in', hideBuses = fal
         });
         rows.push(tr);
       });
-      if (!rows.length) sends.appendChild(el('div', 'patch-empty', 'Нет источников для посылов.'));
+      if (!rows.length) sends.appendChild(el('div', 'patch-empty', 'No send sources.'));
       else sends.appendChild(table(hr, rows));
     }
     busPane.appendChild(sends);
@@ -338,12 +338,12 @@ export function renderRouting({ data, handlers = {}, tab = 'in', hideBuses = fal
       for (const o of outs) await handlers.onOutputSet?.(o.id, 0, true);
       handlers.onRefresh?.();
     });
-    bar.append(p11, el('span', 'patch-hint', `${outs.length} вых. × источники`));
+    bar.append(p11, el('span', 'patch-hint', `${outs.length} out × sources`));
     outPane.appendChild(bar);
 
     if (!outs.length) {
       outPane.appendChild(el('div', 'patch-empty',
-        'Нет выходов — карта не открыта или нет каналов выхода.'));
+        'No outputs — device is not open or has no output channels.'));
     } else {
       const hr = el('tr');
       hr.appendChild(el('th', 'rowlbl', 'SRC \\ OUT'));

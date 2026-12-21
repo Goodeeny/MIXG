@@ -30,21 +30,21 @@
    получат новые шаблоны из кода, а пользовательские зоны/правки сохранятся. */
 export const TEMPLATES_REV = 22;
 export const BLOCK_KINDS = {
-  knob:   { label: 'Кноб',      component: 'knob',   minW: 2, minH: 4 },
-  fader:  { label: 'Фейдер',    component: 'fader',  minW: 2, minH: 8 },
-  meter:  { label: 'Метр',      component: 'meter',  minW: 1, minH: 8 },
-  scale:  { label: 'Шкала dB',  component: 'scale',  minW: 2, minH: 8 },
-  button: { label: 'Кнопка',    component: 'button', minW: 2, minH: 2 },
-  toggle: { label: 'Тумблер',   component: 'toggle', minW: 3, minH: 2 },
-  select: { label: 'Селект',    component: 'select', minW: 4, minH: 2 },
-  led:    { label: 'Лампочка',  component: 'led',    minW: 1, minH: 1 },
-  label:  { label: 'Подпись',   component: 'label',  minW: 2, minH: 1 },
-  slider: { label: 'Слайдер',   component: 'slider', minW: 4, minH: 2 },
-  panner: { label: 'Панорама',  component: 'panner', minW: 3, minH: 4 },
-  name:   { label: 'Экран имени', component: 'name', minW: 4, minH: 2 },
-  tabs:   { label: 'Вкладки',   component: 'tabs',   minW: 6, minH: 2 },
-  panel:    { label: 'Панель',      component: 'panel',    minW: 3, minH: 3 },
-  divider:  { label: 'Разделитель', component: 'divider',  minW: 1, minH: 1 }
+  knob:   { label: 'Knob',      component: 'knob',   minW: 2, minH: 4 },
+  fader:  { label: 'Fader',    component: 'fader',  minW: 2, minH: 8 },
+  meter:  { label: 'Meter',      component: 'meter',  minW: 1, minH: 8 },
+  scale:  { label: 'dB scale',  component: 'scale',  minW: 2, minH: 8 },
+  button: { label: 'Button',    component: 'button', minW: 2, minH: 2 },
+  toggle: { label: 'Toggle',   component: 'toggle', minW: 3, minH: 2 },
+  select: { label: 'Select',    component: 'select', minW: 4, minH: 2 },
+  led:    { label: 'LED',  component: 'led',    minW: 1, minH: 1 },
+  label:  { label: 'Label',   component: 'label',  minW: 2, minH: 1 },
+  slider: { label: 'Slider',   component: 'slider', minW: 4, minH: 2 },
+  panner: { label: 'Panner',  component: 'panner', minW: 3, minH: 4 },
+  name:   { label: 'Name display', component: 'name', minW: 4, minH: 2 },
+  tabs:   { label: 'Tabs',   component: 'tabs',   minW: 6, minH: 2 },
+  panel:    { label: 'Panel',      component: 'panel',    minW: 3, minH: 3 },
+  divider:  { label: 'Divider', component: 'divider',  minW: 1, minH: 1 }
 };
 
 /* ---------- Значения по умолчанию для новых блоков ---------- */
@@ -54,10 +54,10 @@ export const KIND_DEFAULTS = {
   meter:  { w: 1, h: 9, props: {} },
   scale:  { w: 2, h: 9, props: {} },
   button: { w: 2, h: 2, props: { text: 'SOLO', style: 'solo' } },
-  toggle: { w: 3, h: 2, props: { text: 'Тумблер' } },
-  select: { w: 4, h: 2, props: { options: ['—', 'Вариант'] } },
+  toggle: { w: 3, h: 2, props: { text: 'Toggle' } },
+  select: { w: 4, h: 2, props: { options: ['—', 'Option'] } },
   led:    { w: 1, h: 1, props: {} },
-  label:  { w: 2, h: 1, props: { text: 'Подпись' } },
+  label:  { w: 2, h: 1, props: { text: 'Label' } },
   slider: { w: 5, h: 2, props: { min: -60, max: 6, def: -12 } },
   panner: { w: 3, h: 5, props: {} },
   name:   { w: 5, h: 2, props: {} },
@@ -71,11 +71,11 @@ export const ACCENTS = ['--a1','--a2','--a3','--a4','--a5','--a6','--a7','--a8']
 
 /* ---------- Типы объектов, из которых размножаются полосы ---------- */
 export const ZONE_KINDS = {
-  channels: { label: 'Каналы',  colors: 'per-channel' },
-  subgroup: { label: 'Сабгруппы', colors: 'per-channel' },
+  channels: { label: 'Channels',  colors: 'per-channel' },
+  subgroup: { label: 'Subgroups', colors: 'per-channel' },
   aux:      { label: 'AUX',     colors: 'per-channel' },
   fx:       { label: 'FX',      colors: 'per-channel' },
-  master:   { label: 'Мастер',  colors: 'fixed' }
+  master:   { label: 'Master',  colors: 'fixed' }
 };
 
 let nextId = 1;
@@ -311,7 +311,7 @@ export const BINDABLE = {
 };
 
 export function describeBind(bind) {
-  if (!bind) return '— не привязан —';
+  if (!bind) return '— unbound —';
   return bind.param;
 }
 
@@ -323,12 +323,12 @@ export function blockProblems(b) {
   const allowed = BINDABLE[b.kind] || [];
   const out = [];
   if (!b.bind) {
-    if (b.kind === 'meter' || b.kind === 'led') out.push('индикатор без источника');
-    else if (allowed.length) out.push('не привязан к параметру');
+    if (b.kind === 'meter' || b.kind === 'led') out.push('indicator without source');
+    else if (allowed.length) out.push('not bound to a parameter');
     return out;
   }
   if (allowed.length && !allowed.includes(b.bind.param))
-    out.push(`«${BLOCK_KINDS[b.kind]?.label}» не умеет «${b.bind.param}»`);
+    out.push(`«${BLOCK_KINDS[b.kind]?.label}» cannot bind «${b.bind.param}»`);
   return out;
 }
 
@@ -652,7 +652,7 @@ function migrateTemplates(screen) {
 export function importLayout(text) {
   const data = JSON.parse(text);
   if (!data || !Array.isArray(data.screens) || !data.screens.length)
-    throw new Error('файл не похож на раскладку MIX.G');
+    throw new Error('file is not a MIX.G layout');
 
   // Поднять счётчик id, чтобы новые блоки не конфликтовали со старыми.
   const bump = (id) => {

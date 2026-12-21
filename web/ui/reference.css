@@ -1079,7 +1079,7 @@ body.gesturing .props-panel{pointer-events:none;opacity:.85}
 /* ==========================================================================
    Верхняя строка (новое): логотип + навигация + сводка метра/нагрузки
    ========================================================================== */
-.top .brand{display:flex;align-items:center;gap:calc(var(--u)*0.3);font:800 calc(var(--u)*1.08) 'Segoe UI';
+.top .brand{display:flex;align-items:center;gap:calc(var(--u)*0.3);font:800 30px 'Segoe UI';
   letter-spacing:.01em;color:#e8ebf0;margin-right:calc(var(--u)*0.7);flex:0 0 auto}
 .top .brand .brand-dot,.top .brand .brand-g{color:var(--info)}
 .top .modes{align-items:center;gap:calc(var(--u)*0.16);flex:0 1 auto;min-width:0;overflow:hidden}

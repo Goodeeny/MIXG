@@ -213,8 +213,8 @@ html.touch .rt-matrix-btn{min-height:44px;font-size:14px;padding:0 16px}
    Кнопки по размеру как кнопки мьют/вьюв-групп (высота 2.4u, палец ≥44px). */
 .grp-secup { margin-top:12px; }
 .grp-secup .grp-sec { margin-top:0; margin-bottom:6px; }
-.grp-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(calc(var(--u)*7), 1fr));
-  gap:calc(var(--u)*0.3); align-items:stretch; }
+.grp-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(calc(var(--u)*4.6), 1fr));
+  gap:calc(var(--u)*0.25); align-items:stretch; }
 .grp-cell { position:relative; min-width:0; height:calc(var(--u)*2.4); padding:0 calc(var(--u)*0.45);
   border-radius:calc(var(--u)*0.45); cursor:pointer; font:700 calc(var(--u)*0.62) 'Segoe UI';
   letter-spacing:.03em; color:var(--dim); text-align:left; white-space:nowrap; overflow:hidden;

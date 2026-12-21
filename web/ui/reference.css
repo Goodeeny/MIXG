@@ -1360,3 +1360,76 @@ html.touch .cfg-btnrow.cfg-btnrow-grp .cfg-btn{ min-height: var(--tap); }
 /* CFG: у каналов две кнопки добавления (+MONO / +STEREO) */
 .set-cfg-addrow{display:flex;gap:6px}
 .set-cfg-addrow .set-cfg-add{flex:1 1 50%;min-width:0;padding:0 6px}
+
+/* ==========================================================================
+   ЧИТАЕМОСТЬ НА 10" ЭКРАНЕ (touch-профиль, ВСЕ ТЕМЫ).
+   Принцип: один минимальный размер шрифта для подписей/заголовков секций
+   и один для текста (--t-min-fs / --t-fs). Крупнее — не мельче.
+   ========================================================================== */
+:root{
+  --t-min-fs: 11.5px;   /* мелкие подписи: заголовки секций, mini-labels */
+  --t-fs: 13.5px;       /* основной текст панелей */
+}
+html.touch{
+  --t-min-fs: 12.5px;
+  --t-fs: 14px;
+}
+/* Заголовки секций/групп — всегда минимум --t-min-fs (это то, что
+   «должно читаться без очков»): grp-sec, cfg-label, cfg-section-title,
+   auxfx-title, eq-group-title, eq-lbl, nk-lbl, lsp-*, preset-lbl. */
+.grp-sec,
+.cfg-label,
+.cfg-section-title,
+.auxfx-title,
+.eq-group-title,
+.eq-lbl,
+.eq-sc-title,
+.eq-sc-lbl,
+.eq-panel .eq-lbl,
+.cabir-label,
+.preset-lbl,
+.mini-knob-lab,
+.pp-title,
+.pp-add-label,
+.af-inlabel,
+.af-onbtn,
+.lsp-sect-cap,
+.lsp-env-cap,
+.lsp-plot-cap,
+.lsp-meter-cap,
+.df-slider-cap,
+.df-choice-cap,
+.send-grp td.rowlbl,
+.brand,
+.zone-label,
+.block-label,
+.cfg-chk,
+.chk,
+.slot-empty-hint{
+  font-size: var(--t-min-fs) !important;
+  line-height: 1.25;
+}
+/* Текст панелей (описания/подсказки) — не мельче --t-fs. */
+.grp-hint,
+.grp-empty,
+.set-theme-desc,
+.set-touch-hint,
+.auxfx-empty,
+.clap-loading,
+.af-emptyhint,
+.slot-empty-title,
+.pp-sub,
+.pp-warn,
+.boot-hint,
+.send-name,
+.edit-mini-name,
+.auxfx-target,
+.st-show-row .cfg-input{
+  font-size: var(--t-fs);
+}
+/* Кнопки-ячейки в редакторах групп — текст как у кнопок групп. */
+.grp-cell{ font-size: max(12.5px, calc(var(--u)*0.62)); }
+html.touch .grp-cell{ font-size: 14px; }
+/* Заголовок выбранной группы («Мьют-группа N»). */
+.grp-screen .grp-title,.vg-screen .grp-title{ font-size: var(--t-fs) !important; }
+.grp-toggle{ font-size: var(--t-min-fs) !important; }

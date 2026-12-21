@@ -1499,6 +1499,8 @@ function selectEntity(kind, item) {
     const mc = document.querySelector('.chip-rail .chip-mastercell .chip');
     if (mc) mc.classList.remove('on');
   }
+  // Фокус: выбранный стрип — в видимой области ленты (центрируем, если вне).
+  scrollSelectedIntoView();
 }
 
 /** Индекс выбранной сущности в плоском списке EDIT, иначе -1.
@@ -1602,7 +1604,7 @@ function renderMix(screen) {
     «пролёта» от начала ленты к выбранному. */
 function scrollSelectedIntoView() {
   requestAnimationFrame(() => {
-    const sel = deck.querySelector('.strip.selected');
+    const sel = deck.querySelector('.strip.selected') || deck.querySelector('.strip.sel');
     if (!sel) return;
     const dr = deck.getBoundingClientRect();
     const sr = sel.getBoundingClientRect();
@@ -2827,6 +2829,7 @@ function renderAuxFx(screen) {
     sourceKind: src => kindOfItem(src, session),
     activeBus: Math.min(active, Math.max(0, targets.length - 1)),
     onSelectBus: selectBus,
+    selectedRef: selected ? `${selected.kind}:${selected.id}` : null,
 
     // Чтение/запись посыла источника в выбранную шину.
     sendLevel: (src, bus) => {
@@ -2875,6 +2878,7 @@ function renderAuxFx(screen) {
   });
   deck.appendChild(ed);
   deck.style.padding = '0';
+  scrollSelectedIntoView();
 }
 
 /* ==========================================================================

@@ -54,7 +54,7 @@ export function buildAuxTabs({ kind, busItems, activeBus, onSelectBus }) {
 export function renderAuxFxScreen({
   screen, kind, busItems, sourceItems, activeBus, onSelectBus,
   sourceKind, sendLevel, sendPan, onSend, onSendPan, onSendToggle,
-  meterFor, meterForL, meterForR, stripH = 0, showTabs = true
+  meterFor, meterForL, meterForR, stripH = 0, showTabs = true, selectedRef = null
 }) {
   const root = el('div', 'auxfx-screen');
 
@@ -82,7 +82,15 @@ export function renderAuxFxScreen({
       meterFor, meterForL, meterForR,
     });
     ctx.view = view;
-    grid.appendChild(renderStrip(screen, tpl, ctx, { hideName: true }));
+    const stripEl = renderStrip(screen, tpl, ctx, { hideName: true });
+    // Выбранный в MIX источник остаётся подсвеченным и в окне посылов.
+    if (selectedRef) {
+      const kindKey = sourceKind ? sourceKind(src) : 'strip';
+      const zone = kindKey === 'strip' ? 'channels' : kindKey === 'bus' ? 'subgroup' : kindKey;
+      stripEl.dataset.ref = `${zone}:${src.id ?? 0}`;
+      if (`${zone}:${src.id ?? 0}` === selectedRef) stripEl.classList.add('selected');
+    }
+    grid.appendChild(stripEl);
   }
   root.appendChild(grid);
 

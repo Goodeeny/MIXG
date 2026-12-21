@@ -2459,16 +2459,22 @@ function slotCh(item) { return item && item.id != null ? item.id : 0; }
 /* Высота шаблонов полос = фактической высоте ленты: стрип заполняет
    ленту целиком (MUTE прижат к низу). Вызывается в MIX и EDIT. */
 function fitTemplatesToLane(screen) {
-  const laneH = document.getElementById('lane')?.clientHeight || 0;
-  const u = M.getU();
-  if (laneH > 0 && u > 0) {
-    const labelU = 0.85;
-    const rows = Math.max(20, laneH / u - labelU);
+  const rows = laneStripRows();
+  if (rows > 0) {
     for (const k of ['channels', 'subgroup', 'aux', 'fx', 'master']) {
       const tpl = screen.templates?.[k];
       if (tpl) tpl.h = rows;
     }
   }
+}
+
+/* Высота полосы в единицах u = высоте ленты (как MIX/EDIT): одна формула
+   для MIX, EDIT и SEND-режимов, чтобы стрипы совпадали по высоте 1:1. */
+function laneStripRows() {
+  const laneH = document.getElementById('lane')?.clientHeight || 0;
+  const u = M.getU() || 0;
+  if (laneH <= 0 || u <= 0) return 0;
+  return Math.max(20, laneH / u - 0.85);
 }
 
 /* Колбэки вкладок EDIT — общие для subtop (buildEditTabs) и самого экрана.
@@ -2813,14 +2819,9 @@ function renderAuxFx(screen) {
     screen,
     kind: currentMode,
     showTabs: false,      // вкладки уже в subtop
-    // Высота стрипов по высоте доступной области ( как в MIX), чтобы не обрезались.
-    stripH: (() => {
-      const u = M.getU() || 16;
-      // Высота ЛЕНТЫ как в MIX: те же регионы, что fitTemplatesToLane
-      // (labelU=0.85u сверху), без лишних запасов → стрип заполняет низ.
-      const H = document.getElementById('lane')?.clientHeight || deck.clientHeight || (window.innerHeight * 0.6);
-      return Math.max(24, Math.floor(H / u - 0.85));
-    })(),
+    // Высота стрипов — ТА ЖЕ, что в MIX (fitTemplatesToLane):
+    // rows = laneH/u - 0.85, без округления (иначе стрипы на пару px ниже).
+    stripH: laneStripRows(),
     busItems: targets,
     sourceItems: srcItems,
     sourceKind: src => kindOfItem(src, session),

@@ -39,10 +39,6 @@ void initStripSmoothing(StripNodeState& s) {
     for (int k = 0; k < s.sendCount; ++k) {
         s.curSend[k] = dbToLin(s.sendDb[k].load(std::memory_order_relaxed));
     }
-    float w = s.width.load(std::memory_order_relaxed) / 100.0f;
-    if (w < 0.0f) w = 0.0f;
-    if (w > 2.0f) w = 2.0f;
-    s.curWidth = w;
 }
 
 void initBusSmoothing(BusNodeState& b) {
@@ -155,7 +151,6 @@ void buildStrip(const StripModel& src, StripNodeState& dst, int stripId,
     dst.faderDb.store(paramValue(src.faderDb), std::memory_order_relaxed);
     dst.trimDb.store(paramValue(src.trimDb),   std::memory_order_relaxed);
     dst.pan.store(paramValue(src.pan),         std::memory_order_relaxed);
-    dst.width.store(paramValue(src.width),     std::memory_order_relaxed);
     // inputDb — подтяжка сразу после АЦП, до trim и цепочки вставок.
     dst.inputDb.store(paramValue(src.inputDb), std::memory_order_relaxed);
     dst.mute.store(paramFlag(src.mute) ? 1 : 0, std::memory_order_relaxed);

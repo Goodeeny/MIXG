@@ -70,8 +70,6 @@ void applyModelParams(const EngineModel& m, Plan& p) noexcept {
                         std::memory_order_relaxed);
         dst.pan.store(src.pan.value.load(std::memory_order_relaxed),
                       std::memory_order_relaxed);
-        dst.width.store(src.width.value.load(std::memory_order_relaxed),
-                        std::memory_order_relaxed);
         dst.mute.store(src.mute.load(std::memory_order_relaxed) ? 1 : 0,
                        std::memory_order_relaxed);
         // Мьют-группа — fast-path: назначение в группу не пересобирает план,

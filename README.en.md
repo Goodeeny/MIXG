@@ -54,7 +54,7 @@
 - **Plugin presets** — bar above the slot in EDIT (save/load/delete; files `~/.config/mixg/presets/<type>/`).
 - **Shows and scenes** (SETTINGS → SCENE): a show = a set of scenes, a scene = a mix snapshot (audio + UI layout); create/select show, save/recall/rename/delete scene (`~/.config/mixg/shows/<show>/`).
 - **PLAYER** — full player screen: transport, channels with waveform + playback progress, track list of the selected playlist (playlists in `~/.config/mixg/playlists/`).
-- **Themes**: `ref`, `aurora`, `default`, `live`, `lmx`, `zed` — the view layer is separated from logic (contract: element skeleton + theme visuals).
+- **Theme**: `zed` (the only one) — the view layer is separated from logic (contract: element skeleton + theme visuals).
 - Context menu (right click / long tap) is disabled; mouse and finger control; controls fit the window (no extra scrollbars).
 
 ## Build

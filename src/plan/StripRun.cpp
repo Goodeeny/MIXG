@@ -4,7 +4,6 @@
 #include "plan/BusFxRun.h"
 #include "plan/KernelRegistry.h"
 
-#include <algorithm>
 #include <cmath>
 #include <cstring>
 
@@ -311,35 +310,6 @@ void runStrip(StripNodeState& s,
         std::memcpy(s.postL, s.preL, static_cast<size_t>(n) * sizeof(float));
         std::memcpy(s.postR, s.preR, static_cast<size_t>(n) * sizeof(float));
         s.curGainL = g; s.curGainR = g; s.curMute = muteTarget;
-
-        // --- 8a. Ширина стереобазы (M/S) ---
-        // 0% — моно (L и R равны среднему), 100% — штатная ширина,
-        // >100% — расширение: Mid = (L+R)/2, Side = (L−R)/2, L' = M + w*S,
-        // R' = M − w*S (w = width/100). Сглаживаем w за блок — без щелчка.
-        {
-            const float wTgt = std::max(0.0f, std::min(2.0f, s.width.load(std::memory_order_relaxed) / 100.0f));
-            if (wTgt != s.curWidth) {
-                const float wStep = (wTgt - s.curWidth) / static_cast<float>(n);
-                float w = s.curWidth;
-                for (PFrames i = 0; i < n; ++i) {
-                    w += wStep;
-                    const float l = s.postL[i], r = s.postR[i];
-                    const float mid = 0.5f * (l + r);
-                    const float side = 0.5f * (l - r) * w;
-                    s.postL[i] = mid + side;
-                    s.postR[i] = mid - side;
-                }
-                s.curWidth = wTgt;
-            } else if (wTgt != 1.0f) {
-                for (PFrames i = 0; i < n; ++i) {
-                    const float l = s.postL[i], r = s.postR[i];
-                    const float mid = 0.5f * (l + r);
-                    const float side = 0.5f * (l - r) * wTgt;
-                    s.postL[i] = mid + side;
-                    s.postR[i] = mid - side;
-                }
-            }
-        }
     }
 
     // --- 9. (метр перенесён после панорамы — см. 10a) ----------------

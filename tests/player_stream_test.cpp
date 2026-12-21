@@ -102,6 +102,52 @@ int main() {
         (void)err;
     }
 
+    // 2b) STOP ← начало (а не «как после паузы»): после stop+play звук идёт
+    //     с кадра 0, позиция сбрасывается; и seek в середину перезаписывает кольцо.
+    {
+        Player pl;
+        std::string err;
+        CHECK(pl.loadAndPlay(p1, err), "loadAndPlay for stop test");
+        for (int i = 0; i < 100 && pl.decodedFrames() < 4096; ++i) {
+            struct timespec ts{ 0, 5 * 1000 * 1000 }; nanosleep(&ts, nullptr);
+        }
+        // Проиграть немного — позиция уйдёт вперёд.
+        for (int b = 0; b < 20; ++b) renderBlock(pl, 256);
+        const int posBefore = pl.position();
+        CHECK(posBefore > 0, "position advanced before stop");
+
+        // STOP → позиция на 0, звук не идёт.
+        pl.stop();
+        CHECK(pl.position() == 0, "stop resets position to 0");
+        CHECK(!pl.playing(), "stop pauses");
+
+        // PLAY снова — должно играть С НАЧАЛА (позиция растёт от 0).
+        pl.play();
+        // Подождать, пока декодер перемотает кольцо на начало.
+        for (int i = 0; i < 100; ++i) {
+            auto l = renderBlock(pl, 256);
+            (void)l;
+            if (pl.position() > 0) break;
+            struct timespec ts{ 0, 2 * 1000 * 1000 }; nanosleep(&ts, nullptr);
+        }
+        const int posAfter = pl.position();
+        CHECK(posAfter > 0 && posAfter < 4096, "play after stop restarts from the beginning");
+
+        // SEEK в середину (1 с) — позиция скакнула туда, звук идёт оттуда.
+        pl.seek(rate);
+        CHECK(pl.position() == rate, "seek sets position");
+        float peak = 0.0f;
+        for (int i = 0; i < 100; ++i) {
+            auto l = renderBlock(pl, 256);
+            for (float v : l) peak = std::fmax(peak, std::fabs(v));
+            if (peak > 0.01f) break;
+            struct timespec ts{ 0, 2 * 1000 * 1000 }; nanosleep(&ts, nullptr);
+        }
+        CHECK(peak > 0.01f, "sound plays after seek");
+        CHECK(pl.position() >= rate, "position stays >= seek point");
+        pl.stop();
+    }
+
     // 3) Бесшовное переключение: play p1 (короткий), в очередь p2.
     {
         // Короткие треки по 0.5 с — дойдём до границы быстро.

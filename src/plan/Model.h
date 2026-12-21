@@ -22,18 +22,12 @@ struct StripModel {
     StripModel() {
         // Посыл по умолчанию выключен, иначе strip отправляет во все шины.
         for (int b = 0; b < kMaxSends; ++b) sends[b].value.store(kSendOffDb);
-        // Ширина стереобазы по умолчанию 100% (не сворачивать в моно!).
-        width.value.store(100.0f);
     }
 
     std::string name;
 
     Param faderDb;       // -60..+10
     Param pan;           // -1..+1 — панорама КАНАЛА (для мастера)
-    // Ширина стереобазы (стерео-канал): 0 — моно (L+R в центр), 100 — штатная
-    // ширина. >100 — расширение (M/S: Mid + k*Side). Действует на стерео-каналы
-    // (у моно нечего расширять).
-    Param width;         // 0..200, %
     Param inputDb;       // подтяжка входа
     Param inputDelayMs;  // задержка выравнивания (физ.)
     Param trimDb;        // до chain

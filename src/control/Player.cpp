@@ -81,6 +81,7 @@ struct Player::Impl {
     std::condition_variable cmdCv;   // есть новая команда / надо декодировать
     std::condition_variable spaceCv; // место в кольце освободилось
     std::string cmdPath;             // новый «текущий» трек
+    int         cmdSeekFrame = 0;    // с какого кадра файла начать (seek/stop)
     bool        nextDeclared = false; // следующий сегмент уже поставлен / декодируется
 
     mutable std::mutex errMtx;
@@ -135,13 +136,47 @@ void Player::play() noexcept {
 void Player::pause() noexcept { playing_.store(false, std::memory_order_release); }
 void Player::stop() noexcept {
     playing_.store(false, std::memory_order_release);
-    pos_.store(0, std::memory_order_release);
+    rewindTo(0);
 }
+
 void Player::seek(int frame) noexcept {
     if (frame < 0) frame = 0;
     const int total = frames_.load(std::memory_order_relaxed);
     if (total > 0 && frame > total) frame = total;
-    pos_.store(static_cast<int64_t>(frame) << kFracBits, std::memory_order_release);
+    rewindTo(frame);
+}
+
+// Перемотка с перезаписью кольца: декодер переоткрывает файл и декодирует
+// с кадра `frame`, а RT играет от начала нового сегмента (pos=0, segBase=frame).
+// Это нужно, т.к. в потоковом плеере данные, которые уже «прочитаны» и
+// перезаписаны декодером в кольце, назад не вернуть.
+void Player::rewindTo(int frame) noexcept {
+    Impl& I = *impl_;
+    if (channels() <= 0) return;
+    I.gen.fetch_add(1, std::memory_order_acq_rel);
+    segBase_.store(frame, std::memory_order_release);
+    pos_.store(0, std::memory_order_release);
+    // Кольцо сбрасываем: декодер начнёт писать с frame в те же места.
+    I.writePos.store(0, std::memory_order_release);
+    I.readPos.store(0, std::memory_order_release);
+    I.curStart.store(0, std::memory_order_relaxed);
+    I.next.start.store(-1, std::memory_order_release);
+    I.next.ready.store(false, std::memory_order_release);
+    I.next.channels.store(0, std::memory_order_relaxed);
+    I.next.frames.store(0, std::memory_order_relaxed);
+    I.next.rate.store(0, std::memory_order_relaxed);
+    I.switched.store(false, std::memory_order_relaxed);
+    streamDone_.store(false, std::memory_order_relaxed);
+    decoded_.store(0, std::memory_order_relaxed);
+    // Команда декодеру: переоткрыть ТОТ ЖЕ путь с кадра frame.
+    {
+        std::lock_guard<std::mutex> lk(I.decMtx);
+        I.cmdPath = name();
+        I.cmdSeekFrame = frame;
+        I.nextDeclared = false;
+    }
+    I.cmdCv.notify_all();
+    I.spaceCv.notify_all();
 }
 void Player::setLoop(bool on) noexcept { loop_.store(on, std::memory_order_relaxed); }
 
@@ -210,6 +245,7 @@ bool Player::load(const std::string& path, std::string& err) {
     Impl& I = *impl_;
     playing_.store(false, std::memory_order_release);
     pos_.store(0, std::memory_order_release);
+    segBase_.store(0, std::memory_order_relaxed);
     decoded_.store(0, std::memory_order_relaxed);
     streamDone_.store(false, std::memory_order_relaxed);
     I.writePos.store(0, std::memory_order_release);
@@ -247,6 +283,7 @@ bool Player::load(const std::string& path, std::string& err) {
     {
         std::lock_guard<std::mutex> lk(I.decMtx);
         I.cmdPath = path;
+        I.cmdSeekFrame = 0;
         I.nextDeclared = false;
     }
     startDecoder();
@@ -305,6 +342,7 @@ void Player::decoderLoop() {
     Impl& I = *impl_;
 
     std::string curPath;
+    int curSeek = 0;
     for (;;) {
         if (quit_.load(std::memory_order_acquire)) return;
 
@@ -325,13 +363,14 @@ void Player::decoderLoop() {
             if (quit_.load(std::memory_order_acquire)) return;
             if (!I.cmdPath.empty()) {
                 curPath = I.cmdPath;
+                curSeek = I.cmdSeekFrame;
                 I.cmdPath.clear();
                 I.nextDeclared = false;
             }
         }
         if (!curPath.empty()) {
             // 2) Декодируем текущий трек в кольцо (блоками, пока не дочитаем).
-            if (!decodeTrack(curPath, /*isNext=*/false)) {
+            if (!decodeTrack(curPath, /*isNext=*/false, curSeek)) {
                 streamDone_.store(true, std::memory_order_relaxed);
                 curPath.clear();
                 continue;
@@ -366,7 +405,9 @@ void Player::decoderLoop() {
 
 // Декодировать файл в кольцо. isNext=false — текущий трек; isNext=true — сегмент
 // 1 (следующий): пишем в то же кольцо, но выставляем I.next.* и ready в конце.
-bool Player::decodeTrack(const std::string& path, bool isNext) {
+// startFrame > 0 — перемотка: декодируем с этого кадра файла (кольцо уже
+// сброшено вызывающей rewindTo).
+bool Player::decodeTrack(const std::string& path, bool isNext, int startFrame) {
     using namespace std::chrono_literals;
     Impl& I = *impl_;
     const int ringFrames = kPlayerRingFrames;
@@ -388,6 +429,9 @@ bool Player::decodeTrack(const std::string& path, bool isNext) {
     }
     if (ch > kPlayerMaxChannels) ch = kPlayerMaxChannels;
     const sf_count_t totalFrames = info.frames;
+    sf_count_t startF = (startFrame > 0) ? static_cast<sf_count_t>(startFrame) : 0;
+    if (startF > totalFrames) startF = totalFrames;
+    if (startF > 0) sf_seek(sf, startF, SEEK_SET);
 
     // Пики: для текущего — в I.curPeaks (под metaMtx); для следующего —
     // в локальный вектор, затем в I.nextPeaks (под nextPeaksMtx).
@@ -396,7 +440,7 @@ bool Player::decodeTrack(const std::string& path, bool isNext) {
 
     constexpr int kBlock = 4096;
     std::vector<float> tmp(static_cast<size_t>(kBlock) * static_cast<size_t>(ch));
-    sf_count_t filePos = 0;
+    sf_count_t filePos = startF;
     int64_t wpos = I.writePos.load(std::memory_order_relaxed);
 
     const uint32_t myGen = I.gen.load(std::memory_order_acquire);
@@ -447,7 +491,7 @@ bool Player::decodeTrack(const std::string& path, bool isNext) {
         wpos += got;
         I.writePos.store(wpos, std::memory_order_release);
         if (!isNext) {
-            decoded_.store(static_cast<int>(std::min<sf_count_t>(filePos, totalFrames)),
+            decoded_.store(static_cast<int>(std::min<sf_count_t>(filePos - startF, totalFrames)),
                            std::memory_order_relaxed);
             // Отдаём пики в UI постепенно (под metaMtx, control-поток).
             std::lock_guard<std::mutex> lk(I.metaMtx);
@@ -488,6 +532,12 @@ bool Player::render(int frames, float* const* dst, int channels) noexcept {
     const int ringFrames = kPlayerRingFrames;
     const int stride = I.stride;
 
+    // Кадр файла, с которого начат сегмент (после seek/stop): длина сегмента
+    // для проверки конца трека = nFile − segBase.
+    int segBase = segBase_.load(std::memory_order_relaxed);
+    int nSeg = nFile - segBase;
+    if (nSeg <= 0) nSeg = 0;
+
     int64_t q = pos_.load(std::memory_order_relaxed);
     const int er = engineRate_.load(std::memory_order_relaxed);
     int fr = rate_.load(std::memory_order_relaxed);
@@ -499,8 +549,8 @@ bool Player::render(int frames, float* const* dst, int channels) noexcept {
     const int64_t wr = I.writePos.load(std::memory_order_acquire);
 
     for (int i = 0; i < frames; ++i) {
-        // Конец текущего трека?
-        if (nFile > 0 && (q >> kFracBits) >= nFile) {
+        // Конец текущего трека (в пределах сегмента)?
+        if (nSeg > 0 && (q >> kFracBits) >= nSeg) {
             // Есть готовый следующий сегмент — переключаемся бесшовно.
             if (I.next.ready.load(std::memory_order_acquire) &&
                 I.next.start.load(std::memory_order_acquire) >= 0) {
@@ -514,6 +564,8 @@ bool Player::render(int frames, float* const* dst, int channels) noexcept {
                 frames_.store(nf, std::memory_order_relaxed);
                 rate_.store(nr, std::memory_order_relaxed);
                 ch = nch; nFile = nf; fr = nr;
+                segBase = 0; segBase_.store(0, std::memory_order_relaxed);
+                nSeg = nf;
                 I.next.ready.store(false, std::memory_order_release);
                 I.next.start.store(-1, std::memory_order_release);
                 I.next.channels.store(0, std::memory_order_relaxed);
@@ -524,7 +576,7 @@ bool Player::render(int frames, float* const* dst, int channels) noexcept {
                 I.switched.store(true, std::memory_order_release);
                 // continue в цикле с новым треком
             } else if (loop) {
-                q -= static_cast<int64_t>(nFile) << kFracBits;
+                q -= static_cast<int64_t>(nSeg) << kFracBits;
                 if (q < 0) q = 0;
                 rd = curStart;   // перечитываем сегмент с начала
             } else {
@@ -533,7 +585,7 @@ bool Player::render(int frames, float* const* dst, int channels) noexcept {
                     float* d = dst[c];
                     if (d) for (int j = i; j < frames; ++j) d[j] = 0.0f;
                 }
-                pos_.store(static_cast<int64_t>(nFile) << kFracBits, std::memory_order_release);
+                pos_.store(static_cast<int64_t>(nSeg) << kFracBits, std::memory_order_release);
                 playing_.store(false, std::memory_order_release);
                 I.readPos.store(rd, std::memory_order_release);
                 I.curStart.store(curStart, std::memory_order_relaxed);

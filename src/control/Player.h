@@ -77,7 +77,10 @@ public:
 
     bool   playing() const noexcept { return playing_.load(std::memory_order_acquire); }
     bool   loop()    const noexcept { return loop_.load(std::memory_order_relaxed); }
-    int    position() const noexcept { return static_cast<int>(pos_.load(std::memory_order_relaxed) >> kFracBits); }
+    int    position() const noexcept {
+        return segBase_.load(std::memory_order_relaxed) +
+               static_cast<int>(pos_.load(std::memory_order_relaxed) >> kFracBits);
+    }
     int    channels() const noexcept { return channels_.load(std::memory_order_relaxed); }
     int    frames()   const noexcept { return frames_.load(std::memory_order_relaxed); }
     int    rate()     const noexcept { return rate_.load(std::memory_order_relaxed); }
@@ -126,6 +129,9 @@ private:
     static constexpr int kFracBits = 32;
     static constexpr double kFracOne = 4294967296.0;   // 2^32
     std::atomic<int64_t>  pos_{0};
+    // Кадр файла, с которого начат текущий сегмент кольца (после seek/stop).
+    // Полная позиция в файле = segBase_ + pos_>>32.
+    std::atomic<int>      segBase_{0};
     std::atomic<int>      engineRate_{48000};
     std::atomic<int>      channels_{0};
     std::atomic<int>      frames_{0};
@@ -139,7 +145,8 @@ private:
     void startDecoder();
     void stopDecoder();
     void decoderLoop();
-    bool decodeTrack(const std::string& path, bool isNext);
+    void rewindTo(int frame) noexcept;
+    bool decodeTrack(const std::string& path, bool isNext, int startFrame = 0);
     friend struct PlayerImplAccess;
 };
 

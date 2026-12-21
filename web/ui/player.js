@@ -147,12 +147,24 @@ export function renderPlayerScreen(ctx) {
     try { applyStatus(await ctx.api.playerStatus()); } catch (e) { /* ignore */ }
   };
 
-  const loadWaveform = async (name) => {
-    if (S.waveformFor === name && S.waveform) return;
+  // Форма волны: при потоковом декодировании пики наполняются постепенно —
+  // пока трек не дочитан (streamDone), волну перезапрашиваем (обновление
+  // по мере загрузки). loadedWaveSig — сигнатура (имя|decoded) чтобы не дёргать
+  // повторно без изменений.
+  const loadWaveform = async (name, force = false) => {
+    const sig = `${name}|${S.status.decoded || 0}`;
+    if (!force && S.waveformFor === sig && S.waveform) return;
     try {
       S.waveform = await ctx.api.playerWaveform();
-      S.waveformFor = name;
+      S.waveformFor = sig;
     } catch (e) { S.waveform = null; }
+    // Перерисовать волну сразу с новыми пиками.
+    const prog = S.status.frames > 0 ? S.status.position / S.status.frames : 0;
+    waveList.querySelectorAll('canvas.pl-wave').forEach(cv => {
+      const ch = Number(cv.dataset.ch);
+      const pk = S.waveform && S.waveform.peaks ? S.waveform.peaks[ch] : null;
+      drawWave(cv, pk, prog);
+    });
   };
 
   /* Кто из каналов микшера «слушает» вход base+k.
@@ -482,15 +494,22 @@ export function renderPlayerScreen(ctx) {
     S.poll = setInterval(async () => {
       if (!document.contains(root)) { clearInterval(S.poll); S.poll = 0; return; }
       const prevName = S.status.name;
+      const prevDone = S.status.streamDone;
       await refresh();
       // Бесшовное переключение на следующий трек (очередь плейлиста в движке):
       // имя файла сменилось — обновить форму волны и выделение в плейлисте.
       if (S.status.loaded && S.status.name && S.status.name !== prevName) {
         S.waveformFor = '';
-        await loadWaveform(S.status.name);
+        await loadWaveform(S.status.name, true);
         const ci = S.status.currentIndex;
         S.selTrack = (ci != null && ci >= 0) ? ci : S.selTrack;
         renderChannels(); renderPlaylist();
+      } else if (S.status.loaded && S.status.name && !S.status.streamDone) {
+        // Потоковая загрузка: пики растут по мере декодирования — обновляем волну.
+        await loadWaveform(S.status.name);
+      } else if (S.status.loaded && prevDone !== S.status.streamDone) {
+        // Декодирование завершено — финальная волна.
+        await loadWaveform(S.status.name, true);
       }
     }, 250);
   })();

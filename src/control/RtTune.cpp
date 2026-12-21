@@ -122,19 +122,49 @@ bool governorIsPerformance() {
 }
 
 bool cstatesDisabled() {
-    // Все cpuidle state*/disable должны быть 1 (если узлы есть).
+    // Глубокие C-states (state1..) — disable=1; POLL (state0) — оставляем
+    // включённым (disable=0): это busy-wait без реального сна, он безопасен
+    // для RT и позволяет не терять частоту при редком idle.
     bool any = false;
     for (int cpu = 0; cpu < 64; ++cpu) {
         for (int st = 0; st < 16; ++st) {
-            const std::string p = "/sys/devices/system/cpu/cpu" + std::to_string(cpu) +
-                                  "/cpuidle/state" + std::to_string(st) + "/disable";
-            const std::string v = readFile(p);
+            const std::string base = "/sys/devices/system/cpu/cpu" + std::to_string(cpu) +
+                                     "/cpuidle/state" + std::to_string(st);
+            const std::string v = readFile(base + "/disable");
             if (v.empty()) continue;
             any = true;
-            if (v != "1") return false;
+            const std::string nm = readFile(base + "/name");
+            const bool poll = (st == 0) || (nm == "POLL");
+            if (poll) { if (v != "0") return false; }
+            else      { if (v != "1") return false; }
         }
     }
     return any;
+}
+
+// Минимальная частота поднята на максимум (intel_pstate/ondemand не роняет
+// частоту изолированных ядер при редком idle → нет XRUN/латентности).
+bool freqPinnedToMax() {
+    bool any = false;
+    for (int cpu = 0; cpu < 64; ++cpu) {
+        const std::string base = "/sys/devices/system/cpu/cpu" + std::to_string(cpu) + "/cpufreq";
+        const std::string mn = readFile(base + "/scaling_min_freq");
+        if (mn.empty()) continue;
+        any = true;
+        const std::string mx = readFile(base + "/cpuinfo_max_freq");
+        if (!mx.empty() && mn != mx) return false;
+    }
+    return any;
+}
+
+// Поднять scaling_min_freq на cpuinfo_max_freq (если узлы есть).
+void pinFreqToMax() {
+    for (int cpu = 0; cpu < 64; ++cpu) {
+        const std::string base = "/sys/devices/system/cpu/cpu" + std::to_string(cpu) + "/cpufreq";
+        const std::string mx = readFile(base + "/cpuinfo_max_freq");
+        if (mx.empty()) continue;
+        writeFile(base + "/scaling_min_freq", mx);
+    }
 }
 
 } // namespace
@@ -154,7 +184,7 @@ RtTuneResult applyRtTune(bool silent) {
         const std::string aff = readFile("/proc/irq/" + std::to_string(irq) + "/smp_affinity_list");
         if (!aff.empty() && aff != irqList) irqOk = false;
     }
-    const bool already = (rtRuntime == "-1") && (isoV.empty() || (irqOk && governorIsPerformance() && cstatesDisabled()));
+    const bool already = (rtRuntime == "-1") && (isoV.empty() || (irqOk && governorIsPerformance() && cstatesDisabled() && freqPinnedToMax()));
     if (already) {
         r.applied = false;
         r.alreadyOk = true;
@@ -197,21 +227,30 @@ RtTuneResult applyRtTune(bool silent) {
         }
     }
 
-    // --- 3. governor performance + C-states off ---
+    // --- 3. governor performance + C-states off (POLL оставляем) + freq=max ---
     DIR* d = ::opendir("/sys/devices/system/cpu");
     if (d) {
         while (dirent* e = ::readdir(d)) {
             if (std::strncmp(e->d_name, "cpu", 3) != 0 || e->d_name[3] < '0' || e->d_name[3] > '9') continue;
             const std::string base = std::string("/sys/devices/system/cpu/") + e->d_name;
             writeFile(base + "/cpufreq/scaling_governor", "performance");
-            for (int st = 0; st < 16; ++st)
-                writeFile(base + "/cpuidle/state" + std::to_string(st) + "/disable", "1");
+            for (int st = 0; st < 16; ++st) {
+                const std::string sb = base + "/cpuidle/state" + std::to_string(st);
+                const std::string nm = readFile(sb + "/name");
+                // POLL (state0) не отключаем (busy-wait, безопасен для RT),
+                // глубокие C-states (C1E/C6/C8/C10…) — отключаем.
+                const bool poll = (st == 0) || (nm == "POLL");
+                writeFile(sb + "/disable", poll ? "0" : "1");
+            }
         }
         ::closedir(d);
     }
     // intel_pstate: не даём опускаться ниже максимума (иначе при rare idle
     // частота падает на изолированных ядрах).
     writeFile("/sys/devices/system/cpu/intel_pstate/min_perf_pct", "100");
+    writeFile("/sys/devices/system/cpu/intel_pstate/max_perf_pct", "100");
+    // cpufreq: scaling_min_freq = cpuinfo_max_freq (поднимает частоту на 100 %).
+    pinFreqToMax();
 
     // --- 4. cpu_dma_latency = 0 ---
     holdCpuDmaLatency();

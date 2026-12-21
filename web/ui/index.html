@@ -581,7 +581,6 @@ async function refreshState(renderAfter = true) {
       value: s.fader_db ?? 0,
       pan: s.pan ?? 0,
       trim: s.trim_db ?? 0,
-      width: s.width ?? 100,
       inputDb: s.input_db ?? 0,
       inputDelay: s.input_delay_ms ?? 0,
       phase: !!s.phase,
@@ -759,8 +758,16 @@ function applyMeters() {
     aux: mapOf(byZone.aux), fx: mapOf(byZone.fx),
   };
 
-  for (const rec of getStripMeterEls()) {
-    if (!rec.el.isConnected) { invalidateStripMeterCache(); break; }
+  // Кэш элементов метра мог устареть после пересборки DOM (смена экрана):
+  // если хоть один отсоединён — пересобрать кэш и пройтись заново, а не
+  // бросать весь кадр (иначе метры «замирают» на кадр после каждого рендера).
+  let recs = getStripMeterEls();
+  if (recs.some(r => !r.el.isConnected)) {
+    invalidateStripMeterCache();
+    recs = getStripMeterEls();
+  }
+  for (const rec of recs) {
+    if (!rec.el.isConnected) continue;
     const kind = rec.kind;
     // Мастер — единственная полоса, метер не по id, а общий.
     const m = kind === 'master'
@@ -2521,12 +2528,10 @@ function renderEdit(screen) {
         } catch (e) { toast(e.message, true); }
         return;
       }
-      // Trim, ширина стерео и задержка входа — через entity/update
-      // (движок: trim/width — fast, inputDelay structural).
-      if (patch.trim !== undefined || patch.width !== undefined || patch.input_delay_ms !== undefined) {
+      // Trim и задержка входа — через entity/update (движок: trimDb fast, inputDelay structural).
+      if (patch.trim !== undefined || patch.input_delay_ms !== undefined) {
         const body = { kind, ch: item.id };
         if (patch.trim !== undefined) { body.trim_db = patch.trim; item.trim = patch.trim; }
-        if (patch.width !== undefined) { body.width = patch.width; item.width = patch.width; }
         if (patch.input_delay_ms !== undefined) { body.input_delay_ms = patch.input_delay_ms; item.inputDelay = patch.input_delay_ms; }
         try { await api.entityUpdate(body); } catch (e) { toast(e.message, true); }
         return;

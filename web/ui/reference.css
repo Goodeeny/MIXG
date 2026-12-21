@@ -428,10 +428,18 @@ select.sel option{background:#22252d;color:var(--txt)}
 .edit-hint.on{opacity:1;transform:translateY(0)}
 
 /* CFG */
-.cfg{display:flex;flex-direction:column;gap:calc(var(--u)*0.6)}
-.cfg-section{display:flex;flex-direction:column;gap:calc(var(--u)*0.4);
-  padding:calc(var(--u)*0.5) calc(var(--u)*0.6);border:1px solid var(--edgeLo);
+.cfg{display:flex;flex-direction:column;gap:calc(var(--u)*0.4)}
+.cfg-section{display:flex;flex-direction:column;gap:calc(var(--u)*0.35);
+  padding:calc(var(--u)*0.4) calc(var(--u)*0.5);border:1px solid var(--edgeLo);
   border-radius:calc(var(--u)*0.5);background:rgba(255,255,255,.015)}
+/* Поле на всю ширину сетки (крупное имя, цвет, ряды кнопок, подсказки). */
+.cfg-span2{grid-column:1 / -1}
+/* Крупное поле имени стрипа (UI для планшета — читаемо пальцем). */
+.cfg-name-input{height:calc(var(--u)*2.3);font-size:calc(var(--u)*0.86);font-weight:600}
+/* Ряд мьют-групп: 9 кнопок (— + 1..8); на узком — перенос на 2 ряда. */
+.cfg-btnrow.cfg-btnrow-grp{display:grid;grid-template-columns:repeat(9,minmax(calc(var(--u)*1.8),1fr));gap:calc(var(--u)*0.25)}
+.cfg-btnrow.cfg-btnrow-grp .cfg-btn{min-width:0;padding:0;height:calc(var(--u)*2.0)}
+@media (max-width:900px){ .cfg-btnrow.cfg-btnrow-grp{grid-template-columns:repeat(5,1fr)} }
 .cfg-section-title{font:700 calc(var(--u)*0.5) 'Segoe UI';letter-spacing:.12em;
   color:var(--dim);text-transform:uppercase;opacity:.85}
 .cfg-delay{display:flex;align-items:center;gap:calc(var(--u)*0.6)}
@@ -444,7 +452,10 @@ select.sel option{background:#22252d;color:var(--txt)}
 .cfg-btn-sm{min-width:calc(var(--u)*2.4);padding:0 calc(var(--u)*0.4)}
 .cfg-btn:hover{color:var(--txt);border-color:var(--edgeHi)}
 .cfg-btn.on{color:#04222e;background:linear-gradient(180deg,var(--info,#4fc3f7),#0288d1);border-color:#81d4fa}
-.cfg-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px 22px}
+.cfg-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:calc(var(--u)*0.45) calc(var(--u)*0.8)}
+.cfg-field.cfg-span2{grid-column:1 / -1}
+/* В узкой сетке (1 колонка) span2 не должен создавать пустую колонку. */
+@media (max-width:700px){ .cfg-grid{grid-template-columns:1fr} }
 .cfg-field{display:flex;flex-direction:column;gap:6px}
 .cfg-label{font:600 10.5px 'Segoe UI';letter-spacing:1.3px;color:var(--faint);text-transform:uppercase}
 .cfg-input,.cfg-select{height:34px;padding:0 10px;border-radius:6px;background:#0d0f13;
@@ -1249,6 +1260,35 @@ html.touch .gen-row .nk-val{ font-size: 12px }
   font-size: var(--ctl-fs);
   border-radius: var(--ctl-r);
 }
+/* Крупное имя стрипа в CFG — выше общей высоты полей (читаемо на планшете). */
+.cfg-input.cfg-name-input{
+  height: clamp(38px, calc(var(--u)*2.3), 56px);
+  font-size: clamp(14px, calc(var(--u)*0.86), 22px);
+  font-weight: 600;
+  padding: 0 calc(var(--u)*0.6);
+}
+/* Ряд мьют-групп в CFG — сетка 9 кнопок (не flex ряда кнопок). */
+.cfg-btnrow.cfg-btnrow-grp{
+  display: grid;
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+  gap: calc(var(--u)*0.25);
+}
+.cfg-btnrow.cfg-btnrow-grp .cfg-btn{
+  min-width: 0; padding: 0;
+  height: clamp(30px, calc(var(--u)*2.0), 46px);
+  font-size: clamp(12px, calc(var(--fs)*1.05), 16px);
+}
+html.touch .cfg-btnrow.cfg-btnrow-grp .cfg-btn{ min-height: var(--tap); }
+/* CFG компактнее: кнобы и секции не должны вызывать вертикальный скролл. */
+.cfg .nk{ gap:0 }
+.cfg .nk .kb-hybrid{ width: clamp(48px, calc(var(--u)*2.9), 60px) !important;
+  height: clamp(48px, calc(var(--u)*2.9), 60px) !important; }
+.cfg .nk .kb-hybrid canvas, .cfg .nk .kb-hybrid svg{ width:100% !important; height:100% !important }
+.cfg .cfg-delay{ gap:calc(var(--u)*0.4) }
+.cfg .cfg-section{ gap:calc(var(--u)*0.25); padding:calc(var(--u)*0.3) calc(var(--u)*0.45) }
+.cfg .cfg-grid{ gap:calc(var(--u)*0.3) calc(var(--u)*0.7) }
+.cfg .cfg-field{ gap:4px }
+.cfg .cfg-label{ line-height:1.1 }
 
 /* --- Чекбоксы — один размер во всех панелях --- */
 .chk-box,

@@ -165,7 +165,6 @@ int main() {
         s.slotCount.store(0);
         s.faderDb.value.store(-12.0f);      // не 0 dB
         s.pan.value.store(-0.5f);           // не центр
-        s.width.value.store(150.0f);       // ширина не 100
         // посыл в AUX 0 (kAuxBase) с уровнем -6 дБ — чтобы был узел
         m.auxCount.store(1);
         m.auxes[0].active.store(0);        // не важен для init
@@ -188,7 +187,6 @@ int main() {
             CHECK(n.curMainPanL != 0.70710678f, "curMainPanL starts at pan target");
             CHECK(n.sendCount >= 1 && n.curSend[0] > 0.4f,
                   "curSend starts at send target");
-            CHECK(std::fabs(n.curWidth - 1.5f) < 1e-4f, "curWidth starts at width target");
         }
     }
 

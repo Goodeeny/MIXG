@@ -43,17 +43,16 @@ html[data-theme="zed"]{
 
 /* ---- фон/каркас ---- */
 /* Шрифт темы — Noto Sans Mono (моноширинный, редакторная гамма Zed);
-   фоллбэки — на случай отсутствия в системе. */
+   фоллбэки — на случай отсутствия в системе. Правило на `*` нужно, потому
+   что большинство правил в reference.css/settings.css задают
+   `font: ... 'Segoe UI'` shorthand'ом (своей font-family). */
+html[data-theme="zed"],
+html[data-theme="zed"] *{
+  font-family:'Noto Sans Mono','Noto Mono',ui-monospace,'Cascadia Mono','DejaVu Sans Mono','Liberation Mono',monospace !important;
+}
 html[data-theme="zed"] body{
-  font-family:'Noto Sans Mono','Noto Mono',ui-monospace,'Cascadia Mono','DejaVu Sans Mono','Liberation Mono',monospace;
   background:var(--bg);
   color:var(--txt);
-}
-html[data-theme="zed"] button,
-html[data-theme="zed"] input,
-html[data-theme="zed"] select,
-html[data-theme="zed"] textarea{
-  font-family:inherit;
 }
 html[data-theme="zed"] .top{
   background:#24262c;
@@ -263,6 +262,52 @@ html[data-theme="zed"] .cfg-input:focus,
 html[data-theme="zed"] select.sel:focus{
   outline:none;
   border-color:#5ac1fe;
+}
+/* ---- Выпадающие списки и поля ввода — крупнее (малый сенсорный экран):
+   одна высота и один шрифт для select/input/textarea во всех панелях. ---- */
+html[data-theme="zed"] select,
+html[data-theme="zed"] .cfg-input,
+html[data-theme="zed"] .cfg-select,
+html[data-theme="zed"] .native-select,
+html[data-theme="zed"] .eq-select,
+html[data-theme="zed"] .sd-select,
+html[data-theme="zed"] select.sel,
+html[data-theme="zed"] select.slot-select,
+html[data-theme="zed"] .clap-search,
+html[data-theme="zed"] .clap-select,
+html[data-theme="zed"] .pk-search,
+html[data-theme="zed"] .pp-field input[type=number],
+html[data-theme="zed"] .pp-field input[type=text],
+html[data-theme="zed"] .pp-field select{
+  height: clamp(36px, calc(var(--u)*1.9), 46px);
+  font-size: clamp(13px, calc(var(--u)*0.7), 17px);
+  padding-top: 0;
+  padding-bottom: 0;
+}
+html[data-theme="zed"] .cfg-name-input{
+  height: clamp(40px, calc(var(--u)*2.3), 56px);
+  font-size: clamp(14px, calc(var(--u)*0.86), 22px);
+}
+html.touch[data-theme="zed"] select,
+html.touch[data-theme="zed"] .cfg-input,
+html.touch[data-theme="zed"] .cfg-select,
+html.touch[data-theme="zed"] .native-select,
+html.touch[data-theme="zed"] .eq-select,
+html.touch[data-theme="zed"] .sd-select,
+html.touch[data-theme="zed"] select.sel,
+html.touch[data-theme="zed"] select.slot-select,
+html.touch[data-theme="zed"] .clap-search,
+html.touch[data-theme="zed"] .clap-select,
+html.touch[data-theme="zed"] .pk-search,
+html.touch[data-theme="zed"] .pp-field input[type=number],
+html.touch[data-theme="zed"] .pp-field input[type=text],
+html.touch[data-theme="zed"] .pp-field select{
+  height: 46px;
+  min-height: 46px;
+  font-size: 15px;
+}
+html[data-theme="zed"] .clap-select{
+  padding: 0 6px;
 }
 html[data-theme="zed"] .native-chk input,
 html[data-theme="zed"] .eq-chk input,

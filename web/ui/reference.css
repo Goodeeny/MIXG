@@ -1036,17 +1036,18 @@ body.gesturing .props-panel{pointer-events:none;opacity:.85}
   transition:opacity .25s ease}
 .boot.boot-hide{opacity:0}
 .boot-stage{display:flex;flex-direction:column;align-items:center;gap:18px;width:min(860px,92vw)}
-.top .brand .brand-logo{width:calc(var(--u)*1.7);height:calc(var(--u)*1.7);display:block;flex:0 0 auto;
-  border-radius:50%;background:#e8ebf0;padding:2px;box-sizing:border-box}
+.top .brand .brand-logo{width:calc(var(--u)*1.5);height:calc(var(--u)*1.5);display:block;flex:0 0 auto;
+  background:transparent;color:var(--txt);--logo-dot:var(--danger,#ef7177)}
 .boot-logo{font:800 clamp(48px,10vw,120px) 'Segoe UI',sans-serif;letter-spacing:.02em;
   line-height:1;display:flex;align-items:baseline;gap:.08em}
-.boot-logo .boot-logo-img{width:clamp(44px,9vw,104px);height:clamp(44px,9vw,104px);display:block;flex:0 0 auto;
-  border-radius:50%;background:#e8ebf0;padding:4px;box-sizing:border-box}
-.boot-logo-sm .boot-logo-img{width:clamp(28px,5vw,52px);height:clamp(28px,5vw,52px)}
+.boot-logo .boot-logo-img{width:clamp(40px,8vw,96px);height:clamp(40px,8vw,96px);display:block;flex:0 0 auto;
+  background:transparent;color:var(--txt,#e8ebf0);--logo-dot:var(--danger,#ef7177)}
+.boot-logo-sm .boot-logo-img{width:clamp(26px,4.6vw,48px);height:clamp(26px,4.6vw,48px)}
 .boot-logo-sm{font-size:clamp(28px,5vw,52px)}
 .boot-logo-mix{color:#e8ebf0}
 .boot-logo-dot{color:var(--info)}
 .boot-logo-g{color:var(--info)}
+.boot-logo .boot-logo-mix{color:var(--txt,#e8ebf0)}
 .boot-sub{font:600 15px ui-monospace,monospace;color:var(--faint);letter-spacing:.28em;
   text-transform:uppercase;margin-top:-6px}
 .boot-scanlabel{font:600 14px 'Segoe UI';color:var(--dim);margin-top:14px}

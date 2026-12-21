@@ -39,7 +39,7 @@ export async function runBootScreen({ api, onReady }) {
 
   // Логотип виден сразу, до любых запросов.
   const preLogo = el('div', 'boot-logo');
-  preLogo.innerHTML = '<img class="boot-logo-img" src="pointG.svg" alt=""><span class="boot-logo-mix">MIX</span><span class="boot-logo-dot">.</span><span class="boot-logo-g">G</span>';
+  preLogo.innerHTML = '<span class="boot-logo-mix">MIX</span><span class="boot-logo-dot">.</span><img class="boot-logo-img" src="pointG.svg" alt="G">';
   stage.append(preLogo, el('div', 'boot-sub', 'headless live mixer'));
 
   // Если движок уже ИГРАЕТ на устройстве — сразу в микшер.
@@ -58,7 +58,7 @@ export async function runBootScreen({ api, onReady }) {
 
   // ---------- Шаг 1: логотип + скан ----------
   const logo = el('div', 'boot-logo');
-  logo.innerHTML = '<img class="boot-logo-img" src="pointG.svg" alt=""><span class="boot-logo-mix">MIX</span><span class="boot-logo-dot">.</span><span class="boot-logo-g">G</span>';
+  logo.innerHTML = '<span class="boot-logo-mix">MIX</span><span class="boot-logo-dot">.</span><img class="boot-logo-img" src="pointG.svg" alt="G">';
   const sub = el('div', 'boot-sub', 'headless live mixer');
   const scanLine = el('div', 'boot-scanlabel', 'Scanning plugins…');
   const barWrap = el('div', 'boot-barwrap');
@@ -92,7 +92,7 @@ export async function runBootScreen({ api, onReady }) {
   // ---------- Шаг 2: выбор устройства ----------
   stage.innerHTML = '';
   const title = el('div', 'boot-logo boot-logo-sm');
-  title.innerHTML = '<img class="boot-logo-img" src="pointG.svg" alt=""><span class="boot-logo-mix">MIX</span><span class="boot-logo-dot">.</span><span class="boot-logo-g">G</span>';
+  title.innerHTML = '<span class="boot-logo-mix">MIX</span><span class="boot-logo-dot">.</span><img class="boot-logo-img" src="pointG.svg" alt="G">';
   stage.append(title);
 
   const panel = el('div', 'boot-panel');

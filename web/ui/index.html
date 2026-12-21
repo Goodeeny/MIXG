@@ -2252,7 +2252,7 @@ function buildViewGroupPanel() {
    таблица каналов/сабгрупп с чекбоксами назначения в выделенную группу. */
 function renderMuteGroup() {
   const sub = document.getElementById('subtop');
-  if (sub) { sub.innerHTML = ''; sub.appendChild(elSub('span', 'grp-title', 'MUTEGROUP')); }
+  if (sub) { sub.innerHTML = ''; }
   const groups = [];
   const toggles = session.muteGroups || [];
   const members = session.muteGroupMembers || {};

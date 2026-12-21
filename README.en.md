@@ -8,6 +8,17 @@
 
 > Full architecture — [ARCHITECTURE.en.md](ARCHITECTURE.en.md). Notes on LSP/Calf/Dragonfly — [docs/](docs) and [tools/lsp/README.md](tools/lsp/README.md).
 
+### Screenshots
+
+**MIX** — channel strips, master, side rail (SENDFX/SENDAUX/MUTEGROUP/VIEWGROUP), name chips:
+
+![MIX](docs/shots/mix.png)
+
+**EDIT — EQ8** (slot tabs in subtop, response curve + RTA, dynamic band, sidechain, presets):
+
+![EDIT EQ8](docs/shots/edit-eq8.png)
+
+
 ## Features
 
 ### Mixer (model)

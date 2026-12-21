@@ -8,6 +8,17 @@
 
 > Подробная архитектура — [ARCHITECTURE.md](ARCHITECTURE.md). Заметки по LSP/Calf/Dragonfly — [docs/](docs) и [tools/lsp/README.md](tools/lsp/README.md).
 
+### Скриншоты
+
+**MIX** — стрипы каналов, мастер, боковая панель (SENDFX/SENDAUX/MUTEGROUP/VIEWGROUP), ряд чипов имён:
+
+![MIX](docs/shots/mix.png)
+
+**EDIT — EQ8** (вкладки слотов в subtop, кривая АЧХ + RTA, динамическая полоса, сайдчейн, пресеты):
+
+![EDIT EQ8](docs/shots/edit-eq8.png)
+
+
 ## Возможности
 
 ### Микшер (модель)

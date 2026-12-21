@@ -138,12 +138,24 @@
 .subtop-back:hover { background:rgba(198,40,40,.15); }
 
 /* CFG: 4 колонки */
-.set-cfg { display:grid; grid-template-columns:repeat(4,1fr); gap:14px; align-items:start; }
-.set-cfg-col { display:flex; flex-direction:column; gap:calc(var(--u)*0.35); min-width:0;
-  padding:calc(var(--u)*0.35) calc(var(--u)*0.45) calc(var(--u)*0.45);
-  border:1px solid var(--edge); border-radius:calc(var(--u)*0.5); background:rgba(255,255,255,.02); }
+/* CFG: 4 колонки. Каждая колонка — рамка-секция на ВСЮ доступную высоту,
+   скролл — ВНУТРИ рамки (список стрипов), без полос прокрутки.
+   Фон-подложка по типу: каналы — серый, сабгруппы — зеленоватый,
+   FX — фиолетовый, AUX — желтоватый. */
+.set-cfg { display:grid; grid-template-columns:repeat(4,1fr); gap:14px;
+  align-items:stretch; height:100%; min-height:0; }
+.set-cfg-col { display:flex; flex-direction:column; gap:calc(var(--u)*0.35); min-width:0; min-height:0;
+  height:100%; padding:calc(var(--u)*0.35) calc(var(--u)*0.45) calc(var(--u)*0.45);
+  border:1px solid var(--edge); border-radius:calc(var(--u)*0.5);
+  background:var(--cfg-col-bg, rgba(255,255,255,.02));
+  overflow:hidden; }
+.set-cfg-col[data-kind="channels"] { --cfg-col-bg:rgba(150,155,165,.08); --cfg-col-edge:rgba(150,155,165,.35); }
+.set-cfg-col[data-kind="subgroup"]{ --cfg-col-bg:rgba(127,216,143,.08); --cfg-col-edge:rgba(127,216,143,.35); }
+.set-cfg-col[data-kind="fx"]      { --cfg-col-bg:rgba(169,157,224,.08); --cfg-col-edge:rgba(169,157,224,.35); }
+.set-cfg-col[data-kind="aux"]     { --cfg-col-bg:rgba(216,176,106,.08); --cfg-col-edge:rgba(216,176,106,.35); }
+.set-cfg-col { border-color:var(--cfg-col-edge, var(--edge)); }
 .set-cfg-col .set-cfg-addrow { flex:0 0 auto; }
-.set-cfg-col .set-cfg-list { flex:1 1 auto; min-height:0; }
+.set-cfg-col .set-cfg-list { flex:1 1 auto; min-height:0; max-height:none; }
 /* Подпись колонки (CHANNEL / SUBGROUP / FX / AUX) — как заголовок секции в редакторах групп. */
 .set-cfg-colh { font:700 var(--t-min-fs, 12px) 'Segoe UI'; letter-spacing:.08em; text-transform:uppercase;
   color:var(--dim); padding-left:calc(var(--u)*0.2); }
@@ -216,7 +228,10 @@ html.touch .set-theme-card{ min-height: 96px }
    .subtop-tab (см. выше), контент — в deck (.settings-screen). ===== */
 .settings-screen { height:100%; overflow:auto; padding:14px 18px; box-sizing:border-box; }
 /* Внутри обычного экрана (в deck) — прокрутка как у контента, без рамки. */
-.deck .settings-screen { height:auto; min-height:100%; overflow:visible; }
+.deck .settings-screen { height:100%; min-height:100%; overflow-y:auto; overflow-x:hidden; display:flex; flex-direction:column; }
+.deck .settings-screen > .set-cfg { flex:1 1 auto; min-height:0; }
+/* CFG — весь экран в рамке окна: скролл только в списках колонок. */
+.deck .settings-screen:has(> .set-cfg) { overflow:hidden; min-height:0; }
 /* Старые классы модалки оставлены инертными (модалка больше не используется). */
 .settings-backdrop, .settings-dialog, .settings-head, .settings-tabs,
 .settings-tab, .settings-close, .settings-body, .settings-title { display:none !important; }

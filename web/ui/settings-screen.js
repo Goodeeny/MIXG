@@ -62,6 +62,7 @@ function renderCfg(ctx) {
   ];
   for (const c of cols) {
     const col = el('div', 'set-cfg-col');
+    col.dataset.kind = c.kind;
     col.appendChild(el('div', 'set-cfg-colh', c.label));
     // У каналов две кнопки: +MONO / +STEREO (стерео = два линкованных входа).
     const addRow = el('div', 'set-cfg-addrow');

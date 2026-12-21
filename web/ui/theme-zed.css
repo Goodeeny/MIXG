@@ -465,33 +465,33 @@ html[data-theme="zed"] .side-rail .side-groups-vg .side-btn.on{
   background:linear-gradient(180deg,#2f6fa3,#1f4d74); border-color:#8fd0ff; color:#fff;
   box-shadow:0 0 0 2px rgba(143,208,255,.35), 0 0 10px rgba(90,193,254,.35);
 }
-html[data-theme="zed"] .side-rail .side-btn.view-btn-side{ color:#8fd0ff; }
-html[data-theme="zed"] .side-rail .side-btn.view-btn-side:hover{ color:#fff; border-color:#60a0e0; }
+html[data-theme="zed"] .side-rail .side-btn.view-btn-side{ color:#5ec4ff; }
+html[data-theme="zed"] .side-rail .side-btn.view-btn-side:hover{ color:#fff; border-color:#5ec4ff; }
 html[data-theme="zed"] .side-rail .side-btn.view-btn-side.on{
-  color:#fff; border-color:#8fd0ff;
-  background:linear-gradient(180deg,#263a48,#182a36); box-shadow:0 0 0 1px rgba(143,208,255,.35) inset;
+  color:#fff; border-color:#8fd8ff;
+  background:linear-gradient(180deg,#2b7fd0,#1c5292); box-shadow:0 0 0 1px rgba(143,208,255,.45) inset;
 }
-/* SENDFX — фиолетовый оттенок (активная — ярче). */
+/* SENDFX — фиолетовый оттенок (насыщеннее; активная — ярче). */
 html[data-theme="zed"] .side-rail .side-btn.send-fx-btn{
-  color:#d6b8ff; border-color:#5b3f86; background:#2e2238;
+  color:#e2ccff; border-color:#7a52b8; background:#3a2552;
 }
 html[data-theme="zed"] .side-rail .side-btn.send-fx-btn:hover{
-  color:#fff; border-color:#a98aff; background:#3a2a4a;
+  color:#fff; border-color:#c3a6ff; background:#4a2f68;
 }
 html[data-theme="zed"] .side-rail .side-btn.send-fx-btn.on{
-  color:#fff; border-color:#b79bff; background:linear-gradient(180deg,#6b3fa8,#4a2a78);
-  box-shadow:inset 0 -2px 0 #c9b3ff;
+  color:#fff; border-color:#c9b3ff; background:linear-gradient(180deg,#7f3fd0,#5a2a9a);
+  box-shadow:inset 0 -2px 0 #d9c8ff;
 }
-/* SENDAUX — жёлтый оттенок (активная — ярче). */
+/* SENDAUX — жёлтый оттенок (насыщеннее; активная — ярче). */
 html[data-theme="zed"] .side-rail .side-btn.send-aux-btn{
-  color:#f0d98a; border-color:#7a6a2e; background:#33301f;
+  color:#ffe88a; border-color:#a08a2e; background:#443b10;
 }
 html[data-theme="zed"] .side-rail .side-btn.send-aux-btn:hover{
-  color:#fff; border-color:#e6cf6a; background:#403b22;
+  color:#fff; border-color:#f2d84a; background:#5a4e16;
 }
 html[data-theme="zed"] .side-rail .side-btn.send-aux-btn.on{
-  color:#2a2205; border-color:#ffe89a; background:linear-gradient(180deg,#e6cf5a,#b89a1f);
-  box-shadow:inset 0 -2px 0 #fff2b0;
+  color:#2a2205; border-color:#ffef8a; background:linear-gradient(180deg,#f5d92e,#c9a500);
+  box-shadow:inset 0 -2px 0 #fff5b0;
 }
 html[data-theme="zed"] .grp-tab.vg-tab{ color:#8ab6d6; background:linear-gradient(180deg,#1f2f3a,#14202a); border-color:#2c4a60; }
 html[data-theme="zed"] .grp-tab.vg-tab.active{ color:#fff; background:linear-gradient(180deg,#2f6fa3,#1f4d74); border-color:#60a0e0; box-shadow:inset 0 -2px 0 #8fd0ff; }

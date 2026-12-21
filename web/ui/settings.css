@@ -211,8 +211,10 @@ html.touch .rt-matrix-btn{min-height:44px;font-size:14px;padding:0 16px}
 
 /* ===== MUTEGROUP / VIEWGROUP: сетки кнопок-сущностей =====
    Кнопки по размеру как кнопки мьют/вьюв-групп (высота 2.4u, палец ≥44px). */
-.grp-secup { margin-top:12px; }
-.grp-secup .grp-sec { margin-top:0; margin-bottom:6px; }
+/* Секция = рамка вокруг кнопок сущностей (каналы/сабгруппы/FX/AUX). */
+.grp-secup { margin-top:12px; padding:calc(var(--u)*0.35) calc(var(--u)*0.45) calc(var(--u)*0.45);
+  border:1px solid var(--edge); border-radius:calc(var(--u)*0.45); background:rgba(255,255,255,.02); }
+.grp-secup .grp-sec { margin-top:0; margin-bottom:6px; padding-left:calc(var(--u)*0.2); }
 .grp-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(calc(var(--u)*4.6), 1fr));
   gap:calc(var(--u)*0.25); align-items:stretch; }
 .grp-cell { position:relative; min-width:0; height:calc(var(--u)*2.4); padding:0 calc(var(--u)*0.45);

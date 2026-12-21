@@ -46,34 +46,80 @@ const PEAK_COLOR = 'var(--info, #4fc3f7)';
 const PEAK_BG    = 'var(--edge, #2a3442)';
 const WAVE_FILL  = 'var(--accent, #34d399)';
 
-/** Отрисовать форму волны канала: непройденная часть (bg) и пройденная (fill). */
-function drawWave(canvas, peaks, progress) {
-  const dpr = window.devicePixelRatio || 1;
-  const W = canvas.clientWidth || 300, H = canvas.clientHeight || 48;
-  if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)) {
-    canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
-  }
-  const g = canvas.getContext('2d');
+/* ---------- Форма волны: статичный слой + курсор прогресса ----------
+   Как в Ardour: пик-волна — статичный слой (рисуется один раз для данного
+   набора пиков и размера), а движение по треку только перерисовывает курсор
+   поверх неё. Поэтому при воспроизведении/перемотке форма не «рисуется заново».
+   Кэш хранится на элементе canvas: _waveKey (пики+размер+bg), _waveImg
+   (offscreen-canvas со всей волной), _waveProg (последний progress). */
+
+// Ничего не считаем по всем бинам: "версия" пиков задаётся сигнатурой
+// (имя файла + число декодированных кадров) + размер + цвет.
+function waveCanvasKey(W, H, dpr, version, cBg) {
+  return `${W}x${H}@${dpr}|${cBg}|${version || ''}`;
+}
+
+// Нарисовать ВСЮ форму (статичный слой) в own canvas этого размера и вернуть его.
+function buildWaveLayer(W, H, dpr, peaks, cBg) {
+  const off = document.createElement('canvas');
+  off.width = Math.round(W * dpr); off.height = Math.round(H * dpr);
+  const g = off.getContext('2d');
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  g.clearRect(0, 0, W, H);
   const n = peaks ? peaks.length : 0;
-  if (!n) return;
   const mid = H / 2;
-  const cBg = getComputedStyle(canvas).getPropertyValue('--wave-bg').trim() || '#2a3442';
-  const cFg = getComputedStyle(canvas).getPropertyValue('--wave-fg').trim() || '#4fc3f7';
-  const bw = Math.max(1, W / n);
-  // фон-волна
+  const bw = n ? Math.max(1, W / n) : 1;
   g.fillStyle = cBg;
   for (let i = 0; i < n; ++i) {
     const h = Math.max(1, peaks[i] * (mid - 2));
     g.fillRect(i * bw, mid - h, Math.max(1, bw - 0.5), h * 2);
   }
-  // пройденная часть
-  g.fillStyle = cFg;
-  const cut = Math.floor(progress * n);
-  for (let i = 0; i < cut; ++i) {
-    const h = Math.max(1, peaks[i] * (mid - 2));
-    g.fillRect(i * bw, mid - h, Math.max(1, bw - 0.5), h * 2);
+  return off;
+}
+
+/** Отрисовать форму волны канала: статичная волна (кэш) + пройденная часть.
+ *  version — сигнатура набора пиков (имя файла + decoded); отлична → пересобрать. */
+function drawWave(canvas, peaks, progress, force = false, version = '') {
+  const dpr = window.devicePixelRatio || 1;
+  const W = canvas.clientWidth || 300, H = canvas.clientHeight || 48;
+  const needResize = canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr);
+  if (needResize) { canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr); }
+  const n = peaks ? peaks.length : 0;
+  if (!n) { canvas.getContext('2d').clearRect(0, 0, W, H); canvas._waveKey = ''; return; }
+  const cBg = getComputedStyle(canvas).getPropertyValue('--wave-bg').trim() || '#2a3442';
+  const cFg = getComputedStyle(canvas).getPropertyValue('--wave-fg').trim() || '#4fc3f7';
+  const key = waveCanvasKey(W, H, dpr, version, cBg);
+  // Статичный слой пересобираем ТОЛЬКО если изменились пики/размер/цвет.
+  if (force || canvas._waveKey !== key || !canvas._waveImg) {
+    canvas._waveImg = buildWaveLayer(W, H, dpr, peaks, cBg);
+    canvas._waveKey = key;
+    canvas._waveProg = -1;   // заставим перерисовать прогресс
+  }
+  // Если прогресс не изменился (и не было пересборки) — не трогаем canvas.
+  if (!force && canvas._waveProg === progress) return;
+  canvas._waveProg = progress;
+
+  const g = canvas.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, W, H);
+  // 1) статичная волна — одним drawImage (без цикла по бинам).
+  g.drawImage(canvas._waveImg, 0, 0, W, H);
+  // 2) пройденная часть: та же волна, но цветом прогресса, обрезанная по X.
+  const cut = Math.max(0, Math.min(1, progress)) * W;
+  if (cut > 0) {
+    g.save();
+    g.beginPath(); g.rect(0, 0, cut, H); g.clip();
+    g.fillStyle = cFg;
+    const mid = H / 2;
+    const bw = Math.max(1, W / n);
+    const nb = Math.ceil(cut / bw);
+    for (let i = 0; i < nb && i < n; ++i) {
+      const h = Math.max(1, peaks[i] * (mid - 2));
+      g.fillRect(i * bw, mid - h, Math.max(1, bw - 0.5), h * 2);
+    }
+    g.restore();
+    // Курсор позиции — тонкая вертикальная черта.
+    g.fillStyle = cFg;
+    g.fillRect(Math.min(W - 1, cut), 0, 1, H);
   }
 }
 
@@ -134,12 +180,13 @@ export function renderPlayerScreen(ctx) {
     playBtn.classList.toggle('on', !!st.playing);
     loopBtn.classList.toggle('on', !!st.loop);
     playBtn.disabled = stopBtn.disabled = !st.loaded;
-    // прогресс по каналам
+    // прогресс по каналам (статичная форма берётся из кэша — перерисовывается
+    // только курсор/пройденная часть; форма — только при смене пиков)
     const prog = st.frames > 0 ? st.position / st.frames : 0;
     waveList.querySelectorAll('canvas.pl-wave').forEach(cv => {
       const ch = Number(cv.dataset.ch);
       const pk = S.waveform && S.waveform.peaks ? S.waveform.peaks[ch] : null;
-      drawWave(cv, pk, prog);
+      drawWave(cv, pk, prog, false, S.waveformFor);
     });
   };
 
@@ -158,12 +205,12 @@ export function renderPlayerScreen(ctx) {
       S.waveform = await ctx.api.playerWaveform();
       S.waveformFor = sig;
     } catch (e) { S.waveform = null; }
-    // Перерисовать волну сразу с новыми пиками.
+    // Перерисовать волну сразу с новыми пиками (версия = waveformFor).
     const prog = S.status.frames > 0 ? S.status.position / S.status.frames : 0;
     waveList.querySelectorAll('canvas.pl-wave').forEach(cv => {
       const ch = Number(cv.dataset.ch);
       const pk = S.waveform && S.waveform.peaks ? S.waveform.peaks[ch] : null;
-      drawWave(cv, pk, prog);
+      drawWave(cv, pk, prog, true, S.waveformFor);
     });
   };
 

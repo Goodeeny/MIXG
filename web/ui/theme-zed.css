@@ -164,33 +164,45 @@ html[data-theme="zed"] .deck .strip.selected .fader-cap.plate::after{
   box-shadow:0 0 0 1px rgba(0,0,0,.5);
 }
 
-/* ---- кнопки SOLO/MUTE: плоские, подкрашенные, без объёма ---- */
-html[data-theme="zed"] .mute-btn,
-html[data-theme="zed"] .solo-btn{
-  background:#2c2d32;
-  border:1px solid #3a3d44;
-  color:var(--dim);
+/* ---- кнопки SOLO/MUTE: плоские, подкрашенные, без объёма ----
+   MUTE — красноватый оттенок, SOLO — желтоватый (вкл — ярче). */
+html[data-theme="zed"] .mute-btn{
+  background:#3a2527;
+  border:1px solid #6b3538;
+  color:#e0b6b8;
   border-radius:5px;
   box-shadow:none;
   font-weight:600;
 }
-html[data-theme="zed"] .mute-btn:hover,
+html[data-theme="zed"] .solo-btn{
+  background:#3a3420;
+  border:1px solid #6b5f2a;
+  color:#e0d5b0;
+  border-radius:5px;
+  box-shadow:none;
+  font-weight:600;
+}
+html[data-theme="zed"] .mute-btn:hover{
+  background:#4a2c30;
+  color:#fff;
+  border-color:#a04a50;
+}
 html[data-theme="zed"] .solo-btn:hover{
-  background:#33363d;
-  color:var(--txt);
-  border-color:#4a4e58;
+  background:#4a4325;
+  color:#fff;
+  border-color:#a8943c;
 }
 html[data-theme="zed"] .mute-btn.on{
-  background:color-mix(in srgb,#ef7177 30%,#2c2d32);
-  border-color:#ef7177;
-  color:#ffd9db;
-  box-shadow:none;
+  background:linear-gradient(180deg,#c2454b,#8f2b31);
+  border-color:#ff8a8a;
+  color:#fff;
+  box-shadow:inset 0 -2px 0 #ffb0b0;
 }
 html[data-theme="zed"] .solo-btn.on{
-  background:color-mix(in srgb,#d8b06a 30%,#2c2d32);
-  border-color:#d8b06a;
-  color:#ffeccb;
-  box-shadow:none;
+  background:linear-gradient(180deg,#d9b84a,#a8892a);
+  border-color:#ffe08a;
+  color:#2a2305;
+  box-shadow:inset 0 -2px 0 #ffefb0;
 }
 
 /* ---- прочие кнопки/табы ---- */

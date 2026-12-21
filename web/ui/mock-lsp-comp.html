@@ -356,7 +356,8 @@ function drawTransfer() {
   const S = cell * N;
   const x0 = l + (availW - S) / 2, y0 = t + (availH - S) / 2;
 
-  const pos = d => (d == null) ? 0 : Math.min(N, Math.max(0, 1 + (d - LO) / 12));
+  const LO2 = -60;  // первая подпись после -inf
+  const pos = d => (d == null) ? 0 : Math.min(N, Math.max(0, 1 + (d - LO2) / 12));  // -60→1, +24→8
   const X = d => x0 + pos(d) * cell;
   const Y = d => y0 + S - pos(d) * cell;
 
@@ -368,7 +369,8 @@ function drawTransfer() {
   }
   // подписи: i=0 -inf; i=1..N: LO + (i-1)*12 → -72..+12; верхняя линия +24 = HI?
   // Сделаем верх=+24: i=N → HI; i=1..N-1: LO+(i-1)*12; i=0: -inf
-  const val = i => i === 0 ? '-inf' : (i === N ? '+' + HI : String(LO + (i - 1) * 12));
+  const TICKS = ['-inf', -60, -48, -36, -24, -12, 0, 12, 24];
+  const val = i => { const v = TICKS[i]; return (typeof v === 'number') ? (v > 0 ? '+' + v : String(v)) : v; };
   ctx.fillStyle = '#6a7380'; ctx.font = '9px monospace';
   for (let i = 0; i <= N; i++) {
     const v = val(i); const x = x0 + i * cell, y = y0 + S - i * cell;
@@ -381,13 +383,15 @@ function drawTransfer() {
   // кривая компрессора (демо): порог -12 дБ, ratio 4:1
   ctx.strokeStyle = '#1fb6d9'; ctx.lineWidth = 2.2; ctx.beginPath();
   let first = true;
-  for (let d = LO; d <= HI; d += 0.5) {
+  for (let d = -60; d <= HI; d += 0.5) {
     let out = d;
     if (d > -12) out = -12 + (d + 12) / 4;
-    out = Math.max(LO, Math.min(HI, out));
+    out = Math.max(-60, Math.min(HI, out));
     const x = X(d), y = Y(out);
     first ? ctx.moveTo(x, y) : ctx.lineTo(x, y); first = false;
   }
+  // добавим точку в самом низу (-inf,-inf): диагональ от угла до -60
+  ctx.moveTo(x0, y0 + S); ctx.lineTo(X(-60), Y(-60));
   ctx.stroke();
 }
 

@@ -1975,8 +1975,8 @@ function renderSideRail() {
     editor.screen = editorScreenFor('mix');
     render();
   };
-  rail.appendChild(mkBtn('SENDFX', currentMode === 'fx' ? 'on' : '', sendView('fx')));
-  rail.appendChild(mkBtn('SENDAUX', currentMode === 'aux' ? 'on' : '', sendView('aux')));
+  rail.appendChild(mkBtn('SENDFX', 'send-fx-btn' + (currentMode === 'fx' ? ' on' : ''), sendView('fx')));
+  rail.appendChild(mkBtn('SENDAUX', 'send-aux-btn' + (currentMode === 'aux' ? ' on' : ''), sendView('aux')));
   // Короткий клик по MUTEGROUP/VIEWGROUP — показать в панели 8 кнопок СВОЕГО
   // типа (либо мьют-группы, либо вьювгруппы); долгий тап/клик — экран настройки.
   // Пересобираем ТОЛЬКО боковую панель (renderSideRail), а не всю страницу

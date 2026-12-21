@@ -209,6 +209,37 @@ html.touch .set-theme-card{ min-height: 96px }
 .rt-matrix-btn.on{color:#04220e;background:linear-gradient(180deg,#3ddc84,#1f9b57);border-color:#63e5a0}
 html.touch .rt-matrix-btn{min-height:44px;font-size:14px;padding:0 16px}
 
+/* ===== MUTEGROUP / VIEWGROUP: сетки кнопок-сущностей =====
+   Кнопки по размеру как кнопки мьют/вьюв-групп (высота 2.4u, палец ≥44px). */
+.grp-secup { margin-top:12px; }
+.grp-secup .grp-sec { margin-top:0; margin-bottom:6px; }
+.grp-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(calc(var(--u)*7), 1fr));
+  gap:calc(var(--u)*0.3); align-items:stretch; }
+.grp-cell { position:relative; min-width:0; height:calc(var(--u)*2.4); padding:0 calc(var(--u)*0.45);
+  border-radius:calc(var(--u)*0.45); cursor:pointer; font:700 calc(var(--u)*0.62) 'Segoe UI';
+  letter-spacing:.03em; color:var(--dim); text-align:left; white-space:nowrap; overflow:hidden;
+  text-overflow:ellipsis; background:linear-gradient(180deg,var(--raised),var(--panel2));
+  border:1px solid var(--edgeHi); box-shadow:none; -webkit-tap-highlight-color:transparent; }
+.grp-cell:hover { color:var(--txt); border-color:#5a6070; }
+.grp-cell:active { transform:none; }
+.grp-cell:focus { outline:none; }
+.grp-cell:focus-visible { outline:1px solid #ff8a8a; outline-offset:1px; }
+/* MUTEGROUP: назначено в группу — красная гамма, как кнопки мьют-групп. */
+.grp-cell.on { color:#fff; background:linear-gradient(180deg,#a3302f,#6e1f20);
+  border-color:#e06060; box-shadow:inset 0 -2px 0 #ff8a8a; }
+.grp-cell.on:hover { filter:brightness(1.08); color:#fff; }
+/* VIEWGROUP: выбрано во вьювгруппе — голубая гамма (не мьют). */
+.grp-cell.vg-cell.on { background:linear-gradient(180deg,#2f6fa3,#1f4d74); border-color:#60a0e0;
+  box-shadow:inset 0 -2px 0 #8fd0ff; color:#fff; }
+/* Номер-бейдж (порядок показа в MIX/EDIT) на кнопке вьювгруппы. */
+.vg-idx { position:absolute; top:2px; right:2px; min-width:calc(var(--u)*0.95);
+  height:calc(var(--u)*0.95); line-height:calc(var(--u)*0.95); text-align:center;
+  font:800 calc(var(--u)*0.5) 'Segoe UI'; border-radius:calc(var(--u)*0.5);
+  background:#8fd0ff; color:#04222e; padding:0 calc(var(--u)*0.15); box-sizing:border-box;
+  pointer-events:none; }
+.grp-tab.vg-tab .vg-idx { display:none; }
+html.touch .grp-cell { min-height:max(44px, calc(var(--u)*2.4)); font-size:max(13px, calc(var(--u)*0.62)); }
+
 /* ===== MUTEGROUP / VIEWGROUP — экраны боковой панели (side-rail) ===== */
 .grp-screen,.vg-screen { height:100%; overflow:auto; padding:14px 18px; box-sizing:border-box; }
 .grp-screen .grp-title,.vg-screen .grp-title { font:700 13px 'Segoe UI'; letter-spacing:.06em; text-transform:uppercase; color:var(--dim); }

@@ -311,8 +311,9 @@ let mgActive = 0;          // выбранная мьют-группа (0..7)
    MIX/EDIT/посылов показываются по её конфигу), повторное — выключает (всё видно).
    Редактирование вьювгруппы — экран по ДОЛГОМУ тапу на кнопку VIEWGROUP.
    Активная вьювгруппа и её конфиг — в localStorage. */
-const VG_KEY = 'mixg.viewgroups.v3';
-const vgEmpty = () => ({ hidden: {}, order: {} });
+const VG_KEY = 'mixg.viewgroups.v4';
+// { ids: {zone:[ids]} } — выбранные в порядке показа (whitelist); пусто = группа пуста.
+const vgEmpty = () => ({ ids: {} });
 let vgGroups = Array.from({ length: 8 }, () => vgEmpty());
 let vgActive = -1;            // -1 — вьювгруппа выключена (все сущности видны)
 let vgEditing = 0;            // какую вьювгруппу редактируем на экране VIEWGROUP
@@ -322,7 +323,7 @@ try {
   if (p && Array.isArray(p.groups)) {
     for (let i = 0; i < 8; ++i) {
       const g = p.groups[i];
-      vgGroups[i] = (g && (g.hidden || g.order)) ? { hidden: g.hidden || {}, order: g.order || {} } : vgEmpty();
+      vgGroups[i] = (g && g.ids) ? { ids: g.ids } : vgEmpty();
     }
     if (typeof p.active === 'number' && p.active >= 0 && p.active < 8) vgActive = p.active;
     if (typeof p.editing === 'number' && p.editing >= 0 && p.editing < 8) vgEditing = p.editing;
@@ -331,17 +332,41 @@ try {
 const saveVg = () => {
   try { localStorage.setItem(VG_KEY, JSON.stringify({ groups: vgGroups, active: vgActive, editing: vgEditing })); } catch (e) {}
 };
-// Текущий конфиг (активная вьювгруппа; или пустой — всё видно).
-const curVg = () => (vgActive >= 0 ? vgGroups[vgActive] : vgEmpty());
-// Конфиг конкретной вьювгруппы (для экрана редактирования).
+// Модель вьювгруппы: state.ids[zone] = [id,...] — ВЫБРАННЫЕ сущности в порядке
+// показа (whitelist: что не выбрано — скрыто). Пустой список — группа пуста
+// (ничего не показывает). Старое поле hidden остаётся совместимым (старые данные).
+const vgIdsOf = (st, zone) => {
+  if (st && st.ids && typeof st.ids === 'object')
+    return Array.isArray(st.ids[zone]) ? st.ids[zone] : [];   // новый формат: пусто = никто
+  if (st && Array.isArray(st.ids?.[zone])) return st.ids[zone];
+  // Совместимость со старым форматом {hidden, order}: показываем всё, кроме hidden,
+  // в порядке order + остальные.
+  return null;
+};
+/** ids вьювгруппы: если группа ещё пуста — пустой объект. */
+const vgIds = (st) => (st && st.ids && typeof st.ids === 'object' ? st.ids : {});
+const vgHasIds = (st) => !!(st && st.ids && typeof st.ids === 'object');
+// Текущий конфиг (активная вьювгруппа; или null — всё видно).
+const curVg = () => (vgActive >= 0 ? vgGroups[vgActive] : null);
 const vgOf = (i) => vgGroups[i] || vgEmpty();
-// Сколько сущностей скрыто в конкретной вьювгруппе.
-const vgHiddenCount = (i) => Object.values(vgOf(i).hidden || {}).reduce((n, a) => n + (Array.isArray(a) ? a.length : 0), 0);
+// Сколько сущностей в группе (выбрано).
+const vgHiddenCount = (i) => {
+  const st = vgOf(i);
+  if (st.ids) return Object.values(st.ids).reduce((n, a) => n + (Array.isArray(a) ? a.length : 0), 0);
+  return Object.values(st.hidden || {}).reduce((n, a) => n + (Array.isArray(a) ? a.length : 0), 0);
+};
 
-/** VIEWGROUP (blacklist): скрытые сущности не показываются; порядок — из order.
- *  Новая сущность видна всегда (её нет в hidden). Используется АКТИВНАЯ группа. */
+/** VIEWGROUP: если активна вьювгруппа — показываются ТОЛЬКО выбранные
+ *  сущности (ids[zone]) в порядке списка. Не активно — всё в исходном виде. */
 function viewGroupFilter(zone, list) {
   const st = curVg();
+  if (!st) return list;
+  if (vgHasIds(st)) {
+    const out = [];
+    for (const id of vgIdsOf(st, zone)) { const it = list.find(x => x.id === id); if (it) out.push(it); }
+    return out;
+  }
+  // старый формат (hidden/order)
   const hid = new Set((st.hidden?.[zone]) || []);
   const order = st.order?.[zone];
   let ordered = list;
@@ -353,7 +378,12 @@ function viewGroupFilter(zone, list) {
   }
   return ordered.filter(it => !hid.has(it.id));
 }
-const viewGroupHidden = (zone, item) => !!((curVg().hidden?.[zone]) || []).includes(item.id);
+const viewGroupHidden = (zone, item) => {
+  const st = curVg();
+  if (!st) return false;
+  if (vgHasIds(st)) return !vgIdsOf(st, zone).includes(item.id);
+  return !!((st.hidden?.[zone]) || []).includes(item.id);
+};
 
 /** Снимок сессии с сервера (пересобирается по /api/state). */
 let session = { strips: [], buses: [], auxes: [], fx: [], outs: [], master: {}, monoMaster: {}, ready: false };
@@ -2269,14 +2299,17 @@ function renderMuteGroup() {
 
 /* ---------- VIEWGROUP: экран редактирования вьювгрупп (8 штук) ----------
    В subtop — 8 вкладок (как у MUTEGROUP): какая вьювгруппа редактируется.
-   Ниже — те же таблицы: какие зоны скрыты/в каком порядке в этой вьювгруппе.
-   Настройки применяются и к текущему отображению, если эта группа активна. */
+   Ниже — СЕТКИ КНОПОК по секциям (каналы/сабгруппы/FX/AUX): клик по кнопке
+   включает/выключает сущность во вьювгруппе; у выбранных кнопок — номер
+   (порядок показа = порядок выбора) в бейдже. Пустая группа — ничего не
+   показывает (в MIX остаётся только мастер). Модель: vgGroups[i].ids = {zone:[ids]}. */
 function renderViewGroup() {
   const sub = document.getElementById('subtop');
   deck.innerHTML = '';
   deck.style.padding = '';
   if (sub) {
     sub.innerHTML = '';
+    sub.style.display = '';
     // 8 вкладок вьювгрупп (как грип-табы MUTEGROUP) — выбирают редактируемую.
     const tabs = elSub('div', 'grp-tabs');
     for (let g = 0; g < 8; ++g) {
@@ -2288,56 +2321,26 @@ function renderViewGroup() {
     }
     sub.appendChild(tabs);
   }
-  // Редактируем конкретную вьювгруппу; viewGroupFilter смотрит на АКТИВНУЮ,
-  // поэтому для экрана редактирования фильтруем по нужной группе.
   const cur = vgGroups[vgEditing] || vgEmpty();
+  if (!cur.ids || typeof cur.ids !== 'object') cur.ids = {};
   const zoneList = (zone) => zone === 'channels' ? session.strips : zone === 'subgroup' ? session.buses
                         : zone === 'aux' ? session.auxes : session.fx;
-  const editFilter = (zone, list) => {
-    const hid = new Set(cur.hidden?.[zone] || []);
-    const order = cur.order?.[zone];
-    let ordered = list;
-    if (Array.isArray(order) && order.length) {
-      const out = [];
-      for (const id of order) { const it = list.find(x => x.id === id); if (it) out.push(it); }
-      for (const it of list) if (!order.includes(it.id)) out.push(it);
-      ordered = out;
-    }
-    return ordered.filter(it => !hid.has(it.id));
+  // Одна вьювгруппа = Whitelist. ids[zone] = порядок показа.
+  const toggle = (zone, it, show) => {
+    const ids = Array.isArray(cur.ids[zone]) ? cur.ids[zone].slice() : [];
+    const i = ids.indexOf(it.id);
+    if (show && i < 0) ids.push(it.id);
+    if (!show && i >= 0) ids.splice(i, 1);
+    if (ids.length) cur.ids[zone] = ids; else delete cur.ids[zone];
+    saveVg();
+    // Перерисовать экран VIEWGROUP; стрипы MIX/EDIT пересчитаются при след. render().
+    if (vgVisible) renderViewGroup(); else render();
   };
-  // После правки конфига: перерисовать экран и, если правили активную группу,
-  // обновить и стрипы MIX/EDIT (render()).
-  // После правки: сохр. и полный render() — он сам перерисует экран VIEWGROUP,
-  // если тот открыт (mгVisible=false, vgVisible=true), иначе — MIX/EDIT.
-  const afterEdit = () => { saveVg(); if (vgVisible) render(); else render(); };
   const host = renderViewGroupScreen({
     state: cur,
     strips: session.strips, buses: session.buses, auxes: session.auxes, fx: session.fx,
-    onReset: (zone) => { delete cur.hidden[zone]; delete cur.order[zone]; afterEdit(); },
-    onMove: (zone, it, dir) => {
-      const ids = editFilter(zone, zoneList(zone)).map(x => x.id);
-      const i = ids.indexOf(it.id);
-      if (i < 0) return;
-      const j = i + dir;
-      if (j < 0 || j >= ids.length) return;
-      [ids[i], ids[j]] = [ids[j], ids[i]];
-      cur.order[zone] = ids;
-      afterEdit();
-    },
     onToggle: (zone, it, show) => {
-      if (!Array.isArray(cur.hidden[zone])) cur.hidden[zone] = [];
-      const hid = cur.hidden[zone];
-      const i = hid.indexOf(it.id);
-      if (!show && i < 0) hid.push(it.id);
-      if (show && i >= 0) hid.splice(i, 1);
-      if (!hid.length) delete cur.hidden[zone];
-      // Нельзя скрыть всё — вернуть все.
-      const list = zoneList(zone);
-      if (list.length && (cur.hidden[zone] || []).length >= list.length) {
-        delete cur.hidden[zone];
-        toast('Нельзя скрыть все — группа сброшена', true);
-      }
-      afterEdit();
+      toggle(zone, it, show);
     },
     onOpen: (zone, it) => {
       vgVisible = false;

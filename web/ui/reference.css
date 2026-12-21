@@ -1511,3 +1511,60 @@ button, .subtop-tab, .edit-tab, .grp-tab, .grp-tab *,
   text-transform: uppercase !important;
   font-variant-ligatures: none;
 }
+
+/* ==========================================================================
+   lspcomp — компрессор MIX.G native (стиль LSP Compressor Mono).
+   Верх: IN meter → THR fader → Compression graph → GR/SC/OUT → IN/OUT GAIN.
+   Низ: SIDECHAIN → COMPRESSOR → MIX.
+   ========================================================================== */
+.lspcomp-card{display:flex;flex-direction:column;min-height:0}
+.lspcomp-top{
+  display:grid;
+  grid-template-columns:64px 86px 1fr 64px 64px 64px 84px 84px;
+  gap:6px; align-items:stretch; min-height:0; flex:1 1 auto;
+  padding:6px;
+}
+.lspcomp-box{background:#232830;border:1px solid var(--edge,#353b46);border-radius:6px;
+  display:flex;flex-direction:column;min-width:0;min-height:0;position:relative;overflow:hidden}
+.lspcomp-box .lspcomp-cap{flex:0 0 auto;height:24px;display:flex;align-items:center;justify-content:center;
+  font:700 10px 'Segoe UI';letter-spacing:.1em;color:#aab3bf;background:#2f3540;border-bottom:1px solid #181c23}
+.lspcomp-cv{flex:1 1 auto;width:100%;min-height:0;display:block}
+
+/* метры */
+.lspcomp-metercol{display:flex;flex-direction:column;align-items:center;padding:4px 2px 5px;gap:4px;height:100%;min-height:0}
+.lspcomp-mbar{flex:1 1 auto;width:26px;min-height:20px;display:flex;flex-direction:column-reverse;gap:1px;
+  background:#0b0e13;border:1px solid #1b2029;border-radius:2px;padding:1px;overflow:hidden}
+.lspcomp-mbar .lspcomp-mseg{display:block;flex:1 1 auto;min-height:2px;max-height:4px;border-radius:1px;background:#3b434f}
+.lspcomp-val{font:700 10px ui-monospace,monospace;color:#c9d0da;white-space:nowrap}
+.lspcomp-val.neg{color:#e25353}
+
+/* THRESHOLD фейдер */
+.lspcomp-fadercol{display:flex;flex-direction:column;align-items:center;padding:4px 6px 5px;gap:4px;height:100%;min-height:0}
+.lspcomp-fscale{flex:1 1 auto;width:100%;min-height:0;display:flex;align-items:stretch;gap:6px}
+.lspcomp-flbls{flex:0 0 auto;display:flex;flex-direction:column;justify-content:space-between;
+  font:600 9px ui-monospace,monospace;color:#6a7380;text-align:right;padding:2px 0}
+.lspcomp-ftrack{flex:1 1 auto;position:relative;background:#0b0e13;border:1px solid #1b2029;border-radius:3px;
+  cursor:ns-resize;touch-action:none}
+.lspcomp-ffill{position:absolute;left:0;right:0;bottom:0;background:linear-gradient(180deg,rgba(31,182,217,.35),rgba(31,182,217,.12))}
+.lspcomp-fcap{position:absolute;left:-3px;right:-3px;height:12px;border-radius:3px;
+  background:linear-gradient(180deg,#4a525f,#2f3641);border:1px solid #5a6474;box-shadow:0 2px 4px rgba(0,0,0,.5)}
+.lspcomp-fcap::after{content:'';position:absolute;left:3px;right:3px;top:50%;height:1px;background:#9fd8ea;transform:translateY(-50%)}
+.lspcomp-fval{font:700 10px ui-monospace,monospace;color:#d2d8e0;white-space:nowrap}
+
+/* IN/OUT GAIN */
+.lspcomp-gaincol{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;flex:1 1 auto;padding:6px 2px}
+.lspcomp-gainsvg{cursor:ns-resize;touch-action:none;line-height:0}
+.lspcomp-gval{font:700 10px ui-monospace,monospace;color:#d2d8e0;text-align:center;white-space:nowrap}
+
+/* нижняя зона */
+.lspcomp-lower{flex:0 0 auto;display:grid;grid-template-columns:1fr 1.25fr 1fr;gap:6px;padding:0 6px 6px;min-height:0}
+.lspcomp-sect{background:#232830;border:1px solid var(--edge,#353b46);border-radius:6px;display:flex;flex-direction:column;min-width:0}
+.lspcomp-scap{flex:0 0 auto;height:24px;display:flex;align-items:center;padding:0 10px;
+  font:700 10px 'Segoe UI';letter-spacing:.1em;color:#aab3bf;background:#2f3540;border-bottom:1px solid #181c23}
+.lspcomp-sbody{flex:1 1 auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));
+  align-content:start;justify-items:center;gap:10px 4px;padding:8px 6px}
+.lspcomp-field{display:flex;flex-direction:column;gap:4px;width:100%;max-width:110px}
+.lspcomp-flbl{font:700 9.5px 'Segoe UI';color:#8a919c;text-transform:uppercase;letter-spacing:.04em}
+.lspcomp-select{height:24px;background:#1a1f27;color:var(--txt,#cfd3da);border:1px solid #3b4452;border-radius:4px;
+  font:600 11px 'Noto Sans Mono','DejaVu Sans Mono',monospace;padding:0 6px}
+.lspcomp-sect .nk{max-width:none}

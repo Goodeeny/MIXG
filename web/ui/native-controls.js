@@ -79,6 +79,8 @@ export function makeKnob({ min, max, value, label = '', unit = '', log = false,
     return s + (unit ? ' ' + unit : '');
   });
   const q = (x) => step ? Math.round(x / step) * step : x;
+  // setValue — программная установка значения (с перерисовкой дуги и подписи).
+  const setV = (x) => { v = x; draw(); };
 
   const draw = () => {
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -139,7 +141,7 @@ export function makeKnob({ min, max, value, label = '', unit = '', log = false,
 
   draw();
   root.getValue = () => v;
-  root.setValue = (x) => { v = x; draw(); };
+  root.setValue = setV;
   root.setStep = (s) => { step = s; };
   return root;
 }

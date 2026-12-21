@@ -20,6 +20,7 @@ import { renderGate } from './native-gate.js';
 import { renderCabIr } from './native-cab.js';
 import { renderAmpForge } from './native-ampforge.js';
 import { renderLsp } from './native-lsp.js';
+import { renderLspComp } from './native-lspcomp.js';
 import { renderLspEq } from './native-lspeq.js';
 import { renderLspGraphicEq } from './native-lspgeq.js';
 import { renderLspMb } from './native-lspmb.js';
@@ -958,7 +959,8 @@ export function renderEditScreen({
             holder.innerHTML = '';
             const params = (list || []).map(p => ({ ...p, value: p.value ?? p.def }));
             const labels = { lspgate: 'LSP Gate', lspcomp: 'LSP Compressor', lsplimiter: 'LSP Limiter', lspeq16: 'LSP Parametric EQ', lspgeq32: 'LSP Graphic EQ', lspmbcomp: 'LSP Multiband Comp', lspdeesser: 'LSP De-esser', calfchorus: 'Calf Chorus', calfphaser: 'Calf Phaser' };
-            const render = slot.type === 'lspeq16' ? renderLspEq
+            const render = slot.type === 'lspcomp' ? renderLspComp
+                         : slot.type === 'lspeq16' ? renderLspEq
                          : slot.type === 'lspgeq32' ? renderLspGraphicEq
                          : slot.type === 'lspmbcomp' ? renderLspMb
                          : slot.type.startsWith('calf') ? renderCalf

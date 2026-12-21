@@ -529,8 +529,12 @@ html[data-theme="zed"] .side-rail .side-groups-vg .side-btn.on{
   background:linear-gradient(180deg,#2f6fa3,#1f4d74); border-color:#8fd0ff; color:#fff;
   box-shadow:0 0 0 2px rgba(143,208,255,.35), 0 0 10px rgba(90,193,254,.35);
 }
-html[data-theme="zed"] .side-rail .side-btn.view-btn-side{ color:#5ec4ff; }
-html[data-theme="zed"] .side-rail .side-btn.view-btn-side:hover{ color:#fff; border-color:#5ec4ff; }
+html[data-theme="zed"] .side-rail .side-btn.view-btn-side{
+  color:#7fd0ff; border-color:#2f6a94; background:linear-gradient(180deg,#1d3346,#132430);
+}
+html[data-theme="zed"] .side-rail .side-btn.view-btn-side:hover{
+  color:#fff; border-color:#7fd0ff; background:linear-gradient(180deg,#254a63,#173041);
+}
 html[data-theme="zed"] .side-rail .side-btn.view-btn-side.on{
   color:#fff; border-color:#8fd8ff;
   background:linear-gradient(180deg,#2b7fd0,#1c5292); box-shadow:0 0 0 1px rgba(143,208,255,.45) inset;

@@ -152,10 +152,10 @@
   border:1px solid var(--edge); border-radius:calc(var(--u)*0.5);
   background:var(--cfg-col-bg, rgba(255,255,255,.02));
   overflow:hidden; }
-.set-cfg-col[data-kind="channels"] { --cfg-col-bg:rgba(150,155,165,.08); --cfg-col-edge:rgba(150,155,165,.35); }
-.set-cfg-col[data-kind="subgroup"]{ --cfg-col-bg:rgba(127,216,143,.08); --cfg-col-edge:rgba(127,216,143,.35); }
-.set-cfg-col[data-kind="fx"]      { --cfg-col-bg:rgba(169,157,224,.08); --cfg-col-edge:rgba(169,157,224,.35); }
-.set-cfg-col[data-kind="aux"]     { --cfg-col-bg:rgba(216,176,106,.08); --cfg-col-edge:rgba(216,176,106,.35); }
+.set-cfg-col[data-kind="channels"] { --cfg-col-bg:rgba(150,155,165,.16); --cfg-col-edge:rgba(150,155,165,.55); }
+.set-cfg-col[data-kind="subgroup"]{ --cfg-col-bg:rgba(127,216,143,.17); --cfg-col-edge:rgba(127,216,143,.6); }
+.set-cfg-col[data-kind="fx"]      { --cfg-col-bg:rgba(169,157,224,.17); --cfg-col-edge:rgba(169,157,224,.6); }
+.set-cfg-col[data-kind="aux"]     { --cfg-col-bg:rgba(216,176,106,.17); --cfg-col-edge:rgba(216,176,106,.6); }
 .set-cfg-col { border-color:var(--cfg-col-edge, var(--edge)); }
 .set-cfg-col .set-cfg-addrow { flex:0 0 auto; display:flex; align-items:stretch; gap:calc(var(--u)*0.25); min-height:var(--cfg-add-h); }
 .set-cfg-col .set-cfg-addrow .set-cfg-add { height:var(--cfg-add-h); min-height:var(--cfg-add-h); line-height:1;

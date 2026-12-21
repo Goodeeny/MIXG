@@ -64,10 +64,12 @@
 
 .st-section {
   margin: 16px 0 8px;
-  font-size: 10px;
+  font-size: var(--t-min-fs, 12px);
+  font-weight: 700;
   letter-spacing: .09em;
   text-transform: uppercase;
-  opacity: .45;
+  color: var(--dim);
+  opacity: 1;
 }
 
 /* --- список сессий --- */
@@ -89,13 +91,13 @@
 }
 
 .st-item-main { display: flex; flex-direction: column; min-width: 0; flex: 1; }
-.st-item-name { font-size: 13px; color: var(--fg, #dfe7f0); }
-.st-item-meta { font-size: 11px; opacity: .5; }
+.st-item-name { font-size: var(--t-fs, 13px); color: var(--fg, #dfe7f0); }
+.st-item-meta { font-size: var(--t-min-fs, 12px); opacity: .7; }
 
 .st-item-acts { display: flex; gap: 6px; }
 
 .st-act {
-  font: 600 11px 'Segoe UI';
+  font: 600 12px 'Segoe UI';
   padding: 5px 11px;
   border-radius: 5px;
   cursor: pointer;
@@ -149,6 +151,7 @@
 .set-cfg-item:hover { border-color:var(--edgeHi,#414755); }
 .set-cfg-del { background:none; border:none; color:#ff8a8a; font:700 16px 'Segoe UI'; cursor:pointer; padding:0 4px; }
 .set-cfg-empty { color:var(--faint); font:12px 'Segoe UI'; padding:4px; }
+.set-cfg-item { font-size: var(--t-fs, 13px); }
 
 /* ROUTING: In | Out */
 .set-rt-cols { display:grid; grid-template-columns:1fr 1fr; gap:18px; align-items:start; }

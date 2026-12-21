@@ -1380,6 +1380,14 @@ html.touch{
 .grp-sec,
 .cfg-label,
 .cfg-section-title,
+.st-section,
+.st-label,
+.st-field label,
+.st-val,
+.st-hint,
+.set-cfg-empty,
+.set-cfg-item,
+.settings-screen .cfg-label,
 .auxfx-title,
 .eq-group-title,
 .eq-lbl,
@@ -1427,6 +1435,16 @@ html.touch{
 .st-show-row .cfg-input{
   font-size: var(--t-fs);
 }
+/* SETTINGS: подписи полей (cfg-label), статус, подсказки — читаемые. */
+.st-field .cfg-label,
+.settings-screen .cfg-label{ font-size: var(--t-min-fs) !important; color: var(--dim); }
+.st-status{ font-size: var(--t-fs); }
+.sd-hint{ font-size: var(--t-min-fs); color: var(--faint); }
+.st-scene-cur{ font-size: var(--t-fs) !important; }
+.set-touch-btn{ font-size: var(--t-fs) !important; }
+.set-theme-name{ font-size: calc(var(--t-fs) + 1px); }
+.set-theme-desc{ font-size: var(--t-min-fs) !important; }
+.patch-colh{ font-size: var(--t-min-fs) !important; }
 /* Кнопки-ячейки в редакторах групп — текст как у кнопок групп. */
 .grp-cell{ font-size: max(12.5px, calc(var(--u)*0.62)); }
 html.touch .grp-cell{ font-size: 14px; }

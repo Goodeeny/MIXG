@@ -139,7 +139,14 @@
 
 /* CFG: 4 колонки */
 .set-cfg { display:grid; grid-template-columns:repeat(4,1fr); gap:14px; align-items:start; }
-.set-cfg-col { display:flex; flex-direction:column; gap:8px; min-width:0; }
+.set-cfg-col { display:flex; flex-direction:column; gap:calc(var(--u)*0.35); min-width:0;
+  padding:calc(var(--u)*0.35) calc(var(--u)*0.45) calc(var(--u)*0.45);
+  border:1px solid var(--edge); border-radius:calc(var(--u)*0.5); background:rgba(255,255,255,.02); }
+.set-cfg-col .set-cfg-addrow { flex:0 0 auto; }
+.set-cfg-col .set-cfg-list { flex:1 1 auto; min-height:0; }
+/* Подпись колонки (CHANNEL / SUBGROUP / FX / AUX) — как заголовок секции в редакторах групп. */
+.set-cfg-colh { font:700 var(--t-min-fs, 12px) 'Segoe UI'; letter-spacing:.08em; text-transform:uppercase;
+  color:var(--dim); padding-left:calc(var(--u)*0.2); }
 .set-cfg-add { width:100%; }
 .set-cfg-list { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:calc(var(--u)*0.25);
   max-height:70vh; overflow:auto; scrollbar-width:none; overscroll-behavior:contain;

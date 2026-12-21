@@ -361,16 +361,14 @@ html[data-theme="zed"] .pk-close{
 html[data-theme="zed"] .pk-close:hover{background:#3a3d44; color:var(--txt)}
 html[data-theme="zed"] .pk-item,
 html[data-theme="zed"] .st-item,
-html[data-theme="zed"] .sg-chip,
-html[data-theme="zed"] .set-cfg-item{
+html[data-theme="zed"] .sg-chip{
   background:#26282e;
   border:1px solid #3a3d44;
   border-radius:6px;
   color:var(--txt);
 }
 html[data-theme="zed"] .pk-item:hover,
-html[data-theme="zed"] .st-item:hover,
-html[data-theme="zed"] .set-cfg-item:hover{
+html[data-theme="zed"] .st-item:hover{
   background:#30333a;
   border-color:#4a4e58;
 }
@@ -670,13 +668,13 @@ html[data-theme="zed"] .st-tab.active{
 
 /* ---- CFG (список сущностей) ---- */
 html[data-theme="zed"] .set-cfg-item{
-  background:#26282e;
+  background:linear-gradient(180deg,#333640,#26282e);
   border:1px solid #3a3d44;
   border-left:3px solid var(--fc,#5ac1fe);
-  border-radius:5px;
+  border-radius:6px;
+  color:var(--dim);
 }
-html[data-theme="zed"] .set-cfg-item:hover{background:#30333a; border-color:#4a4e58; border-left-color:var(--fc,#5ac1fe)}
-html[data-theme="zed"] .set-cfg-del{color:#ef7177}
+html[data-theme="zed"] .set-cfg-item:hover{background:#30333a; color:var(--txt); border-color:#4a4e58; border-left-color:var(--fc,#5ac1fe)}
 html[data-theme="zed"] .set-cfg-empty{color:var(--faint)}
 
 /* ---- ROUTING: таблицы патчинга ---- */

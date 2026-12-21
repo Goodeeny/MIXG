@@ -141,17 +141,25 @@
 .set-cfg { display:grid; grid-template-columns:repeat(4,1fr); gap:14px; align-items:start; }
 .set-cfg-col { display:flex; flex-direction:column; gap:8px; min-width:0; }
 .set-cfg-add { width:100%; }
-.set-cfg-list { display:flex; flex-direction:column; gap:4px; max-height:70vh; overflow:auto; }
+.set-cfg-list { display:flex; flex-direction:column; gap:calc(var(--u)*0.25); max-height:70vh; overflow:auto; }
+/* Кнопка стрипа в CFG — как кнопка-ячейка в редакторах групп (.grp-cell):
+   та же высота (2.4u, touch ≥44px), тот же шрифт, без кнопки «×». */
 .set-cfg-item {
-  display:flex; align-items:center; justify-content:space-between; gap:6px;
-  font:600 13px 'Segoe UI'; color:var(--txt); padding:8px 10px; cursor:pointer;
-  background:var(--panel,#1c1e24); border:1px solid var(--edge,#2a3442);
-  border-left:3px solid var(--fc,#4fc3f7); border-radius:6px;
+  display:flex; align-items:center; justify-content:flex-start; gap:6px;
+  width:100%; min-width:0; height:calc(var(--u)*2.4); padding:0 calc(var(--u)*0.45);
+  font:700 calc(var(--u)*0.62) 'Segoe UI'; color:var(--dim); text-align:left;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  cursor:pointer; background:linear-gradient(180deg,var(--raised),var(--panel2));
+  border:1px solid var(--edgeHi); border-left:3px solid var(--fc, var(--edgeHi)); border-radius:calc(var(--u)*0.45);
+  box-shadow:none; -webkit-tap-highlight-color:transparent; touch-action:manipulation;
+  user-select:none; -webkit-user-select:none;
 }
-.set-cfg-item:hover { border-color:var(--edgeHi,#414755); }
-.set-cfg-del { background:none; border:none; color:#ff8a8a; font:700 16px 'Segoe UI'; cursor:pointer; padding:0 4px; }
+.set-cfg-item:hover { color:var(--txt); border-color:#5a6070; border-left-color:var(--fc, #5a6070); }
+.set-cfg-item:focus { outline:none; }
+.set-cfg-item:focus-visible { outline:1px solid #ff8a8a; outline-offset:1px; }
+html.touch .set-cfg-item { min-height:max(44px, calc(var(--u)*2.4)); font-size:max(13px, calc(var(--u)*0.62)); }
 .set-cfg-empty { color:var(--faint); font:12px 'Segoe UI'; padding:4px; }
-.set-cfg-item { font-size: var(--t-fs, 13px); }
+.set-cfg-item { font-size: max(12.5px, calc(var(--u)*0.62)); }
 
 /* ROUTING: In | Out */
 .set-rt-cols { display:grid; grid-template-columns:1fr 1fr; gap:18px; align-items:start; }
@@ -188,7 +196,7 @@
 /* Touch-профиль (планшет): кнопки SETTINGS крупнее. */
 html.touch .st-act{ min-height: var(--tap); padding: 0 14px; font-size: 13px }
 html.touch .set-cfg-del{ min-width: var(--tap); min-height: 44px; font-size: 20px }
-html.touch .set-cfg-item{ padding: 12px 12px }
+html.touch .set-cfg-item{ padding: 0 calc(var(--u)*0.45) }
 html.touch .btn-start,
 html.touch .btn-editor{ min-height: 44px; font-size: calc(var(--fs)*1.05) }
 html.touch .set-theme-card{ min-height: 96px }

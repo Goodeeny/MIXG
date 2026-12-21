@@ -26,6 +26,32 @@ const fmtDate = s => {
 };
 
 /* ============================ CFG ============================ */
+/* Подтверждение удаления (долгий тап по кнопке стрипа в CFG). */
+function confirmDelete(kind, it, onRemove) {
+  const label = { channels: 'канал', subgroup: 'сабгруппу', fx: 'FX', aux: 'AUX' }[kind] || 'стрип';
+  const name = it.name || `${label} ${(it.id ?? 0) + 1}`;
+  const back = el('div', 'askchan-back');
+  const dlg = el('div', 'askchan');
+  dlg.appendChild(el('div', 'askchan-title', `Удалить «${name}»?`));
+  const row2 = el('div', 'askchan-row');
+  const ok = el('button', 'askchan-b', 'Удалить');
+  ok.style.borderColor = '#c94a4a'; ok.style.color = '#ff9a9a';
+  const cancel = el('button', 'askchan-b askchan-cancel', 'Отмена');
+  const close = () => back.remove();
+  cancel.addEventListener('click', close);
+  back.addEventListener('pointerdown', (e) => { if (e.target === back) close(); });
+  ok.addEventListener('click', () => {
+    close();
+    // id передаём: канал удаляется КОНКРЕТНЫЙ (strip/remove ch=id);
+    // шины/AUX/FX — только последние (их индексы связаны, движок проверит).
+    onRemove?.(kind, it.id);
+  });
+  row2.append(ok, cancel);
+  dlg.append(row2);
+  back.append(dlg);
+  document.body.append(back);
+}
+
 function renderCfg(ctx) {
   const root = el('div', 'set-cfg');
   const cols = [
@@ -52,15 +78,43 @@ function renderCfg(ctx) {
     const list = el('div', 'set-cfg-list');
     if (!c.items.length) list.appendChild(el('div', 'set-cfg-empty', 'пусто'));
     else for (const it of c.items) {
-      const row = el('div', 'set-cfg-item', it.name || `${c.label} ${(it.id ?? 0) + 1}`);
+      // Кнопка-ячейка по размеру как в редакторах MUTEGROUP/VIEWGROUP.
+      // Клик — ничего; двойной клик/тап — CFG стрипа; долгий тап/клик —
+      // запрос на удаление с подтверждением.
+      const row = el('button', 'set-cfg-item grp-cell', it.name || `${c.label} ${(it.id ?? 0) + 1}`);
+      row.title = (it.name || '') + ' — двойной клик: CFG стрипа, долгий тап: удалить';
       row.style.setProperty('--fc', `var(${c.color})`);
-      row.addEventListener('click', () => ctx.onOpen(c.kind, it.id));
-      const del = el('button', 'set-cfg-del', '×');
-      del.title = 'Удалить (последний)';
-      // id передаём: канал удаляется КОНКРЕТНЫЙ (strip/remove ch=id);
-      // шины/AUX/FX — только последние (их индексы связаны, движок проверит).
-      del.addEventListener('click', (e) => { e.stopPropagation(); ctx.onRemove(c.kind, it.id); });
-      row.append(del);
+      let holdTimer = 0, longFired = false, downId = -1, downX = 0, downY = 0;
+      const cancelHold = () => { if (holdTimer) { clearTimeout(holdTimer); holdTimer = 0; } };
+      const startHold = (id, x, y) => {
+        cancelHold();
+        downId = id; downX = x; downY = y; longFired = false;
+        holdTimer = setTimeout(() => {
+          holdTimer = 0;
+          if (downId !== id) return;
+          longFired = true;
+          confirmDelete(c.kind, it, ctx.onRemove);
+        }, 650);
+      };
+      const moveHold = (id, x, y) => {
+        if (id !== downId) return;
+        if (Math.hypot(x - downX, y - downY) > 12) { cancelHold(); downId = -1; }
+      };
+      const endHold = (id) => {
+        if (id === downId) { cancelHold(); downId = -1; }
+      };
+      row.addEventListener('pointerdown', (e) => startHold(e.pointerId, e.clientX, e.clientY));
+      row.addEventListener('pointermove', (e) => moveHold(e.pointerId, e.clientX, e.clientY));
+      row.addEventListener('pointerup', (e) => endHold(e.pointerId));
+      row.addEventListener('pointercancel', (e) => endHold(e.pointerId));
+      row.addEventListener('pointerleave', (e) => moveHold(e.pointerId, -9999, -9999));
+      // Клик — ничего не делает (и не даёт «клику» после долгого тапа).
+      row.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); });
+      row.addEventListener('dblclick', (e) => {
+        e.preventDefault(); e.stopPropagation();
+        if (longFired) return;
+        ctx.onOpen(c.kind, it.id);
+      });
       list.appendChild(row);
     }
     col.append(addRow, list);

@@ -1451,3 +1451,31 @@ html.touch .grp-cell{ font-size: 14px; }
 /* Заголовок выбранной группы («Мьют-группа N»). */
 .grp-screen .grp-title,.vg-screen .grp-title{ font-size: var(--t-fs) !important; }
 .grp-toggle{ font-size: var(--t-min-fs) !important; }
+
+/* ==========================================================================
+   SUBTOP: типографика как в TOP.
+   Топ-кнопки .mode: calc(var(--fs)*1.25). Все вкладки subtop (SETTINGS,
+   EDIT, группы, плеер, SEND) и кнопки создания — того же размера.
+   ========================================================================== */
+.top .mode,
+.subtop-tab,
+.grp-tab,
+.edit-tab,
+.subtop-add{
+  font-size: calc(var(--fs) * 1.25) !important;
+  letter-spacing: .05em;
+}
+html.touch .subtop-tab,
+html.touch .grp-tab,
+html.touch .edit-tab,
+html.touch .subtop-add{
+  font-size: calc(var(--fs) * 1.25) !important;
+}
+html.touch .edit-tab{ min-height: var(--tap); }
+@media (max-width: 1320px){
+  html.touch .top .mode{ font-size: clamp(11px, calc(var(--fs)*1.05), 14px); }
+  html.touch .subtop-tab,
+  html.touch .grp-tab,
+  html.touch .edit-tab,
+  html.touch .subtop-add{ font-size: clamp(11px, calc(var(--fs)*1.05), 14px) !important; }
+}

@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LSP Compressor — MIX.G native (UI mockup)</title>
+<style>
+/* ==========================================================================
+   MOCKUP: нативный компрессор MIX.G (ядро lspcomp) в визуальном стиле
+   LSP Compressor Mono (LSP K1M). Статичная страница для просмотра.
+   Параметры — из src/dsp/LspComp.h (15 шт.):
+     attack_threshold, release_threshold, attack_time, release_time,
+     hold_time, ratio, knee, makeup, boost_threshold, boost_amount,
+     mode (Down/Up/Boost), input_gain, output_gain, dry, wet.
+   ========================================================================== */
+:root{
+  --bg:#1b1f26; --panel:#2a2f38; --panel2:#232830; --edge:#353b46; --edgeHi:#46505e;
+  --txt:#cfd3da; --dim:#8a919c; --faint:#5d6672;
+  --accent:#1fb6d9; --accent2:#2c8fd0;
+  --red:#e25353; --yellow</title>:#e0c23a; --green:#2cc98a;
+  --purple:#8d6fd8; --orange:#d98a3f;
+  --knob:#3a414d; --knob-ring:#4b5563;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{
+  background:#161a20; color:var(--txt);
+  font:12px/1.25 'Noto Sans Mono','DejaVu Sans Mono',monospace;
+  display:flex; align-items:center; justify-content:center;
+  overflow:hidden;
+}
+.win{
+  width:min(1280px, 100vw); height:min(640px, 100vh);
+  background:var(--bg); border:1px solid #0c0e12; border-radius:6px; overflow:hidden;
+  display:flex; flex-direction:column; box-shadow:0 20px 60px rgba(0,0,0,.6);
+}
+
+/* ---------- заголовок ---------- */
+.head{
+  display:flex; align-items:center; gap:14px; height:44px; flex:0 0 auto;
+  padding:0 14px; background:linear-gradient(180deg,#20252e,#1a1e25);
+  border-bottom:1px solid #0f1216;
+}
+.logo{
+  display:flex; align-items:center; gap:6px;
+  font:800 26px/1 'Segoe UI',sans-serif; letter-spacing:.02em;
+  color:#2bb7dd; text-shadow:0 0 10px rgba(43,183,221,.35);
+}
+.logo small{font:700 11px 'Segoe UI'; color:#5d6672; letter-spacing:.14em}
+.title{
+  margin-left:auto; text-align:right;
+  font:600 12px 'Segoe UI'; color:var(--dim); letter-spacing:.08em; text-transform:uppercase;
+}
+.title b{display:block; color:var(--txt); font-weight:700; letter-spacing:.12em}
+.head-tools{display:flex; gap:10px; align-items:center; margin-left:16px}
+.tool{
+  display:inline-flex; align-items:center; gap:4px; background:none; border:0; cursor:pointer;
+  font:700 11px 'Segoe UI'; letter-spacing:.06em; color:#8ea4b8; text-transform:uppercase;
+}
+.tool i{
+  display:inline-flex; width:14px; height:14px; border-radius:3px;
+  background:#2a3340; border:1px solid #3b4757; color:var(--accent);
+  align-items:center; justify-content:center; font-style:normal; font-size:10px;
+}
+.tool:hover{color:#dbe7f3}
+
+/* ---------- верхняя графическая зона ---------- */
+.graph-area{
+  flex:1 1 auto; min-height:0; display:grid;
+  grid-template-columns: 1.25fr 1.45fr 58px 58px 58px 58px 58px;
+  gap:1px; background:#0e1116; border-bottom:1px solid #0e1116;
+}
+.gbox{
+  background:var(--panel); display:flex; flex-direction:column; min-height:0; min-width:0;
+  position:relative;
+}
+.gbox .cap{
+  flex:0 0 auto; height:26px; display:flex; align-items:center; gap:8px;
+  padding:0 10px; font:700 10.5px 'Segoe UI'; letter-spacing:.12em; text-transform:uppercase;
+  color:#aab3bf; background:#2f3540; border-bottom:1px solid #181c23;
+}
+.legend{display:flex; gap:6px; font:600 9px 'Segoe UI'; color:#5d6672; letter-spacing:.05em}
+.legend .sw{width:8px; height:8px; border-radius:2px; display:inline-block; margin-right:3px}
+.gbox canvas{flex:1 1 auto; width:100%; min-height:0; display:block}
+
+/* узкие метры: SC / Env / Gain / In / Out */
+.mini{display:flex; flex-direction:column; align-items:center; padding:4px 2px 4px; gap:4px; height:100%; min-height:0}
+.mini .mhead{
+  font:700 10px 'Segoe UI'; color:#aab3bf; letter-spacing:.06em; text-transform:uppercase;
+  display:flex; align-items:center; gap:4px;
+}
+.mini .mhead .dot{width:9px; height:9px; border-radius:2px}
+.mini .bar{
+  flex:1 1 auto; width:70%; min-height:20px; display:flex; flex-direction:column-reverse;
+  gap:1px; background:#0b0e13; border:1px solid #1b2029; border-radius:2px; padding:1px; overflow:hidden;
+}
+.mini .bar i{display:block; height:3px; border-radius:1px; background:#3b434f}
+.mini .val{font:700 10px ui-monospace,monospace; color:#c9d0da}
+.mini .val.neg{color:#e25353}
+
+/* ---------- нижняя зона: секции ручек ---------- */
+.knob-area{
+  flex:0 0 auto; height:228px; display:grid;
+  grid-template-columns: 1.35fr 1.2fr 1fr 1.15fr 0.9fr;
+  gap:1px; background:#0e1116;
+}
+.sect{background:var(--panel); display:flex; flex-direction:column; min-width:0}
+.sect .scap{
+  flex:0 0 auto; height:26px; display:flex; align-items:center; padding:0 10px;
+  font:700 10.5px 'Segoe UI'; letter-spacing:.12em; text-transform:uppercase;
+  color:#aab3bf; background:#2f3540; border-bottom:1px solid #181c23;
+}
+.sect .sbody{
+  flex:1 1 auto; display:flex; flex-wrap:wrap; align-content:flex-start;
+  gap:14px 10px; padding:12px 10px 8px;
+}
+.knob{
+  width:62px; display:flex; flex-direction:column; align-items:center; gap:5px; flex:0 0 auto;
+}
+.knob .kname{
+  font:700 9.5px 'Segoe UI'; color:#8a919c; letter-spacing:.04em; text-transform:uppercase;
+  text-align:center; white-space:nowrap;
+}
+.knob svg{display:block; overflow:visible}
+.knob .kval{
+  font:700 10px ui-monospace,monospace; color:#d2d8e0; text-align:center; white-space:nowrap;
+}
+.knob .kval em{font-style:normal; color:#7f8794; margin-left:2px}
+
+/* селекты (режим/boost) */
+.field{display:flex; flex-direction:column; gap:4px; width:96px}
+.field .flbl{font:700 9.5px 'Segoe UI'; color:#8a919c; text-transform:uppercase; letter-spacing:.04em}
+.field select{
+  height:24px; background:#1a1f27; color:var(--txt); border:1px solid #3b4452; border-radius:4px;
+  font:600 11px 'Noto Sans Mono',monospace; padding:0 6px;
+}
+.btn-listen{
+  height:24px; margin-top:2px; padding:0 10px; border-radius:4px; cursor:pointer;
+  background:#232936; border:1px solid #3b4757; color:#8ea4b8;
+  font:700 10px 'Segoe UI'; letter-spacing:.08em; text-transform:uppercase;
+}
+.btn-listen:hover{color:#dbe7f3; border-color:#51607a}
+</style>
+</head>
+<body>
+<div class="win">
+
+  <!-- ===== заголовок ===== -->
+  <div class="head">
+    <div class="logo">LSP<small>K1M</small></div>
+    <div class="head-tools">
+      <button class="tool"><i>≡</i>MENU</button>
+      <button class="tool"><i>↓</i>SAVE</button>
+      <button class="tool"><i>↑</i>LOAD</button>
+      <button class="tool"><i>↺</i>RESET</button>
+      <button class="tool"><i>i</i>ABOUT</button>
+    </div>
+    <div class="title"><b>Compressor Mono</b>MIX.G native · lspcomp</div>
+  </div>
+
+  <!-- ===== верхняя графическая зона ===== -->
+  <div class="graph-area">
+    <div class="gbox">
+      <div class="cap">Time Graph <span class="legend"><span><span class="sw" style="background:#e25353"></span>IN</span><span><span class="sw" style="background:#8d6fd8"></span>OUT</span><span><span class="sw" style="background:#3da5e0"></span>GR</span></span></div>
+      <canvas id="timeGraph"></canvas>
+    </div>
+    <div class="gbox">
+      <div class="cap">Compression</div>
+      <canvas id="transfer"></canvas>
+    </div>
+    <div class="gbox">
+      <div class="mini">
+        <div class="mhead"><span class="dot" style="background:var(--orange)"></span>SC</div>
+        <div class="bar" id="barSc"></div>
+        <div class="val" id="valSc">-0.80</div>
+      </div>
+    </div>
+    <div class="gbox">
+      <div class="mini">
+        <div class="mhead"><span class="dot" style="background:var(--purple)"></span>ENV</div>
+        <div class="bar" id="barEnv"></div>
+        <div class="val" id="valEnv">-0.82</div>
+      </div>
+    </div>
+    <div class="gbox">
+      <div class="mini">
+        <div class="mhead"><span class="dot" style="background:#3da5e0"></span>GAIN</div>
+        <div class="bar" id="barGain"></div>
+        <div class="val neg" id="valGain">-7.40</div>
+      </div>
+    </div>
+    <div class="gbox">
+      <div class="mini">
+        <div class="mhead"><span class="dot" style="background:var(--red)"></span>In</div>
+        <div class="bar" id="barIn"></div>
+        <div class="val" id="valIn">-0.27</div>
+      </div>
+    </div>
+    <div class="gbox">
+      <div class="mini">
+        <div class="mhead"><span class="dot" style="background:var(--red)"></span>Out</div>
+        <div class="bar" id="barOut"></div>
+        <div class="val" id="valOut">-7.67</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== нижняя зона: секции ручек ===== -->
+  <div class="knob-area">
+    <div class="sect">
+      <div class="scap">Sidechain</div>
+      <div class="sbody" id="secSidechain"></div>
+    </div>
+    <div class="sect">
+      <div class="scap">Compressor</div>
+      <div class="sbody" id="secComp"></div>
+    </div>
+    <div class="sect">
+      <div class="scap">Timing</div>
+      <div class="sbody" id="secTiming"></div>
+    </div>
+    <div class="sect">
+      <div class="scap">Mix</div>
+      <div class="sbody" id="secMix"></div>
+    </div>
+    <div class="sect">
+      <div class="scap">Info</div>
+      <div class="sbody" style="display:block; padding:12px 12px; color:#7f8794; font-size:12px; line-height:1.5">
+        <b style="color:#aab3bf">lspcomp</b><br>
+        15 params · 2 meters · 1 plot<br>
+        <span style="color:#5d6672">MIX.G native kernel (lsp-dsp-units)</span>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+/* ---------- SVG-кноб в стиле LSP: тёмный диск, кольцо-дуга, риска ---------- */
+function polar(cx, cy, r, deg) {
+  const a = (deg - 90) * Math.PI / 180;
+  return { x: cx + r * Math.cos(a), y: cy + r * Math.sin(a) };
+}
+function describeArc(cx, cy, r, start, end) {
+  const s = polar(cx, cy, r, start), e = polar(cx, cy, r, end);
+  const large = Math.abs(end - start) > 180 ? 1 : 0;
+  return `M ${s.x.toFixed(2)} ${s.y.toFixed(2)} A ${r} ${r} 0 ${large} 1 ${e.x.toFixed(2)} ${e.y.toFixed(2)}`;
+}
+function knobSVG({ value = 0, min = 0, max = 1, color = '#1fb6d9', size = 44 }) {
+  const r = size / 2 - 6, cx = size / 2, cy = size / 2;
+  const a0 = -135, a1 = 135;
+  const n = Math.max(0, Math.min(1, (value - min) / (max - min || 1)));
+  const sweep = a0 + (a1 - a0) * n;
+  const p = polar(cx, cy, r - 2, sweep);
+  const arcPath = describeArc(cx, cy, r, a0, sweep);
+  const fullPath = describeArc(cx, cy, r, a0, a1);
+  return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">
+    <circle cx="${cx}" cy="${cy}" r="${r + 4}" fill="#232830" stroke="#3b434f" stroke-width="1"/>
+    <path d="${fullPath}" fill="none" stroke="#2f3641" stroke-width="3" stroke-linecap="round"/>
+    <path d="${arcPath}" fill="none" stroke="${color}" stroke-width="3" stroke-linecap="round"/>
+    <circle cx="${cx}" cy="${cy}" r="${r - 7}" fill="#2c323c" stroke="#1a1e25" stroke-width="1"/>
+    <line x1="${cx}" y1="${cy}" x2="${p.x}" y2="${p.y}" stroke="${color}" stroke-width="2" stroke-linecap="round"/>
+  </svg>`;
+}
+
+function mkKnob(parent, opt) {
+  const box = document.createElement('div');
+  box.className = 'knob';
+  const nm = document.createElement('div'); nm.className = 'kname'; nm.textContent = opt.label;
+  const svgWrap = document.createElement('div'); svgWrap.innerHTML = knobSVG(opt);
+  const val = document.createElement('div'); val.className = 'kval';
+  val.innerHTML = opt.valueText + (opt.unit ? ` <em>${opt.unit}</em>` : '');
+  box.append(nm, svgWrap, val);
+  parent.appendChild(box);
+}
+
+const S1 = document.getElementById('secSidechain');
+mkKnob(S1, { label: 'Input gain', min: -80, max: 60, value: 0, color: '#e0c23a', valueText: '0.00', unit: 'dB' });
+mkKnob(S1, { label: 'Dry', min: -80, max: 20, value: -80, color: '#e0c23a', valueText: '-inf', unit: 'dB' });
+mkKnob(S1, { label: 'Wet', min: -80, max: 20, value: 0, color: '#e0c23a', valueText: '0.00', unit: 'dB' });
+{
+  const f = document.createElement('div'); f.className = 'field';
+  f.innerHTML = `<div class="flbl">Mode</div><select><option>Down</option><option>Up</option><option>Boost</option></select>
+    <button class="btn-listen">Listen</button>`;
+  S1.appendChild(f);
+}
+
+const S2 = document.getElementById('secComp');
+mkKnob(S2, { label: 'Attack Thr', min: -60, max: 0, value: -12, color: '#1fb6d9', valueText: '-12.00', unit: 'dB' });
+mkKnob(S2, { label: 'Ratio', min: 1, max: 100, value: 2.96, color: '#1fb6d9', valueText: '2.96:1' });
+mkKnob(S2, { label: 'Knee', min: -24, max: 0, value: -7.38, color: '#1fb6d9', valueText: '-7.38', unit: 'dB' });
+mkKnob(S2, { label: 'Makeup', min: -60, max: 60, value: 0, color: '#1fb6d9', valueText: '0.00', unit: 'dB' });
+mkKnob(S2, { label: 'Boost Thr', min: -120, max: -60, value: -72, color: '#1fb6d9', valueText: '-72.00', unit: 'dB' });
+mkKnob(S2, { label: 'Boost Amt', min: -72, max: 72, value: 6, color: '#1fb6d9', valueText: '6.00', unit: 'dB' });
+
+const S3 = document.getElementById('secTiming');
+mkKnob(S3, { label: 'Attack Time', min: 0, max: 2000, value: 20, color: '#e25353', valueText: '20.0', unit: 'ms' });
+mkKnob(S3, { label: 'Release Time', min: 0, max: 5000, value: 100, color: '#2cc98a', valueText: '100.0', unit: 'ms' });
+mkKnob(S3, { label: 'Hold Time', min: 0, max: 1000, value: 0, color: '#3da5e0', valueText: '0.0', unit: 'ms' });
+mkKnob(S3, { label: 'Release Thr', min: -80, max: 0, value: -80, color: '#2cc98a', valueText: '-inf', unit: 'dB' });
+
+const S4 = document.getElementById('secMix');
+mkKnob(S4, { label: 'Output gain', min: -80, max: 60, value: 0, color: '#3da5e0', valueText: '0.00', unit: 'dB' });
+mkKnob(S4, { label: 'Dry', min: -80, max: 20, value: -80, color: '#8d6fd8', valueText: '-inf', unit: 'dB' });
+mkKnob(S4, { label: 'Wet', min: -80, max: 20, value: 0, color: '#2c8fd0', valueText: '0.00', unit: 'dB' });
+mkKnob(S4, { label: 'Dry/Wet', min: 0, max: 100, value: 100, color: '#2cc98a', valueText: '100', unit: '%' });
+
+/* ---------- графики (демо-данные) ---------- */
+const dpr = window.devicePixelRatio || 1;
+function setup(cv) {
+  const w = cv.clientWidth || 600, h = cv.clientHeight || 240;
+  cv.width = w * dpr; cv.height = h * dpr;
+  const ctx = cv.getContext('2d'); ctx.scale(dpr, dpr);
+  return { ctx, w, h };
+}
+
+function drawTimeGraph() {
+  const cv = document.getElementById('timeGraph');
+  const { ctx, w, h } = setup(cv);
+  ctx.fillStyle = '#232830'; ctx.fillRect(0, 0, w, h);
+  const l = 34, r = 8, t = 10, b = 20;
+  const X = i => l + (i / 511) * (w - l - r);
+  const dbY = db => t + ((12 - db) / (12 + 60)) * (h - t - b);
+  ctx.strokeStyle = '#2c333e'; ctx.fillStyle = '#6a7380'; ctx.font = '9px monospace';
+  for (let db = 12; db >= -60; db -= 12) {
+    const y = dbY(db); ctx.beginPath(); ctx.moveTo(l, y); ctx.lineTo(w - r, y); ctx.stroke();
+    ctx.textAlign = 'right'; ctx.textBaseline = 'middle'; ctx.fillText(db > 0 ? '+' + db : String(db), l - 4, y);
+  }
+  for (let i = 0; i <= 10; i++) {
+    const x = l + (i / 10) * (w - l - r);
+    ctx.beginPath(); ctx.moveTo(x, t); ctx.lineTo(x, h - b); ctx.stroke();
+  }
+  const mk = (amp, off, f) => Array.from({ length: 512 }, (_, i) =>
+    -14 + off + Math.sin(i * f) * amp + (Math.sin(i * 0.17) + Math.cos(i * 0.07)) * amp * 0.4);
+  const inp = mk(3, 0, 0.35), out = mk(3, -6, 0.35), gr = mk(1, -8, 0.35);
+  const line = (arr, color) => {
+    ctx.beginPath(); arr.forEach((d, i) => i ? ctx.lineTo(X(i), dbY(d)) : ctx.moveTo(X(i), dbY(d)));
+    ctx.strokeStyle = color; ctx.lineWidth = 1.6; ctx.stroke();
+  };
+  line(inp, '#e25353'); line(out, '#8d6fd8'); line(gr, '#3da5e0');
+}
+
+function drawTransfer() {
+  const cv = document.getElementById('transfer');
+  const { ctx, w, h } = setup(cv);
+  ctx.fillStyle = '#232830'; ctx.fillRect(0, 0, w, h);
+  const l = 34, r = 10, t = 10, b = 20;
+  const lo = -60, hi = 0;
+  const X = d => l + ((d - lo) / (hi - lo)) * (w - l - r);
+  const Y = d => h - b - ((d - lo) / (hi - lo)) * (h - t - b);
+  ctx.strokeStyle = '#2c333e'; ctx.fillStyle = '#6a7380'; ctx.font = '9px monospace';
+  for (let d = lo; d <= hi; d += 12) {
+    const y = Y(d); ctx.beginPath(); ctx.moveTo(l, y); ctx.lineTo(w - r, y); ctx.stroke();
+    ctx.textAlign = 'right'; ctx.textBaseline = 'middle'; ctx.fillText(String(d), l - 4, y);
+    const x = X(d); ctx.beginPath(); ctx.moveTo(x, t); ctx.lineTo(x, h - b); ctx.stroke();
+    ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.fillText(String(d), x, h - b + 3);
+  }
+  ctx.strokeStyle = '#3a4250'; ctx.beginPath(); ctx.moveTo(X(lo), Y(lo)); ctx.lineTo(X(hi), Y(hi)); ctx.stroke();
+  ctx.strokeStyle = '#1fb6d9'; ctx.lineWidth = 2.2; ctx.beginPath();
+  for (let inDb = lo; inDb <= hi; inDb += 1) {
+    let out = inDb;
+    if (inDb > -12) out = -12 + (inDb + 12) / 4;
+    const x = X(inDb), y = Y(Math.max(lo, out));
+    inDb === lo ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+  }
+  ctx.stroke();
+}
+
+function miniBars(id, color, frac) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  const n = 28;
+  el.innerHTML = '';
+  for (let i = 0; i < n; i++) {
+    const b = document.createElement('i');
+    b.style.height = '100%';
+    b.style.flex = '1';
+    b.style.background = (i / n < frac) ? color : '#3b434f';
+    b.style.opacity = (i / n < frac) ? '1' : '.55';
+    el.appendChild(b);
+  }
+}
+drawTimeGraph();
+drawTransfer();
+miniBars('barSc', '#d98a3f', 0.72);
+miniBars('barEnv', '#8d6fd8', 0.68);
+miniBars('barGain', '#3da5e0', 0.22);
+miniBars('barIn', '#e25353', 0.70);
+miniBars('barOut', '#e25353', 0.28);
+</script>
+</body>
+</html>

@@ -42,9 +42,18 @@ html[data-theme="zed"]{
 }
 
 /* ---- фон/каркас ---- */
+/* Шрифт темы — Noto Sans Mono (моноширинный, редакторная гамма Zed);
+   фоллбэки — на случай отсутствия в системе. */
 html[data-theme="zed"] body{
+  font-family:'Noto Sans Mono','Noto Mono',ui-monospace,'Cascadia Mono','DejaVu Sans Mono','Liberation Mono',monospace;
   background:var(--bg);
   color:var(--txt);
+}
+html[data-theme="zed"] button,
+html[data-theme="zed"] input,
+html[data-theme="zed"] select,
+html[data-theme="zed"] textarea{
+  font-family:inherit;
 }
 html[data-theme="zed"] .top{
   background:#24262c;

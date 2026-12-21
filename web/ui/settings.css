@@ -231,6 +231,10 @@ html.touch .rt-matrix-btn{min-height:44px;font-size:14px;padding:0 16px}
 }
 .grp-tab.muted { color:#2a0505; background:linear-gradient(180deg,#ff6b6b,#c62828); border-color:#ff9a9a; }
 .grp-tab .grp-n { top:2px; right:2px; }
+/* Вкладки вьювгрупп (subtop экрана VIEWGROUP) — голубая гамма (не мьют!). */
+.grp-tab.vg-tab { color:#8ab6d6; background:linear-gradient(180deg,#1f2f3a,#14202a); border-color:#2c4a60; }
+.grp-tab.vg-tab:hover { color:#d0eaff; background:linear-gradient(180deg,#263a48,#182a36); border-color:#3e6a86; }
+.grp-tab.vg-tab.active { color:#fff; background:linear-gradient(180deg,#2f6fa3,#1f4d74); border-color:#60a0e0; box-shadow:inset 0 -2px 0 #8fd0ff; }
 .grp-btn { position:relative; min-width:64px; height:44px; font:700 15px 'Segoe UI'; cursor:pointer;
   border-radius:8px; color:var(--mute-fg, #ffb3b3);
   background:var(--mute-bg, linear-gradient(180deg,#4a2326,#2e1517));
@@ -298,6 +302,21 @@ html.touch .grp-chk{width:32px;height:32px;font-size:18px}
   border-color:#ff9a9a; box-shadow:0 0 10px rgba(255,90,90,.35), inset 0 1px 0 rgba(255,255,255,.18); }
 .side-rail .side-groups .side-btn.muted.on { border-color:#fff; box-shadow:0 0 0 2px rgba(255,255,255,.35), 0 0 12px rgba(255,90,90,.5); }
 html.touch .side-rail .side-groups .side-btn { min-height:44px; font-size:15px; }
+/* VIEWGROUP: панель кнопок вьювгрупп (как .side-groups, но голубоватые —
+   это не мьют, а набор видимости/порядка). Активная — ярче. */
+.side-rail .side-groups-vg .side-btn { color:#8fd0ff;
+  background:linear-gradient(180deg,#1f2f3a,#14202a); border:1px solid #2c4a60; }
+.side-rail .side-groups-vg .side-btn:hover { color:#fff; border-color:#60a0e0; background:linear-gradient(180deg,#263a48,#182a36); }
+.side-rail .side-groups-vg .side-btn.on { color:#fff; border-color:#8fd0ff;
+  background:linear-gradient(180deg,#2f6fa3,#1f4d74); box-shadow:0 0 0 2px rgba(143,208,255,.35), 0 0 10px rgba(90,193,254,.35); }
+.side-rail .side-groups-vg .side-btn.has-hidden { position:relative; }
+.side-rail .side-groups-vg .side-btn.has-hidden::after { content:''; position:absolute; top:4px; right:4px;
+  width:6px; height:6px; border-radius:50%; background:#8fd0ff; }
+/* Кнопка VIEWGROUP в боковой панели — голубой акцент (vs красный MUTEGROUP). */
+.side-rail .side-btn.view-btn-side { color:#8fd0ff; }
+.side-rail .side-btn.view-btn-side:hover { color:#fff; border-color:#60a0e0; }
+.side-rail .side-btn.view-btn-side.on { color:#fff; border-color:#8fd0ff;
+  background:linear-gradient(180deg,#263a48,#182a36); box-shadow:0 0 0 1px rgba(143,208,255,.35) inset; }
 
 /* MUTEGROUP: участник заглушённой группы — визуально как MUTE */
 .strip.group-muted { box-shadow: inset 0 0 0 1px rgba(255,107,107,.35); }

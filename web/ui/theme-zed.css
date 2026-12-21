@@ -451,6 +451,28 @@ html[data-theme="zed"] .side-rail .side-groups .side-btn.muted.on{
   border-color:#ff9a9a; color:#2a0505;
   box-shadow:0 0 10px rgba(255,90,90,.35), inset 0 1px 0 rgba(255,255,255,.18);
 }
+/* VIEWGROUP: панель 8 голубоватых кнопок и кнопка VIEWGROUP в side-rail —
+   голубая гамма (не мьют), активная — ярче; вкладки вьювгрупп в subtop. */
+html[data-theme="zed"] .side-rail .side-groups-vg .side-btn,
+html[data-theme="zed"] .side-rail .side-groups-vg .side-btn:hover{
+  background:linear-gradient(180deg,#1f2f3a,#14202a);
+  border-color:#2c4a60; color:#8fd0ff; box-shadow:none;
+}
+html[data-theme="zed"] .side-rail .side-groups-vg .side-btn:hover{
+  background:linear-gradient(180deg,#263a48,#182a36); border-color:#60a0e0; color:#fff;
+}
+html[data-theme="zed"] .side-rail .side-groups-vg .side-btn.on{
+  background:linear-gradient(180deg,#2f6fa3,#1f4d74); border-color:#8fd0ff; color:#fff;
+  box-shadow:0 0 0 2px rgba(143,208,255,.35), 0 0 10px rgba(90,193,254,.35);
+}
+html[data-theme="zed"] .side-rail .side-btn.view-btn-side{ color:#8fd0ff; }
+html[data-theme="zed"] .side-rail .side-btn.view-btn-side:hover{ color:#fff; border-color:#60a0e0; }
+html[data-theme="zed"] .side-rail .side-btn.view-btn-side.on{
+  color:#fff; border-color:#8fd0ff;
+  background:linear-gradient(180deg,#263a48,#182a36); box-shadow:0 0 0 1px rgba(143,208,255,.35) inset;
+}
+html[data-theme="zed"] .grp-tab.vg-tab{ color:#8ab6d6; background:linear-gradient(180deg,#1f2f3a,#14202a); border-color:#2c4a60; }
+html[data-theme="zed"] .grp-tab.vg-tab.active{ color:#fff; background:linear-gradient(180deg,#2f6fa3,#1f4d74); border-color:#60a0e0; box-shadow:inset 0 -2px 0 #8fd0ff; }
 html[data-theme="zed"] .grp-btn,
 html[data-theme="zed"] .grp-toggle{
   background:var(--mute-bg, linear-gradient(180deg,#4a2326,#2e1517));

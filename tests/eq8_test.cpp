@@ -119,22 +119,28 @@ static void fillDefaults(std::vector<float>& st, float* vals) {
     for (int b = 0; b < eq8param::kBands; ++b) vals[b * eq8param::kStride + eq8param::kEnabled] = 0.f;
 }
 
-// Диапазон Gain — ±36 дБ (раньше клампился в ±24).
+// Диапазон Gain — ±24 дБ (раньше ±36; вернули ±24).
 static void testGainRange() {
     float vals[eq8param::kNumParams];
     std::vector<float> st;
     fillDefaults(st, vals);
-    vals[0] = 1000.f; vals[1] = -36.f; vals[2] = 1.f; vals[3] = eq8param::kTPeak; vals[4] = 1.f;
+    vals[0] = 1000.f; vals[1] = -24.f; vals[2] = 1.f; vals[3] = eq8param::kTPeak; vals[4] = 1.f;
     eq8Desc().set(st.data(), vals, false);
     const float db = sineResp(st, 1000.f);
-    std::printf("EQ8 gain -36: %.2f dB\n", db);
-    CHECK(std::fabs(db + 36.f) < 1.0f, "EQ8 gain must reach -36 dB");
+    std::printf("EQ8 gain -24: %.2f dB\n", db);
+    CHECK(std::fabs(db + 24.f) < 1.0f, "EQ8 gain must reach -24 dB");
+    // Попытка выйти за предел — клампится в ±24.
+    vals[1] = 36.f;
+    eq8Desc().set(st.data(), vals, false);
+    const float dbHi = sineResp(st, 1000.f);
+    std::printf("EQ8 gain +36 (clamped): %.2f dB\n", dbHi);
+    CHECK(std::fabs(dbHi - 24.f) < 1.0f, "EQ8 gain must be clamped to +24 dB");
 }
 
-// Порядок HP/LP: 12 / 18 / 24 / 36 дБ/окт (октава ниже среза — ровно эти дБ).
+// Крутизна HP/LP: 12 / 24 / 36 дБ/окт (order 0/1/2; октава ниже среза — эти дБ).
 static void testCutOrders() {
-    const float expect[4] = { -12.f, -18.f, -24.f, -36.f };
-    for (int ord = 0; ord < 4; ++ord) {
+    const float expect[3] = { -12.f, -24.f, -36.f };
+    for (int ord = 0; ord < 3; ++ord) {
         float vals[eq8param::kNumParams];
         std::vector<float> st;
         fillDefaults(st, vals);

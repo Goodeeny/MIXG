@@ -66,8 +66,12 @@ struct State {
     float releaseMs = 80.f;
     float makeupDb  = 0.f;
     float kneeDb    = 6.f;
-    float holdMs    = 0.f;
-    uint8_t detectRms = 0;   // 0 = пик, 1 = RMS
+    	float holdMs    = 0.f;
+    	uint8_t detectRms = 0;   // 0 = пик, 1 = RMS
+    	float dryDb     = -80.f; // dry/wet: dry в дБ (-80 = выкл)
+    	float wetDb     = 0.f;   // wet в дБ (0 = unity)
+    	float dryLin    = 0.f;
+    	float wetLin    = 1.f;
 
     // Производные.
     float tauAttack  = 0.f;
@@ -95,6 +99,18 @@ struct State {
     // Метры.
     float meterGr  = 0.f;
     float meterEnv = -120.f;
+    float meterIn  = -120.f;
+    float meterSc  = -120.f;
+    float meterOut = -120.f;
+
+    // История уровней (бегущая волна для UI): 4 канала × 256 блоков.
+    // capture() отдаёт её как [in, sc, gr, out] × 256 (свежие в конце).
+    static constexpr int kHistLen = 256;
+    float histIn[kHistLen]  = {0};
+    float histSc[kHistLen]  = {0};
+    float histGr[kHistLen]  = {0};
+    float histOut[kHistLen] = {0};
+    int   histPos = 0;
 };
 
 inline void updateKeyFilter(State& c, const ScParams& sc) {
@@ -247,7 +263,7 @@ void reset(void* st) {
 
 void set(void* st, const float* v, bool /*bypass*/) {
     auto& c = *static_cast<State*>(st);
-    c.threshDb  = std::clamp(v[kThreshold], -60.f, 0.f);
+    c.threshDb  = std::clamp(v[kThreshold], -60.f, 24.f);
     c.ratio     = std::clamp(v[kRatio], 1.f, 20.f);
     c.attackMs  = std::clamp(v[kAttack], 0.1f, 200.f);
     c.releaseMs = std::clamp(v[kRelease], 1.f, 2000.f);
@@ -255,6 +271,10 @@ void set(void* st, const float* v, bool /*bypass*/) {
     c.kneeDb    = std::clamp(v[kKnee], 0.f, 24.f);
     c.holdMs    = std::clamp(v[kHold], 0.f, 1000.f);
     c.detectRms = v[kDetect] >= 0.5f ? 1 : 0;
+    c.dryDb = std::clamp(v[kDry], -80.f, 6.f);
+    c.wetDb = std::clamp(v[kWet], -80.f, 6.f);
+    c.dryLin = c.dryDb <= -79.5f ? 0.f : std::pow(10.f, c.dryDb / 20.f);
+    c.wetLin = c.wetDb <= -79.5f ? 0.f : std::pow(10.f, c.wetDb / 20.f);
     refreshDerived(c);
 }
 
@@ -266,9 +286,15 @@ void process(void* st, float* L, float* R, PFrames frames, const ScParams& sc) {
     const float tauA = c.tauAttack;
     const float tauR = c.tauRelease;
     const float makeup = c.makeupLin;
+    const float dryLin = c.dryLin;
+    const float wetLin = c.wetLin;
     const bool  rms = c.detectRms != 0;
 
     const bool useSc = sc.active && sc.buffer != nullptr;
+    // Sidechain OFF (keyOff) — ключа нет: метр/история SC = тишина
+    // (а не копия собственного сигнала). SELF (keyOff=false, active=false)
+    // — детектор по своему сигналу, SC = вход.
+    const bool scOff = !useSc && sc.keyOff;
     if (useSc) updateKeyFilter(c, sc);
 
     float e     = c.env;
@@ -297,11 +323,14 @@ void process(void* st, float* L, float* R, PFrames frames, const ScParams& sc) {
         }
         // В RMS-режиме огибающая живёт в домене мощности — сравниваем квадраты.
         const float maxLevel = blockMax;
-        // Быстрый путь только когда текущая огибающая ещё ниже порога:
-        // зажатый ранее (на громком звуке) env обязан до-отпускаться.
-        // (RMS-огибающая в домене мощности, linStart — амплитуда, поэтому
-        // сравнивать env напрямую нельзя: ниже уже проверено, что блок тихий.)
-        if (maxLevel <= linStart && (!rms || e <= linStart * linStart)) {
+        // Быстрый путь только когда И блок, И текущая огибающая ниже порога:
+        // зажатый ранее (на громком звуке) env обязан до-отпускаться; если
+        // просто пустить тихий блок по быстрому пути (gain = makeup сразу) —
+        // это ступенька gain 0.3→1.4 на границе блока, слышна как «хрип»/
+        // щелчок на тихих после громких. (Раньше для пика условие по env не
+        // проверялось — только для RMS.)
+        const bool envLow = rms ? (e <= linStart * linStart) : (e <= linStart);
+        if (maxLevel <= linStart && envLow) {
             for (int i = 0; i < n; ++i) {
                 const float al = std::fabs(L[i]);
                 const float ar = std::fabs(R[i]);
@@ -320,23 +349,44 @@ void process(void* st, float* L, float* R, PFrames frames, const ScParams& sc) {
                     if (e >= peak) { peak = e; hold = holdLen; }
                 }
                 // Ниже порога GR = 1, но makeup — тоже стерео.
-                L[i] *= makeup;
-                R[i] *= makeup;
+                // Dry/wet: out = in*dry + (in*makeup)*wet.
+                const float mixg = dryLin + makeup * wetLin;
+                L[i] *= mixg;
+                R[i] *= mixg;
             }
             c.env = e; c.peak = peak; c.holdCounter = hold;
             c.meterGr = 0.f;
             c.meterEnv = rms ? (e > 1e-9f ? 10.f * std::log10(e) : -120.f)
                              : (e > 1e-9f ? 20.f * std::log10(e) : -120.f);
+            // in/sc/out: пик блока. SC: ключ OFF → тишина, SELF → свой вход.
+            const float inPk  = blockMax;
+            const float outPk = blockMax * (dryLin + makeup * wetLin);
+            const float scPk  = scOff ? 0.f : inPk;
+            c.meterIn  = inPk  > 1e-9f ? 20.f * std::log10(inPk)  : -120.f;
+            c.meterSc  = scOff ? -120.f : c.meterIn;
+            c.meterOut = outPk > 1e-9f ? 20.f * std::log10(outPk) : -120.f;
+            const int hp = c.histPos;
+            c.histIn[hp] = inPk; c.histSc[hp] = scPk; c.histGr[hp] = 0.f; c.histOut[hp] = outPk;
+            c.histPos = (hp + 1) % State::kHistLen;
             return;
         }
     }
 
     float blockMaxGr = 0.f;   // пиковый GR за блок (для индикатора)
     float minG = 1.f;         // минимальный коэффициент в блоке — для метра
+    float blockIn = 0.f;      // пик входа
+    float blockSc = 0.f;      // пик ключа (сайдчейн или свой)
+    float blockOut = 0.f;     // пик выхода
 
     for (int i = 0; i < n; ++i) {
         // --- 1. Детектор ---
         float s;
+        {
+            const float al = std::fabs(L[i]);
+            const float ar = std::fabs(R[i]);
+            const float pk = al > ar ? al : ar;
+            if (pk > blockIn) blockIn = pk;
+        }
         if (useSc) {
             float k = sc.buffer[i] * sc.keyGain;
             if (sc.keyMode != 0) {
@@ -346,11 +396,13 @@ void process(void* st, float* L, float* R, PFrames frames, const ScParams& sc) {
                 k = y;
             }
             s = std::fabs(k);
+            if (s > blockSc) blockSc = s;
         } else {
             // Стерео-линкованный пик (LSP/Calf), не mid-sum.
             const float al = std::fabs(L[i]);
             const float ar = std::fabs(R[i]);
             s = al > ar ? al : ar;
+            if (!scOff && s > blockSc) blockSc = s;   // SC OFF → метр ключа тишина
         }
         if (rms) s *= s;   // RMS-детектор работает по мощности
 
@@ -392,8 +444,12 @@ void process(void* st, float* L, float* R, PFrames frames, const ScParams& sc) {
         // левый канал сжимается, правый нет: стерео-разница, «хрип слева».
         // (В Gate.cpp так и было, в Compressor.cpp — забыли правый.)
         const float gain = g * makeup;
-        L[i] *= gain;
-        R[i] *= gain;
+        // Dry/wet: out = in*dry + (in*gain)*wet.
+        const float mixg = dryLin + gain * wetLin;
+        L[i] *= mixg;
+        R[i] *= mixg;
+        const float ao = std::fabs(L[i]) > std::fabs(R[i]) ? std::fabs(L[i]) : std::fabs(R[i]);
+        if (ao > blockOut) blockOut = ao;
     }
 
     if (minG < 1.f)
@@ -409,6 +465,12 @@ void process(void* st, float* L, float* R, PFrames frames, const ScParams& sc) {
     } else {
         c.meterEnv = e > 1e-9f ? 20.f * std::log10(e) : -120.f;
     }
+    c.meterIn  = blockIn  > 1e-9f ? 20.f * std::log10(blockIn)  : -120.f;
+    c.meterSc  = blockSc  > 1e-9f ? 20.f * std::log10(blockSc)  : -120.f;
+    c.meterOut = blockOut > 1e-9f ? 20.f * std::log10(blockOut) : -120.f;
+    const int hp = c.histPos;
+    c.histIn[hp] = blockIn; c.histSc[hp] = blockSc; c.histGr[hp] = blockMaxGr; c.histOut[hp] = blockOut;
+    c.histPos = (hp + 1) % State::kHistLen;
 }
 
 int latency(const void*) { return 0; }
@@ -418,12 +480,15 @@ float meter(const void* st, int idx) {
     switch (idx) {
         case kMeterGr:  return c.meterGr;
         case kMeterEnv: return c.meterEnv;
+        case kMeterIn:  return c.meterIn;
+        case kMeterSc:  return c.meterSc;
+        case kMeterOut: return c.meterOut;
         default:        return 0.f;
     }
 }
 
 const ParamDesc kParams[kNumParams] = {
-    { "threshold", -60.f,   0.f, -18.f, 0, 0, "dB" },
+    { "threshold", -60.f,  24.f, -18.f, 0, 0, "dB" },
     { "ratio",       1.f,  20.f,   4.f, 0, 1, ":"  },
     { "attack",      0.1f,200.f,   5.f, 0, 1, "ms" },
     { "release",     1.f, 2000.f, 80.f, 0, 1, "ms" },
@@ -431,12 +496,36 @@ const ParamDesc kParams[kNumParams] = {
     { "knee",        0.f,  24.f,   6.f, 0, 0, "dB" },
     { "hold",        0.f,1000.f,   0.f, 0, 0, "ms" },
     { "detect",      0.f,   1.f,   0.f, 1, 0, ""   },   // 0 = пик, 1 = RMS
+    { "dry",       -80.f,   6.f, -80.f, 0, 0, "dB" },
+    { "wet",       -80.f,   6.f,   0.f, 0, 0, "dB" },
 };
 
-const MeterDesc kMeters[2] = {
+const MeterDesc kMeters[kNumMeters] = {
     { "gain_reduction", "dB" },
     { "envelope",       "dB" },
+    { "input_level",    "dB" },
+    { "sidechain_level","dB" },
+    { "output_level",   "dB" },
 };
+
+// Снимок истории уровней для «бегущей волны» в UI.
+// Формат: 4 × 256 значений (in, sc, gr, out), свежие — в конце.
+// Входные значения — линейные амплитуды (как в ролях in/out), gr — дБ.
+int capture(const void* st, float* out, int max) {
+    const auto& c = *static_cast<const State*>(st);
+    const int N = State::kHistLen;
+    const int need = N * 4;
+    if (!out || max < need) return 0;
+    const int pos = c.histPos;   // следующая позиция записи = самая старая
+    for (int i = 0; i < N; ++i) {
+        const int k = (pos + i) % N;
+        out[i]        = c.histIn[k];
+        out[N + i]    = c.histSc[k];
+        out[2 * N + i]= c.histGr[k];
+        out[3 * N + i]= c.histOut[k];
+    }
+    return need;
+}
 
 // Моно-вариант: детектор по одному каналу, гейн — тот же.
 void processMono(void* st, float* buf, PFrames frames, const ScParams& sc) {
@@ -446,7 +535,7 @@ void processMono(void* st, float* buf, PFrames frames, const ScParams& sc) {
 const KernelDesc kDesc = {
     "comp",
     kNumParams,
-    2,
+    kNumMeters,
     static_cast<uint32_t>(sizeof(State)),
     kParams,
     kMeters,
@@ -458,6 +547,7 @@ const KernelDesc kDesc = {
     &latency,
     &meter,
     &destroy,
+    0, nullptr, nullptr, &capture,
 };
 
 } // namespace

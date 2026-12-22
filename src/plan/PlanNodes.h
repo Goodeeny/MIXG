@@ -41,7 +41,7 @@ struct ChainNode {
     // Метры ядра последнего блока (порядок — MeterDesc дескриптора).
     // RT пишет после process(); control/API читает для живых графиков
     // (GR динамической полосы EQ, огибающая/GR/open гейта).
-    static constexpr int kMaxMeters = 4;
+    static constexpr int kMaxMeters = 6;
     std::atomic<float>   meterOut[kMaxMeters];
     std::atomic<uint8_t> meterCount{0};
 

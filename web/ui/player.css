@@ -117,3 +117,26 @@ html.touch .pl-trackdel { min-width: var(--tap, 44px); min-height: var(--tap, 44
 .pl-track.drop { box-shadow: inset 0 0 0 2px var(--info, #4fc3f7); }
 body.pl-dragging { cursor: grabbing; user-select: none; }
 html.touch .pl-trackmove { min-width: 34px; min-height: 34px; }
+
+/* --- флаг автоперехода (▶ играть / ■ стоп) --- */
+.pl-trackap { min-width: calc(var(--u) * 1.6); height: calc(var(--u) * 1.6); padding: 0;
+  font: 700 calc(var(--u) * 0.75) 'Segoe UI'; cursor: pointer; border-radius: calc(var(--u) * 0.3);
+  color: var(--faint, #6a6d74); background: transparent; border: 1px solid var(--edgeHi, #4a4e58); }
+.pl-trackap:hover { color: var(--fg, #dfe7f0); border-color: var(--info, #5ac1fe); }
+.pl-trackap.on { color: var(--ok, #7fd88f); border-color: var(--ok, #7fd88f); }
+.pl-track.broken .pl-trackname { color: var(--warn, #bfa079); text-decoration: line-through; }
+
+/* --- библиотека файлов плеера (каталог player) --- */
+.pl-lib { flex: 0 0 auto; max-height: 45%; overflow-y: auto; display: flex; flex-direction: column; gap: calc(var(--u) * 0.25);
+  padding: calc(var(--u) * 0.3) calc(var(--u) * 0.4); border-bottom: 1px solid var(--edge, #2a3442); }
+.pl-lib.hidden { display: none; }
+.pl-libsearch { width: 100%; height: calc(var(--u) * 1.9); box-sizing: border-box; font: 600 calc(var(--u) * 0.78) 'Noto Sans Mono', monospace;
+  color: var(--fg, #dfe7f0); background: var(--panel2, #1a1e26); border: 1px solid var(--edgeHi, #4a4e58); border-radius: calc(var(--u) * 0.3); padding: 0 calc(var(--u) * 0.4); }
+.pl-liblist { display: flex; flex-direction: column; }
+.pl-librow { display: flex; align-items: center; gap: calc(var(--u) * 0.4); padding: calc(var(--u) * 0.3) calc(var(--u) * 0.3);
+  cursor: pointer; border-bottom: 1px solid var(--edgeLo, #20242c); }
+.pl-librow:hover { background: rgba(255,255,255,.05); }
+.pl-librow.in { opacity: .55; cursor: default; }
+.pl-libname { flex: 1 1 auto; min-width: 0; font: 600 calc(var(--u) * 0.76) 'Noto Sans Mono', monospace; color: var(--fg, #dfe7f0);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pl-libmark { flex: 0 0 auto; font: 700 calc(var(--u) * 0.85) 'Segoe UI'; color: var(--ok, #7fd88f); }

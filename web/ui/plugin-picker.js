@@ -52,7 +52,7 @@ function categoryOf(item) {
   if (given && CAT_TITLES[given]) return given;
   const hay = `${item.type || ''} ${item.id || ''} ${item.name || ''} ${item.vendor || ''}`.toLowerCase();
   const has = (re) => re.test(hay);
-  if (has(/ampforge|bassg|amp_?sim|guitar_?amp|cabinet/)) return 'amp';
+  if (has(/ampforge|bassg|amp_?sim|ampsim|svt|preamp|guitar_?amp|cabinet|\bamp\b/)) return 'amp';
   if (has(/reverb|room_builder|impulse_response|impulse_reverb|early_reflections|reflections/)) return 'reverb';
   if (has(/delay|echo|slap/)) return 'delay';
   if (has(/(^|[_ .])eq(8|16|32)?([^a-z]|$)|equaliz|graph_equal|para_equal|geq|filter/)) return 'eq';

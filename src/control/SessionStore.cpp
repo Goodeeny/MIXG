@@ -2,7 +2,9 @@
 
 #include "control/Session.h"
 
+#include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <thread>
 
 #include <nlohmann/json.hpp>
@@ -66,6 +68,23 @@ void slotFromJson(const json& j, SlotModel& s) {
             if (n >= kMaxKernelParams) break;
             s.values[n++].value.store(x.get<float>(), std::memory_order_relaxed);
         }
+    }
+    // Миграция старых сессий под текущие пределы ядер: EQ8 — gain ±24
+    // (было ±36), order 0..2 (было 0..3 с 18 дБ/окт). Иначе UI-select
+    // не покажет значение (3 вне списка 0..2) и полоса «пропадёт».
+    if (s.type == "eq8") {
+        auto clampAt = [&](int idx, float lo, float hi) {
+            if (idx < n) {
+                float x = s.values[idx].value.load(std::memory_order_relaxed);
+                x = std::clamp(x, lo, hi);
+                s.values[idx].value.store(x, std::memory_order_relaxed);
+            }
+        };
+        for (int b = 0; b < 8; ++b) {
+            clampAt(b * 6 + 1, -24.f, 24.f);   // gain
+            clampAt(b * 6 + 5, 0.f, 2.f);      // order
+        }
+        clampAt(48 + 1, -24.f, 24.f);          // dyn_gain
     }
     s.valueCount.store(static_cast<uint8_t>(n), std::memory_order_relaxed);
 }

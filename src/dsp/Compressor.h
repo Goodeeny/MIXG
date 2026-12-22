@@ -33,11 +33,17 @@ constexpr int kMakeup    = 4;   // дБ
 constexpr int kKnee      = 5;   // дБ (0..24) → отношение
 constexpr int kHold      = 6;   // мс
 constexpr int kDetect    = 7;   // 0 = пик, 1 = RMS
-constexpr int kNumParams = 8;
+constexpr int kDry       = 8;   // dry/wet: dry, дБ (-80 = выкл)
+constexpr int kWet       = 9;   // dry/wet: wet, дБ (0 = unity)
+constexpr int kNumParams = 10;
 
 // Индексы метро-выходов (read-only).
 constexpr int kMeterGr   = 0;   // gain reduction, дБ (>= 0, сколько давим)
 constexpr int kMeterEnv  = 1;   // огибающая, дБ
+constexpr int kMeterIn   = 2;   // уровень входа, дБ
+constexpr int kMeterSc   = 3;   // уровень ключа (сайдчейна), дБ
+constexpr int kMeterOut  = 4;   // уровень выхода, дБ
+constexpr int kNumMeters = 5;
 } // namespace compparam
 
 const KernelDesc& compDesc();

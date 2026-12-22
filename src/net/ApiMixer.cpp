@@ -13,6 +13,7 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <string>
 
 using json = nlohmann::json;
@@ -531,7 +532,10 @@ void registerMixerRoutes(httplib::Server* svr, Session& session) {
             if (par >= kd->n_params) { res.status = 400; return; }
             if (par >= slot.valueCount.load()) { res.status = 400; return; }
             const ParamDesc& pd = kd->params[par];
-            const float clamped = std::clamp(value, pd.min, pd.max);
+            // Клампим в user-единицах по ParamDesc + канон-значение для
+            // дискретных параметров (order 0..2, type 0..6 — целое).
+            float clamped = std::clamp(value, pd.min, pd.max);
+            if (pd.kind == 1) clamped = std::clamp(std::round(clamped), pd.min, pd.max);
 
             // Модель — источник истины для пересборок и сохранения сессии.
             slot.values[par].value.store(clamped, std::memory_order_relaxed);

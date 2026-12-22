@@ -73,13 +73,7 @@ static bool configure(const KernelDesc* d, std::vector<float>& v) {
         setByName("threshold", -20.f);
         return true;
     }
-    if (std::strcmp(t, "lspgate") == 0) {
-        // LSP Gate: имя порога может отличаться — пробуем распространённые.
-        setByName("gt_thresh", -6.f);
-        setByName("threshold", -6.f);
-        setByName("thresh", -6.f);
-        return true;
-    }
+
     // Остальные по умолчанию непрозрачны (eq8 gain, comp сработает на 0.4,
     // deesser, mbcomp) — оставляем дефолт.
     return false;

@@ -45,7 +45,7 @@
 | `delay`, `delayfx` | задержка с sync/divider от глобального BPM/TAP |
 | `reverb` | алгоритмический реверб |
 | `gen` | генератор сигнала (синус/шум — для тестов) |
-| LSP-ядра: `lspgate`, `lspcomp`, `lsplimiter`, `lspeq16`, `lspgeq32`, `lspmbcomp`, `lspdeesser` | порты алгоритмов LSP в нашем `KernelDesc` (на `lsp-dsp-units` 1.0.40) |
+| LSP-ядра: `lsplimiter`, `lspeq16`, `lspgeq32`, `lspmbcomp`, `lspdeesser` | порты алгоритмов LSP в нашем `KernelDesc` (на `lsp-dsp-units` 1.0.40); `lspcomp` и `lspgate` архивированы — заменены нативными `comp` и `gate` (см. `archive/`) |
 | Calf-ядра: `calfchorus`, `calfphaser` | хорус / фейзер |
 | Dragonfly-ядра: `dfhall`, `dfroom`, `dfearly`, `dfplate` | ревербы Dragonfly |
 | `ircab` | IR-конвольвер кабинетов (гитара/бас) на `lsp-dsp-units::Convolver`; импульсы — `~/.config/mixg/ir/*.wav` (11 популярных кабинетов в комплекте; свои — загрузкой в слоте) |

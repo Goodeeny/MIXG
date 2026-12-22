@@ -16,7 +16,11 @@ static void setup(std::vector<float>& st, float thr, float range, float atk, flo
                   float hold, float zone, float hyst) {
     st.assign(gateDesc().state_bytes, 0.0f);
     gateDesc().init(st.data(), 48000);
-    float v[gateparam::kNumParams] = { thr, range, atk, rel, hold, zone, hyst };
+    float v[gateparam::kNumParams];
+    for (int i = 0; i < gateparam::kNumParams; ++i) v[i] = gateDesc().params[i].def;
+    v[gateparam::kThreshold] = thr; v[gateparam::kRange] = range;
+    v[gateparam::kAttack] = atk;    v[gateparam::kRelease] = rel;
+    v[gateparam::kHold] = hold;     v[gateparam::kZone] = zone; v[gateparam::kHyst] = hyst;
     gateDesc().set(st.data(), v, false);
 }
 
@@ -141,6 +145,96 @@ int main() {
         std::printf("gate defaults (zone=0,hyst=0): GR %.1f dB open %.0f (expect closed)\n", gr, open);
         CHECK(gr < -40.f, "default gate must close on quiet signal");
         CHECK(open < 0.5f, "default gate must report closed");
+    }
+
+    // 7) Метры in/sc/out/gr и история для «бегущей волны» (capture) — как у comp.
+    {
+        std::vector<float> st;
+        setup(st, -20.f, 60.f, 1.f, 20.f, 0.f, 0.f, 0.f);
+        const int B = 64;
+        std::vector<float> L(B), R(B);
+        for (int b = 0; b < 40; ++b) {
+            for (int i = 0; i < B; ++i) { L[i] = R[i] = 0.001f; }   // тихо — гейт закрыт
+            ScParams sc{};
+            gateDesc().process(st.data(), L.data(), R.data(), B, sc);
+        }
+        const float inDb  = gateDesc().meter(st.data(), gateparam::kMeterIn);
+        const float scDb  = gateDesc().meter(st.data(), gateparam::kMeterSc);
+        const float outDb = gateDesc().meter(st.data(), gateparam::kMeterOut);
+        const float grDb  = gateDesc().meter(st.data(), gateparam::kMeterGr);
+        std::printf("gate meters: in %.2f sc %.2f out %.2f gr %.2f\n", inDb, scDb, outDb, grDb);
+        CHECK(std::fabs(inDb - 20.f * std::log10(0.001f)) < 0.2f, "gate input meter follows signal");
+        CHECK(std::fabs(scDb - inDb) < 0.2f, "gate sc meter = own signal without external key");
+        CHECK(grDb < -40.f, "gate gr meter reports closing");
+        CHECK(std::fabs((outDb - inDb) - grDb) < 0.5f, "gate output meter reflects range");
+        CHECK(gateDesc().n_meters == gateparam::kNumMeters, "gate kernel reports 6 meters");
+
+        std::vector<float> hist(4 * 256, 0.f);
+        const int got = gateDesc().capture ? gateDesc().capture(st.data(), hist.data(), (int)hist.size()) : 0;
+        CHECK(got == 4 * 256, "gate capture returns 4x256 history");
+        CHECK(hist[0 + 255] > 1e-4f, "gate history has recent input");
+        CHECK(hist[2 * 256 + 255] > 40.f, "gate history has recent GR (dB)");
+
+        // keyOff: SC-метр тишина (как у comp).
+        ScParams off{};
+        off.keyOff = true;
+        for (int i = 0; i < B; ++i) { L[i] = R[i] = 0.001f; }
+        gateDesc().process(st.data(), L.data(), R.data(), B, off);
+        CHECK(gateDesc().meter(st.data(), gateparam::kMeterSc) < -100.f, "gate keyOff -> SC meter silence");
+    }
+
+    // 8) Dry/wet: dry=-80 (только wet) — как раньше; dry=0,wet=-80 — сухой;
+    //    dry=wet=0 — сумма dry + wet.
+    {
+        auto runMix = [&](float dryDb, float wetDb) {
+            std::vector<float> st;
+            setup(st, -20.f, 60.f, 1.f, 20.f, 0.f, 0.f, 0.f);
+            float v[gateparam::kNumParams];
+            for (int i = 0; i < gateparam::kNumParams; ++i) v[i] = gateDesc().params[i].def;
+            v[gateparam::kThreshold] = -20.f;
+            v[gateparam::kDry] = dryDb; v[gateparam::kWet] = wetDb;
+            gateDesc().set(st.data(), v, false);
+            std::vector<float> L(64), R(64);
+            for (int b = 0; b < 10; ++b) {
+                for (int i = 0; i < 64; ++i) { L[i] = R[i] = 0.25f; }   // выше порога — гейт открыт
+                ScParams sc{};
+                gateDesc().process(st.data(), L.data(), R.data(), 64, sc);
+            }
+            return L[0];
+        };
+        const float wetOnly = runMix(-80.f, 0.f);
+        const float sum = runMix(0.f, 0.f);
+        const float dryOnly = runMix(0.f, -80.f);
+        std::printf("gate dry/wet: wet %.3f sum %.3f dry %.3f\n", wetOnly, sum, dryOnly);
+        CHECK(std::fabs(wetOnly - 0.25f) < 1e-4f, "gate open: wet only passes unchanged");
+        CHECK(std::fabs(sum - 0.5f) < 1e-4f, "gate dry=wet=0 sums dry + wet");
+        CHECK(std::fabs(dryOnly - 0.25f) < 1e-4f, "gate dry only passes input untouched");
+    }
+
+    // 9) Плавное закрытие: attack=10 мс — gain не прыгает на весь range за блок
+    //    (регрессия: в посэмпловом цикле использовались БЛОЧНЫЕ коэффициенты —
+    //    в N раз быстрее — gain 1.0 → 0.001 за один блок → щелчок).
+    {
+        std::vector<float> st;
+        setup(st, -20.f, 60.f, 10.f, 100.f, 0.f, 0.f, 0.f);
+        const int B = 64;
+        std::vector<float> L(B), R(B);
+        float prevGain = -1.f, maxStep = 0.f;
+        for (int b = 0; b < 400; ++b) {
+            const float amp = b < 100 ? 0.5f : 0.0005f;
+            for (int i = 0; i < B; ++i) { L[i] = R[i] = amp * std::sin(0.2f * (b * B + i)); }
+            ScParams sc{};
+            gateDesc().process(st.data(), L.data(), R.data(), B, sc);
+            const float gr = gateDesc().meter(st.data(), gateparam::kMeterGr);
+            const float gain = std::pow(10.f, gr / 20.f);
+            if (prevGain >= 0.f) {
+                const float step = prevGain > 0.f ? std::fabs(gain - prevGain) / prevGain : 0.f;
+                if (step > maxStep) maxStep = step;
+            }
+            prevGain = gain;
+        }
+        std::printf("gate smooth close: max per-block gain step %.2f%% (expect < 25%%)\n", maxStep * 100.f);
+        CHECK(maxStep < 0.25f, "gate closing must be smooth (per-sample coefficients, not block)");
     }
 
     if (failures == 0) std::printf("Gate: all tests passed\n");

@@ -2,7 +2,7 @@
 //
 // Полная логика перенесена из livemixer (src/dsp/EQ8) на контракт KernelDesc:
 //   * RBJ-биквады (peak / low & high shelf / HP / LP / notch / all-pass);
-//   * HP/LP с порядками 12/18/24 dB/oct (каскад биквадов / 1-го порядка);
+//   * HP/LP с крутизной 12/24/36 dB/oct (order 0/1/2 — каскад биквадов Butterworth);
 //   * пропуск «пустых» полос с прокачкой z-состояния (без ступеньки при возврате);
 //   * сброс состояния полосы при смене типа/включении (без щелчка);
 //   * динамическая полоса как ПАРАЛЛЕЛЬНЫЙ band-gain:
@@ -29,6 +29,8 @@ namespace eq8param {
 constexpr int kBands       = 8;
 constexpr int kStride      = 6;
 constexpr int kDynBase     = kBands * kStride;   // 48
+// Диапазон усиления полос (статика и динамическая): ±24 дБ.
+constexpr float kGainMaxDb = 24.f;
 constexpr int kNumParams   = kDynBase + 12;      // 60 (0..59); 59 = dType (после
                                                  // исходных 11 — id сохранены)
 

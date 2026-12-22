@@ -45,7 +45,7 @@
 | `delay`, `delayfx` | delay with sync/divider from the global BPM/TAP |
 | `reverb` | algorithmic reverb |
 | `gen` | signal generator (sine/noise — for tests) |
-| LSP kernels: `lspgate`, `lspcomp`, `lsplimiter`, `lspeq16`, `lspgeq32`, `lspmbcomp`, `lspdeesser` | LSP algorithm ports into our `KernelDesc` (on `lsp-dsp-units` 1.0.40) |
+| LSP kernels: `lsplimiter`, `lspeq16`, `lspgeq32`, `lspmbcomp`, `lspdeesser` | LSP algorithm ports into our `KernelDesc` (on `lsp-dsp-units` 1.0.40); `lspcomp` and `lspgate` are archived — replaced by native `comp` and `gate` (see `archive/`) |
 | Calf kernels: `calfchorus`, `calfphaser` | chorus / phaser |
 | Dragonfly kernels: `dfhall`, `dfroom`, `dfearly`, `dfplate` | Dragonfly reverbs |
 | `ircab` | cabinet IR convolver (guitar/bass) on `lsp-dsp-units::Convolver`; impulses — `~/.config/mixg/ir/*.wav` (11 popular cabinets included; upload your own in the slot) |

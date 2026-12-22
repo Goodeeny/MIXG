@@ -1,6 +1,7 @@
 #include "plan/KernelRegistry.h"
 
 #include "clap/PluginBridge.h"
+#include "dsp/AmpSim.h"
 #include "dsp/Compressor.h"
 #include "dsp/Delay.h"
 #include "dsp/DelayFx.h"
@@ -8,6 +9,7 @@
 #include "dsp/Gate.h"
 #include "dsp/Generator.h"
 #include "dsp/Reverb.h"
+#include "dsp/SvtPreamp.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -65,6 +67,8 @@ const NativeEntry kNative[] = {
     { "delay",   &dsp::delayDesc },
     { "delayfx", &dsp::delayFxDesc },
     { "reverb",  &dsp::reverbDesc },
+    { "ampsim",  &dsp::ampSimDesc },
+    { "svtpreamp", &dsp::svtPreampDesc },
     { "gen",     &dsp::genDesc   },
 };
 
@@ -74,8 +78,8 @@ constexpr size_t kStateAlign = 16;
 // Человеческое имя ядра из модуля по его типу.
 const char* humanNameFor(const char* type) {
     if (!type) return "Plugin";
-    if (!std::strcmp(type, "lspgate"))    return "LSP Gate";
-    if (!std::strcmp(type, "lspcomp"))    return "LSP Compressor";
+
+
     if (!std::strcmp(type, "lsplimiter")) return "LSP Limiter";
     if (!std::strcmp(type, "lspeq16"))    return "LSP Parametric EQ";
     if (!std::strcmp(type, "lspgeq32"))   return "LSP Graphic EQ";
@@ -88,6 +92,8 @@ const char* humanNameFor(const char* type) {
     if (!std::strcmp(type, "calfchorus")) return "Calf Chorus";
     if (!std::strcmp(type, "calfphaser")) return "Calf Phaser";
     if (!std::strcmp(type, "ircab")) return "Cabinet IR";
+    if (!std::strcmp(type, "ampsim")) return "Amp Sim";
+    if (!std::strcmp(type, "svtpreamp")) return "SVT Preamp";
     return type;
 }
 
@@ -266,6 +272,8 @@ const std::vector<NativeInfo>& nativeKernelCatalog() {
             { "delay", "Delay",  static_cast<int>(dsp::delayDesc().n_params) },
             { "delayfx", "Delay FX", static_cast<int>(dsp::delayFxDesc().n_params) },
             { "reverb",  "Reverb",  static_cast<int>(dsp::reverbDesc().n_params) },
+            { "ampsim",  "Amp Sim",  static_cast<int>(dsp::ampSimDesc().n_params) },
+            { "svtpreamp", "SVT Preamp", static_cast<int>(dsp::svtPreampDesc().n_params) },
         };
         // Внешние модули (mixg-lsp.so и др.): ядра с человеческим именем по type.
         std::call_once(g_moduleOnce, &loadModulesOnce);

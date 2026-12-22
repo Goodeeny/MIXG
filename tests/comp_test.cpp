@@ -21,7 +21,12 @@ static void setup(std::vector<float>& st, float thr, float ratio, float atk, flo
     // на мусоре. Держим ровно sizeof(State).
     st.assign((compDesc().state_bytes + sizeof(float) - 1) / sizeof(float), 0.0f);
     compDesc().init(st.data(), 48000);
-    float v[compparam::kNumParams] = { thr, ratio, atk, rel, makeup, knee, hold, detect };
+    float v[compparam::kNumParams];
+    for (int i = 0; i < compparam::kNumParams; ++i) v[i] = compDesc().params[i].def;
+    v[compparam::kThreshold] = thr; v[compparam::kRatio] = ratio;
+    v[compparam::kAttack] = atk;    v[compparam::kRelease] = rel;
+    v[compparam::kMakeup] = makeup; v[compparam::kKnee] = knee;
+    v[compparam::kHold] = hold;     v[compparam::kDetect] = detect;
     compDesc().set(st.data(), v, false);
 }
 
@@ -298,6 +303,137 @@ int main() {
         }
         std::printf("stereo symmetry: max |L-R| = %.3e\n", maxDiff);
         CHECK(maxDiff < 1e-6f, "compressor must process L and R identically");
+    }
+
+    // 11) Метры in/sc/out/gr и история для «бегущей волны» (capture).
+    {
+        std::vector<float> st;
+        setup(st, -20.f, 4.f, 0.5f, 50.f, 0.f, 0.f, 0.f);
+        std::vector<float> L(64), R(64);
+        for (int b = 0; b < 100; ++b) {
+            for (int i = 0; i < 64; ++i) { L[i] = R[i] = 0.25f; }
+            ScParams sc{};
+            compDesc().process(st.data(), L.data(), R.data(), 64, sc);
+        }
+        const float inDb  = compDesc().meter(st.data(), compparam::kMeterIn);
+        const float scDb  = compDesc().meter(st.data(), compparam::kMeterSc);
+        const float outDb = compDesc().meter(st.data(), compparam::kMeterOut);
+        const float grDb  = compDesc().meter(st.data(), compparam::kMeterGr);
+        std::printf("meters: in %.2f sc %.2f out %.2f gr %.2f\n", inDb, scDb, outDb, grDb);
+        CHECK(std::fabs(inDb - 20.f * std::log10(0.25f)) < 0.1f, "input meter follows signal");
+        CHECK(std::fabs(scDb - inDb) < 0.1f, "sc meter = own signal when no sidechain");
+        CHECK(grDb > 4.f, "gr meter reports reduction");
+        CHECK(std::fabs((outDb - inDb) - (-grDb)) < 0.5f, "output meter reflects GR");
+        CHECK(compDesc().n_meters == compparam::kNumMeters, "kernel reports 5 meters");
+
+        std::vector<float> hist(4 * 256, 0.f);
+        const int got = compDesc().capture ? compDesc().capture(st.data(), hist.data(), (int)hist.size()) : 0;
+        CHECK(got == 4 * 256, "capture returns 4x256 history");
+        const float lastOut = hist[3 * 256 + 255];
+        CHECK(lastOut > 0.05f, "history has recent output");
+    }
+
+    // 12) Dry/wet: dry=-80 (только wet) — поведение как раньше;
+    //     dry=wet=0 (сумма dry+wet) — сигнал удваивается; dry=0, wet=-80 — сухой.
+    {
+        auto runMix = [&](float dryDb, float wetDb) {
+            std::vector<float> st;
+            setup(st, -20.f, 4.f, 0.5f, 50.f, 0.f, 0.f, 0.f);
+            float v[compparam::kNumParams];
+            for (int i = 0; i < compparam::kNumParams; ++i) v[i] = compDesc().params[i].def;
+            v[compparam::kThreshold] = -20.f; v[compparam::kRatio] = 4.f;
+            v[compparam::kAttack] = 0.5f; v[compparam::kRelease] = 50.f;
+            v[compparam::kDry] = dryDb; v[compparam::kWet] = wetDb;
+            compDesc().set(st.data(), v, false);
+            std::vector<float> L(64), R(64);
+            for (int b = 0; b < 60; ++b) {
+                for (int i = 0; i < 64; ++i) { L[i] = R[i] = 0.25f; }
+                ScParams sc{};
+                compDesc().process(st.data(), L.data(), R.data(), 64, sc);
+            }
+            return L[0];
+        };
+        const float wetOnly = runMix(-80.f, 0.f);
+        const float sum = runMix(0.f, 0.f);
+        const float dryOnly = runMix(0.f, -80.f);
+        std::printf("dry/wet: wet %.3f sum %.3f dry %.3f\n", wetOnly, sum, dryOnly);
+        CHECK(std::fabs(sum - (0.25f + wetOnly)) < 1e-4f, "dry=wet=0 must sum dry + wet");
+        CHECK(std::fabs(dryOnly - 0.25f) < 1e-4f, "dry only must pass input untouched");
+    }
+
+    // 13) SC-метр: keyOff (sidechain OFF) → тишина (-120); SELF → свой вход.
+    {
+        auto runScMeter = [&](bool keyOff) {
+            std::vector<float> st;
+            setup(st, -20.f, 4.f, 0.5f, 50.f, 0.f, 0.f, 0.f);
+            std::vector<float> L(64), R(64);
+            for (int b = 0; b < 40; ++b) {
+                for (int i = 0; i < 64; ++i) { L[i] = R[i] = 0.25f; }
+                ScParams sc{};
+                sc.keyOff = keyOff;
+                compDesc().process(st.data(), L.data(), R.data(), 64, sc);
+            }
+            return compDesc().meter(st.data(), compparam::kMeterSc);
+        };
+        const float scOffDb = runScMeter(true);
+        const float scSelfDb = runScMeter(false);
+        std::printf("sc meter: off %.2f dB, self %.2f dB\n", scOffDb, scSelfDb);
+        CHECK(scOffDb < -100.f, "sidechain OFF must show silence on SC meter");
+        CHECK(std::fabs(scSelfDb - 20.f * std::log10(0.25f)) < 0.1f, "SELF shows own signal on SC meter");
+    }
+
+    // 14) Порог выше 0 дБ (шкала графика -inf..+24): -60..+24.
+    {
+        std::vector<float> st;
+        setup(st, 6.f, 4.f, 0.5f, 50.f, 0.f, 0.f, 0.f);
+        auto src = sine(0.5f, 440.f, n);           // -6 dBFS — ниже порога +6
+        const float grQuiet = runBlocks(st, src);
+        std::vector<float> st2;
+        setup(st2, 6.f, 4.f, 0.5f, 50.f, 0.f, 0.f, 0.f);
+        auto src2 = sine(4.f, 440.f, n);           // +12 dBFS — выше порога
+        const float grLoud = runBlocks(st2, src2);
+        std::printf("thr +6 dB: GR at -6 dBFS %.2f, at +12 dBFS %.2f (expect ~4.5)\n", grQuiet, grLoud);
+        CHECK(grQuiet < 0.1f, "below positive threshold must not reduce");
+        CHECK(std::fabs(grLoud - 4.5f) < 0.4f, "threshold up to +24 dB must work");
+    }
+
+    // 15) Нет ступеньки gain на границе блоков: громкий всплеск → тихий сигнал
+    //     (детектор PEAK). Быстрый путь раньше срабатывал сразу при тихом блоке,
+    //     даже если env ещё зажат — gain прыгал 0.33→1.40 («хрип»/щелчок).
+    {
+        std::vector<float> st;
+        setup(st, -22.f, 4.f, 0.3f, 80.f, 4.f, 6.f, 60.f);
+        const int block = 64;
+        const int total = 48000;                   // 1 с
+        std::vector<float> in(total), out(total);
+        for (int off = 0; off + block <= total; off += block) {
+            const float amp = (off < 9600) ? 0.5f : 0.02f;   // 200 мс громко, потом тихо
+            std::vector<float> L(block), R(block);
+            for (int i = 0; i < block; ++i) {
+                float x = amp * std::sin(2.f * 3.14159265f * 440.f * (off + i) / 48000.f);
+                L[i] = R[i] = in[off + i] = x;
+            }
+            ScParams sc{};
+            compDesc().process(st.data(), L.data(), R.data(), block, sc);
+            for (int i = 0; i < block; ++i) out[off + i] = L[i];
+        }
+        // gain по блокам (после прогрева): пик out / пик in
+        float maxStep = 1.f;
+        for (int b = 4; b < total / block; ++b) {
+            float po = 0, pi = 0, po0 = 0, pi0 = 0;
+            for (int i = 0; i < block; ++i) {
+                po  = std::max(po,  std::fabs(out[b * block + i]));
+                pi  = std::max(pi,  std::fabs(in[b * block + i]));
+                po0 = std::max(po0, std::fabs(out[(b - 1) * block + i]));
+                pi0 = std::max(pi0, std::fabs(in[(b - 1) * block + i]));
+            }
+            if (pi < 1e-5f || pi0 < 1e-5f) continue;
+            const float g = po / pi, g0 = po0 / pi0;
+            const float step = (g > g0) ? g / g0 : g0 / g;
+            if (step > maxStep) maxStep = step;
+        }
+        std::printf("peak: max block gain step %.3f (expect < 1.5)\n", maxStep);
+        CHECK(maxStep < 1.5f, "no gain step between blocks after loud passage (fast-path must check env)");
     }
 
     if (failures == 0) std::printf("Compressor: all tests passed\n");

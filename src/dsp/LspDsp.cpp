@@ -71,14 +71,12 @@ namespace {
 
 // Ступень крутизны cut-фильтра (HP/LP) для LSP:
 // у BWC-кат-типов LSP пруденциально отправляет в каскад 2·nSlope стадий,
-// а fGain у них обнуляет (adjust_gain() = false в para_equalizer.cpp).
-// Значит, ГК того, что при 12 dB/oct надо передавать 1.
-// Наша полоса HP/LP + gain — простецкая модель: gain — это крутизна,
-// 0 → 12 dB/oct (1), |gain| = 24 → 24 dB/oct (4).
+// (12, 24, 36 dB/oct → nSlope = 1, 2, 3).
 int slopeForCut(float gainDb) {
-    const float a = std::min(24.0f, std::fabs(gainDb));
-    const int   s = 1 + static_cast<int>(a / 24.0f * 3.0f + 0.5f);
-    return s < 1 ? 1 : (s > 4 ? 4 : s);
+    const float a = std::fabs(gainDb);
+    if (a < 0.5f) return 1;
+    if (a < 1.5f) return 2;
+    return 3;
 }
 
 // Один эквалайзер. Раньше здесь был кроссфейд на двух — но он менял

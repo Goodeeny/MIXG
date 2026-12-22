@@ -33,6 +33,8 @@ add_library(mixg_rt STATIC
     src/dsp/EQ8.cpp
     src/dsp/LspDsp.cpp
     src/dsp/CabIr.cpp
+    src/dsp/AmpSim.cpp
+    src/dsp/SvtPreamp.cpp
     src/dsp/Gate.cpp
     src/dsp/Compressor.cpp
     src/dsp/Delay.cpp
@@ -107,8 +109,6 @@ if(MIXG_LSP_DSP)
     # RTTI/исключения внутри своей библиотеки.
     add_library(mixg-lsp MODULE
         plugins/lsp/LspModule.cpp
-        src/dsp/LspGate.cpp
-        src/dsp/LspComp.cpp
         src/dsp/LspLimiter.cpp
         src/dsp/LspEq.cpp
         src/dsp/LspGraphicEq.cpp
@@ -352,6 +352,7 @@ mixg_add_test(mixg_prof       tests/prof.cpp)
 mixg_add_test(mixg_eq8_test   tests/eq8_test.cpp)
 mixg_add_test(mixg_gate_test  tests/gate_test.cpp)
 mixg_add_test(mixg_comp_test  tests/comp_test.cpp)
+mixg_add_test(mixg_ampsim_test tests/ampsim_test.cpp)
 mixg_add_test(mixg_fx_test    tests/fx_test.cpp)
 mixg_add_test(mixg_sidechain_test tests/sidechain_test.cpp)
 mixg_add_test(mixg_sidechain_routing_test tests/sidechain_routing_test.cpp)
@@ -513,7 +514,7 @@ if(MIXG_LSP_DSP)
 
     # mono-путь Gate/Comp/Limiter: gain не применяется дважды.
     add_executable(mixg_lsp_mono_test tests/lsp_mono_test.cpp
-        src/dsp/LspComp.cpp src/dsp/LspGate.cpp src/dsp/LspLimiter.cpp)
+        src/dsp/LspLimiter.cpp)
     target_link_libraries(mixg_lsp_mono_test PRIVATE mixg_rt pthread)
     target_include_directories(mixg_lsp_mono_test PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/src
@@ -545,19 +546,8 @@ if(MIXG_LSP_DSP)
     target_compile_options(mixg_lsp_deesser_test PRIVATE -O2)
     add_test(NAME mixg_lsp_deesser_test COMMAND mixg_lsp_deesser_test)
 
-    # Регрессия зависания LSP Gate (livelock при перевёрнутых порогах).
-    add_executable(mixg_lsp_gate_hang_test tests/lsp_gate_hang_test.cpp src/dsp/LspGate.cpp)
-    target_link_libraries(mixg_lsp_gate_hang_test PRIVATE mixg_rt pthread)
-    target_include_directories(mixg_lsp_gate_hang_test PRIVATE
-        ${CMAKE_CURRENT_SOURCE_DIR}/src
-        ${CMAKE_CURRENT_SOURCE_DIR}/include
-        "${_lspu}/modules/lsp-common-lib/include"
-        "${_lspu}/modules/lsp-dsp-lib/include"
-        "${_lspu}/include")
-    target_compile_definitions(mixg_lsp_gate_hang_test PRIVATE MIXG_HAVE_LSP_DSP=1)
-    target_compile_options(mixg_lsp_gate_hang_test PRIVATE -O2)
-    add_test(NAME mixg_lsp_gate_hang_test COMMAND mixg_lsp_gate_hang_test)
-    set_tests_properties(mixg_lsp_gate_hang_test PROPERTIES TIMEOUT 30)
+    # (LSP Gate и его регрессионный тест архивированы: archive/dsp/LspGate.*,
+    #  archive/tests/lsp_gate_hang_test.cpp — заменён нативным gate.)
 endif()
 
 # UI-модули должны парситься. Ошибка в одном .js даёт пустой экран, который

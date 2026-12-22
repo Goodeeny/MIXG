@@ -282,8 +282,7 @@ import { kindOfItem, zoneOfKind, makeMixCtx } from './strip-descriptor.js';
    ========================================================================== */
 let layout = M.loadLocalLayout() || M.makeLayout(M.defaultScreens());
 M.applyU();   // единица u = min(W/72, H/36) — до первой отрисовки
-// Плеер временно отключён: при старте гасим воспроизведение, если осталось с прошлой сессии.
-try { api.playerStop?.().catch?.(() => {}); } catch { /* ignore */ }
+
 let currentMode = 'mix';
 let lastMode = 'mix';
 let editIndex = 0;
@@ -478,8 +477,7 @@ const VIEWS = [
   ['subgroup', 'SUBGROUP', 'subgroup', 'Subgroups only'],
   ['fx', 'FX', 'fx', 'FX only'],
   ['aux', 'AUX', 'aux', 'AUX only'],
-  // PLAYER временно отключён (глючит: зацикливание воспроизведения).
-  // ['player', 'PLAYER', 'fx', 'Multichannel player'],
+  ['player', 'PLAYER', 'fx', 'Multichannel player'],
 ];
 const viewBtns = [];
 for (const [v, label, icon, title] of VIEWS) {

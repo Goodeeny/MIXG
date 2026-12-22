@@ -33,8 +33,8 @@ const DYN_TYPES = [
   [3, 'Low Cut'], [4, 'High Cut'], [5, 'Notch']
 ];
 const TYPE_NAME = Object.fromEntries(TYPES);
-// Шкала АЧХ: ±36 дБ (совпадает с диапазоном Gain в движке — ±36 дБ).
-const F = { fMin: 20, fMax: 20000, dbMin: -36, dbMax: 36 };
+// Шкала АЧХ: ±24 дБ (совпадает с диапазоном Gain в движке — ±24 дБ).
+const F = { fMin: 20, fMax: 20000, dbMin: -24, dbMax: 24 };
 // Палитра полос (совпадает с LSP EQ): каждая полоса своим цветом.
 const BAND_COLORS = ['#ff5d5d', '#ff9f43', '#ffd93b', '#7ed957', '#3ddc84', '#3ddcba',
   '#33c9ff', '#4f9bff', '#6f7dff', '#a86bff', '#d86bff', '#ff6bd0',
@@ -81,12 +81,11 @@ function magDb(c, sr, f) {
 }
 
 // Каскад полосы HP/LP по порядку (тот же, что в DSP EQ8.cpp):
-// 0 = 12 dB/oct, 1 = 18, 2 = 24, 3 = 36 dB/oct (Butterworth 6-го порядка).
+// 0 = 12 dB/oct, 1 = 24, 2 = 36 dB/oct (Butterworth 4-го/6-го порядка).
 function cutOrderCoefs(ty, sr, freq, gain, q, ord) {
   const out = [bandCoeffs(ty, sr, freq, gain, q)];
-  if (ord === 1) out.push(firstOrder(ty, sr, freq));
-  else if (ord === 2) out.push(bandCoeffs(ty, sr, freq, gain, 0.5412));
-  else if (ord >= 3) {
+  if (ord === 1) out.push(bandCoeffs(ty, sr, freq, gain, 0.5412));
+  else if (ord >= 2) {
     out.push(bandCoeffs(ty, sr, freq, gain, 0.5176));
     out.push(bandCoeffs(ty, sr, freq, gain, 1.9319));
   }
@@ -217,7 +216,7 @@ export function renderEq8({ params, setParam, onBypass, bypass, kind, ch, slotId
         if (lblF.has(f)) { ctx.fillStyle = '#7b818c';
           ctx.fillText(f >= 1000 ? (f/1000)+'k' : String(f), x+1, h-3); }
       }
-    for (const db of [-36, -24, -12, 0, 12, 24, 36]) {
+    for (const db of [-24, -18, -12, -6, 0, 6, 12, 18, 24]) {
       const y = G.y(db); ctx.strokeStyle = db === 0 ? '#3a3a48' : '#1e1e28';
       ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(w, y); ctx.stroke();
       ctx.fillStyle = '#5b606a'; ctx.fillText((db>0?'+':'')+db, 1, y-2);
@@ -513,7 +512,7 @@ export function renderEq8({ params, setParam, onBypass, bypass, kind, ch, slotId
     if (!isDyn && (tyVal === 3 || tyVal === 4)) {
       top.append(el('span', 'eq-lbl', 'Order'));
       const ordSel = el('select', 'eq-select');
-      [[0,'12 dB/oct'],[1,'18 dB/oct'],[2,'24 dB/oct'],[3,'36 dB/oct']].forEach(([o, n]) => {
+      [[0,'12 dB/oct'],[1,'24 dB/oct'],[2,'36 dB/oct']].forEach(([o, n]) => {
         const op = el('option', null, n); op.value = String(o); ordSel.appendChild(op); });
       ordSel.value = String(v(base + B.ORDER)|0);
       ordSel.addEventListener('change', () => { coalesce(base + B.ORDER, Number(ordSel.value)); if (params[base + B.ORDER]) params[base + B.ORDER].value = Number(ordSel.value); redraw(); });

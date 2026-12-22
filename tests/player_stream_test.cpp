@@ -193,6 +193,84 @@ int main() {
         CHECK(pl.nextIndex() == -1, "queue advanced after switch");
     }
 
+    // 4) Плейлист в памяти: все треки декодируются в RAM, переход по autoPlay.
+    {
+        const std::string m1 = "/tmp/mixg_pl_m1.wav";
+        const std::string m2 = "/tmp/mixg_pl_m2.wav";
+        writeWav(m1, 2, rate, rate / 2, 440.0, 0.5);   // 0.5 c
+        writeWav(m2, 2, rate, rate / 2, 880.0, 0.5);   // 0.5 c
+
+        Player pl;
+        std::vector<Player::PlayerTrack> tracks = {
+            { m1, 0, false },
+            { m2, 1, true },    // при переходе на 2-й — продолжать играть
+        };
+        pl.loadPlaylistInMemory(tracks);
+        CHECK(pl.inPlaylistMode(), "playlist mode on");
+        CHECK(pl.playlistCount() == 2, "playlist size 2");
+        CHECK(pl.playlistIndex() == 0, "first valid track selected");
+        CHECK(!pl.playing(), "select playlist -> stop (not playing)");
+        // Ждём декодирования всего плейлиста.
+        for (int i = 0; i < 500 && pl.playlistReadyCount() < 2; ++i) {
+            struct timespec ts{ 0, 10 * 1000 * 1000 }; nanosleep(&ts, nullptr);
+        }
+        CHECK(pl.playlistReadyCount() == 2, "all playlist tracks decoded to memory");
+
+        pl.seek(0); pl.play();
+        // Проиграть 0.62 c: 0.5 c первого + за границей — должен идти второй без паузы.
+        int silentAfterBoundary = 0;
+        const int block = 512;
+        for (int pos = 0; pos < 30000; pos += block) {
+            auto l = renderBlock(pl, block);
+            float peak = 0.0f;
+            for (float v : l) peak = std::fmax(peak, std::fabs(v));
+            if (pos >= rate / 2 && pos < rate / 2 + 8 * block && peak < 0.01f) ++silentAfterBoundary;
+        }
+        CHECK(silentAfterBoundary == 0, "memory playlist: seamless switch by autoPlay");
+        CHECK(pl.currentIndex() == 1, "memory playlist: currentIndex advanced to 1");
+        CHECK(pl.playing(), "memory playlist: still playing after autoPlay switch");
+    }
+
+    // 4b) autoPlay=false у следующего — останавливается на нём (позиция 0).
+    {
+        const std::string m1 = "/tmp/mixg_pl_m1.wav";
+        const std::string m2 = "/tmp/mixg_pl_m2.wav";
+        Player pl;
+        std::vector<Player::PlayerTrack> tracks = {
+            { m1, 0, false },
+            { m2, 1, false },   // autoPlay=false
+        };
+        pl.loadPlaylistInMemory(tracks);
+        for (int i = 0; i < 500 && pl.playlistReadyCount() < 2; ++i) {
+            struct timespec ts{ 0, 10 * 1000 * 1000 }; nanosleep(&ts, nullptr);
+        }
+        pl.seek(0); pl.play();
+        const int block = 512;
+        for (int pos = 0; pos < 26000; pos += block) renderBlock(pl, block);
+        CHECK(pl.currentIndex() == 1, "autoPlay=false: moved to next track");
+        CHECK(!pl.playing(), "autoPlay=false: stopped on next track");
+        CHECK(pl.position() == 0, "autoPlay=false: position 0 of next track");
+    }
+
+    // 4c) selectPlaylistTrack: сброс на 0, не играет; loop — зацикливает трек.
+    {
+        const std::string m1 = "/tmp/mixg_pl_m1.wav";
+        const std::string m2 = "/tmp/mixg_pl_m2.wav";
+        Player pl;
+        pl.loadPlaylistInMemory({ { m1, 0, false }, { m2, 1, false } });
+        for (int i = 0; i < 500 && pl.playlistReadyCount() < 2; ++i) {
+            struct timespec ts{ 0, 10 * 1000 * 1000 }; nanosleep(&ts, nullptr);
+        }
+        CHECK(pl.selectPlaylistTrack(1), "select track 1");
+        CHECK(pl.playlistIndex() == 1 && !pl.playing() && pl.position() == 0, "select: pos 0, stop");
+        pl.setLoop(true);
+        pl.play();
+        const int block = 512;
+        for (int pos = 0; pos < rate / 2 + 4096; pos += block) renderBlock(pl, block);
+        CHECK(pl.playlistIndex() == 1, "loop: stays on same track");
+        CHECK(pl.playing(), "loop: keeps playing");
+    }
+
     if (failures == 0) std::printf("PlayerStream: all tests passed\n");
     else std::printf("PlayerStream: %d failures\n", failures);
     return failures ? 1 : 0;

@@ -17,10 +17,13 @@ import { renderStrip } from './renderer.js';
 import { templateFor } from './layout-model.js';
 import { renderEq8 } from './native-eq8.js';
 import { renderGate } from './native-gate.js';
+import { renderComp } from './native-comp.js';
 import { renderCabIr } from './native-cab.js';
 import { renderAmpForge } from './native-ampforge.js';
+import { renderAmpSim } from './native-ampsim.js';
+import { renderSvt } from './native-svt.js';
 import { renderLsp } from './native-lsp.js';
-import { renderLspComp } from './native-lspcomp.js';
+
 import { renderLspEq } from './native-lspeq.js';
 import { renderLspGraphicEq } from './native-lspgeq.js';
 import { renderLspMb } from './native-lspmb.js';
@@ -425,7 +428,8 @@ function sidechainPane({ slot, kind, itemId, slotIdx, sources, onSc }) {
       kind, ch: itemId, slot: slotIdx,
       enabled,
       source: !enabled || v === 'self' ? -1 : Number(v),
-      key_mode: Number(keyModeSel.value), key_freq: Number(keyFreq.value), key_q: Number(keyQ.value)
+      key_mode: Number(keyModeSel.value), key_freq: Number(keyFreq.value), key_q: Number(keyQ.value),
+      gain_db: Number(keyGain.value || 0)
     });
   };
   srcSel.addEventListener('change', fire);
@@ -437,7 +441,8 @@ function sidechainPane({ slot, kind, itemId, slotIdx, sources, onSc }) {
 
   // — Детектор ключа (если ядро его использует)
   const keyModeSel = el('select', 'cfg-select');
-  [['Wideband', 0], ['High-pass', 1], ['Low-pass', 2], ['Band-pass', 3]]
+  // Порядок как в ядре (Types.h): 0 off, 1 BP, 2 LP, 3 HP.
+  [['Wideband', 0], ['Band-pass', 1], ['Low-pass', 2], ['High-pass', 3]]
     .forEach(([n, v]) => { const o = el('option', null, n); o.value = String(v); if (v === (sc.key_mode ?? 0)) o.selected = true; keyModeSel.appendChild(o); });
   const keyFreq = el('input', 'cfg-input'); keyFreq.type = 'number';
   keyFreq.min = '20'; keyFreq.max = '20000'; keyFreq.step = '10';
@@ -445,6 +450,9 @@ function sidechainPane({ slot, kind, itemId, slotIdx, sources, onSc }) {
   const keyQ = el('input', 'cfg-input'); keyQ.type = 'number';
   keyQ.min = '0.1'; keyQ.max = '10'; keyQ.step = '0.1'; keyQ.value = sc.key_q ?? 0.7;
   keyQ.disabled = !keyEnabled || (sc.key_mode ?? 0) === 0;
+  const keyGain = el('input', 'cfg-input'); keyGain.type = 'number';
+  keyGain.min = '-60'; keyGain.max = '24'; keyGain.step = '0.5'; keyGain.value = sc.gain_db ?? 0;
+  keyGain.disabled = !keyEnabled;
   keyModeSel.disabled = !keyEnabled;
   keyModeSel.addEventListener('change', () => {
     const on = (Number(keyModeSel.value) !== 0) && keyEnabled;
@@ -453,6 +461,7 @@ function sidechainPane({ slot, kind, itemId, slotIdx, sources, onSc }) {
   });
   keyFreq.addEventListener('change', fire);
   keyQ.addEventListener('change', fire);
+  keyGain.addEventListener('change', fire);
 
   const row3 = el('label', 'cfg-field');
   row3.append(el('span', 'cfg-label', 'Detector'), keyModeSel);
@@ -460,7 +469,9 @@ function sidechainPane({ slot, kind, itemId, slotIdx, sources, onSc }) {
   row4.append(el('span', 'cfg-label', 'Frequency, Hz'), keyFreq);
   const row5 = el('label', 'cfg-field');
   row5.append(el('span', 'cfg-label', 'Q'), keyQ);
-  body.append(row3, row4, row5);
+  const row6 = el('label', 'cfg-field');
+  row6.append(el('span', 'cfg-label', 'Key gain, dB'), keyGain);
+  body.append(row3, row4, row5, row6);
 
   card.appendChild(body);
   return card;
@@ -768,11 +779,12 @@ function cfgPane(item, kind, { onUpdate, busItems, outs, onDelete, monoMode } = 
 export const SLOT_NAMES = {
   gen: 'Generator', eq8: 'EQ8', gate: 'Gate', comp: 'Comp',
   delay: 'Delay', delayfx: 'DelayFX', reverb: 'Reverb',
-  lspgate: 'LSP Gate', lspcomp: 'LSP Comp', lsplimiter: 'LSP Lim',
+  lsplimiter: 'LSP Lim',
   lspeq16: 'LSP PEQ', lspgeq32: 'LSP GEQ', lspmbcomp: 'LSP MBC',
   lspdeesser: 'LSP DeEss', calfchorus: 'Calf Chorus', calfphaser: 'Calf Phaser',
   dfhall: 'DF Hall', dfroom: 'DF Room', dfearly: 'DF Early', dfplate: 'DF Plate',
   ampforge: 'AmpForge',
+  ircab: 'Cabinet IR', ampsim: 'Amp Sim', svtpreamp: 'SVT Preamp',
 };
 
 export function slotShortName(slot) {
@@ -958,9 +970,8 @@ export function renderEditScreen({
             if (!holder.isConnected) return;
             holder.innerHTML = '';
             const params = (list || []).map(p => ({ ...p, value: p.value ?? p.def }));
-            const labels = { lspgate: 'LSP Gate', lspcomp: 'LSP Compressor', lsplimiter: 'LSP Limiter', lspeq16: 'LSP Parametric EQ', lspgeq32: 'LSP Graphic EQ', lspmbcomp: 'LSP Multiband Comp', lspdeesser: 'LSP De-esser', calfchorus: 'Calf Chorus', calfphaser: 'Calf Phaser' };
-            const render = slot.type === 'lspcomp' ? renderLspComp
-                         : slot.type === 'lspeq16' ? renderLspEq
+            const labels = { lsplimiter: 'LSP Limiter', lspeq16: 'LSP Parametric EQ', lspgeq32: 'LSP Graphic EQ', lspmbcomp: 'LSP Multiband Comp', lspdeesser: 'LSP De-esser', calfchorus: 'Calf Chorus', calfphaser: 'Calf Phaser' };
+            const render = slot.type === 'lspeq16' ? renderLspEq
                          : slot.type === 'lspgeq32' ? renderLspGraphicEq
                          : slot.type === 'lspmbcomp' ? renderLspMb
                          : slot.type.startsWith('calf') ? renderCalf
@@ -970,7 +981,7 @@ export function renderEditScreen({
               bypass: !!slot.bypass, kind: kindCode, ch: chId, slotIdx, host: holder,
               label: labels[slot.type] || 'LSP', type: slot.type }));
             // Сайдчейн-источник для детекторных LSP-ядер (комп, MB-комп).
-            if (scSources && onSidechain && (slot.type === 'lspcomp' || slot.type === 'lspmbcomp')) {
+            if (scSources && onSidechain && slot.type === 'lspmbcomp') {
               const scp = sidechainPane({ slot, kind: kindCode, itemId: item.id, slotIdx, sources: scSources, onSc: onSidechain });
               if (scp) holder.appendChild(scp);
             }
@@ -994,7 +1005,7 @@ export function renderEditScreen({
             holder.appendChild(slot.type === 'dfhall' ? renderDragonfly(common) : renderDragonflyGeneric(common));
           })
           .catch(() => { holder.innerHTML = ''; holder.appendChild(simpleNative()); });
-      } else if (slot.type === 'eq8' || slot.type === 'gate' || slot.type === 'ampforge' || slot.type === 'ircab') {
+      } else if (slot.type === 'eq8' || slot.type === 'gate' || slot.type === 'comp' || slot.type === 'ampforge' || slot.type === 'ircab' || slot.type === 'ampsim' || slot.type === 'svtpreamp') {
         const holder = el('div', 'native-wrap');
         holder.appendChild(el('div', 'clap-loading', 'Loading parameters…'));
         pane.appendChild(holder);
@@ -1017,14 +1028,25 @@ export function renderEditScreen({
             } else if (slot.type === 'ircab') {
               card = renderCabIr({ params, setParam, onBypass: bypassArg,
                   bypass: !!slot.bypass, kind: kindCode, ch: chId, slotIdx, host: holder });
+            } else if (slot.type === 'ampsim') {
+              card = renderAmpSim({ params, setParam, onBypass: bypassArg,
+                  bypass: !!slot.bypass, kind: kindCode, ch: chId, slotIdx, host: holder });
+            } else if (slot.type === 'svtpreamp') {
+              card = renderSvt({ params, setParam, onBypass: bypassArg,
+                  bypass: !!slot.bypass, kind: kindCode, ch: chId, slotIdx, host: holder });
+            } else if (slot.type === 'comp') {
+              card = renderComp({ params, setParam, onBypass: bypassArg,
+                  bypass: !!slot.bypass, kind: kindCode, ch: chId, slotIdx, host: holder,
+                  sc: slot.sc, scSources, onSidechain });
             } else {
               card = renderGate({ params, setParam, onBypass: bypassArg,
-                  bypass: !!slot.bypass, kind: kindCode, ch: chId, slotIdx, host: holder });
+                  bypass: !!slot.bypass, kind: kindCode, ch: chId, slotIdx, host: holder,
+                  sc: slot.sc, scSources, onSidechain });
             }
             holder.appendChild(card);
             // Сайдчейн — для детекторных ядер (gate/comp/MB-комп). У eq8
             // сайдчейн встроен в панель динамической полосы (см. native-eq8.js).
-            if (scSources && onSidechain && (slot.type === 'gate' || slot.type === 'comp' || slot.type === 'lspcomp' || slot.type === 'lspmbcomp')) {
+            if (scSources && onSidechain && slot.type === 'lspmbcomp') {
               const scp = sidechainPane({ slot, kind: kindCode, itemId: item.id, slotIdx, sources: scSources, onSc: onSidechain });
               if (scp) holder.appendChild(scp);
             }

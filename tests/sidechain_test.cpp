@@ -75,7 +75,10 @@ static float gateGr(std::vector<float>& st, const std::vector<float>& main,
 static void setupComp(std::vector<float>& st) {
     st.assign((compDesc().state_bytes + 3) / 4, 0.f);
     compDesc().init(st.data(), 48000);
-    float v[compparam::kNumParams] = { -20.f, 4.f, 1.f, 100.f, 0.f, 0.f, 0.f, 0.f };
+    float v[compparam::kNumParams];
+    for (int i = 0; i < compparam::kNumParams; ++i) v[i] = compDesc().params[i].def;
+    v[compparam::kThreshold] = -20.f; v[compparam::kRatio] = 4.f;
+    v[compparam::kAttack] = 1.f; v[compparam::kRelease] = 100.f;
     compDesc().set(st.data(), v, false);
 }
 
@@ -178,7 +181,10 @@ int main() {
             std::vector<float> st;
             st.assign((compDesc().state_bytes + sizeof(float) - 1) / sizeof(float), 0.f);
             compDesc().init(st.data(), 48000);
-            float v[compparam::kNumParams] = { -30.f, 8.f, 1.f, 50.f, 0.f, 0.f, 0.f, 0.f };
+            float v[compparam::kNumParams];
+            for (int i = 0; i < compparam::kNumParams; ++i) v[i] = compDesc().params[i].def;
+            v[compparam::kThreshold] = -30.f; v[compparam::kRatio] = 8.f;
+            v[compparam::kAttack] = 1.f; v[compparam::kRelease] = 50.f;
             compDesc().set(st.data(), v, false);
             auto loudKey = tone(0.5f, 440.f, N);
             auto main = tone(0.05f, 300.f, N);

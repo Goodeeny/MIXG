@@ -76,7 +76,7 @@ def main():
         if 'natives' not in pl or not isinstance(pl['natives'], list):
             fails.append('plugins: нет natives[]')
         natives = {n['type'] for n in pl['natives']}
-        for must in ('gen', 'eq8', 'gate', 'comp', 'lspgate', 'dfhall', 'calfchorus'):
+        for must in ('gen', 'eq8', 'gate', 'comp', 'lsplimiter', 'dfhall', 'calfchorus'):
             if must not in natives: fails.append(f'plugins: нет натива {must}')
 
         # 3. state: есть strips/buses/master (модель стартует ПУСТОЙ).

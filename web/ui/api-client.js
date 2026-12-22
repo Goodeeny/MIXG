@@ -144,6 +144,21 @@ export const api = {
     }
     return data;
   },
+  /** Загрузить файл в каталог плеера БЕЗ загрузки в плеер (импорт в плейлист).
+   *  FormData с полем file → {ok, path, name}. */
+  playerUploadFile: async (formData) => {
+    const r = await fetch(BASE + '/api/player/upload', { method: 'POST', body: formData });
+    const text = await r.text();
+    let data = null;
+    try { data = text ? JSON.parse(text) : null; } catch { data = { raw: text }; }
+    if (!r.ok) {
+      const msg = data && data.error ? data.error
+        : r.status === 413 ? 'File is too large to upload'
+        : `HTTP ${r.status}`;
+      throw new Error(msg);
+    }
+    return data;
+  },
   playerUnload: () => post('/api/player/unload', {}),
   playerPlay: () => post('/api/player/play', {}),
   playerPause: () => post('/api/player/pause', {}),
@@ -154,6 +169,15 @@ export const api = {
   playerWaveform: () => j('/api/player/waveform'),
   /** Выбрать трек из плейлиста: {name, index} — грузит файл в плеер. */
   playerLoadFromPlaylist: (name, index) => post('/api/player/load_from_playlist', { name, index }),
+  /** Следующий / предыдущий валидный трек плейлиста (по кругу). */
+  playerNext: () => post('/api/player/next', {}),
+  playerPrev: () => post('/api/player/prev', {}),
+  /** Клик по треку плейлиста (единая логика выбора/игры/паузы). */
+  playerJump: (index) => post('/api/player/jump', { index }),
+  /** Аудиофайлы в каталоге плеера (для добавления в плейлист). */
+  playerLibrary: () => j('/api/player/library'),
+  /** Флаг autoPlay трека (автопереход на него продолжает играть). */
+  playlistSetAutoPlay: (name, index, on) => post('/api/playlist/auto_play', { name, index, autoPlay: !!on }),
 
   /* --- Плейлисты (файлы ~/.config/mixg/playlists/<имя>.json) --- */
   playlistList: () => j('/api/playlist/list'),

@@ -157,11 +157,58 @@ export function renderPlayerScreen(ctx) {
   const right = el('div', 'pl-right');
   const rightHead = el('div', 'pl-righthead');
   const listTitle = el('div', 'pl-listtitle', 'PLAYLIST');
+  const libBtn = el('button', 'pl-smallbtn', '≡'); libBtn.title = 'Add files from library';
   const newListBtn = el('button', 'pl-smallbtn', '+'); newListBtn.title = 'New playlist';
-  rightHead.append(listTitle, newListBtn);
+  rightHead.append(listTitle, libBtn, newListBtn);
   right.appendChild(rightHead);
+  // Панель библиотеки: файлы из каталога плеера — клик добавляет в плейлист.
+  const libBox = el('div', 'pl-lib hidden');
+  const libSearch = el('input', 'pl-libsearch');
+  libSearch.placeholder = 'Search files…';
+  const libList = el('div', 'pl-liblist');
+  libBox.append(libSearch, libList);
+  right.appendChild(libBox);
   const trackList = el('div', 'pl-tracks');
   right.appendChild(trackList);
+
+  // Библиотека файлов плеера (каталог player). Клик → playlistAdd → reload.
+  let libFiles = [];
+  const renderLib = () => {
+    libList.innerHTML = '';
+    const q = (libSearch.value || '').trim().toLowerCase();
+    const inPl = new Set((S.tracks || []).map(t => t.path));
+    const shown = libFiles.filter(f => !q || (f.name || '').toLowerCase().includes(q));
+    if (!shown.length) { libList.appendChild(el('div', 'pl-empty', 'No files')); return; }
+    for (const f of shown) {
+      const row = el('div', 'pl-librow' + (inPl.has(f.path) ? ' in' : ''));
+      row.append(el('span', 'pl-libname', f.name), el('span', 'pl-libmark', inPl.has(f.path) ? '✓' : '+'));
+      row.title = f.path;
+      row.addEventListener('click', async () => {
+        if (inPl.has(f.path)) return;
+        try {
+          if (!S.currentList) { await ctx.api.playlistCreate('default'); S.currentList = 'default'; }
+          await ctx.api.playlistAdd(S.currentList, f.path, f.name);
+          await loadPlaylist(S.currentList);
+          await loadLists();
+          renderLib();
+        } catch (e) { ctx.toast?.(e?.message || String(e), true); }
+      });
+      libList.appendChild(row);
+    }
+  };
+  const openLib = async () => {
+    try {
+      const r = await ctx.api.playerLibrary();
+      libFiles = r?.files || [];
+    } catch (e) { libFiles = []; }
+    renderLib();
+  };
+  libSearch.addEventListener('input', () => renderLib());
+  libBtn.addEventListener('click', async () => {
+    const on = libBox.classList.toggle('hidden') === false;
+    libBtn.classList.toggle('on', on);
+    if (on) await openLib();
+  });
 
   root.append(left, right);
 
@@ -180,6 +227,14 @@ export function renderPlayerScreen(ctx) {
     playBtn.classList.toggle('on', !!st.playing);
     loopBtn.classList.toggle('on', !!st.loop);
     playBtn.disabled = stopBtn.disabled = !st.loaded;
+    // Выбранный трек = текущий в движке (currentIndex из статуса).
+    if (typeof st.currentIndex === 'number' && st.currentIndex >= 0) S.selTrack = st.currentIndex;
+    // Пока трек декодируется в память — показать прогресс загрузки.
+    if (st.playlist && st.tracks > 0) {
+      const rdy = st.tracksReady || 0;
+      fileLbl.title = `${st.name || ''}  [${rdy}/${st.tracks} decoded]`;
+      if (st.waiting) fileLbl.textContent = `${(st.name || '').split('/').pop()} — loading… (${rdy}/${st.tracks})`;
+    }
     // прогресс по каналам (статичная форма берётся из кэша — перерисовывается
     // только курсор/пройденная часть; форма — только при смене пиков)
     const prog = st.frames > 0 ? st.position / st.frames : 0;
@@ -341,15 +396,30 @@ export function renderPlayerScreen(ctx) {
 
   const renderPlaylist = () => {
     trackList.innerHTML = '';
-    listTitle.textContent = S.currentList ? `PLAYLIST: ${S.currentList}` : 'PLAYLIST (none)';
+    const cur = (typeof S.status.currentIndex === 'number') ? S.status.currentIndex : S.selTrack;
+    let title = S.currentList ? `PLAYLIST: ${S.currentList}` : 'PLAYLIST (none)';
+    if (S.status.playlist && S.status.tracks > 0) title += `  [${S.status.tracksReady || 0}/${S.status.tracks}]`;
+    listTitle.textContent = title;
     if (!S.tracks.length) {
       trackList.appendChild(el('div', 'pl-empty', 'Playlist is empty — add files with IMPORT FILE or drag them here.'));
       return;
     }
     S.tracks.forEach((t, i) => {
-      const row = el('div', 'pl-track' + (i === S.selTrack ? ' on' : ''));
+      const isCur = (i === cur);
+      const row = el('div', 'pl-track' + (isCur ? ' on' : '') + (t.exists === false ? ' broken' : ''));
       row.dataset.idx = String(i);
       const n = el('span', 'pl-tracknum', String(i + 1));
+      // Флаг автоперехода: ▶ — переход на этот трек продолжает играть, ■ — стоп.
+      const ap = el('button', 'pl-trackap' + (t.autoPlay ? ' on' : ''), t.autoPlay ? '▶' : '■');
+      ap.title = t.autoPlay ? 'Auto-advance: play this track' : 'Auto-advance: stop on this track';
+      ap.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        try {
+          await ctx.api.playlistSetAutoPlay(S.currentList, i, !t.autoPlay);
+          t.autoPlay = !t.autoPlay;
+          renderPlaylist();
+        } catch (err) { ctx.toast?.(err?.message || String(err), true); }
+      });
       const nameEl = el('span', 'pl-trackname', t.title || (t.path || '').split('/').pop());
       nameEl.title = t.path || '';
       const acts = el('span', 'pl-trackacts');
@@ -377,9 +447,9 @@ export function renderPlayerScreen(ctx) {
       });
       acts.append(up, down, del);
       if (!t.exists) { const w = el('span', 'pl-trackmiss', 'missing'); w.title = 'File not found on disk'; acts.prepend(w); }
-      row.append(n, nameEl, acts);
-      row.addEventListener('click', () => { S.selTrack = i; renderPlaylist(); });
-      row.addEventListener('dblclick', () => playTrack(i));
+      row.append(n, ap, nameEl, acts);
+      // Клик по треку — единая логика в движке (выбрать / играть / пауза).
+      row.addEventListener('click', () => jumpTrack(i));
       // Drag-and-drop строки (мышь/палец): длинное нажатие — тянуть, отпустил на другой строке — перенести.
       bindTrackDrag(row, i);
       trackList.appendChild(row);
@@ -445,21 +515,35 @@ export function renderPlayerScreen(ctx) {
     });
   }
 
+  // afterStatus — применить новый статус движка: форма волны, каналы, список.
+  const afterStatus = async (st, forceWave = false) => {
+    if (st) applyStatus(st);
+    const stx = S.status;
+    if (stx.loaded && stx.name) {
+      if (forceWave) S.waveformFor = '';
+      await loadWaveform(stx.name, forceWave);
+    }
+    renderChannels(); renderPlaylist();
+    if (S.mapOpen) renderMap();
+    ctx.onChanged?.();
+  };
+
+  // JUMP_TO: клик по треку (единая логика в движке: выбор/игра/пауза).
+  const jumpTrack = async (i) => {
+    if (!S.currentList || i < 0 || i >= S.tracks.length) return;
+    try {
+      const st = await ctx.api.playerJump(i);
+      await afterStatus(st);
+    } catch (e) { ctx.toast?.(e?.message || String(e), true); }
+  };
+
+  // Выбрать трек и СРАЗУ играть (import/двойной клик): два JUMP_TO (1-й —
+  // выбор, 2-й — игра с начала) — та же единая логика.
   const playTrack = async (i) => {
     const idx = i ?? S.selTrack;
     if (!S.currentList || idx < 0 || idx >= S.tracks.length) return;
-    S.selTrack = idx;
-    try {
-      let st = await ctx.api.playerLoadFromPlaylist(S.currentList, idx);
-      S.waveformFor = '';   // another file — another waveform
-      // Выбор трека в плейлисте — сразу воспроизводить (а не только грузить).
-      if (!st.playing) { try { st = await ctx.api.playerPlay(); } catch (e) { /* ignore */ } }
-      applyStatus(st);
-      await loadWaveform(st.name);
-      renderChannels(); renderPlaylist();
-      renderMap();
-      ctx.onChanged?.();
-    } catch (e) { ctx.toast?.(e?.message || String(e), true); }
+    await jumpTrack(idx);
+    if (!S.status.playing) await jumpTrack(idx);
   };
 
   const loadPlaylist = async (name) => {
@@ -479,6 +563,13 @@ export function renderPlayerScreen(ctx) {
       S.currentList = r?.current || S.currentList || '';
       if (S.currentList) await loadPlaylist(S.currentList);
       else { S.tracks = []; renderPlaylist(); }
+      // Движок в нём не крутит плейлист? Выбрать текущий — загрузит все треки в память.
+      if (S.currentList && !S.status.playlist) {
+        try {
+          const rs = await ctx.api.playlistSelect(S.currentList);
+          if (rs?.status) applyStatus(rs.status);
+        } catch (e) { /* ignore */ }
+      }
       ctx.onSubtop?.();
     } catch (e) { /* ignore */ }
   };
@@ -491,8 +582,12 @@ export function renderPlayerScreen(ctx) {
   stopBtn.addEventListener('click', async () => {
     try { applyStatus(await ctx.api.playerStop()); } catch (e) { ctx.toast?.(e?.message || String(e), true); }
   });
-  prevBtn.addEventListener('click', () => playTrack(Math.max(0, S.selTrack - 1)));
-  nextBtn.addEventListener('click', () => playTrack(Math.min(S.tracks.length - 1, S.selTrack + 1)));
+  prevBtn.addEventListener('click', async () => {
+    try { await afterStatus(await ctx.api.playerPrev()); } catch (e) { ctx.toast?.(e?.message || String(e), true); }
+  });
+  nextBtn.addEventListener('click', async () => {
+    try { await afterStatus(await ctx.api.playerNext()); } catch (e) { ctx.toast?.(e?.message || String(e), true); }
+  });
   loopBtn.addEventListener('click', async () => {
     try { applyStatus(await ctx.api.playerLoop(!S.status.loop)); } catch (e) { ctx.toast?.(e?.message || String(e), true); }
   });
@@ -542,21 +637,27 @@ export function renderPlayerScreen(ctx) {
       if (!document.contains(root)) { clearInterval(S.poll); S.poll = 0; return; }
       const prevName = S.status.name;
       const prevDone = S.status.streamDone;
+      const prevIdx = S.status.currentIndex;
+      const prevRdy = S.status.tracksReady;
       await refresh();
-      // Бесшовное переключение на следующий трек (очередь плейлиста в движке):
-      // имя файла сменилось — обновить форму волны и выделение в плейлисте.
+      // Автопереход/выбор трека (в движке): имя файла или индекс сменились —
+      // обновить форму волны и выделение в плейлисте.
       if (S.status.loaded && S.status.name && S.status.name !== prevName) {
         S.waveformFor = '';
         await loadWaveform(S.status.name, true);
         const ci = S.status.currentIndex;
         S.selTrack = (ci != null && ci >= 0) ? ci : S.selTrack;
         renderChannels(); renderPlaylist();
+      } else if (S.status.currentIndex !== prevIdx) {
+        S.selTrack = S.status.currentIndex;
+        renderPlaylist();
       } else if (S.status.loaded && S.status.name && !S.status.streamDone) {
-        // Потоковая загрузка: пики растут по мере декодирования — обновляем волну.
+        // Потоковая загрузка / декодирование в память: волна растёт.
         await loadWaveform(S.status.name);
       } else if (S.status.loaded && prevDone !== S.status.streamDone) {
-        // Декодирование завершено — финальная волна.
         await loadWaveform(S.status.name, true);
+      } else if (S.status.playlist && S.status.tracksReady !== prevRdy) {
+        renderPlaylist();
       }
     }, 250);
   })();
@@ -565,21 +666,25 @@ export function renderPlayerScreen(ctx) {
   root._player = {
     importFile: async (file) => {
       const fd = new FormData(); fd.append('file', file, file.name);
-      const st = await ctx.api.playerUpload(fd);
-      S.waveformFor = '';
-      applyStatus(st);
-      await loadWaveform(st.name);
-      // файл попадает в текущий плейлист (или в «default», если плейлиста нет)
+      // Файл кладётся в каталог плеера (без загрузки в плеер) и добавляется
+      // в текущий плейлист; плейлист перезагружается в память.
+      const up = await ctx.api.playerUploadFile(fd);
       try {
         if (!S.currentList) {
           await ctx.api.playlistCreate('default');
           S.currentList = 'default';
         }
-        await ctx.api.playlistAdd(S.currentList, st.name, file.name);
+        const rs = await ctx.api.playlistAdd(S.currentList, up.path, file.name);
+        if (rs?.status) applyStatus(rs.status);
         await loadLists();
+        // новый трек — выбрать его (не играет; клик/PLAY — играть).
+        const idx = S.tracks.findIndex(t => t.path === up.path);
+        if (idx >= 0) { try { applyStatus(await ctx.api.playerJump(idx)); } catch { /* ignore */ } }
         ctx.onSubtop?.();
       } catch (e) { ctx.toast?.(e?.message || String(e), true); }
-      renderChannels(); renderPlaylist(); renderMap();
+      S.waveformFor = '';
+      await loadWaveform(S.status.name || '', true);
+      renderChannels(); renderPlaylist(); if (S.mapOpen) renderMap();
       ctx.onChanged?.();
     },
     // Импорт нескольких файлов (upload → каталог плеера → в текущий плейлист).
@@ -590,20 +695,17 @@ export function renderPlayerScreen(ctx) {
           await ctx.api.playlistCreate('default');
           S.currentList = 'default';
         }
-        let lastStatus = null, ok = 0;
+        let ok = 0;
         for (const f of files) {
           const fd = new FormData(); fd.append('file', f, f.name);
-          const st = await ctx.api.playerUpload(fd);
-          await ctx.api.playlistAdd(S.currentList, st.name, f.name);
-          lastStatus = st; ok++;
-        }
-        if (lastStatus) {
-          S.waveformFor = '';
-          applyStatus(lastStatus);
-          await loadWaveform(lastStatus.name);
+          const up = await ctx.api.playerUploadFile(fd);
+          await ctx.api.playlistAdd(S.currentList, up.path, f.name);
+          ok++;
         }
         await loadLists();
-        renderChannels(); renderPlaylist(); renderMap();
+        S.waveformFor = '';
+        await loadWaveform(S.status.name || '', true);
+        renderChannels(); renderPlaylist(); if (S.mapOpen) renderMap();
         ctx.onSubtop?.();
         ctx.onChanged?.();
         return ok;
@@ -622,14 +724,24 @@ export function renderPlayerScreen(ctx) {
           catch (e) { failed++; ctx.toast?.(`${(p || '').split('/').pop()}: ${e?.message || e}`, true); }
         }
         await loadLists();
+        renderChannels(); renderPlaylist();
         ctx.onSubtop?.();
-        // первый добавленный — сразу в плеер
-        if (added && !S.status.loaded) await playTrack(0);
         if (added) ctx.toast?.(`Tracks added: ${added}` + (failed ? `, failed: ${failed}` : ''));
       } catch (e) { ctx.toast?.(e?.message || String(e), true); }
     },
     selectPlaylist: async (name) => {
-      try { await ctx.api.playlistSelect(name); S.currentList = name; await loadPlaylist(name); ctx.onSubtop?.(); }
+      try {
+        // Выбор плейлиста: движок загрузит все его треки в память (фоново),
+        // выберет первый валидный, стоп.
+        const rs = await ctx.api.playlistSelect(name);
+        S.currentList = name;
+        if (rs?.status) applyStatus(rs.status);
+        await loadPlaylist(name);
+        S.waveformFor = '';
+        await loadWaveform(S.status.name || '', true);
+        renderChannels(); if (S.mapOpen) renderMap();
+        ctx.onSubtop?.();
+      }
       catch (e) { ctx.toast?.(e?.message || String(e), true); }
     },
     removePlaylist: async (name) => {

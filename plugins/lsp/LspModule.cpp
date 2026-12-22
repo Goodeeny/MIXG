@@ -5,8 +5,6 @@
 // (include/mixg_plugin.h) наравне со встроенными.
 #include "mixg_plugin.h"
 
-#include "dsp/LspGate.h"
-#include "dsp/LspComp.h"
 #include "dsp/LspLimiter.h"
 #include "dsp/LspEq.h"
 #include "dsp/LspGraphicEq.h"
@@ -20,8 +18,8 @@ namespace {
 const std::vector<const mixg::KernelDesc*>& collect() {
     static const std::vector<const mixg::KernelDesc*> list = [] {
         std::vector<const mixg::KernelDesc*> v;
-        if (auto* d = mixg::dsp::lspGateDesc())    v.push_back(d);
-        if (auto* d = mixg::dsp::lspCompDesc())    v.push_back(d);
+        // LSP gate/compressor (lspgate/lspcomp) архивированы — заменены нативными
+        // gate/comp.
         if (auto* d = mixg::dsp::lspLimiterDesc()) v.push_back(d);
         if (auto* d = mixg::dsp::lspEqDesc())      v.push_back(d);
         if (auto* d = mixg::dsp::lspGraphicEqDesc()) v.push_back(d);

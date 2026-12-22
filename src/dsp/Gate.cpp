@@ -20,6 +20,10 @@ struct State {
     float holdMs      = 0.f;
     float zone        = 0.f;   // 0..1
     float hyst        = 0.f;   // 0..1
+    float dryDb       = -80.f; // dry/wet: dry, дБ (-80 = выкл)
+    float wetDb       = 0.f;   // dry/wet: wet, дБ (0 = unity)
+    float dryLin      = 0.f;
+    float wetLin      = 1.f;
 
     // Производные (пересчёт только при изменении параметра).
     float thrLin      = 0.f;
@@ -49,6 +53,18 @@ struct State {
     float meterGr   = 0.f;
     float meterEnv  = -120.f;
     float meterOpen = 0.f;
+    float meterIn   = -120.f;
+    float meterSc   = -120.f;
+    float meterOut  = -120.f;
+
+    // История уровней (бегущая волна для UI): 4 канала × 256 блоков.
+    // capture() отдаёт [in, sc, gr, out] × 256 (свежие в конце).
+    static constexpr int kHistLen = 256;
+    float histIn[kHistLen]  = {0};
+    float histSc[kHistLen]  = {0};
+    float histGr[kHistLen]  = {0};
+    float histOut[kHistLen] = {0};
+    int   histPos = 0;
 };
 
 inline float dbToLin(float db) {
@@ -143,6 +159,10 @@ void set(void* st, const float* v, bool /*bypass*/) {
     g.holdMs      = std::max(0.f, v[kHold]);
     g.zone        = std::clamp(v[kZone], 0.f, 1.f);
     g.hyst        = std::clamp(v[kHyst], 0.f, 1.f);
+    g.dryDb = std::clamp(v[kDry], -80.f, 6.f);
+    g.wetDb = std::clamp(v[kWet], -80.f, 6.f);
+    g.dryLin = g.dryDb <= -79.5f ? 0.f : std::pow(10.f, g.dryDb / 20.f);
+    g.wetLin = g.wetDb <= -79.5f ? 0.f : std::pow(10.f, g.wetDb / 20.f);
     refreshDerived(g);
 }
 
@@ -187,7 +207,13 @@ void process(void* st, float* L, float* R, PFrames frames, const ScParams& sc) {
     };
 
     const bool useSc = sc.active && sc.buffer != nullptr;
+    // Sidechain OFF (keyOff) — ключа нет: метр/история SC = тишина
+    // (как в компрессоре comp); SELF/нет ключа — SC = свой вход.
+    const bool scOff = !useSc && sc.keyOff;
     if (useSc) updateKeyFilter(g, sc);
+
+    const float dryLin = g.dryLin;
+    const float wetLin = g.wetLin;
 
     // Огибающая детектора по основному пути — пик моно-суммы за блок.
     // Атака — мгновенно к пику блока, release — экспонента к пику блока.
@@ -205,8 +231,18 @@ void process(void* st, float* L, float* R, PFrames frames, const ScParams& sc) {
     }
 
     float minGain = 1.f;
+    float blockIn = 0.f;     // пик входа
+    float blockSc = 0.f;     // пик ключа (сайдчейн или свой)
+    float blockOut = 0.f;    // пик выхода
 
     for (int i = 0; i < n; ++i) {
+        {
+            const float al = std::fabs(L[i]);
+            const float ar = std::fabs(R[i]);
+            const float pk = al > ar ? al : ar;
+            if (pk > blockIn) blockIn = pk;
+            if (!useSc && !scOff && pk > blockSc) blockSc = pk;   // SELF/свой вход
+        }
         if (useSc) {
             float k = sc.buffer[i] * sc.keyGain;
             if (sc.keyMode != 0) {
@@ -216,8 +252,12 @@ void process(void* st, float* L, float* R, PFrames frames, const ScParams& sc) {
                 k = y;
             }
             const float key = std::fabs(k);
+            if (key > blockSc) blockSc = key;
+            // Per-sample огибающая (в цикле по сэмплам!) → per-sample relCoef,
+            // а не блочный relCoef (он в N раз быстрее: release сжимался в N раз).
+            const float relPer = g.relCoef;
             if (key > g.env) g.env = key;
-            else             g.env = relCoef * g.env + (1.f - relCoef) * key;
+            else             g.env = relPer * g.env + (1.f - relPer) * key;
         }
 
         // Двухкурсовый гистерезис.
@@ -233,22 +273,37 @@ void process(void* st, float* L, float* R, PFrames frames, const ScParams& sc) {
             : zoneGain(g.env, hystStart, hystEnd, hystIsStep, hystLogSt, hystInvD);
 
         // hold удерживает только закрытие.
+        // Сглаживание gain — ПОСЭМПЛОВО (в цикле!), поэтому коэффициенты
+        // per-sample (g.atkCoef / g.relCoef), а НЕ блочные (atkCoef/relCoef):
+        // блочные в N раз быстрее — gain прыгал на весь range за один блок
+        // (щелчки при запирании/открытии при attack=10 мс и более).
         if (target < g.gain) {
             if (g.holdCounter < holdSamples) g.holdCounter += 1.f;
-            else g.gain = atkCoef * g.gain + (1.f - atkCoef) * target;
+            else g.gain = g.atkCoef * g.gain + (1.f - g.atkCoef) * target;
         } else {
             g.holdCounter = 0.f;
-            g.gain = relCoef * g.gain + (1.f - relCoef) * target;
+            g.gain = g.relCoef * g.gain + (1.f - g.relCoef) * target;
         }
 
         if (g.gain < minGain) minGain = g.gain;
-        L[i] *= g.gain;
-        R[i] *= g.gain;
+        // Dry/wet: out = in*dry + (in*gateGain)*wet.
+        const float mixg = dryLin + g.gain * wetLin;
+        L[i] *= mixg;
+        R[i] *= mixg;
+        const float ao = std::fabs(L[i]) > std::fabs(R[i]) ? std::fabs(L[i]) : std::fabs(R[i]);
+        if (ao > blockOut) blockOut = ao;
     }
 
     g.meterGr   = minGain > 1e-9f ? 20.f * std::log10(minGain) : -120.f;
     g.meterEnv  = g.env > 1e-9f ? 20.f * std::log10(g.env) : -120.f;
     g.meterOpen = g.open ? 1.f : 0.f;
+    g.meterIn   = blockIn  > 1e-9f ? 20.f * std::log10(blockIn)  : -120.f;
+    g.meterSc   = blockSc  > 1e-9f ? 20.f * std::log10(blockSc)  : -120.f;
+    g.meterOut  = blockOut > 1e-9f ? 20.f * std::log10(blockOut) : -120.f;
+    const int hp = g.histPos;
+    g.histIn[hp] = blockIn; g.histSc[hp] = blockSc; g.histGr[hp] = g.meterGr > 0.f ? 0.f : -g.meterGr;
+    g.histOut[hp] = blockOut;
+    g.histPos = (hp + 1) % State::kHistLen;
 }
 
 int latency(const void*) { return 0; }
@@ -259,24 +314,50 @@ float meter(const void* st, int idx) {
         case kMeterGr:   return g.meterGr;
         case kMeterEnv:  return g.meterEnv;
         case kMeterOpen: return g.meterOpen;
+        case kMeterIn:   return g.meterIn;
+        case kMeterSc:   return g.meterSc;
+        case kMeterOut:  return g.meterOut;
         default:         return 0.f;
     }
 }
 
+// Снимок истории уровней для «бегущей волны» в UI.
+// Формат: 4 × 256 значений (in, sc, gr (дБ, >=0), out), свежие — в конце.
+int capture(const void* st, float* out, int max) {
+    const auto& g = *static_cast<const State*>(st);
+    const int N = State::kHistLen;
+    const int need = N * 4;
+    if (!out || max < need) return 0;
+    const int pos = g.histPos;
+    for (int i = 0; i < N; ++i) {
+        const int k = (pos + i) % N;
+        out[i]         = g.histIn[k];
+        out[N + i]     = g.histSc[k];
+        out[2 * N + i] = g.histGr[k];
+        out[3 * N + i] = g.histOut[k];
+    }
+    return need;
+}
+
 const ParamDesc kParams[kNumParams] = {
-    { "threshold", -80.f,   0.f, -40.f, 0, 0, "dB" },
+    { "threshold", -80.f,  24.f, -40.f, 0, 0, "dB" },
     { "range",       0.f,  96.f,  60.f, 0, 0, "dB" },
     { "attack",      0.1f, 200.f,  1.f, 0, 1, "ms" },
     { "release",     1.f, 2000.f, 120.f, 0, 1, "ms" },
     { "hold",        0.f,  500.f,  0.f, 0, 0, "ms" },
     { "zone",        0.f,    1.f,  0.f, 0, 0, ""   },
     { "hysteresis",  0.f,    1.f,  0.f, 0, 0, ""   },
+    { "dry",       -80.f,   6.f, -80.f, 0, 0, "dB" },
+    { "wet",       -80.f,   6.f,   0.f, 0, 0, "dB" },
 };
 
-const MeterDesc kMeters[3] = {
+const MeterDesc kMeters[kNumMeters] = {
     { "gain_reduction", "dB" },
     { "envelope",       "dB" },
     { "open",           ""   },
+    { "input_level",    "dB" },
+    { "sidechain_level","dB" },
+    { "output_level",   "dB" },
 };
 
 // Моно-вариант: гейт работает по моно-сумме (|L|+|R|)/2 и применяет один
@@ -289,7 +370,7 @@ void processMono(void* st, float* buf, PFrames frames, const ScParams& sc) {
 const KernelDesc kDesc = {
     "gate",
     kNumParams,
-    3,
+    kNumMeters,
     static_cast<uint32_t>(sizeof(State)),
     kParams,
     kMeters,
@@ -301,6 +382,7 @@ const KernelDesc kDesc = {
     &latency,
     &meter,
     &destroy,
+    0, nullptr, nullptr, &capture,
 };
 
 } // namespace

@@ -39,6 +39,13 @@ constexpr int kPlayerRingFrames  = 1 << 18;
 
 class Player {
 public:
+    /// Трек плейлиста (для режима «плейлист в памяти»).
+    struct PlayerTrack {
+        std::string path;
+        int  index = -1;      // индекс в списке плейлиста (для UI)
+        bool autoPlay = false; // при автопереходе на этот трек — продолжать играть
+    };
+
     Player();
     ~Player();
 
@@ -67,6 +74,30 @@ public:
 
     /// Освободить буфер (плеер «пуст»).
     void unload();
+
+    // --- Режим «плейлист в памяти» -------------------------------------
+    // Треки плейлиста декодируются целиком в RAM фоновым потоком; RT читает
+    // готовые буферы (без кольца/диска), переходы — по autoPlay следующего
+    // трека. Уже декодированные треки (тот же путь) переиспользуются при
+    // перезагрузке плейлиста.
+
+    /// Заменить плейлист в памяти. Первый валидный трек — текущий (поз. 0,
+    /// пауза). Пустой список = выйти из режима плейлиста.
+    void loadPlaylistInMemory(const std::vector<PlayerTrack>& tracks);
+
+    /// Выбрать трек по индексу списка (idx в векторе, как передан в
+    /// loadPlaylistInMemory). Позиция 0. false — нет такого/битый.
+    bool selectPlaylistTrack(int idx);
+
+    /// Выйти из режима плейлиста (выгрузить всё из памяти).
+    void unloadPlaylistInMemory() noexcept;
+
+    bool inPlaylistMode() const noexcept;
+    int  playlistCount() const noexcept;       // всего слотов
+    int  playlistReadyCount() const noexcept;  // декодировано
+    int  playlistIndex() const noexcept;       // текущий индекс списка (-1)
+    /// Текущий трек из плейлиста ещё не декодирован (ждём)?
+    bool waitingForTrack() const noexcept;
 
     /// Управление транспортом (control-поток; RT их только читает).
     void play()  noexcept;
@@ -141,10 +172,17 @@ private:
     std::atomic<int>      nextIndex_{-1};
     std::atomic<int>      curIndex_{-1};
     std::atomic<bool>     quit_{false};
+    std::atomic<void*>    memPl_{nullptr};   // MemPlaylist* (снапшот плейлиста)
+    std::atomic<int>      memIdx_{-1};       // текущий трек в плейлисте
 
     void startDecoder();
     void stopDecoder();
     void decoderLoop();
+    void startLoader();
+    void stopLoader();
+    void loaderLoop();
+    bool renderMem(class MemPlaylist* mp, int frames, float* const* dst, int channels) noexcept;
+    void syncMemMetaLocked();
     void rewindTo(int frame) noexcept;
     bool decodeTrack(const std::string& path, bool isNext, int startFrame = 0);
     friend struct PlayerImplAccess;

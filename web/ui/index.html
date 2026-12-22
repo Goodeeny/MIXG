@@ -204,6 +204,7 @@
   <div class="top-meter" id="topMeter">
     <div class="top-meters" id="topMeters"></div>
     <div class="tm-group"><span class="tm-label">DSP</span><span class="tm-val" id="tmDsp">—</span></div>
+    <div class="tm-group"><span class="tm-label">PDC</span><span class="tm-val" id="tmPdc">—</span></div>
     <div class="tm-group"><span class="tm-label">XRUN</span><span class="tm-val" id="tmXrun">—</span></div>
   </div>
 </div>
@@ -388,6 +389,7 @@ const viewGroupHidden = (zone, item) => {
 
 /** Снимок сессии с сервера (пересобирается по /api/state). */
 let session = { strips: [], buses: [], auxes: [], fx: [], outs: [], master: {}, monoMaster: {}, ready: false };
+let pdcSamples = 0;   // суммарная задержка системы (PDC), сэмплов
 
 /** Последние метры (обновляются 20 раз/с). */
 let meters = { strips: [], buses: [], master: { db: -60 } };
@@ -401,7 +403,18 @@ const colorFor = (i) => ACCENT_CYCLE[i % ACCENT_CYCLE.length];
 const deck = document.getElementById('deck');
 const modesEl = document.getElementById('modes');
 const tmDsp = document.getElementById('tmDsp');
+const tmPdc = document.getElementById('tmPdc');
 const tmXrun = document.getElementById('tmXrun');
+// PDC в топ: значение в сэмплах и мс (частота — движка). 0 — без задержки.
+function showPdc(rate) {
+  if (!tmPdc) return;
+  const sr = Number(rate) || 48000;
+  const n = Number(pdcSamples) || 0;
+  const ms = (n * 1000) / sr;
+  tmPdc.textContent = n > 0 ? `${ms.toFixed(1)} ms` : '0';
+  tmPdc.title = `PDC (plugin delay compensation): ${n} samples @ ${sr} Hz = ${ms.toFixed(2)} ms`;
+  tmPdc.classList.toggle('warn', ms >= 20);
+}
 // Сводка статуса в верхней строке: DSP и XRUN (раньше был единый .stat).
 // setStat сохраняет старый API (text, cls) — разбирает показатели из строки.
 const setStat = (_text, cls) => {
@@ -720,6 +733,9 @@ async function refreshState(renderAfter = true) {
     }
     session.outs = (st.outs || []).map((o, i) => ({ id: o.id ?? i, phys: o.phys ?? i,
       enabled: o.enabled || [], delayMs: o.delay_ms ?? 0 }));
+    // PDC: суммарная задержка системы (латенси-компенсация) в сэмплах.
+    pdcSamples = Number(st.latency_samples) || 0;
+    showPdc(lastStatus?.rate || lastCfg?.rate || 48000);
     session.ready = true;
     // Перепривязать кэш ctx (liveCtx) к новым объектам session.*:
     // refreshState(false) (напр., после клика MUTEGROUP) заменяет массивы
@@ -3204,6 +3220,7 @@ async function pollStatus() {
       // раз в секунду; сообщаем прямо в шапке, чтобы это не выглядело как «повис».
       setStat(s.device_lost ? 'no device — reconnecting…' : 'stopped', 'warn');
       if (tmDsp) tmDsp.textContent = s.device_lost ? '—' : '—';
+      if (tmPdc) { tmPdc.textContent = '—'; tmPdc.classList.remove('warn'); }
       if (tmXrun) tmXrun.textContent = '—';
       running = false;
       if (s.device_lost && !_devLostToast) { _devLostToast = true; toast('Audio device disconnected — waiting to reconnect…', true); }
@@ -3213,6 +3230,7 @@ async function pollStatus() {
       if (tmDsp) { tmDsp.textContent = `${s.dsp_load_pct.toFixed(1)}%`;
         tmDsp.classList.toggle('warn', s.dsp_load_pct > 70);
         tmDsp.classList.toggle('bad', s.dsp_load_pct > 90); }
+      if (tmPdc) showPdc(s.rate);
       if (tmXrun) { tmXrun.textContent = String(s.xruns ?? 0);
         tmXrun.classList.toggle('warn', (s.xruns ?? 0) > 0); }
       setStat(`${s.rate} Hz · buffer ${s.period} · ${s.xruns} xrun · ${s.dsp_load_pct.toFixed(1)}%`,
@@ -3226,6 +3244,7 @@ async function pollStatus() {
       : (e?.message || 'request failed');
     setStat('no link: ' + where, 'bad');
     if (tmDsp) { tmDsp.textContent = '—'; tmDsp.classList.add('bad'); }
+    if (tmPdc) { tmPdc.textContent = '—'; tmPdc.classList.remove('warn'); }
     if (tmXrun) { tmXrun.textContent = '—'; tmXrun.classList.add('bad'); }
   }
 }

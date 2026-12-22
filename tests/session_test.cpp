@@ -6,10 +6,12 @@
 #include "control/Session.h"
 #include "control/SessionStore.h"
 #include "plan/PlanMatrix.h"
+#include "plan/KernelRegistry.h"
 
 #include <nlohmann/json.hpp>
 
 #include <cmath>
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -50,13 +52,18 @@ void buildLayout(Session& s) {
     ch.active.store(1);
 
     // Слот EQ8 с параметрами и второй слот под bypass.
+    // valueCount = n_params ядра (как в реальной модели — иначе миграция
+    // расширения ядра при загрузке изменит счётчик и round-trip не сойдётся).
     ch.slots[0].type = "eq8";
     ch.slots[0].bypass.store(0);
+    if (const KernelDesc* kd = mixg::findNativeKernel("eq8"))
+        ch.slots[0].valueCount.store(static_cast<uint8_t>(std::min<int>(kd->n_params, kMaxKernelParams)));
     ch.slots[0].values[0].value.store(120.0f);
     ch.slots[0].values[1].value.store(3.5f);
-    ch.slots[0].valueCount.store(2);
     ch.slots[1].type = "gate";
     ch.slots[1].bypass.store(1);
+    if (const KernelDesc* kd = mixg::findNativeKernel("gate"))
+        ch.slots[1].valueCount.store(static_cast<uint8_t>(std::min<int>(kd->n_params, kMaxKernelParams)));
     ch.slotCount.store(2);
 
     // Посылы: в сабгруппу 0 (post), в AUX 0 (pre), в FX 0 (post).
@@ -81,6 +88,8 @@ void buildLayout(Session& s) {
     bus.outTarget.store(0);
     bus.active.store(1);
     bus.slots[0].type = "comp";
+    if (const KernelDesc* kd = mixg::findNativeKernel("comp"))
+        bus.slots[0].valueCount.store(static_cast<uint8_t>(std::min<int>(kd->n_params, kMaxKernelParams)));
     bus.slotCount.store(1);
 
     m.auxCount.store(1);
@@ -154,7 +163,9 @@ int main() {
         CHECK(m.strips[0].slotCount.load() == 2, "slot count restored");
         CHECK(m.strips[0].slots[0].type == "eq8", "slot 0 type restored");
         CHECK(m.strips[0].slots[0].bypass.load() == 0, "slot 0 bypass restored");
-        CHECK(m.strips[0].slots[0].valueCount.load() == 2, "slot 0 value count restored");
+        CHECK(m.strips[0].slots[0].valueCount.load() ==
+              (mixg::findNativeKernel("eq8") ? std::min<int>(mixg::findNativeKernel("eq8")->n_params, kMaxKernelParams) : 2),
+              "slot 0 value count restored");
         CHECK(std::fabs(v(m.strips[0].slots[0].values[0]) - 120.0f) < 1e-4f, "slot param 0");
         CHECK(std::fabs(v(m.strips[0].slots[0].values[1]) - 3.5f) < 1e-4f, "slot param 1");
         CHECK(m.strips[0].slots[1].type == "gate", "slot 1 type restored");
@@ -241,6 +252,38 @@ int main() {
         SessionStore store(s);
         CHECK(!store.load(bad, err), "foreign proto rejected");
         CHECK(err.find("proto") != std::string::npos, "error mentions proto");
+    }
+
+    // --- 4. Миграция расширения ядра: старая сессия с 6 парам. svtpreamp
+    // (до добавления dry/wet) должна после загрузки получить 8 — иначе
+    // POST /api/slot/param для новых параметров отбрасывается (400). ---
+    {
+        Session s;
+        EngineModel& m = s.model();
+        m.stripCount.store(1);
+        m.strips[0].name = "Ch";
+        m.strips[0].slotCount.store(1);
+        SlotModel& sl = m.strips[0].slots[0];
+        m.strips[0].active.store(1);
+        sl.type = "svtpreamp";
+        sl.valueCount.store(6);
+        for (int k = 0; k < 6; ++k) sl.values[k].value.store(0.25f, std::memory_order_relaxed);
+        std::string err;
+        SessionStore store(s);
+        const std::string mig = tempPath("migrate");
+        std::error_code c;
+        std::filesystem::remove(mig, c);
+        CHECK(store.save(mig, err), "save old-shape session");
+        Session s2;
+        SessionStore store2(s2);
+        CHECK(store2.load(mig, err), "load old-shape session");
+        SlotModel& sl2 = s2.model().strips[0].slots[0];
+        CHECK(sl2.valueCount.load() == 8, "svtpreamp valueCount migrated 6 -> 8");
+        CHECK(std::fabs(sl2.values[6].value.load() + 80.f) < 1e-3f, "new dry param default = -80 dB");
+        CHECK(std::fabs(sl2.values[7].value.load() - 0.f) < 1e-3f, "new wet param default = 0 dB");
+        CHECK(std::fabs(sl2.values[0].value.load() - 0.25f) < 1e-4f, "old params kept");
+        std::filesystem::remove(mig, c);
+        std::filesystem::remove(mig + ".bak", c);
     }
 
     for (const char* p : { "roundtrip", "badproto" }) {

@@ -151,6 +151,16 @@ struct State {
     float* in  = nullptr;     // входной буфер (кадр)
     float* out = nullptr;     // выходной буфер
     int    cap = 0;
+
+    // Метры уровня за блок (дБ, <=0): вход/выход слота.
+    float meterIn  = -120.f;
+    float meterOut = -120.f;
+
+    // Предыдущие гейны/mix для ramp на блоке (плавная смена ручек без щелчков).
+    float inGPrev  = 1.f;
+    float outGPrev = 1.f;
+    float mixPrev  = 1.f;
+    bool  prevInit = false;
 };
 
 // Обеспечить загрузку импульса из каталога в кэш (control init/set).
@@ -253,10 +263,26 @@ void process(void* st, float* L, float* R, PFrames frames, const ScParams&) {
     const float wet  = s.mix;
     const float dry  = 1.f - wet;
     const bool stereo = (R != L);
+    if (!s.prevInit) { s.inGPrev = inG; s.outGPrev = outG; s.mixPrev = wet; s.prevInit = true; }
+    const float inG0 = s.inGPrev, outG0 = s.outGPrev, wet0 = s.mixPrev;
+    const float invN = n > 1 ? 1.f / static_cast<float>(n - 1) : 1.f;
 
     // Без импульса — только уровень.
     if (!s.convL || !gCache[s.irSlot].data.valid) {
-        for (int i = 0; i < n; ++i) { L[i] *= inG * outG; if (stereo) R[i] *= inG * outG; }
+        float inPk = 0.f, outPk = 0.f;
+        for (int i = 0; i < n; ++i) {
+            const float t = i * invN;
+            const float g = (inG0 + (inG - inG0) * t) * (outG0 + (outG - outG0) * t);
+            const float r = stereo ? R[i] : L[i];
+            const float ai = std::max(std::fabs(L[i]), std::fabs(r));
+            if (ai > inPk) inPk = ai;
+            L[i] *= g; if (stereo) R[i] *= g;
+            const float ao = std::max(std::fabs(L[i]), std::fabs(stereo ? R[i] : L[i]));
+            if (ao > outPk) outPk = ao;
+        }
+        s.inGPrev = inG; s.outGPrev = outG; s.mixPrev = wet;
+        s.meterIn  = inPk  > 1e-9f ? 20.f * std::log10(inPk)  : -120.f;
+        s.meterOut = outPk > 1e-9f ? 20.f * std::log10(outPk) : -120.f;
         return;
     }
 
@@ -272,20 +298,57 @@ void process(void* st, float* L, float* R, PFrames frames, const ScParams&) {
         return;
     }
 
+    // Вход: измеряем ДО преампа/свёртки (что пришло на слот).
+    float inPk = 0.f;
+    for (int i = 0; i < n; ++i) {
+        const float r = stereo ? R[i] : L[i];
+        const float ai = std::max(std::fabs(L[i]), std::fabs(r));
+        if (ai > inPk) inPk = ai;
+    }
+    // Ramp гейнов/mix на блоке: вход (inG) — до свёртки, mix/outG — на выходе.
     // L: in → convolver → out.
-    for (int i = 0; i < n; ++i) s.in[i] = L[i] * inG;
+    for (int i = 0; i < n; ++i) {
+        const float t = i * invN;
+        s.in[i] = L[i] * (inG0 + (inG - inG0) * t);
+    }
     s.convL->process(s.out, s.in, static_cast<size_t>(n));
     for (int i = 0; i < n; ++i) {
-        const float l0 = L[i] * inG;
-        L[i] = (l0 * dry + s.out[i] * wet) * outG;
+        const float t = i * invN;
+        const float w = wet0 + (wet - wet0) * t, d = 1.f - w;
+        const float og = outG0 + (outG - outG0) * t;
+        const float l0 = s.in[i];
+        L[i] = (l0 * d + s.out[i] * w) * og;
     }
     if (stereo) {
-        for (int i = 0; i < n; ++i) s.in[i] = R[i] * inG;
+        for (int i = 0; i < n; ++i) {
+            const float t = i * invN;
+            s.in[i] = R[i] * (inG0 + (inG - inG0) * t);
+        }
         s.convR->process(s.out, s.in, static_cast<size_t>(n));
         for (int i = 0; i < n; ++i) {
-            const float r0 = R[i] * inG;
-            R[i] = (r0 * dry + s.out[i] * wet) * outG;
+            const float t = i * invN;
+            const float w = wet0 + (wet - wet0) * t, d = 1.f - w;
+            const float og = outG0 + (outG - outG0) * t;
+            const float r0 = s.in[i];
+            R[i] = (r0 * d + s.out[i] * w) * og;
         }
+    }
+    s.inGPrev = inG; s.outGPrev = outG; s.mixPrev = wet;
+    float outPk = 0.f;
+    for (int i = 0; i < n; ++i) {
+        const float ao = std::max(std::fabs(L[i]), std::fabs(stereo ? R[i] : L[i]));
+        if (ao > outPk) outPk = ao;
+    }
+    s.meterIn  = inPk  > 1e-9f ? 20.f * std::log10(inPk)  : -120.f;
+    s.meterOut = outPk > 1e-9f ? 20.f * std::log10(outPk) : -120.f;
+}
+
+float meter(const void* st, int idx) {
+    const auto& s = *static_cast<const State*>(st);
+    switch (idx) {
+        case cabirparam::kMeterIn:  return s.meterIn;
+        case cabirparam::kMeterOut: return s.meterOut;
+        default: return 0.f;
     }
 }
 
@@ -302,14 +365,19 @@ const ParamDesc kParams[kNumParams] = {
     { "ir",     0.f, static_cast<float>(kIrSlots - 1), 0.f, 1, 0, "", "Импульс кабинета (индекс из списка)" },
 };
 
+const MeterDesc kMeters[kNumMeters] = {
+    { "input_level",  "dB" },
+    { "output_level", "dB" },
+};
+
 const KernelDesc kDesc = {
     "ircab",
     kNumParams,
-    0,
+    kNumMeters,
     static_cast<uint32_t>(sizeof(State)),
     kParams,
-    nullptr,
-    &init, &reset, &set, &process, &processMono, &latency, nullptr, &destroy,
+    kMeters,
+    &init, &reset, &set, &process, &processMono, &latency, &meter, &destroy,
     0, nullptr, nullptr, nullptr,
 };
 

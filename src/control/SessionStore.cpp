@@ -1,6 +1,7 @@
 #include "control/SessionStore.h"
 
 #include "control/Session.h"
+#include "plan/KernelRegistry.h"
 
 #include <algorithm>
 #include <chrono>
@@ -85,6 +86,18 @@ void slotFromJson(const json& j, SlotModel& s) {
             clampAt(b * 6 + 5, 0.f, 2.f);      // order
         }
         clampAt(48 + 1, -24.f, 24.f);          // dyn_gain
+    }
+    // Миграция расширения ядра: в старой сессии могло быть сохранено меньше
+    // параметров, чем n_params ядра сейчась (напр. ampsim добавил dry/wet →
+    // 8→10, svtpreamp 6→8). Иначе POST /api/slot/param отбросит новые
+    // параметры (par >= valueCount → 400), и Dry/Wet не работают.
+    if (const KernelDesc* kd = findNativeKernel(s.type.c_str())) {
+        const int np = std::min<int>(kd->n_params, kMaxKernelParams);
+        if (np > n) {
+            for (int q = n; q < np; ++q)
+                s.values[q].value.store(kd->params[q].def, std::memory_order_relaxed);
+            n = np;
+        }
     }
     s.valueCount.store(static_cast<uint8_t>(n), std::memory_order_relaxed);
 }

@@ -26,7 +26,14 @@ constexpr int kTreble   = 4;   // дБ (-18..18)
 constexpr int kPresence = 5;   // дБ (0..18, boost-only как на реальном усилителе)
 constexpr int kVolume   = 6;   // дБ (-36..12)
 constexpr int kValve    = 7;   // 0 = tanh, 1 = 12AX7, 2 = 6L6, 3 = EL34, 4 = 6V6
-constexpr int kNumParams = 8;
+constexpr int kDry      = 8;   // dry/wet: dry, дБ (-80 = выкл)
+constexpr int kWet      = 9;   // dry/wet: wet, дБ (0 = unity)
+constexpr int kNumParams = 10;
+
+// Индексы метро-выходов (read-only): уровень входа/выхода слота в дБ.
+constexpr int kMeterIn   = 0;
+constexpr int kMeterOut  = 1;
+constexpr int kNumMeters = 2;
 } // namespace ampsimparam
 
 const KernelDesc& ampSimDesc();

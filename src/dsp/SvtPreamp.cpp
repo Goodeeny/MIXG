@@ -52,12 +52,35 @@ struct BiquadLP {
 // Тон-стек: коэффициенты + история (double, как в оригинале).
 struct ToneStack {
     double tB0 = 1, tB1 = 0, tB2 = 0, tB3 = 0, tA0 = 1, tA1 = 0, tA2 = 0, tA3 = 0;
+    // Предыдущие коэффициенты для ramp (плавный переход при вращении ручки).
+    double pB0 = 1, pB1 = 0, pB2 = 0, pB3 = 0, pA0 = 1, pA1 = 0, pA2 = 0, pA3 = 0;
+    uint8_t ramp = 0;
     double tx1 = 0, tx2 = 0, tx3 = 0, ty1 = 0, ty2 = 0, ty3 = 0;
 
     void reset() { tx1 = tx2 = tx3 = ty1 = ty2 = ty3 = 0.0; }
+    void beginRamp() {
+        pB0 = tB0; pB1 = tB1; pB2 = tB2; pB3 = tB3; pA0 = tA0; pA1 = tA1; pA2 = tA2; pA3 = tA3;
+        ramp = 1;
+    }
     inline double process(double x) {
         const double y = (tB0 * x + tB1 * tx1 + tB2 * tx2 + tB3 * tx3
                           - tA1 * ty1 - tA2 * ty2 - tA3 * ty3) / tA0;
+        tx3 = tx2; tx2 = tx1; tx1 = x;
+        ty3 = ty2; ty2 = ty1; ty1 = y;
+        return y;
+    }
+    // То же с посэмпловым ramp коэффициентов (t=0..1 в блоке).
+    inline double processRamp(double x, double t) {
+        const double b0 = pB0 + (tB0 - pB0) * t;
+        const double b1 = pB1 + (tB1 - pB1) * t;
+        const double b2 = pB2 + (tB2 - pB2) * t;
+        const double b3 = pB3 + (tB3 - pB3) * t;
+        const double a0 = pA0 + (tA0 - pA0) * t;
+        const double a1 = pA1 + (tA1 - pA1) * t;
+        const double a2 = pA2 + (tA2 - pA2) * t;
+        const double a3 = pA3 + (tA3 - pA3) * t;
+        const double y = (b0 * x + b1 * tx1 + b2 * tx2 + b3 * tx3
+                          - a1 * ty1 - a2 * ty2 - a3 * ty3) / a0;
         tx3 = tx2; tx2 = tx1; tx1 = x;
         ty3 = ty2; ty2 = ty1; ty1 = y;
         return y;
@@ -70,6 +93,11 @@ struct State {
     float drive = 0.3f;
     float volumeDb = 0.f;
     float volumeLin = 1.f;
+    float dryDb = -80.f, wetDb = 0.f;   // dry/wet (дБ)
+    float dryLin = 0.f, wetLin = 1.f;
+    // Стартовые значения для ramp на блоке.
+    float volumeLinPrev = 1.f;
+    float dryLinPrev = 0.f, wetLinPrev = 1.f;
 
     float cBass = -999.f, cMid = -999.f, cTreble = -999.f, cVolume = -999.f;
     bool  coeffsValid = false;
@@ -78,6 +106,10 @@ struct State {
     BiquadLP cabL, cabR;
     double vfbL = 0.0, vfbR = 0.0;
     double fbLpCoeff = 0.99;
+
+    // Метры уровня за блок (дБ, <=0): вход/выход слота.
+    float meterIn  = -120.f;
+    float meterOut = -120.f;
 };
 
 // Коэффициенты тон-стека (guitarix tonestack.dsp, среда `ampeg`).
@@ -142,6 +174,9 @@ inline void refresh(State& s) {
     // -b1*c, а не ~-500000). Начальное состояние ToneStack тоже 0 после memset.
     if (s.cBass != s.bassDb || s.cMid != s.midDb || s.cTreble != s.trebleDb ||
         !s.coeffsValid || s.tsL.tB0 == 0.0) {
+        const bool first = (s.tsL.tB0 == 0.0) || !s.coeffsValid;
+        if (!first) { s.tsL.beginRamp(); s.tsR.beginRamp(); }
+        else { s.tsL.ramp = 0; s.tsR.ramp = 0; }
         s.cBass = s.bassDb; s.cMid = s.midDb; s.cTreble = s.trebleDb;
         updateToneStack(s);
     }
@@ -150,6 +185,9 @@ inline void refresh(State& s) {
         s.cVolume = s.volumeDb;
         s.volumeLin = std::pow(10.f, s.volumeDb / 20.f);
     }
+    // Dry/wet: out = in*dryLin + processed*wetLin.
+    s.dryLin = s.dryDb <= -79.5f ? 0.f : std::pow(10.f, s.dryDb / 20.f);
+    s.wetLin = s.wetDb <= -79.5f ? 0.f : std::pow(10.f, s.wetDb / 20.f);
     s.coeffsValid = true;
 }
 
@@ -165,12 +203,15 @@ bool init(void* st, int sr) {
     s.vfbL = s.vfbR = 0.0;
     s.volumeLin = 1.f;
     s.bassDb = 0.f; s.midDb = 0.f; s.trebleDb = 0.f; s.drive = 0.3f; s.volumeDb = 0.f;
+    s.dryDb = -80.f; s.wetDb = 0.f; s.dryLin = 0.f; s.wetLin = 1.f;
     s.cBass = -999.f; s.cMid = -999.f; s.cTreble = -999.f; s.cVolume = -999.f;
     s.coeffsValid = false;
     // Явный reset истории ToneStack (state обнулён потоком — не полагаемся на tB0).
     s.tsL = ToneStack{}; s.tsR = ToneStack{};
     updateToneStack(s);
     s.volumeLin = 1.f;
+    s.volumeLinPrev = s.volumeLin;
+    s.dryLinPrev = s.dryLin; s.wetLinPrev = s.wetLin;
     s.cBass = s.bassDb; s.cMid = s.midDb; s.cTreble = s.trebleDb; s.cVolume = s.volumeDb;
     s.coeffsValid = true;
     return true;
@@ -182,6 +223,8 @@ void reset(void* st) {
     s.cabL.reset(); s.cabR.reset();
     s.vfbL = s.vfbR = 0.0;
     s.volumeLin = std::pow(10.f, s.volumeDb / 20.f);
+    s.volumeLinPrev = s.volumeLin;
+    s.dryLinPrev = s.dryLin; s.wetLinPrev = s.wetLin;
 }
 
 void set(void* st, const float* v, bool) {
@@ -191,16 +234,19 @@ void set(void* st, const float* v, bool) {
     s.trebleDb = std::clamp(v[kTreble], -18.f, 18.f);
     s.drive    = std::clamp(v[kDrive], 0.f, 1.f);
     s.volumeDb = std::clamp(v[kVolume], -36.f, 12.f);
+    s.dryDb    = std::clamp(v[kDry], -80.f, 6.f);
+    s.wetDb    = std::clamp(v[kWet], -80.f, 6.f);
     refresh(s);
 }
 
 // Ламповый каскад 12AX7 (guitarix tubestageF) + кабинет.
-inline float runChan(State& s, float input, bool right) {
+inline float runChanT(State& s, float input, bool right, float t, float volumeLin) {
     ToneStack& ts = right ? s.tsR : s.tsL;
     const double fb0 = right ? s.vfbR : s.vfbL;   // значение, не ссылка: выбор поля
     BiquadLP& cab = right ? s.cabR : s.cabL;      // через тернарник-ссылку GCC -O0 алиасил неверно
 
-    const double y = ts.process(static_cast<double>(input));
+    const double y = ts.ramp ? ts.processRamp(static_cast<double>(input), t)
+                             : ts.process(static_cast<double>(input));
 
     const double g = 1.0 + s.drive * 6.0;
     const int tb = valve::k12AX7;
@@ -221,7 +267,10 @@ inline float runChan(State& s, float input, bool right) {
     if (right) s.vfbR = fbNew; else s.vfbL = fbNew;
 
     out = cab.process(static_cast<float>(out));
-    return static_cast<float>(out * s.volumeLin);
+    return static_cast<float>(out * volumeLin);
+}
+inline float runChan(State& s, float input, bool right) {
+    return runChanT(s, input, right, 1.f, s.volumeLin);
 }
 
 void process(void* st, float* L, float* R, PFrames frames, const ScParams&) {
@@ -229,10 +278,44 @@ void process(void* st, float* L, float* R, PFrames frames, const ScParams&) {
     refresh(s);
     const int n = static_cast<int>(frames);
     const bool stereo = (R != L);
+    float inPk = 0.f, outPk = 0.f;
+    // Ramp гейнов/тон-стека на блок (без ступеньки → нет щелчка при вращении).
+    const float vLin0 = s.volumeLinPrev, vLin1 = s.volumeLin;
+    const float dry0  = s.dryLinPrev,    dry1  = s.dryLin;
+    const float wet0  = s.wetLinPrev,    wet1  = s.wetLin;
+    const float invN = n > 1 ? 1.f / static_cast<float>(n - 1) : 1.f;
     for (int i = 0; i < n; ++i) {
-        const float l = L[i];
-        L[i] = runChan(s, l, false);
-        if (stereo) R[i] = runChan(s, R[i], true);
+        const float t = i * invN;
+        const float vL = vLin0 + (vLin1 - vLin0) * t;
+        const float dry = dry0 + (dry1 - dry0) * t;
+        const float wet = wet0 + (wet1 - wet0) * t;
+        const float l = L[i], r = stereo ? R[i] : l;
+        const float ai = std::max(std::fabs(l), std::fabs(r));
+        if (ai > inPk) inPk = ai;
+        float outL = runChanT(s, l, false, t, vL);
+        float outR = 0.f;
+        if (stereo) outR = runChanT(s, R[i], true, t, vL);
+        if (dry != 0.f || wet != 1.f) {
+            outL = l * dry + outL * wet;
+            if (stereo) outR = r * dry + outR * wet;
+        }
+        L[i] = outL;
+        if (stereo) R[i] = outR;
+        const float ao = std::max(std::fabs(outL), std::fabs(stereo ? outR : outL));
+        if (ao > outPk) outPk = ao;
+    }
+    s.volumeLinPrev = s.volumeLin; s.dryLinPrev = s.dryLin; s.wetLinPrev = s.wetLin;
+    s.tsL.ramp = 0; s.tsR.ramp = 0;
+    s.meterIn  = inPk  > 1e-9f ? 20.f * std::log10(inPk)  : -120.f;
+    s.meterOut = outPk > 1e-9f ? 20.f * std::log10(outPk) : -120.f;
+}
+
+float meter(const void* st, int idx) {
+    const auto& s = *static_cast<const State*>(st);
+    switch (idx) {
+        case svtparam::kMeterIn:  return s.meterIn;
+        case svtparam::kMeterOut: return s.meterOut;
+        default: return 0.f;
     }
 }
 
@@ -251,16 +334,23 @@ const ParamDesc kParams[kNumParams] = {
     { "mid_freq", 0.f, 2.f, 1.f, 1, 0, "", "Mid frequency (fixed inductor in the Ampeg stack; compatibility only)" },
     { "drive", 0.f, 1.f, 0.3f, 0, 0, "", "Drive — степень перегруза лампового каскада" },
     { "volume", -36.f, 12.f, 0.f, 0, 0, "dB", "Volume — выходной уровень" },
+    { "dry", -80.f, 6.f, -80.f, 0, 0, "dB" },
+    { "wet", -80.f, 6.f,   0.f, 0, 0, "dB" },
+};
+
+const MeterDesc kMeters[kNumMeters] = {
+    { "input_level",  "dB" },
+    { "output_level", "dB" },
 };
 
 const KernelDesc kDesc = {
     "svtpreamp",
     kNumParams,
-    0,
+    kNumMeters,
     static_cast<uint32_t>(sizeof(State)),
     kParams,
-    nullptr,
-    &init, &reset, &set, &process, &processMono, &latency, nullptr, nullptr,
+    kMeters,
+    &init, &reset, &set, &process, &processMono, &latency, &meter, nullptr,
     0, nullptr, nullptr, nullptr,
 };
 

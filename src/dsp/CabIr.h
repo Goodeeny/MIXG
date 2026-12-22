@@ -25,6 +25,11 @@ constexpr int kGain   = 1;
 constexpr int kPreamp = 2;
 constexpr int kIr     = 3;
 constexpr int kNumParams = 4;
+
+// Индексы метро-выходов (read-only): уровень входа/выхода слота в дБ.
+constexpr int kMeterIn   = 0;
+constexpr int kMeterOut  = 1;
+constexpr int kNumMeters = 2;
 } // namespace cabirparam
 
 // Максимум импульсов в каталоге, доступных ядру (индекс параметра ir).

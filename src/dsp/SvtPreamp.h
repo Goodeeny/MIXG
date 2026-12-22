@@ -20,7 +20,14 @@ constexpr int kTreble  = 2;   // дБ (-18..18)
 constexpr int kMidFreq = 3;   // 0..2 (фиксированный индуктор в Ampeg-стеке; для совместимости)
 constexpr int kDrive   = 4;   // 0..1
 constexpr int kVolume  = 5;   // дБ (-36..12)
-constexpr int kNumParams = 6;
+constexpr int kDry     = 6;   // dry/wet: dry, дБ (-80 = выкл)
+constexpr int kWet     = 7;   // dry/wet: wet, дБ (0 = unity)
+constexpr int kNumParams = 8;
+
+// Индексы метро-выходов (read-only): уровень входа/выхода слота в дБ.
+constexpr int kMeterIn   = 0;
+constexpr int kMeterOut  = 1;
+constexpr int kNumMeters = 2;
 } // namespace svtparam
 
 const KernelDesc& svtPreampDesc();

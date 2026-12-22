@@ -20,12 +20,22 @@ struct Biquad {
     enum Type { LowShelf = 0, Peak = 1, HighShelf = 2 };
     float sr = 48000.f;
     float c_b0 = 1.f, c_b1 = 0.f, c_b2 = 0.f, c_a1 = 0.f, c_a2 = 0.f;
+    // Предыдущие коэффициенты — для плавного перехода (ramp) на блоке:
+    // при смене ручки не ступенька на границе блока, а интерполяция к новым
+    // коэффициентам за блок (иначе — щелчок/хрип при вращении кноба, как в EQ8).
+    float p_b0 = 1.f, p_b1 = 0.f, p_b2 = 0.f, p_a1 = 0.f, p_a2 = 0.f;
+    uint8_t ramp = 0;
     float x1 = 0.f, x2 = 0.f, y1 = 0.f, y2 = 0.f;
 
     static inline float flush(float x) {
         return (x > -1.0e-15f && x < 1.0e-15f) ? 0.f : x;
     }
     void reset() { x1 = x2 = y1 = y2 = 0.f; }
+    // Зафиксировать текущие коэффициенты как стартовые для ramp'а (вызывается
+    // ДО setParams, если параметры будут меняться).
+    void beginRamp() {
+        p_b0 = c_b0; p_b1 = c_b1; p_b2 = c_b2; p_a1 = c_a1; p_a2 = c_a2; ramp = 1;
+    }
 
     void setParams(Type type, float freq, float gainDB, float q) {
         const double nyq = 0.5 * sr;
@@ -75,6 +85,20 @@ struct Biquad {
         y2 = y1; y1 = flush(y);
         return y;
     }
+    // То же с посэмпловым ramp коэффициентов: nextB — новые (целевые) коэффициенты,
+    // расчитанные setParams; idx (0..n-1) — позиция в блоке длины n.
+    inline float processRamp(float x, float nextB0, float nextB1, float nextB2,
+                             float nextA1, float nextA2, float t) {
+        const float b0 = p_b0 + (nextB0 - p_b0) * t;
+        const float b1 = p_b1 + (nextB1 - p_b1) * t;
+        const float b2 = p_b2 + (nextB2 - p_b2) * t;
+        const float a1 = p_a1 + (nextA1 - p_a1) * t;
+        const float a2 = p_a2 + (nextA2 - p_a2) * t;
+        const float y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+        x2 = x1; x1 = x;
+        y2 = y1; y1 = flush(y);
+        return y;
+    }
 };
 
 struct Voicing {
@@ -111,9 +135,16 @@ struct State {
     float bassDb = 0.f, midDb = 0.f, trebleDb = 0.f, presenceDb = 0.f;
     float volumeDb = 0.f;
     float valve = 0.f;       // 0 tanh; 1..4 табличная лампа
+    float dryDb = -80.f;     // dry/wet: dry в дБ (-80 = выкл)
+    float wetDb = 0.f;       // wet в дБ (0 = unity)
 
     float driveGain = 1.f;
     float volumeLin = 1.f;
+    float dryLin = 0.f, wetLin = 1.f;
+    // Стартовые значения для ramp на блоке (от чего идём к текущим).
+    float driveGainPrev = 1.f;
+    float volumeLinPrev = 1.f;
+    float dryLinPrev = 0.f, wetLinPrev = 1.f;
 
     // производные, пересчёт при изменении параметров
     float cAmpType = 0.f, cDriveDb = 0.f, cBassDb = 0.f, cMidDb = 0.f,
@@ -124,6 +155,10 @@ struct State {
     double vfb = 0.0;        // ООС лампы L
     double vfbR = 0.0;       // ООС лампы R
     double fbLpCoeff = 0.99;
+
+    // Метры уровня за блок (дБ, <=0): вход/выход слота.
+    float meterIn  = -120.f;
+    float meterOut = -120.f;
 };
 
 inline int voiceIndex(float t) {
@@ -174,6 +209,30 @@ constexpr float kValveGain[4] = {
     1.06f,   // 3: 6V6
 };
 
+// Выравнивание громкости между ГОЛОСАМИ (type 0..7): голоса имеют разные
+// driveTrimDb/тембр/symmetry — при одном Drive звучали на 5–15 дБ громче/тише
+// (Vintage/Bass Clean тише, Hi-Gain/Bass Fuzz громче). Множитель нормирует
+// средний RMS каждого голоса к эталону (Modern, тип 0): голос влияет на
+// тембр/характер, а не на громкость.
+// Замер (синус 100 Гц, вход 0.1, драйв 0/6/12/18/30, среднее re 0.0707):
+// без нормировки Modern 11.3, Vintage 5.7, Crunch 13.4, Hi-Gain 16.5,
+// Bass Clean 4.6, Bass Vintage 2.3, Bass Tube 9.0, Bass Fuzz 13.2 дБ
+// (разброс >14 дБ) — множитель = 10^((11.3 − avg_t)/20).
+constexpr float kVoicingGain[kVoicingCount] = {
+    1.00f,  // 0: Modern (эталон)
+    1.905f, // 1: Vintage     (тише — поднимаем)
+    0.785f, // 2: Crunch      (громче — опускаем)
+    0.55f,  // 3: Hi-Gain     (сильно громче — опускаем)
+    2.163f, // 4: Bass Clean  (тише — поднимаем)
+    2.818f, // 5: Bass Vintage(самый тихий — сильно поднимаем)
+    1.303f, // 6: Bass Tube
+    0.804f, // 7: Bass Fuzz
+};
+
+inline float voicingGain(int vi) {
+    return kVoicingGain[voiceIndex(static_cast<float>(vi))];
+}
+
 inline void refresh(State& s) {
     const float sr = static_cast<float>(s.sr);
     const bool typeChanged = s.cAmpType != s.ampType;
@@ -184,15 +243,30 @@ inline void refresh(State& s) {
         // trim вычитается: положительный — «больше запаса» (клипует меньше).
         s.driveGain = std::pow(10.f, (s.driveDb - v.driveTrimDb) / 20.f);
     }
+    // volumeLin: Volume × нормировка громкости голоса (typeChanged — пересчёт).
     // volumeLin-сентинел: 0 -> пересчитать (после memset state или reset).
-    if (s.volumeDb != s.cVolumeDb || s.volumeLin <= 0.f) {
+    const float vgain = voicingGain(voiceIndex(s.ampType));
+    if (s.volumeDb != s.cVolumeDb || typeChanged || s.volumeLin <= 0.f) {
         s.cVolumeDb = s.volumeDb;
-        s.volumeLin = std::pow(10.f, s.volumeDb / 20.f);
+        s.volumeLin = std::pow(10.f, s.volumeDb / 20.f) * vgain;
     }
+    // Dry/wet: out = in*dryLin + processed*wetLin.
+    s.dryLin = s.dryDb <= -79.5f ? 0.f : std::pow(10.f, s.dryDb / 20.f);
+    s.wetLin = s.wetDb <= -79.5f ? 0.f : std::pow(10.f, s.wetDb / 20.f);
     // bass.c_b0 == 0 → коэффициенты ещё не считались (state обнулён после
     // memset/init до первого refresh) — считаем всегда.
     if (s.cBassDb != s.bassDb || s.cMidDb != s.midDb || s.cTrebleDb != s.trebleDb ||
         s.cPresenceDb != s.presenceDb || typeChanged || s.bass.c_b0 <= 0.f) {
+        const bool first = (s.bass.c_b0 <= 0.f) || typeChanged;
+        // Зафиксировать текущие коэффициенты как старт для ramp'а на блоке
+        // (плавный переход — без щелчка при вращении ручки).
+        if (!first) {
+            s.bass.beginRamp(); s.mid.beginRamp(); s.treble.beginRamp(); s.presence.beginRamp();
+            s.bassR.beginRamp(); s.midR.beginRamp(); s.trebleR.beginRamp(); s.presenceR.beginRamp();
+        } else {
+            s.bass.ramp = s.mid.ramp = s.treble.ramp = s.presence.ramp = 0;
+            s.bassR.ramp = s.midR.ramp = s.trebleR.ramp = s.presenceR.ramp = 0;
+        }
         s.cBassDb = s.bassDb; s.cMidDb = s.midDb;
         s.cTrebleDb = s.trebleDb; s.cPresenceDb = s.presenceDb;
         const float pres = std::max(0.f, s.presenceDb);   // boost-only
@@ -205,6 +279,8 @@ inline void refresh(State& s) {
             dst.sr = src.sr;
             dst.c_b0 = src.c_b0; dst.c_b1 = src.c_b1; dst.c_b2 = src.c_b2;
             dst.c_a1 = src.c_a1; dst.c_a2 = src.c_a2;
+            dst.p_b0 = src.c_b0; dst.p_b1 = src.c_b1; dst.p_b2 = src.c_b2;
+            dst.p_a1 = src.c_a1; dst.p_a2 = src.c_a2;
         };
         copyCoeffs(s.bassR, s.bass);
         copyCoeffs(s.midR, s.mid);
@@ -231,12 +307,17 @@ bool init(void* st, int sr) {
     // пересчитать коэффициенты с текущими (нулевыми) значениями параметров.
     s.driveGain = 1.f;
     s.volumeLin = 1.f;
+    s.driveGainPrev = 1.f; s.volumeLinPrev = 1.f;
+    s.dryLinPrev = 0.f; s.wetLinPrev = 1.f;
     s.cAmpType = s.ampType; s.cDriveDb = s.driveDb;
     s.cBassDb = s.bassDb; s.cMidDb = s.midDb;
     s.cTrebleDb = s.trebleDb; s.cPresenceDb = s.presenceDb;
     s.cVolumeDb = s.volumeDb; s.cValve = s.valve;
     s.fbLpCoeff = std::exp(-2.0 * static_cast<double>(kPi) * 86.0 / static_cast<double>(s.sr));
     refresh(s);
+    // На старте prev = текущие (без ramp из неинициализированных значений).
+    s.driveGainPrev = s.driveGain; s.volumeLinPrev = s.volumeLin;
+    s.dryLinPrev = s.dryLin; s.wetLinPrev = s.wetLin;
     return true;
 }
 
@@ -245,8 +326,10 @@ void reset(void* st) {
     s.bass.reset(); s.mid.reset(); s.treble.reset(); s.presence.reset();
     s.bassR.reset(); s.midR.reset(); s.trebleR.reset(); s.presenceR.reset();
     s.vfb = s.vfbR = 0.0;
-    s.volumeLin = std::pow(10.f, s.volumeDb / 20.f);
+    s.volumeLin = std::pow(10.f, s.volumeDb / 20.f) * voicingGain(voiceIndex(s.ampType));
     s.driveGain = std::pow(10.f, (s.driveDb - kVoicings[voiceIndex(s.ampType)].driveTrimDb) / 20.f);
+    s.driveGainPrev = s.driveGain; s.volumeLinPrev = s.volumeLin;
+    s.dryLinPrev = s.dryLin; s.wetLinPrev = s.wetLin;
 }
 
 void set(void* st, const float* v, bool) {
@@ -260,13 +343,18 @@ void set(void* st, const float* v, bool) {
     s.presenceDb = std::clamp(v[kPresence], 0.f, 18.f);
     s.volumeDb   = std::clamp(v[kVolume], -36.f, 12.f);
     s.valve      = std::clamp(std::round(v[kValve]), 0.f, 4.f);
+    s.dryDb      = std::clamp(v[kDry], -80.f, 6.f);
+    s.wetDb      = std::clamp(v[kWet], -80.f, 6.f);
     refresh(s);
 }
 
-inline float runChan(State& s, float in, bool right) {
+// Посэмпловая обработка канала с плавным переходом (t = 0..1 внутри блока):
+// драйв/громкость интерполируются, биквады — если у них выставлен ramp.
+inline float runChanT(State& s, float in, bool right, float t,
+                      float driveGain, float volumeLin) {
     const int vi = voiceIndex(s.ampType);
     const int vt = static_cast<int>(s.valve);
-    float x = in * s.driveGain;
+    float x = in * driveGain;
     if (vt > 0) {
         double& fb = right ? s.vfbR : s.vfb;
         const float vg = kValveGain[std::clamp(vt - 1, 0, 3)];
@@ -274,14 +362,21 @@ inline float runChan(State& s, float in, bool right) {
     } else {
         x = saturateTanh(x, kVoicings[vi].asymmetry);
     }
+    auto runBq = [&](Biquad& bq) {
+        if (bq.ramp) return bq.processRamp(x, bq.c_b0, bq.c_b1, bq.c_b2, bq.c_a1, bq.c_a2, t);
+        return bq.process(x);
+    };
     if (!right) {
-        x = s.bass.process(x); x = s.mid.process(x);
-        x = s.treble.process(x); x = s.presence.process(x);
+        x = runBq(s.bass); x = runBq(s.mid);
+        x = runBq(s.treble); x = runBq(s.presence);
     } else {
-        x = s.bassR.process(x); x = s.midR.process(x);
-        x = s.trebleR.process(x); x = s.presenceR.process(x);
+        x = runBq(s.bassR); x = runBq(s.midR);
+        x = runBq(s.trebleR); x = runBq(s.presenceR);
     }
-    return x * s.volumeLin;
+    return x * volumeLin;
+}
+inline float runChan(State& s, float in, bool right) {
+    return runChanT(s, in, right, 1.f, s.driveGain, s.volumeLin);
 }
 
 void process(void* st, float* L, float* R, PFrames frames, const ScParams&) {
@@ -289,10 +384,51 @@ void process(void* st, float* L, float* R, PFrames frames, const ScParams&) {
     refresh(s);
     const int n = static_cast<int>(frames);
     const bool stereo = (R != L);
+    float inPk = 0.f, outPk = 0.f;
+    // Ramp параметров на блок (без ступеньки на границе блока — нет щелчка
+    // при вращении кнобов): гейны линейно, коэффициенты биквадов — processRamp.
+    const float dGain0 = s.driveGainPrev,  dGain1 = s.driveGain;
+    const float vLin0  = s.volumeLinPrev,  vLin1  = s.volumeLin;
+    const float dry0   = s.dryLinPrev,     dry1   = s.dryLin;
+    const float wet0   = s.wetLinPrev,     wet1   = s.wetLin;
+    const float invN = n > 1 ? 1.f / static_cast<float>(n - 1) : 1.f;
     for (int i = 0; i < n; ++i) {
-        const float l = L[i];
-        L[i] = runChan(s, l, false);
-        if (stereo) R[i] = runChan(s, R[i], true);
+        const float t = i * invN;
+        const float dG = dGain0 + (dGain1 - dGain0) * t;
+        const float vL = vLin0  + (vLin1  - vLin0)  * t;
+        const float dry = dry0 + (dry1 - dry0) * t;
+        const float wet = wet0 + (wet1 - wet0) * t;
+        const float l = L[i], r = stereo ? R[i] : l;
+        const float ai = std::max(std::fabs(l), std::fabs(r));
+        if (ai > inPk) inPk = ai;
+        float outL = runChanT(s, l, false, t, dG, vL);
+        float outR = 0.f;
+        if (stereo) outR = runChanT(s, R[i], true, t, dG, vL);
+        if (dry != 0.f || wet != 1.f) {
+            // Dry/wet: out = in*dry + processed*wet (как в компрессоре/гейте).
+            outL = l * dry + outL * wet;
+            if (stereo) outR = r * dry + outR * wet;
+        }
+        L[i] = outL;
+        if (stereo) R[i] = outR;
+        const float ao = std::max(std::fabs(outL), std::fabs(stereo ? outR : outL));
+        if (ao > outPk) outPk = ao;
+    }
+    // Конец блока — текущие значения становятся стартовыми для следующего.
+    s.driveGainPrev = s.driveGain; s.volumeLinPrev = s.volumeLin;
+    s.dryLinPrev = s.dryLin; s.wetLinPrev = s.wetLin;
+    s.bass.ramp = s.mid.ramp = s.treble.ramp = s.presence.ramp = 0;
+    s.bassR.ramp = s.midR.ramp = s.trebleR.ramp = s.presenceR.ramp = 0;
+    s.meterIn  = inPk  > 1e-9f ? 20.f * std::log10(inPk)  : -120.f;
+    s.meterOut = outPk > 1e-9f ? 20.f * std::log10(outPk) : -120.f;
+}
+
+float meter(const void* st, int idx) {
+    const auto& s = *static_cast<const State*>(st);
+    switch (idx) {
+        case ampsimparam::kMeterIn:  return s.meterIn;
+        case ampsimparam::kMeterOut: return s.meterOut;
+        default: return 0.f;
     }
 }
 
@@ -311,16 +447,23 @@ const ParamDesc kParams[kNumParams] = {
     { "presence", 0.f, 18.f, 0.f, 0, 0, "dB", "Presence — ВЧ-окрестность над Treble (только буст)" },
     { "volume", -36.f, 12.f, 0.f, 0, 0, "dB", "Volume — выходной уровень" },
     { "valve", 0.f, 4.f, 0.f, 1, 0, "", "Valve: 0 tanh, 1 12AX7, 2 6L6, 3 EL34, 4 6V6" },
+    { "dry", -80.f, 6.f, -80.f, 0, 0, "dB" },
+    { "wet", -80.f, 6.f,   0.f, 0, 0, "dB" },
+};
+
+const MeterDesc kMeters[kNumMeters] = {
+    { "input_level",  "dB" },
+    { "output_level", "dB" },
 };
 
 const KernelDesc kDesc = {
     "ampsim",
     kNumParams,
-    0,
+    kNumMeters,
     static_cast<uint32_t>(sizeof(State)),
     kParams,
-    nullptr,
-    &init, &reset, &set, &process, &processMono, &latency, nullptr, nullptr,
+    kMeters,
+    &init, &reset, &set, &process, &processMono, &latency, &meter, nullptr,
     0, nullptr, nullptr, nullptr,
 };
 

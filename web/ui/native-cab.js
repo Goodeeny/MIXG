@@ -10,11 +10,11 @@
    ========================================================================== */
 
 import { el, makeKnob, canvasDpr, KNOB_SIZE } from './native-controls.js';
+import { mountInOutMeters } from './native-meter.js';
 
 const P = { MIX: 0, GAIN: 1, PREAMP: 2, IR: 3 };
 
 const KNOBS = [
-  { id: P.MIX,    label: 'Mix',    unit: '' },
   { id: P.GAIN,   label: 'Gain',   unit: 'dB' },
   { id: P.PREAMP, label: 'Preamp', unit: 'dB' },
 ];
@@ -24,11 +24,11 @@ async function irList() {
   catch { return []; }
 }
 
-export function renderCabIr({ params, setParam, onBypass, bypass }) {
+export function renderCabIr({ params, setParam, onBypass, bypass, kind, ch, slotIdx }) {
   const v = (i) => params[i]?.value ?? params[i]?.def ?? 0;
   const prm = (i) => params[i] || { min: 0, max: 1, def: 0 };
 
-  const card = el('div', 'slot-card native cab-ir' + (bypass ? ' bypassed' : ''));
+  const card = el('div', 'slot-card native cab-ir comp-card' + (bypass ? ' bypassed' : ''));
   const head = el('div', 'slot-head');
   head.append(el('span', 'slot-name', 'CABINET IR'), el('span', 'slot-tag', 'native'));
   const bypassBtn = el('button', 'slot-bypass' + (bypass ? ' on' : ''), 'BYPASS');
@@ -36,7 +36,17 @@ export function renderCabIr({ params, setParam, onBypass, bypass }) {
   head.append(bypassBtn);
   card.append(head);
 
-  // --- Селектор импульса ---
+  // --- Верхняя зона: IN meter → график импульса → OUT meter (как в компрессоре) ---
+  const top = el('div', 'lspcomp-top cabir-top');
+  const meters = mountInOutMeters({ kind, ch, slotIdx, card, bare: true });
+  const graphBox = el('div', 'lspcomp-box graphbox cabir-graph');
+  graphBox.append(el('div', 'lspcomp-cap', 'Impulse'));
+  const cv = el('canvas', 'lspcomp-cv');
+  graphBox.append(cv);
+  top.append(meters.in.box, graphBox, meters.out.box);
+  card.append(top);
+
+  // --- Селектор импульса (в нижней зоне, секция Impulse) ---
   const selRow = el('div', 'cabir-selrow');
   const sel = el('select', 'native-select cabir-select');
   selRow.append(el('span', 'cabir-label', 'Impulse'), sel);
@@ -64,7 +74,6 @@ export function renderCabIr({ params, setParam, onBypass, bypass }) {
     fileIn.value = '';
   });
   selRow.append(upBtn, fileIn);
-  card.append(selRow);
 
   const fillList = async () => {
     const items = await irList();
@@ -88,24 +97,41 @@ export function renderCabIr({ params, setParam, onBypass, bypass }) {
   };
   sel.addEventListener('change', () => applyIr(Number(sel.value) || 0));
 
-  // --- График (форма импульса — по запросу; если нет — сетка) ---
-  const graphBox = el('div', 'cabir-graph');
-  const cv = el('canvas', 'cabir-cv');
-  graphBox.append(cv);
-  card.append(graphBox);
-
-  // --- Кнобы ---
-  const knobsHost = el('div', 'cabir-knobs');
-  KNOBS.forEach(k => {
-    const p = prm(k.id);
+  // --- Нижняя зона: секции Impulse / Levels / Dry-Wet (как в компрессоре) ---
+  const lower = el('div', 'lspcomp-lower');
+  const mkSect = (title) => {
+    const s = el('div', 'lspcomp-sect');
+    s.append(el('div', 'lspcomp-scap', title));
+    const body = el('div', 'lspcomp-sbody');
+    s.append(body);
+    return { s, body };
+  };
+  const addKnob = (body, id, label, unit) => {
+    const p = prm(id);
     const kn = makeKnob({
-      min: p.min, max: p.max, value: v(k.id), label: k.label, unit: k.unit || '',
+      min: p.min, max: p.max, value: v(id), label, unit: unit || '',
       log: !!p.log, size: KNOB_SIZE,
-      onChange: (x) => { setParam?.(k.id, x); if (params[k.id]) params[k.id].value = x; },
+      onChange: (x) => { setParam?.(id, x); if (params[id]) params[id].value = x; },
     });
-    knobsHost.appendChild(kn);
-  });
-  card.append(knobsHost);
+    body.append(kn);
+    return kn;
+  };
+
+  const secImp = mkSect('Impulse');
+  secImp.body.classList.add('cabir-impbody');
+  secImp.body.append(selRow);
+
+  const secLev = mkSect('Levels');
+  KNOBS.forEach(k => addKnob(secLev.body, k.id, k.label, k.unit));
+
+  // Dry/Wet: у ircab это параметр mix (0 = сухой, 1 = только импульс).
+  const secMix = mkSect('Dry/Wet');
+  addKnob(secMix.body, P.MIX, 'Mix', '');
+
+  lower.append(secImp.s, secLev.s, secMix.s);
+  card.append(lower);
+  const origRemove = card.remove.bind(card);
+  card.remove = () => { meters.stop(); origRemove(); };
 
   // --- Отрисовка: форма волны импульса (пики из /api/ir/wave) + подпись. ---
   const WAVE_BINS = 160;

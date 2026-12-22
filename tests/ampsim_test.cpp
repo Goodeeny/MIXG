@@ -75,6 +75,7 @@ int main() {
     {
         Harness h(ampSimDesc());
         std::vector<float> v(ampsimparam::kNumParams, 0.f);
+        v[ampsimparam::kDry] = -80.f; v[ampsimparam::kWet] = 0.f;
         v[ampsimparam::kAmpType] = 0.f; v[ampsimparam::kDrive] = 8.f;
         v[ampsimparam::kVolume] = 0.f; v[ampsimparam::kValve] = 0.f;
         h.set(v);
@@ -99,6 +100,7 @@ int main() {
     {
         Harness h(ampSimDesc());
         std::vector<float> v(ampsimparam::kNumParams, 0.f);
+        v[ampsimparam::kDry] = -80.f; v[ampsimparam::kWet] = 0.f;
         v[ampsimparam::kAmpType] = 0.f; v[ampsimparam::kDrive] = 30.f;
         v[ampsimparam::kVolume] = 0.f; v[ampsimparam::kValve] = 1.f;
         h.set(v);
@@ -116,6 +118,7 @@ int main() {
     {
         Harness h(ampSimDesc());
         std::vector<float> v(ampsimparam::kNumParams, 0.f);
+        v[ampsimparam::kDry] = -80.f; v[ampsimparam::kWet] = 0.f;
         v[ampsimparam::kDrive] = 12.f;
         h.set(v);
         std::vector<float> L(n), R(n);
@@ -131,6 +134,7 @@ int main() {
     {
         Harness h(svtPreampDesc());
         std::vector<float> v(svtparam::kNumParams, 0.f);
+        v[svtparam::kDry] = -80.f; v[svtparam::kWet] = 0.f;
         v[svtparam::kDrive] = 0.3f;
         h.set(v);
         std::vector<float> L(n), R(n);
@@ -144,6 +148,7 @@ int main() {
         auto noiseRms = [&](float trebleDb) {
             Harness hh(svtPreampDesc());
             std::vector<float> vv(svtparam::kNumParams, 0.f);
+            vv[svtparam::kDry] = -80.f; vv[svtparam::kWet] = 0.f;
             vv[svtparam::kDrive] = 0.f;
             vv[svtparam::kTreble] = trebleDb;
             hh.set(vv);
@@ -166,6 +171,7 @@ int main() {
     {
         Harness h(svtPreampDesc());
         std::vector<float> v(svtparam::kNumParams, 0.f);
+        v[svtparam::kDry] = -80.f; v[svtparam::kWet] = 0.f;
         v[svtparam::kMidFreq] = 1.f; v[svtparam::kDrive] = 0.3f;
         h.set(v);
         std::vector<float> L(n, 0.f), R(n, 0.f);
@@ -173,6 +179,32 @@ int main() {
         float pk = 0.f;
         for (float x : L) pk = std::max(pk, std::fabs(x));
         CHECK(finite(L) && pk < 1e-6f, "svt: silence in → silence out");
+    }
+
+    // ---- Amp Sim / SVT: dry/wet — dry=-80 (только wet), dry=wet=0 (сумма),
+    //      dry=0/wet=-80 (только сухой, без обработки) ----
+    {
+        auto runRms = [&](const KernelDesc& d, int iDry, int iWet, int iDrive, float dryDb, float wetDb, float drive) {
+            Harness h(d);
+            std::vector<float> v(d.n_params, 0.f);
+            v[iDry] = dryDb; v[iWet] = wetDb; v[iDrive] = drive;
+            h.set(v);
+            std::vector<float> L(n), R(n);
+            for (int i = 0; i < n; ++i) L[i] = R[i] = 0.1f * std::sin(2.f * kPi * 100.f * i / sr);
+            h.run(L, R);
+            return rmsFrom(L, n / 2);
+        };
+        const float inRms = 0.1f / std::sqrt(2.f);
+        // Amp Sim: dry=-80 → только wet (drive 12 даёт выход заметно отличный от входа)
+        const float amWet = runRms(ampSimDesc(), ampsimparam::kDry, ampsimparam::kWet, ampsimparam::kDrive, -80.f, 0.f, 12.f);
+        const float amDry = runRms(ampSimDesc(), ampsimparam::kDry, ampsimparam::kWet, ampsimparam::kDrive, 0.f, -80.f, 12.f);
+        const float amBoth = runRms(ampSimDesc(), ampsimparam::kDry, ampsimparam::kWet, ampsimparam::kDrive, 0.f, 0.f, 12.f);
+        std::printf("ampsim dry/wet: wet %.4f dry %.4f both %.4f (in %.4f)\n", amWet, amDry, amBoth, inRms);
+        CHECK(fabs(amDry - inRms) < 0.005f, "ampsim: dry only = input signal");
+        CHECK(amBoth > amWet * 1.05f, "ampsim: dry+wet sums branches");
+        // SVT: dry=0,wet=-80 → только сухой
+        const float svDry = runRms(svtPreampDesc(), svtparam::kDry, svtparam::kWet, svtparam::kDrive, 0.f, -80.f, 0.3f);
+        CHECK(fabs(svDry - inRms) < 0.005f, "svt: dry only = input signal");
     }
 
     if (failures == 0) std::printf("AmpSim/SvtPreamp: all tests passed\n");

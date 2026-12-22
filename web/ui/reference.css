@@ -1605,3 +1605,36 @@ button, .subtop-tab, .edit-tab, .grp-tab, .grp-tab *,
 .ampsim-knobs{display:flex;flex-direction:row;flex-wrap:wrap;align-items:flex-start;justify-content:flex-start;
   gap:clamp(8px, calc(var(--u)*0.5), 18px)}
 .ampsim-knobs .nk{flex:0 0 auto}
+
+/* --- IN/OUT метры в нативных карточках (ampsim / svt / cabir): как в компрессоре --- */
+.ampsim-bodyrow{display:flex;align-items:stretch;gap:10px;min-height:0;flex-wrap:wrap}
+.ampsim-bodyrow .ampsim-knobs,.ampsim-bodyrow .cabir-knobs{flex:1 1 auto;min-width:0}
+.io-meters{display:flex;gap:6px;flex:0 0 auto;height:160px}
+.io-meters .lspcomp-box{width:64px}
+/* Метры стоят сразу после кнобов (не прижимаются к правому краю). */
+.ampsim-bodyrow{justify-content:flex-start}
+.ampsim-bodyrow .ampsim-knobs,.ampsim-bodyrow .cabir-knobs{flex:0 1 auto}
+
+/* --- Amp Sim / SVT / CabIR: верх как у компрессора (метры + график/выборы) --- */
+.ampsim-top,.cabir-top{grid-template-columns:60px minmax(0,1fr) 60px;grid-template-rows:minmax(0,1fr)}
+.ampsim-top .ampsim-selects{justify-content:center;align-items:center;height:100%;padding:0 8px}
+.cabir-top .cabir-graph{height:auto;min-height:0;background:#0b0e13;border:0;border-radius:0}
+.ampsim-spacer{background:transparent;border:0}
+/* Секция Impulse в CabIR: селектор + кнопка загрузки в одну строку */
+.cabir-impbody{display:flex;flex-wrap:nowrap;align-items:center;gap:8px}
+.cabir-impbody .cabir-selrow{margin:0;flex:1 1 auto;min-width:0}
+.cabir-impbody .cabir-select{flex:1 1 auto;min-width:0}
+/* В этих карточках нижняя зона — секции как в компрессоре */
+.ampsim-card .lspcomp-lower,.svt-card .lspcomp-lower,.cab-ir .lspcomp-lower{
+  grid-template-columns:repeat(3,minmax(0,1fr))}
+.ampsim-card .lspcomp-sbody .nk,.svt-card .lspcomp-sbody .nk,.cab-ir .lspcomp-sbody .nk{flex:0 0 auto}
+/* Перекрываем .comp-card .lspcomp-top (7 колонок): у ampsim/svt/cabir — 3 колонки. */
+.amp-card .lspcomp-top,.ampsim-card .lspcomp-top,.svt-card .lspcomp-top,.cab-ir .lspcomp-top{
+  grid-template-columns:60px minmax(0,1fr) 60px}
+/* Верхняя зона ampsim/svt/cabir не должна разрастаться: фикс. высота как у comp. */
+.ampsim-card .lspcomp-top,.svt-card .lspcomp-top,.cab-ir .lspcomp-top{height:170px;flex:0 0 auto}
+.cab-ir .cabir-graph{height:170px;min-height:0}
+/* CabIR: селектор импульса и кнопка загрузки в одну строку */
+.cabir-impbody .cabir-selrow{flex-wrap:nowrap}
+.cabir-impbody .cabir-up{flex:0 0 auto;white-space:nowrap}
+.cabir-impbody .cabir-label{flex:0 0 auto}

@@ -6,7 +6,7 @@
    К ней привязаны: фейдер THR, метры IN / SC / OUT, график Compression.
 
    Верх (слева направо):
-     IN meter → THR fader → Levels (бегущая волна in/sc/gr/out) →
+     IN meter → THR fader → Levels (пики: IN/OUT, GR, SC) →
      Compression graph → GR meter → SC meter → OUT meter.
    Низ:
      Sidechain (key select, filter type, Freq/Q/Gain) → Compressor (ratio,
@@ -15,11 +15,11 @@
    Параметры ядра (compparam): 0 threshold, 1 ratio, 2 attack, 3 release,
    4 makeup, 5 knee, 6 hold, 7 detect (0 peak / 1 RMS), 8 dry (dB), 9 wet (dB).
    Метры: 0 gr, 1 env, 2 in, 3 sc, 4 out.
-   Capture: 4×256: [in, sc, gr(dB), out] linear amplitudes / dB.
+   Capture: 4×512: [in, sc, gr(dB), out] linear amplitudes / dB.
    ========================================================================== */
 
 import { el, makeKnob, canvasDpr, KNOB_SIZE } from './native-controls.js';
-import { api } from './api-client.js';
+import { api, meterPollMs } from './api-client.js';
 
 const P = {
   THR: 0, RATIO: 1, ATK: 2, REL: 3, MAKEUP: 4, KNEE: 5, HOLD: 6,
@@ -108,7 +108,7 @@ export function renderComp({ params, setParam, onBypass, bypass, kind, ch, slotI
   const thrVal = el('div', 'lspcomp-fval', '-18.0 dB');
   thrBox.append(thrArea, thrVal);
 
-  // Levels: бегущая волна (in / sc / gr / out) — рядом с графиком Compression
+  // Levels: пики сигнала (IN/OUT, GR, SC) — рядом с графиком Compression
   const waveBox = mkBox('graphbox comp-wavebox', 'Levels');
   const waveCv = el('canvas', 'comp-wavecv');
   waveBox.append(waveCv);
@@ -333,7 +333,8 @@ export function renderComp({ params, setParam, onBypass, bypass, kind, ch, slotI
   card.append(lower);
 
   /* ---------- бегущая волна (4 полосы in/sc/gr/out из capture) ---------- */
-  let wave = [];   // capture 4×256
+  const WB = 512;   // бинов истории на канал (capture 4×WB)
+  let wave = [];   // capture 4×512
   let visIn = -120;
 
   /* ---------- график Transfer (квадратная сетка 8×8 по 12 дБ) ---------- */
@@ -405,20 +406,27 @@ export function renderComp({ params, setParam, onBypass, bypass, kind, ch, slotI
     }
   };
 
-  /* ---------- бегущая волна ---------- */
+  /* ---------- пики сигнала (in/out/gr/sc) ----------
+     Положительная полуволна (IN бледный, ярче OUT, SC) — от НИЖНЕГО края
+     дорожки вверх; отрицательная (GR) — от ВЕРХНЕГО края вниз.
+     Окно — 512 бинов (широкое). */
   const drawWave = () => {
     const { w, h, ctx } = canvasDpr(waveCv);
     ctx.clearRect(0, 0, w, h);
     ctx.fillStyle = '#0b0e13'; ctx.fillRect(0, 0, w, h);
     const rows = [
-      { name: 'IN',  col: '#e25353', data: wave.slice(0, 256),      isDb: false },
-      { name: 'SC',  col: '#d98a3f', data: wave.slice(256, 512),    isDb: false },
-      { name: 'GR',  col: '#3da5e0', data: wave.slice(512, 768),    isDb: true  },
-      { name: 'OUT', col: '#e25353', data: wave.slice(768, 1024),   isDb: false },
+      { name: 'GR', col: '#3da5e0', data: wave.slice(2 * WB, 3 * WB), isDb: true,  down: true },
+      { name: 'IN', col: '#e25353', data: wave.slice(0, WB),          isDb: false, inAlpha: 0.35,
+        out: wave.slice(3 * WB, 4 * WB), outCol: '#ff5252', outAlpha: 1.0 },
+      { name: 'SC', col: '#d98a3f', data: wave.slice(WB, 2 * WB),     isDb: false, inAlpha: 0.85 },
     ];
-    const rh = h / rows.length;
+    const weights = [0.8, 1.6, 0.8];
+    const totalW = weights.reduce((a, b) => a + b, 0);
+    let yTop = 0;
     rows.forEach((row, idx) => {
-      const y0 = idx * rh, y1 = y0 + rh;
+      const rh = h * weights[idx] / totalW;
+      const y0 = yTop, yBot = y0 + rh;
+      yTop = yBot;
       ctx.strokeStyle = '#1c222b'; ctx.lineWidth = 1;
       ctx.strokeRect(0.5, y0 + 0.5, w - 1, rh - 1);
       ctx.fillStyle = '#8b909a'; ctx.font = '9px monospace';
@@ -426,19 +434,31 @@ export function renderComp({ params, setParam, onBypass, bypass, kind, ch, slotI
       ctx.fillText(row.name, 4, y0 + 2);
       const N = row.data.length;
       if (!N) return;
-      const toY = (val) => {
-        let f;
-        if (row.isDb) f = clamp01(val / 24);
-        else f = fracOfDb(val > 1e-6 ? 20 * Math.log10(val) : -120);   // та же шкала
-        return y1 - f * rh;
+      const amp = rh - 1.5;
+      const toFrac = (val) => {
+        if (row.isDb) return clamp01(val / 24);
+        return fracOfDb(val > 1e-6 ? 20 * Math.log10(val) : -120);
       };
-      ctx.strokeStyle = row.col; ctx.lineWidth = 1.2; ctx.beginPath();
-      for (let i = 0; i < N; i++) {
-        const px = 4 + (w - 8) * i / (N - 1 || 1);
-        const py = toY(row.data[i] || 0);
-        i ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
+      const bw = Math.max(1, (w - 8) / N);
+      const drawPeaks = (data, col, alpha) => {
+        ctx.fillStyle = col; ctx.globalAlpha = alpha;
+        for (let i = 0; i < N; i++) {
+          const f = toFrac(data[i] || 0);
+          if (f <= 0.004) continue;
+          const px = 4 + (w - 8) * i / N;
+          const ph = f * amp;
+          // положительная — от нижнего края вверх; GR (down) — от верхнего вниз.
+          const y = row.down ? y0 + 1 : yBot - 1 - ph;
+          ctx.fillRect(px, y, Math.max(1, bw - 0.5), ph);
+        }
+        ctx.globalAlpha = 1;
+      };
+      if (row.out) {
+        drawPeaks(row.data, row.col, row.inAlpha ?? 0.45);        // вход — бледный
+        drawPeaks(row.out, row.outCol || '#ff5252', row.outAlpha ?? 0.95);  // сжатый — ярче
+      } else {
+        drawPeaks(row.data, row.col, row.inAlpha ?? 0.9);
       }
-      ctx.stroke();
     });
   };
 
@@ -465,60 +485,58 @@ export function renderComp({ params, setParam, onBypass, bypass, kind, ch, slotI
     }
   };
 
-  /* ---------- опрос метрик/capture ---------- */
-  let alive = true, tMeter = 0, tCap = 0, wasConnected = false;
+  /* ---------- опрос метрик/capture ----------
+     Один такт: метры + пики (capture) вместе, с той же частотой
+     (meterPollMs = 1000/meterHz, по умолчанию 20 Гц, как метры в шапке). */
+  let alive = true, tTick = 0, wasConnected = false;
   // Шкала у всех метров одна (как у графика): -inf..+24 (8 ячеек по 12 дБ).
   const meterFrac = (db) => fracOfDb(db);
   const grFrac = (db) => clamp01(Math.abs(db) / 24);      // GR — величина 0..24 дБ
 
-  const pollMeter = async () => {
+  const tick = async () => {
     if (!alive) return;
     if (card.isConnected) wasConnected = true;
     else if (wasConnected) { alive = false; return; }
+    // Метры и пики — параллельно, в одном такте (один кадр как у метрок).
+    const [rm, rc] = await Promise.all([
+      api.slotMeters(kind, ch, slotIdx).catch(() => null),
+      api.slotCapture(kind, ch, slotIdx, 4 * WB).catch(() => null),
+    ]);
     try {
-      const r = await api.slotMeters(kind, ch, slotIdx);
-      const m = r?.meters || [];
-      // meters: [gr, env, in, sc, out]
-      const gr  = typeof m[0] === 'number' ? m[0] : 0;
-      const env = typeof m[1] === 'number' ? m[1] : -120;
-      const inL = typeof m[2] === 'number' ? m[2] : env;
-      const scL = typeof m[3] === 'number' ? m[3] : -120;
-      const outL= typeof m[4] === 'number' ? m[4] : env;
-      mGr.val.textContent = gr.toFixed(1); mGr.val.classList.add('neg');
-      mSc.val.textContent = fmtDb(scL);
-      mIn.val.textContent = fmtDb(inL);
-      mOut.val.textContent = fmtDb(outL);
-      setBars(barsGr, grFrac(gr), '#3da5e0');
-      setBars(barsSc, meterFrac(scL), '#d98a3f');
-      setBars(barsIn, meterFrac(inL), '#e25353');
-      setBars(barsOut, meterFrac(outL), '#e25353');
-      visIn = inL;
-      drawTransfer();
-    } catch { /* ignore */ }
-    if (alive) tMeter = setTimeout(pollMeter, 90);
-  };
-  const pollCapture = async () => {
-    if (!alive) return;
-    if (card.isConnected) wasConnected = true;
-    else if (wasConnected) { alive = false; return; }
-    try {
-      const r = await api.slotCapture(kind, ch, slotIdx, 1024);
-      if (Array.isArray(r?.data) && r.data.length >= 1024) {
-        wave = r.data.slice(0, 1024);
+      if (rm) {
+        const m = rm.meters || [];
+        // meters: [gr, env, in, sc, out]
+        const gr  = typeof m[0] === 'number' ? m[0] : 0;
+        const env = typeof m[1] === 'number' ? m[1] : -120;
+        const inL = typeof m[2] === 'number' ? m[2] : env;
+        const scL = typeof m[3] === 'number' ? m[3] : -120;
+        const outL= typeof m[4] === 'number' ? m[4] : env;
+        mGr.val.textContent = gr.toFixed(1); mGr.val.classList.add('neg');
+        mSc.val.textContent = fmtDb(scL);
+        mIn.val.textContent = fmtDb(inL);
+        mOut.val.textContent = fmtDb(outL);
+        setBars(barsGr, grFrac(gr), '#3da5e0');
+        setBars(barsSc, meterFrac(scL), '#d98a3f');
+        setBars(barsIn, meterFrac(inL), '#e25353');
+        setBars(barsOut, meterFrac(outL), '#e25353');
+        visIn = inL;
+        drawTransfer();
+      }
+      if (rc && Array.isArray(rc.data) && rc.data.length >= 4 * WB) {
+        wave = rc.data.slice(0, 4 * WB);
         drawWave();
       }
     } catch { /* ignore */ }
-    if (alive) tCap = setTimeout(pollCapture, 120);
+    if (alive) tTick = setTimeout(tick, meterPollMs());
   };
 
   drawTransfer();
   drawWave();
-  tMeter = setTimeout(pollMeter, 30);
-  tCap = setTimeout(pollCapture, 200);
+  tTick = setTimeout(tick, 30);
 
   const origRemove = card.remove.bind(card);
   card.remove = () => {
-    alive = false; clearTimeout(tMeter); clearTimeout(tCap);
+    alive = false; clearTimeout(tTick);
     try { card._compRo?.disconnect(); } catch { /* ignore */ }
     origRemove();
   };

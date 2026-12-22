@@ -103,9 +103,9 @@ struct State {
     float meterSc  = -120.f;
     float meterOut = -120.f;
 
-    // История уровней (бегущая волна для UI): 4 канала × 256 блоков.
-    // capture() отдаёт её как [in, sc, gr, out] × 256 (свежие в конце).
-    static constexpr int kHistLen = 256;
+    // История уровней (пики для UI): 4 канала × 512 блоков — окно шире
+    // (не каждый семпл). capture() отдаёт [in, sc, gr, out] × 512.
+    static constexpr int kHistLen = 512;
     float histIn[kHistLen]  = {0};
     float histSc[kHistLen]  = {0};
     float histGr[kHistLen]  = {0};
@@ -508,8 +508,8 @@ const MeterDesc kMeters[kNumMeters] = {
     { "output_level",   "dB" },
 };
 
-// Снимок истории уровней для «бегущей волны» в UI.
-// Формат: 4 × 256 значений (in, sc, gr, out), свежие — в конце.
+// Снимок истории уровней (пики) для UI.
+// Формат: 4 × kHistLen значений (in, sc, gr, out), свежие — в конце.
 // Входные значения — линейные амплитуды (как в ролях in/out), gr — дБ.
 int capture(const void* st, float* out, int max) {
     const auto& c = *static_cast<const State*>(st);

@@ -219,6 +219,21 @@ export const api = {
 /* ---------- Живой опрос метра ----------
  *  Частота ≤ 20 Гц (50 мс) — потолок: чаще брауз��р не рисует и RT-нагрузка
  *  растёт. Частота задаётся настройкой (getInterval, мс). */
+/* Частота живых метрок/пиков (Гц), та же, что у метрок в шапке
+   (Настройки → Show, localStorage 'mixg.meterHz', по умолчанию 20 Гц,
+   потолок 20 — чаще браузер не рисует и растёт RT-нагрузка). */
+export function meterHz() {
+  try {
+    const v = Number(localStorage.getItem('mixg.meterHz')) || 20;
+    return Math.max(5, Math.min(20, v));
+  } catch { return 20; }
+}
+/* Интервал опроса (мс) для UI плагинов — чтобы графики/пики обновлялись
+   с той же частотой, что и метры. */
+export function meterPollMs() {
+  return Math.max(50, Math.round(1000 / meterHz()));
+}
+
 export function startMeterPolling(onMeters, getInterval = () => 50) {
   let alive = true;
   let timer = null;

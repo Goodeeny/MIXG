@@ -169,11 +169,13 @@ int main() {
         CHECK(std::fabs((outDb - inDb) - grDb) < 0.5f, "gate output meter reflects range");
         CHECK(gateDesc().n_meters == gateparam::kNumMeters, "gate kernel reports 6 meters");
 
-        std::vector<float> hist(4 * 256, 0.f);
+        // История пиков: 4×512 на канал (окно шире, не каждый семпл).
+        const int HN = 512;
+        std::vector<float> hist(4 * HN, 0.f);
         const int got = gateDesc().capture ? gateDesc().capture(st.data(), hist.data(), (int)hist.size()) : 0;
-        CHECK(got == 4 * 256, "gate capture returns 4x256 history");
-        CHECK(hist[0 + 255] > 1e-4f, "gate history has recent input");
-        CHECK(hist[2 * 256 + 255] > 40.f, "gate history has recent GR (dB)");
+        CHECK(got == 4 * HN, "gate capture returns 4x512 history");
+        CHECK(hist[0 + (HN - 1)] > 1e-4f, "gate history has recent input");
+        CHECK(hist[2 * HN + (HN - 1)] > 40.f, "gate history has recent GR (dB)");
 
         // keyOff: SC-метр тишина (как у comp).
         ScParams off{};

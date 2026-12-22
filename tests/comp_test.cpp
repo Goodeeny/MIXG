@@ -326,10 +326,12 @@ int main() {
         CHECK(std::fabs((outDb - inDb) - (-grDb)) < 0.5f, "output meter reflects GR");
         CHECK(compDesc().n_meters == compparam::kNumMeters, "kernel reports 5 meters");
 
-        std::vector<float> hist(4 * 256, 0.f);
+        // История пиков: 4×512 на канал (окно шире, не каждый семпл).
+        const int HN = 512;
+        std::vector<float> hist(4 * HN, 0.f);
         const int got = compDesc().capture ? compDesc().capture(st.data(), hist.data(), (int)hist.size()) : 0;
-        CHECK(got == 4 * 256, "capture returns 4x256 history");
-        const float lastOut = hist[3 * 256 + 255];
+        CHECK(got == 4 * HN, "capture returns 4x512 history");
+        const float lastOut = hist[3 * HN + (HN - 1)];
         CHECK(lastOut > 0.05f, "history has recent output");
     }
 

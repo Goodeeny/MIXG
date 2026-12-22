@@ -13,7 +13,7 @@
    ========================================================================== */
 
 import { el, makeKnob, canvasDpr, KNOB_SIZE } from './native-controls.js';
-import { api } from './api-client.js';
+import { api, meterPollMs } from './api-client.js';
 
 // Человечное имя из машинного ("attack_threshold" → "Attack Thr").
 function niceName(n) {
@@ -221,6 +221,8 @@ export function renderLsp({ params, setParam, onBypass, bypass, kind, ch, slotId
   };
 
   let alive = true, tPlot = 0, tMeter = 0, tEnv = 0, wasConnected = false;
+  // Частота живых метрок/огибающей — та же, что у метрок в шапке
+  // (meterPollMs = 1000/meterHz, по умолчанию 20 Гц).
   const pollMeter = async () => {
     if (!alive) return;
     if (card.isConnected) wasConnected = true;
@@ -231,7 +233,7 @@ export function renderLsp({ params, setParam, onBypass, bypass, kind, ch, slotId
       gr = m.length ? Math.min(0, m[0]) : 0;
       drawMeter();
     } catch { /* ignore */ }
-    if (alive) tMeter = setTimeout(pollMeter, 90);
+    if (alive) tMeter = setTimeout(pollMeter, meterPollMs());
   };
   const pollEnv = async () => {
     if (!alive) return;
@@ -241,7 +243,7 @@ export function renderLsp({ params, setParam, onBypass, bypass, kind, ch, slotId
       const r = await api.slotCapture(kind, ch, slotIdx, 512);
       if (r?.data?.length) { envData = r.data; drawEnv(); }
     } catch { /* нет capture — ядро без огибающей */ }
-    if (alive) tEnv = setTimeout(pollEnv, 66);
+    if (alive) tEnv = setTimeout(pollEnv, meterPollMs());
   };
   const refreshPlotOnce = async () => {
     if (!alive || !plotMode) return;

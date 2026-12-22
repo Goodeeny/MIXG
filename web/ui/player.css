@@ -9,9 +9,9 @@
   padding: calc(var(--u) * 0.4) calc(var(--u) * 0.6); box-sizing: border-box;
   background: var(--bg, #14161a); color: var(--fg, #dfe7f0);
 }
-.pl-left { flex: 1 1 60%; min-width: 0; display: flex; flex-direction: column; gap: calc(var(--u) * 0.5); overflow: hidden; }
+.pl-left { flex: 1 1 50%; min-width: 0; display: flex; flex-direction: column; gap: calc(var(--u) * 0.5); overflow: hidden; }
 .pl-right {
-  flex: 0 0 34%; max-width: 34%; min-width: 0; display: flex; flex-direction: column; gap: calc(var(--u) * 0.4);
+  flex: 1 1 50%; max-width: 50%; min-width: 0; display: flex; flex-direction: column; gap: calc(var(--u) * 0.4);
   background: var(--panel, #1c1e24); border: 1px solid var(--edge, #2a3442); border-radius: calc(var(--u) * 0.4);
   overflow: hidden;
 }
@@ -29,6 +29,17 @@
 .pl-btn.on { color: var(--info, #4fc3f7); border-color: var(--info, #4fc3f7); box-shadow: 0 0 0 1px var(--info, #4fc3f7) inset; }
 .pl-play { font-size: calc(var(--u) * 1.3); }
 .pl-loop { font-size: calc(var(--u) * 0.62); letter-spacing: .05em; }
+.pl-savepatch { font: 700 calc(var(--u) * 0.62) 'Segoe UI'; letter-spacing: .05em; padding: 0 calc(var(--u) * 0.7); }
+/* Несохранённый патчинг трека: акцентная точка + подсветка */
+.pl-savepatch.dirty {
+  color: var(--warn, #ffb347); border-color: var(--warn, #ffb347);
+  box-shadow: 0 0 0 1px var(--warn, #ffb347) inset;
+}
+.pl-savepatch.dirty::before {
+  content: ''; width: calc(var(--u) * 0.42); height: calc(var(--u) * 0.42);
+  margin-right: calc(var(--u) * 0.35); border-radius: 50%; background: var(--warn, #ffb347);
+  display: inline-block;
+}
 .pl-mapbtn { font-size: calc(var(--u) * 0.7); letter-spacing: .04em; }
 .pl-time { margin-left: auto; font: 600 calc(var(--u) * 0.85) ui-monospace, monospace; color: var(--dim, #9aa4b2); }
 
@@ -42,11 +53,10 @@
   background: var(--panel, #1c1e24); border: 1px solid var(--edge, #2a3442);
   border-radius: calc(var(--u) * 0.35); padding: calc(var(--u) * 0.25) calc(var(--u) * 0.4);
 }
-.pl-chanhead { display: flex; align-items: baseline; gap: calc(var(--u) * 0.5); }
 .pl-chanch { font: 700 calc(var(--u) * 0.75) 'Segoe UI'; color: var(--info, #4fc3f7); letter-spacing: .04em; }
 .pl-chanto { font: 500 calc(var(--u) * 0.72) 'Segoe UI'; color: var(--faint, #67707e); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 canvas.pl-wave {
-  display: block; width: 100%; height: calc(var(--u) * 4.2); cursor: pointer;
+  display: block; width: 100%; height: calc(var(--u) * 3.4); cursor: pointer;
   --wave-bg: var(--edgeHi, #414755); --wave-fg: var(--info, #4fc3f7);
   border-radius: calc(var(--u) * 0.25); background: rgba(0,0,0,.18);
 }
@@ -140,3 +150,48 @@ html.touch .pl-trackmove { min-width: 34px; min-height: 34px; }
 .pl-libname { flex: 1 1 auto; min-width: 0; font: 600 calc(var(--u) * 0.76) 'Noto Sans Mono', monospace; color: var(--fg, #dfe7f0);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pl-libmark { flex: 0 0 auto; font: 700 calc(var(--u) * 0.85) 'Segoe UI'; color: var(--ok, #7fd88f); }
+
+/* --- Строка канала файла: [КНОБ] [MUTE/SOLO] [НАЗВАНИЕ] [ВОЛНА] --- */
+.pl-chan { flex-direction: row; align-items: center; gap: calc(var(--u) * 0.45); min-height: calc(var(--u) * 4.6); }
+.pl-chan.dim { opacity: .45; }
+.pl-chan > .nk { flex: 0 0 auto; gap: 0; }
+.pl-chan > .nk .nk-val { font-size: calc(var(--u) * 0.55); }
+.pl-chanms { flex: 0 0 auto; display: flex; flex-direction: column; justify-content: center; gap: calc(var(--u) * 0.15); }
+.pl-cbtn {
+  width: calc(var(--u) * 3.4); height: calc(var(--u) * 1.35); padding: 0 calc(var(--u) * 0.3);
+  font: 700 calc(var(--u) * 0.58) 'Segoe UI'; letter-spacing: .04em; cursor: pointer;
+  border-radius: calc(var(--u) * 0.25); user-select: none;
+  color: var(--dim, #9aa4b2); background: var(--panel2, #1a1e26);
+  border: 1px solid var(--edgeHi, #414755);
+}
+.pl-cmute.on { color: #ffd0d0; background: linear-gradient(180deg, #ff6b6b, #b52a2a); border-color: #ff9a9a; }
+.pl-csolo.on { color: #2a2205; background: linear-gradient(180deg, #ffe066, #d4a017); border-color: #ffe89a; }
+.pl-chanhead { flex: 0 0 calc(var(--u) * 7.4); min-width: 0; display: flex; flex-direction: column; gap: calc(var(--u) * 0.1); justify-content: center; }
+.pl-chanhead .pl-chanch { font: 700 calc(var(--u) * 0.62) 'Segoe UI'; color: var(--info, #4fc3f7); letter-spacing: .04em; }
+.pl-chanhead .pl-chanto { font: 600 calc(var(--u) * 0.68) 'Segoe UI'; color: var(--fg, #dfe7f0); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pl-chanhead .pl-chanto.none { color: var(--faint, #67707e); }
+.pl-chan > canvas.pl-wave { flex: 1 1 auto; min-width: 0; height: calc(var(--u) * 3.4); }
+
+/* --- Выпадающий список патчинга (долгий тап/клик по названию канала) --- */
+.pl-patchpop {
+  position: fixed; z-index: 500; display: flex; flex-direction: column;
+  min-width: calc(var(--u) * 10); max-width: calc(var(--u) * 18);
+  max-height: 60vh; overflow-y: auto;
+  background: var(--panel, #1c1e24); border: 1px solid var(--edgeHi, #414755);
+  border-radius: calc(var(--u) * 0.35); box-shadow: 0 8px 24px rgba(0,0,0,.6);
+  padding: calc(var(--u) * 0.2);
+}
+.pl-patchhead {
+  font: 700 calc(var(--u) * 0.62) 'Segoe UI'; color: var(--faint, #67707e);
+  letter-spacing: .06em; text-transform: uppercase;
+  padding: calc(var(--u) * 0.2) calc(var(--u) * 0.4) calc(var(--u) * 0.3);
+}
+.pl-patchitem {
+  text-align: left; padding: calc(var(--u) * 0.5) calc(var(--u) * 0.5);
+  font: 600 calc(var(--u) * 0.72) 'Segoe UI'; color: var(--fg, #dfe7f0);
+  background: transparent; border: 0; border-radius: calc(var(--u) * 0.25); cursor: pointer;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.pl-patchitem:hover { background: rgba(255,255,255,.07); }
+.pl-patchitem.on { color: var(--info, #4fc3f7); background: color-mix(in srgb, var(--info, #4fc3f7) 14%, transparent); }
+html.touch .pl-patchitem { min-height: var(--tap, 44px); }

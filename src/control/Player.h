@@ -138,6 +138,49 @@ public:
     /// по мере декодирования. Копия под лёгким мьютексом.
     std::vector<std::vector<float>> waveform() const;
     int waveformBins() const noexcept { return kPlayerWaveBins; }
+    /// Пики формы волны для произвольного файла (кэш на диске → иначе 0).
+    /// true — в out заполнены peaks (channels × kPlayerWaveBins).
+    bool peaksForPath(const std::string& path, std::vector<std::vector<float>>& out) const;
+
+    // --- Микшер каналов файла (громкость/Mute/Solo) ---
+    // Применяются в RT-рендере ПОСЛЕ чтения данных: gain — линейный множитель
+    // (0 = выкл.), mute/solo — флаги. SoloTrack: если ни один канал не в соло —
+    // все слышны; иначе слышны только solo-каналы. RT-safe (атомики).
+    void setChannelGain(int ch, float lin) noexcept;
+    void setChannelMute(int ch, bool on) noexcept;
+    void setChannelSolo(int ch, bool on) noexcept;
+    float channelGain(int ch) const noexcept;
+    bool  channelMute(int ch) const noexcept;
+    bool  channelSolo(int ch) const noexcept;
+    void  setChannelMix(int ch, float lin, bool mute, bool solo) noexcept;
+    /// Сбросить микшер каналов файла (все 0 дБ, mute/solo off).
+    void  resetChannelMix() noexcept;
+    /// Прогресс декодирования в памяти (вызывается загрузчиком).
+    void  noteMemDecoded(int frames) noexcept { decoded_.store(frames, std::memory_order_relaxed); }
+
+    // --- Состояние трека (индивидуально для каждого трека, в файле пиков .pk) ---
+    // Патчинг каналов файла (канал файла → канал микшера): массив int32 по
+    // каналам файла (strip id; -1 = не назначен, -2 = правый вход стерео-
+    // канала / input_r), плюс микшер каналов файла: gain (линейный), mute, solo.
+    /// Назначение канала файла k: stripId (>=0), -1 = не назначен, -2 = R (input_r).
+    /// false — для этого трека патчинг не сохранён.
+    bool trackPatchForPath(const std::string& path, std::vector<int>& out) const;
+    /// Сохранить патчинг текущего трека (в файл пиков).
+    void saveTrackPatch(const std::vector<int>& patch) const;
+    /// Вернуть сохранённый патчинг текущего трека (если есть). true — out заполнен.
+    bool trackPatch(std::vector<int>& out) const;
+    /// Состояние микшера каналов трека (gain/mute/solo) из файла пиков.
+    /// false — для этого трека не сохранено.
+    struct TrackMixChannel { float gain = 1.0f; bool mute = false; bool solo = false; };
+    bool trackMixForPath(const std::string& path, int channels, std::vector<TrackMixChannel>& out) const;
+    /// Сохранить текущее состояние микшера каналов (gain/mute/solo) для трека
+    /// path в файл пиков (рядом с патчингом).
+    void saveTrackMixForPath(const std::string& path, int channels,
+                             const std::vector<TrackMixChannel>& mix);
+    /// Применить сохранённые для трека патчинг и микшер каналов к состоянию
+    /// плеера (gain/mute/solo атомики; патчинг — через applyPatch-колбэк, зовёт
+    /// API/Session). Возвращает true, если что-то из mix применилось.
+    bool applyTrackStateForPath(const std::string& path);
 
     /// Частота движка (задаёт control/API перед рендером).
     void setEngineRate(int rate) noexcept { engineRate_.store(rate, std::memory_order_relaxed); }
@@ -174,6 +217,10 @@ private:
     std::atomic<bool>     quit_{false};
     std::atomic<void*>    memPl_{nullptr};   // MemPlaylist* (снапшот плейлиста)
     std::atomic<int>      memIdx_{-1};       // текущий трек в плейлисте
+    // Микшер каналов файла (RT-чтение): gain лин., mute/solo.
+    std::atomic<float>    chGain_[kPlayerMaxChannels];
+    std::atomic<bool>     chMute_[kPlayerMaxChannels];
+    std::atomic<bool>     chSolo_[kPlayerMaxChannels];
 
     void startDecoder();
     void stopDecoder();
@@ -185,6 +232,26 @@ private:
     void syncMemMetaLocked();
     void rewindTo(int frame) noexcept;
     bool decodeTrack(const std::string& path, bool isNext, int startFrame = 0);
+    // Кэш пиков на диске (~/.config/mixg/player/.peaks/<key>.pk):
+    // загрузка/сохранение. Ключ — путь+size+mtime. false — нет кэша.
+public:
+    static bool loadPeaksCache(const std::string& path, int channels,
+                               std::vector<std::vector<float>>& out);
+    static void savePeaksCache(const std::string& path, int channels,
+                               const std::vector<std::vector<float>>& peaks);
+    /// Патчинг каналов в файле пиков (.pk, секция после peaks):
+    /// int32 count + int32[count] (stripId / -1 / -2).
+    static bool loadPatchCache(const std::string& path, int channels, std::vector<int>& out);
+    static void savePatchCache(const std::string& path, int channels, const std::vector<int>& patch);
+    /// Микшер каналов трека в файле пиков (.pk, v3): после секции патчинга —
+    /// int32 count + count × [float gain, u8 mute, u8 solo] (с выравниванием).
+    static bool loadMixCache(const std::string& path, int channels,
+                             std::vector<TrackMixChannel>& out);
+    static void saveMixCache(const std::string& path, int channels,
+                             const std::vector<TrackMixChannel>& mix);
+private:
+    // Применить микшер каналов файла к готовому блоку (RT).
+    void applyChannelMix(float* const* dst, int channels, int frames) noexcept;
     friend struct PlayerImplAccess;
 };
 

@@ -96,6 +96,14 @@ public:
     // глушит всю группу) и записать в план. Вызывается при mute/muteGroup.
     void recountMuteGroups() noexcept;
 
+    // Патчинг каналов текущего трека плеера (канал файла → канал микшера).
+    // Хранится индивидуально для трека в файле пиков (.pk), см. Player.
+    // currentPlayerPatchOf() — что сейчас назначено в модели для каналов
+    // файла (stripId / -1 / -2); restorePlayerPatch() — применить сохранённый
+    // патчинг текущего трека к модели (true — модель изменилась).
+    std::vector<int> currentPlayerPatchOf() const;
+    bool restorePlayerPatch();
+
     // Метры и клипы для UI (RT уже положил их в атомики плана).
     float masterMeterDb() const noexcept;
     void  clearClips() noexcept;
@@ -133,6 +141,11 @@ public:
 
 private:
     bool        recompileLocked(std::string& err);
+    void        restorePlayerPatchIfTrackChanged();
+    // Трек, для которого патчинг уже восстановлен в control-loop
+    // (главная ловушка бесшовного авто-перехода: трек меняет RT-поток).
+    int         lastPatchIdx_ = -2;
+    std::string lastPatchPath_;
     void        rtCallback(const float* const* in, int nIn,
                            float* const* out, int nOut, int frames);
     void        startPendingFade() noexcept;

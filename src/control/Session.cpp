@@ -256,6 +256,90 @@ Session::Session() {
     initDefaultModel(model_);
 }
 
+// Текущий патчинг каналов файла: для каждого канала k — какой strip
+// слушает виртуальный вход kPlayerInBase + k:
+//   stripId (моно: input) | -2 (стерео-канал: input_r = base+k) | -1 (не назначен).
+std::vector<int> Session::currentPlayerPatchOf() const {
+    const int n = std::max(0, player_.channels());
+    std::vector<int> patch(static_cast<size_t>(n), -1);
+    const int base = kPlayerInBase;
+    for (int i = 0; i < model_.stripCount.load(std::memory_order_relaxed); ++i) {
+        const StripModel& st = model_.strips[static_cast<size_t>(i)];
+        const int inp = st.physInput.load(std::memory_order_relaxed);
+        const int inpR = st.physInputR.load(std::memory_order_relaxed);
+        const bool stereo = st.stereo.load(std::memory_order_relaxed) != 0;
+        if (inp >= base && inp < base + n)
+            patch[static_cast<size_t>(inp - base)] = i;
+        if (stereo && inpR >= base && inpR < base + n)
+            patch[static_cast<size_t>(inpR - base)] = -2;
+        if (stereo && inpR < 0 && inp >= base && inp < base + n - 1)
+            patch[static_cast<size_t>(inp - base + 1)] = -2;   // авто: R = input+1
+    }
+    return patch;
+}
+
+// Применить сохранённый патчинг текущего трека к модели (если есть и
+// отличается от текущего состояния). true — модель изменилась.
+bool Session::restorePlayerPatch() {
+    const std::string path = player_.name();
+    if (path.empty()) return false;
+    std::vector<int> saved;
+    if (!player_.trackPatchForPath(path, saved)) return false;
+    if (saved.empty()) return false;
+    const std::vector<int> cur = currentPlayerPatchOf();
+    if (cur == saved) return false;
+    const int base = kPlayerInBase;
+    const int chan = static_cast<int>(saved.size());
+    bool changed = false;
+    // Снять все виртуальные входы плеера со стрипов.
+    for (int i = 0; i < model_.stripCount.load(std::memory_order_relaxed); ++i) {
+        StripModel& st = model_.strips[static_cast<size_t>(i)];
+        const int inp = st.physInput.load(std::memory_order_relaxed);
+        const int inpR = st.physInputR.load(std::memory_order_relaxed);
+        const bool isPl = (inp >= base && inp < base + chan) || (inpR >= base && inpR < base + chan);
+        if (isPl) {
+            st.physInput.store(-1, std::memory_order_relaxed);
+            st.physInputR.store(-1, std::memory_order_relaxed);
+            changed = true;
+        }
+    }
+    // Назначить по сохранённому патчингу.
+    for (int k = 0; k < chan; ++k) {
+        const int target = saved[static_cast<size_t>(k)];
+        if (target < 0) continue;
+        if (target == -2) continue;   // правый вход стерео-канала — через L (k-1)
+        if (target >= model_.stripCount.load(std::memory_order_relaxed)) continue;
+        StripModel& st = model_.strips[static_cast<size_t>(target)];
+        st.physInput.store(base + k, std::memory_order_relaxed);
+        if (st.stereo.load(std::memory_order_relaxed) &&
+            k + 1 < chan && saved[static_cast<size_t>(k + 1)] == -2)
+            st.physInputR.store(base + k + 1, std::memory_order_relaxed);
+        else
+            st.physInputR.store(-1, std::memory_order_relaxed);
+        changed = true;
+    }
+    if (changed) {
+        model_.bumpRevision();
+        requestRecompile();
+    }
+    return changed;
+}
+
+// Control-loop: если текущий трек плеера сменился (в т.ч. бесшовный
+// авто-переход), поднять сохранённый патчинг трека в модель и пересобрать план.
+void Session::restorePlayerPatchIfTrackChanged() {
+    const int idx = player_.currentIndex();
+    const std::string path = player_.name();
+    if (idx == lastPatchIdx_ && path == lastPatchPath_) return;
+    lastPatchIdx_ = idx;
+    lastPatchPath_ = path;
+    if (path.empty()) return;
+    // Микшер каналов файла (gain/mute/solo) — индивидуально для трека.
+    // Применяется атомиками прямо в RT-пути (без пересборки плана).
+    player_.applyTrackStateForPath(path);
+    restorePlayerPatch();
+}
+
 Session::~Session() {
     stopControlLoop();
     stopEngine();
@@ -764,6 +848,10 @@ void Session::controlLoop() {
         // Плеер: если RT бесшовно переключился на следующий трек — обновить
         // метаданные/пики для UI (RT делает это только атомиками).
         player_.syncMetaAfterSwitch();
+        // Патчинг каналов трека: при смене трека (в т.ч. бесшовном
+        // авто-переходе в плейлисте, где RT меняет curIndex_ без HTTP-ручки)
+        // поднять сохранённый патчинг трека в модель микшера.
+        restorePlayerPatchIfTrackChanged();
         // FFT — вне RT, и ТОЛЬКО когда есть подписчик спектра, не чаще ~20 Гц.
         // Раньше считали ~500 Гц постоянно (каждый цикл) — зря грузили CPU.
         if (spectrumSubs_.load(std::memory_order_relaxed) > 0) {

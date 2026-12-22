@@ -52,6 +52,17 @@ std::string safeName(const std::string& s, const char* def = "file.wav") {
     return out;
 }
 
+// Микшер каналов файла (громкость/Mute/Solo) — [ch:{ch,gain,mute,solo}].
+json channelMixJson(Player& pl) {
+    json arr = json::array();
+    const int n = std::max(pl.channels(), 0);
+    for (int c = 0; c < n && c < kPlayerMaxChannels; ++c) {
+        arr.push_back({ { "ch", c }, { "gain", pl.channelGain(c) },
+                        { "mute", pl.channelMute(c) }, { "solo", pl.channelSolo(c) } });
+    }
+    return arr;
+}
+
 json statusJson(Player& pl) {
     const bool loaded = pl.channels() > 0 && pl.frames() > 0;
     return json{
@@ -78,6 +89,7 @@ json statusJson(Player& pl) {
         { "next", pl.nextName() },
         { "nextIndex", pl.nextIndex() },
         { "currentIndex", pl.currentIndex() },
+        { "mix", channelMixJson(pl) },
     };
 }
 
@@ -140,6 +152,85 @@ json playlistSummary(const std::string& name) {
     return json{ { "name", name }, { "count", count } };
 }
 
+// ---- Патчинг канала файла → канал микшера (сохраняется индивидуально для трека) ----
+// Текущее состояние: для каждого канала файла k (0..ch-1) — какой strip
+// слушает виртуальный вход kPlayerInBase + k:
+//   stripId (моно: input) | -2 (стерео-канал: input_r = base+k) | -1 (не назначен).
+std::vector<int> currentPatchOf(const EngineModel& m, Player& pl) {
+    std::vector<int> patch(static_cast<size_t>(std::max(0, pl.channels())), -1);
+    const int base = kPlayerInBase;
+    for (int i = 0; i < m.stripCount.load(std::memory_order_relaxed); ++i) {
+        const StripModel& st = m.strips[static_cast<size_t>(i)];
+        const int inp = st.physInput.load(std::memory_order_relaxed);
+        const int inpR = st.physInputR.load(std::memory_order_relaxed);
+        const bool stereo = st.stereo.load(std::memory_order_relaxed) != 0;
+        if (inp >= base && inp < base + static_cast<int>(patch.size()))
+            patch[static_cast<size_t>(inp - base)] = i;
+        if (stereo && inpR >= base && inpR < base + static_cast<int>(patch.size()))
+            patch[static_cast<size_t>(inpR - base)] = -2;
+        if (stereo && inpR < 0 && inp >= base && inp < base + static_cast<int>(patch.size()) - 1)
+            patch[static_cast<size_t>(inp - base + 1)] = -2;   // авто: R = input+1
+    }
+    return patch;
+}
+
+// Применить патчинг к модели микшера: снять все виртуальные входы плеера,
+// затем назначить по patch. Возвращает true, если что-то изменилось.
+bool applyPatchToModel(EngineModel& m, const std::vector<int>& patch, int base) {
+    bool changed = false;
+    const int chan = static_cast<int>(patch.size());
+    for (int i = 0; i < m.stripCount.load(std::memory_order_relaxed); ++i) {
+        StripModel& st = m.strips[static_cast<size_t>(i)];
+        const int inp = st.physInput.load(std::memory_order_relaxed);
+        const int inpR = st.physInputR.load(std::memory_order_relaxed);
+        const bool isPl = (inp >= base && inp < base + chan) || (inpR >= base && inpR < base + chan);
+        if (isPl) {
+            st.physInput.store(-1, std::memory_order_relaxed);
+            st.physInputR.store(-1, std::memory_order_relaxed);
+            changed = true;
+        }
+    }
+    for (int k = 0; k < chan; ++k) {
+        const int target = patch[static_cast<size_t>(k)];
+        if (target < 0) continue;
+        if (target == -2) {   // правый вход стерео-канала — назначим через L (k-1)
+            continue;
+        }
+        if (target >= m.stripCount.load(std::memory_order_relaxed)) continue;
+        StripModel& st = m.strips[static_cast<size_t>(target)];
+        st.physInput.store(base + k, std::memory_order_relaxed);
+        // Стерео-канал: если для следующего канала файла в патчинге -2, R = base+k+1.
+        if (st.stereo.load(std::memory_order_relaxed) &&
+            k + 1 < chan && patch[static_cast<size_t>(k + 1)] == -2) {
+            st.physInputR.store(base + k + 1, std::memory_order_relaxed);
+        } else {
+            st.physInputR.store(-1, std::memory_order_relaxed);
+        }
+        changed = true;
+    }
+    return changed;
+}
+
+// Патчинг текущего трека: вернуть сохранённый патчинг (если есть) и, если он
+// отличается от текущего состояния микшера, применить его. Возвращает true,
+// если модель изменилась (нужна пересборка плана). Также поднимает сохранённый
+// микшер каналов трека (gain/mute/solo).
+bool restoreSavedPatch(Session& session) {
+    Player& pl = session.player();
+    const std::string path = pl.name();
+    if (path.empty()) return false;
+    // Микшер каналов файла (gain/mute/solo) — индивидуально для трека.
+    pl.applyTrackStateForPath(path);
+    std::vector<int> saved;
+    if (!pl.trackPatchForPath(path, saved)) return false;
+    EngineModel& m = session.model();
+    if (currentPatchOf(m, pl) == saved) return false;
+    if (!applyPatchToModel(m, saved, kPlayerInBase)) return false;
+    m.bumpRevision();
+    session.requestRecompile();
+    return true;
+}
+
 // ---- Плейлист ⇄ плеер (режим «плейлист в памяти») ----
 // Имя плейлиста, загруженного в плеер последним (для reload после правок).
 std::mutex g_plMtx;
@@ -191,9 +282,12 @@ void loadPlaylistToPlayer(Session& session, const std::string& name, bool keepCu
                 pl.selectPlaylistTrack(static_cast<int>(i));
                 if (keepPos > 0) pl.seek(keepPos);
                 if (wasPlaying) pl.play();
+                restoreSavedPatch(session);
                 break;
             }
         }
+    } else if (tracks.size() == 1) {
+        restoreSavedPatch(session);
     }
 }
 
@@ -239,19 +333,84 @@ void registerPlayerRoutes(httplib::Server* svr, Session& session) {
     });
 
     // GET /api/player/waveform → пики формы волны текущего файла.
-    svr->Get("/api/player/waveform", [&session](const httplib::Request&, httplib::Response& res) {
+    // ?path=... — пики указанного файла из кэша на диске (A: без декодирования).
+    svr->Get("/api/player/waveform", [&session](const httplib::Request& req, httplib::Response& res) {
         Player& pl = session.player();
-        const int ch = pl.channels();
+        std::vector<std::vector<float>> wf;
+        int ch = pl.channels();
+        int frames = pl.frames(), rate = pl.rate();
+        const bool byPath = req.has_param("path") && !req.get_param_value("path").empty();
+        if (byPath) {
+            const std::string path = req.get_param_value("path");
+            if (!pl.peaksForPath(path, wf)) { sendErr(res, 404, "no cached waveform"); return; }
+            ch = static_cast<int>(wf.size());
+            SF_INFO info{};
+            if (SNDFILE* sf = sf_open(path.c_str(), SFM_READ, &info)) {
+                frames = static_cast<int>(info.frames); rate = info.samplerate;
+                sf_close(sf);
+            }
+        } else {
+            wf = pl.waveform();
+        }
         json peaks = json::array();
-        const auto wf = pl.waveform();
         for (int c = 0; c < ch && c < static_cast<int>(wf.size()); ++c) {
             json row = json::array();
             for (float v : wf[static_cast<size_t>(c)]) row.push_back(json(std::round(v * 1000.0f) / 1000.0f));
             peaks.push_back(std::move(row));
         }
         json r = { { "ok", true }, { "bins", pl.waveformBins() }, { "channels", ch },
-                   { "frames", pl.frames() }, { "rate", pl.rate() }, { "peaks", peaks } };
+                   { "frames", frames }, { "rate", rate }, { "peaks", peaks } };
         res.set_content(r.dump(), "application/json");
+    });
+
+    // POST /api/player/channel {"ch":0,"gain":1.0,"mute":false,"solo":false}
+    // (или {"gain_db": -6}). Микшер каналов файла (RT-safe атомики).
+    svr->Post("/api/player/channel", [&session](const httplib::Request& req, httplib::Response& res) {
+        try {
+            const auto j = json::parse(req.body.empty() ? "{}" : req.body);
+            Player& pl = session.player();
+            const int ch = j.value("ch", -1);
+            if (ch < 0 || ch >= kPlayerMaxChannels) { sendErr(res, 400, "bad channel"); return; }
+            if (j.contains("gain")) pl.setChannelGain(ch, std::clamp(j.value("gain", 1.0f), 0.0f, 4.0f));
+            else if (j.contains("gain_db")) {
+                const float db = std::clamp(j.value("gain_db", 0.0f), -60.0f, 12.0f);
+                pl.setChannelGain(ch, db <= -60.0f ? 0.0f : std::pow(10.0f, db / 20.0f));
+            }
+            if (j.contains("mute")) pl.setChannelMute(ch, j.value("mute", false));
+            if (j.contains("solo")) pl.setChannelSolo(ch, j.value("solo", false));
+            // Сохраняем состояние микшера каналов для текущего трека (gain/mute/solo)
+            // — поднимается при следующем выборе этого трека.
+            {
+                const std::string path = pl.name();
+                const int n = std::min(pl.channels(), kPlayerMaxChannels);
+                if (!path.empty() && n > 0) {
+                    std::vector<Player::TrackMixChannel> mix(static_cast<size_t>(n));
+                    for (int c = 0; c < n; ++c) {
+                        mix[static_cast<size_t>(c)].gain = pl.channelGain(c);
+                        mix[static_cast<size_t>(c)].mute = pl.channelMute(c);
+                        mix[static_cast<size_t>(c)].solo = pl.channelSolo(c);
+                    }
+                    pl.saveTrackMixForPath(path, n, mix);
+                }
+            }
+            res.set_content(json{ { "ok", true }, { "mix", channelMixJson(pl) } }.dump(), "application/json");
+        } catch (const std::exception&) { sendErr(res, 400, "bad request"); }
+    });
+
+    // POST /api/player/mix_reset — сбросить микшер каналов файла (и сохранить
+    // сброшенное состояние для текущего трека).
+    svr->Post("/api/player/mix_reset", [&session](const httplib::Request&, httplib::Response& res) {
+        Player& pl = session.player();
+        pl.resetChannelMix();
+        {
+            const std::string path = pl.name();
+            const int n = std::min(pl.channels(), kPlayerMaxChannels);
+            if (!path.empty() && n > 0) {
+                std::vector<Player::TrackMixChannel> mix(static_cast<size_t>(n));
+                pl.saveTrackMixForPath(path, n, mix);
+            }
+        }
+        res.set_content(json{ { "ok", true }, { "mix", channelMixJson(pl) } }.dump(), "application/json");
     });
 
     // POST /api/player/load_from_playlist {"name": "...", "index": 0} — выбрать трек
@@ -268,6 +427,7 @@ void registerPlayerRoutes(httplib::Server* svr, Session& session) {
             Player& pl = session.player();
             if (!pl.inPlaylistMode() || g_loadedName != name) loadPlaylistToPlayer(session, name, /*keepCurrent=*/false);
             if (!pl.selectPlaylistTrack(idx)) { sendErr(res, 400, "трек недоступен (битый или нет пути)"); return; }
+            restoreSavedPatch(session);
             res.set_content(statusJson(pl).dump(), "application/json");
         } catch (const std::exception&) { sendErr(res, 400, "bad request"); }
     });
@@ -295,7 +455,64 @@ void registerPlayerRoutes(httplib::Server* svr, Session& session) {
             if (path.empty()) { sendErr(res, 400, "path required"); return; }
             if (!pl.load(path, err)) { sendErr(res, 400, err); return; }
         }
+        restoreSavedPatch(session);
         res.set_content(statusJson(pl).dump(), "application/json");
+    });
+
+    // ---- Патчинг каналов трека (индивидуально для каждого трека, в файле пиков) ----
+    // GET /api/player/patch → {ok, path, channels, hasSaved, saved:[…]|null, current:[…]}
+    svr->Get("/api/player/patch", [&session](const httplib::Request&, httplib::Response& res) {
+        Player& pl = session.player();
+        const std::string path = pl.name();
+        std::vector<int> saved;
+        const bool hasSaved = !path.empty() && pl.trackPatchForPath(path, saved);
+        const std::vector<int> cur = currentPatchOf(session.model(), pl);
+        res.set_content(json{ { "ok", true }, { "path", path }, { "channels", pl.channels() },
+                              { "hasSaved", hasSaved },
+                              { "saved", hasSaved ? json(saved) : json(nullptr) },
+                              { "current", cur } }.dump(), "application/json");
+    });
+
+    // POST /api/player/patch/save — сохранить текущий патчинг для этого трека
+    // (в .pk рядом с пиками). Ответ: {ok, saved:[…]}. Микшер каналов файла
+    // (gain/mute/solo) сохраняется автоматически при каждом изменении.
+    svr->Post("/api/player/patch/save", [&session](const httplib::Request&, httplib::Response& res) {
+        Player& pl = session.player();
+        if (pl.name().empty() || pl.channels() <= 0) { sendErr(res, 400, "файл не загружен"); return; }
+        const std::vector<int> cur = currentPatchOf(session.model(), pl);
+        pl.saveTrackPatch(cur);
+        // Заодно фиксируем текущий микшер каналов трека.
+        {
+            const int n = std::min(pl.channels(), kPlayerMaxChannels);
+            std::vector<Player::TrackMixChannel> mix(static_cast<size_t>(n));
+            for (int c = 0; c < n; ++c) {
+                mix[static_cast<size_t>(c)].gain = pl.channelGain(c);
+                mix[static_cast<size_t>(c)].mute = pl.channelMute(c);
+                mix[static_cast<size_t>(c)].solo = pl.channelSolo(c);
+            }
+            pl.saveTrackMixForPath(pl.name(), n, mix);
+        }
+        res.set_content(json{ { "ok", true }, { "saved", cur }, { "path", pl.name() } }.dump(), "application/json");
+    });
+
+    // POST /api/player/patch/apply — применить сохранённый патчинг этого трека
+    // к микшеру (без ожидания смены трека).
+    svr->Post("/api/player/patch/apply", [&session](const httplib::Request& req, httplib::Response& res) {
+        Player& pl = session.player();
+        if (pl.name().empty()) { sendErr(res, 400, "файл не загружен"); return; }
+        std::vector<int> saved;
+        if (req.body.empty()) {
+            if (!pl.trackPatchForPath(pl.name(), saved)) { sendErr(res, 404, "для этого трека патчинг не сохранён"); return; }
+        } else {
+            try {
+                const auto j = json::parse(req.body);
+                saved = j.value("patch", std::vector<int>{});
+            } catch (const std::exception&) { sendErr(res, 400, "bad request"); return; }
+        }
+        EngineModel& m = session.model();
+        const bool changed = applyPatchToModel(m, saved, kPlayerInBase);
+        if (changed) { m.bumpRevision(); session.requestRecompile(); }
+        res.set_content(json{ { "ok", true }, { "changed", changed } }.dump(), "application/json");
     });
 
     // POST /api/player/upload — multipart (file): сохранить файл в каталог
@@ -390,6 +607,7 @@ void registerPlayerRoutes(httplib::Server* svr, Session& session) {
         if (nxt < 0) { res.set_content(statusJson(pl).dump(), "application/json"); return; }
         const bool wasPlaying = pl.playing();
         if (pl.selectPlaylistTrack(nxt) && wasPlaying) { pl.seek(0); pl.play(); }
+        restoreSavedPatch(session);
         res.set_content(statusJson(pl).dump(), "application/json");
     };
     svr->Post("/api/player/next", [stepTrack](const httplib::Request&, httplib::Response& res) { stepTrack(+1, res); });
@@ -420,6 +638,7 @@ void registerPlayerRoutes(httplib::Server* svr, Session& session) {
             } else {
                 // Другой трек: стоп + выбор (не играет).
                 pl.selectPlaylistTrack(idx);
+                restoreSavedPatch(session);
             }
             res.set_content(statusJson(pl).dump(), "application/json");
         } catch (const std::exception&) { sendErr(res, 400, "bad request"); }

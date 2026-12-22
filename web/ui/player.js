@@ -12,6 +12,8 @@
    ctx: { api, session, toast, onChanged, requestRender }
    ========================================================================== */
 
+import { makeKnob } from './native-controls.js';
+
 const el = (tag, cls, html) => {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
@@ -40,7 +42,18 @@ const S = {
   api: null, ctx: null,
   drag: false,
   mapOpen: false,
+  patch: { path: '', hasSaved: false, saved: null, current: null },   // патчинг каналов трека
 };
+
+// Патчинг каналов файла (int по каналам: stripId / -1 / -2), как в движке.
+function patchKey(arr) {
+  return JSON.stringify((arr || []).map(v => Number(v)));
+}
+function patchDirty() {
+  const p = S.patch;
+  if (!p.path || !p.current) return false;
+  return !p.hasSaved || patchKey(p.saved) !== patchKey(p.current);
+}
 
 const PEAK_COLOR = 'var(--info, #4fc3f7)';
 const PEAK_BG    = 'var(--edge, #2a3442)';
@@ -139,9 +152,10 @@ export function renderPlayerScreen(ctx) {
   const prevBtn = el('button', 'pl-btn', '⏮'); prevBtn.title = 'Previous track';
   const nextBtn = el('button', 'pl-btn', '⏭'); nextBtn.title = 'Next track';
   const loopBtn = el('button', 'pl-btn pl-loop', 'LOOP'); loopBtn.title = 'Loop';
-  const mapBtn = el('button', 'pl-btn pl-mapbtn', 'OUT →'); mapBtn.title = 'Map file channels to mixer channels';
+  const saveBtn = el('button', 'pl-btn pl-savepatch', 'SAVE PATCH');
+  saveBtn.title = 'Save channel assignment for this track';
   const timeEl = el('span', 'pl-time', '0:00.0 / 0:00.0');
-  trans.append(prevBtn, playBtn, stopBtn, nextBtn, loopBtn, mapBtn, timeEl);
+  trans.append(prevBtn, playBtn, stopBtn, nextBtn, loopBtn, saveBtn, timeEl);
   left.appendChild(trans);
 
   const fileLbl = el('div', 'pl-filelbl', 'no file selected');
@@ -150,8 +164,6 @@ export function renderPlayerScreen(ctx) {
   const waveList = el('div', 'pl-waves');
   left.appendChild(waveList);
 
-  const mapBox = el('div', 'pl-map' + (S.mapOpen ? '' : ' hidden'));
-  left.appendChild(mapBox);
 
   // --- правая часть: плейлист ---
   const right = el('div', 'pl-right');
@@ -223,6 +235,7 @@ export function renderPlayerScreen(ctx) {
     fileLbl.textContent = st.loaded ? (st.name || '').split('/').pop() : 'no file selected';
     fileLbl.title = st.name || '';
     if (typeof window !== 'undefined') window.__mixgPlayerChannels = st.loaded ? st.channels : 0;
+    updateSaveBtn();
     playBtn.textContent = st.playing ? '❚❚' : '▶';
     playBtn.classList.toggle('on', !!st.playing);
     loopBtn.classList.toggle('on', !!st.loop);
@@ -247,6 +260,46 @@ export function renderPlayerScreen(ctx) {
 
   const refresh = async () => {
     try { applyStatus(await ctx.api.playerStatus()); } catch (e) { /* ignore */ }
+  };
+
+  /* Патчинг текущего трека с сервера: сохранённый + текущий (из модели микшера).
+     Один и тот же фильтр, что в openPatchPop (value = stripId | 'id:L' | 'id:R'). */
+  const patchFromModel = (strips, base, channels) => {
+    const out = new Array(Math.max(0, channels || 0)).fill(-1);
+    if (!channels) return out;
+    for (const s of strips) {
+      const inp = s.input ?? -1;
+      if (inp >= base && inp < base + channels) out[inp - base] = s.id;
+      if (s.stereo) {
+        const inR = (s.inputR != null && s.inputR >= 0) ? s.inputR : (inp >= 0 ? inp + 1 : -1);
+        if (inR >= base && inR < base + channels) out[inR - base] = -2;
+      }
+    }
+    return out;
+  };
+
+  const refreshPatch = async () => {
+    const st = S.status;
+    const strips = (ctx.session.strips || []);
+    const cur = patchFromModel(strips, st.base || 1000, st.channels || 0);
+    let hasSaved = false, saved = null, path = '';
+    try {
+      const r = await ctx.api.playerPatch();
+      path = r?.path || '';
+      hasSaved = !!r?.hasSaved;
+      saved = hasSaved ? r.saved : null;
+    } catch (e) { /* ignore */ }
+    S.patch = { path, hasSaved, saved, current: cur };
+    updateSaveBtn();
+  };
+
+  const updateSaveBtn = () => {
+    const dirty = patchDirty();
+    saveBtn.disabled = !S.status.loaded || !S.status.channels;
+    saveBtn.classList.toggle('dirty', dirty && S.status.loaded);
+    saveBtn.title = !S.status.loaded
+      ? 'Load a track first'
+      : (dirty ? 'Unsaved channel assignment — click to save' : 'Channel assignment saved for this track');
   };
 
   // Форма волны: при потоковом декодировании пики наполняются постепенно —
@@ -297,6 +350,16 @@ export function renderPlayerScreen(ctx) {
     return out;
   };
 
+  /* Микшер каналов файла: локальная копия {gain,mute,solo} по каналам (из статуса
+     движка; обновляется ответом /api/player/channel). */
+  const mixOf = (k) => {
+    const m = (S.status.mix || [])[k];
+    return { gain: m && Number.isFinite(m.gain) ? m.gain : 1,
+             mute: !!(m && m.mute), solo: !!(m && m.solo) };
+  };
+  const dBof = (lin) => (lin <= 1e-4 ? -60 : 20 * Math.log10(lin));
+  const linOf = (db) => (db <= -60 ? 0 : Math.pow(10, db / 20));
+
   const renderChannels = () => {
     waveList.innerHTML = '';
     const st = S.status;
@@ -312,86 +375,168 @@ export function renderPlayerScreen(ctx) {
       // кто из микшерных каналов назначен на это канал файла
       const own = ownerOf(strips, k, base);
       const owner = own ? own.strip : null;
+
+      // Микшер канала: кноб громкости (dB, -60…+12), MUTE, SOLO.
+      const mix = mixOf(k);
+      // 1) кноб громкости | 2) MUTE/SOLO друг над другом | 3) название
+      //    запатченного канала | 4) волна — в одну строку.
+      const gainKnob = makeKnob({
+        min: -60, max: 12, value: dBof(mix.gain), label: '', unit: 'dB',
+        size: 56, pixelsForFull: 140,
+        format: (x) => (x <= -60 ? '-inf' : (x > 0 ? '+' : '') + x.toFixed(1)),
+        onChange: async (db) => {
+          try {
+            const r = await ctx.api.playerChannel({ ch: k, gain_db: db });
+            if (r && r.mix) S.status.mix = r.mix;
+          } catch (e) { /* ignore */ }
+        },
+      });
+      const muteBtn = el('button', 'pl-cbtn pl-cmute' + (mix.mute ? ' on' : ''), 'MUTE');
+      muteBtn.title = 'Mute file channel';
+      muteBtn.addEventListener('click', async () => {
+        const cur = mixOf(k);
+        try {
+          const r = await ctx.api.playerChannel({ ch: k, mute: !cur.mute });
+          if (r && r.mix) S.status.mix = r.mix;
+          muteBtn.classList.toggle('on', !cur.mute);
+        } catch (e) { ctx.toast?.(e?.message || String(e), true); }
+      });
+      const soloBtn = el('button', 'pl-cbtn pl-csolo' + (mix.solo ? ' on' : ''), 'SOLO');
+      soloBtn.title = 'Solo file channel (others are muted)';
+      soloBtn.addEventListener('click', async () => {
+        const cur = mixOf(k);
+        try {
+          const r = await ctx.api.playerChannel({ ch: k, solo: !cur.solo });
+          if (r && r.mix) S.status.mix = r.mix;
+          soloBtn.classList.toggle('on', !cur.solo);
+          const anySolo = (S.status.mix || []).some(x => x && x.solo);
+          waveList.querySelectorAll('.pl-chan').forEach((r2, idx2) => {
+            const mm = (S.status.mix || [])[idx2];
+            r2.classList.toggle('dim', anySolo && !(mm && mm.solo));
+          });
+        } catch (e) { ctx.toast?.(e?.message || String(e), true); }
+      });
+      const msCol = el('div', 'pl-chanms');
+      msCol.append(muteBtn, soloBtn);
+
+      // Название: номер файла + запатченный канал микшера.
       const head = el('div', 'pl-chanhead');
-      const chName = el('span', 'pl-chanch', `File ${k + 1}`);
-      const to = el('span', 'pl-chanto', owner
-        ? `→ ${owner.name || ('CH ' + (owner.id + 1))}` + (own.side ? ' ' + own.side : '')
+      const chName = el('span', 'pl-chanch', `FILE ${k + 1}`);
+      const to = el('span', 'pl-chanto' + (owner ? '' : ' none'), owner
+        ? `${owner.name || ('CH ' + (owner.id + 1))}` + (own.side ? ` ${own.side}` : '')
         : '— not assigned —');
       head.append(chName, to);
+      head.style.cursor = 'pointer';
+      head.title = 'Long tap / click — assign a mixer channel';
+      bindLongPress(head, () => openPatchPop(head, k), () => openPatchPop(head, k));
+
       const cv = el('canvas', 'pl-wave');
       cv.dataset.ch = String(k);
-      cv.title = 'Click to assign a mixer channel';
-      cv.addEventListener('click', () => { S.mapOpen = true; mapBox.classList.remove('hidden'); renderMap(); });
-      row.append(head, cv);
+      cv.title = 'Click to seek';
+
+      row.append(gainKnob, msCol, head, cv);
       waveList.appendChild(row);
     }
     applyStatus(S.status);
   };
 
-  const renderMap = () => {
-    mapBox.innerHTML = '';
+  /* Выпадающий список патчинга: долгий тап (или клик) по названию канала →
+     меню выбора канала микшера для этого канала файла. Одно на экран. */
+  let patchPop = null;
+  const closePatchPop = () => { if (patchPop) { patchPop.remove(); patchPop = null; } };
+  document.addEventListener('pointerdown', (e) => {
+    if (patchPop && !patchPop.contains(e.target)) closePatchPop();
+  }, true);
+
+  const openPatchPop = (anchor, k) => {
+    closePatchPop();
     const st = S.status;
     const strips = (ctx.session.strips || []);
-    const mapHead = el('div', 'pl-maphead');
-    mapHead.textContent = 'File channel → mixer channel';
-    mapBox.appendChild(mapHead);
-    if (!st.loaded || !strips.length) {
-      mapBox.appendChild(el('div', 'pl-empty', st.loaded ? 'No mixer channels' : 'No file'));
-      return;
-    }
+    if (!st.loaded || !strips.length) return;
     const base = st.base || 1000;
     const opts = mapOptions(strips);
-    for (let k = 0; k < st.channels; ++k) {
-      const sel = el('select', 'cfg-select pl-mapsel');
-      const none = el('option', null, '— not assigned —'); none.value = '-1'; sel.appendChild(none);
-      const own = ownerOf(strips, k, base);
-      for (const op of opts) {
-        const o = el('option', null, op.label);
-        o.value = op.value;
-        if (own && own.strip.id === op.strip.id && own.side === op.side) o.selected = true;
-        sel.appendChild(o);
-      }
-      // Найти владельца и снять со старого слота (input или input_r).
-      const clearOwner = async (own0) => {
-        if (!own0) return;
-        if (!own0.side) {
-          await ctx.api.entityUpdate({ kind: 'strip', ch: own0.strip.id, input: -1 });
-          own0.strip.input = -1;
-        } else if (own0.side === 'R') {
-          await ctx.api.entityUpdate({ kind: 'strip', ch: own0.strip.id, input_r: -1 });
-          own0.strip.inputR = -1;
-        } else {
-          // L: снимаем только L-вход (R оставляем как задан).
-          await ctx.api.entityUpdate({ kind: 'strip', ch: own0.strip.id, input: -1 });
-          own0.strip.input = -1;
-        }
-      };
-      sel.addEventListener('change', async () => {
-        const val = sel.value;
-        try {
-          if (own) await clearOwner(own);
-          if (val !== '-1') {
-            const [sidStr, side] = val.split(':');
-            const sid = Number(sidStr);
-            const s = strips.find(x => x.id === sid);
-            if (s) {
-              if (side === 'R') {
-                await ctx.api.entityUpdate({ kind: 'strip', ch: sid, input_r: base + k });
-                s.inputR = base + k;
-              } else {
-                await ctx.api.entityUpdate({ kind: 'strip', ch: sid, input: base + k });
-                s.input = base + k;
-              }
-            }
-          }
-          ctx.onChanged?.();
-        } catch (e) { ctx.toast?.(e?.message || String(e), true); }
-        renderChannels(); renderMap();
+    const own = ownerOf(strips, k, base);
+    const pop = el('div', 'pl-patchpop');
+    const title = el('div', 'pl-patchhead', `FILE ${k + 1} →`);
+    pop.appendChild(title);
+    // Пункт «не назначен».
+    const mkItem = (label, sel, onPick) => {
+      const b = el('button', 'pl-patchitem' + (sel ? ' on' : ''), label);
+      b.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        try { await onPick(); } catch (err) { ctx.toast?.(err?.message || String(err), true); }
+        closePatchPop();
+        renderChannels();
+        await refreshPatch();   // кнопка SAVE PATCH: пометить «есть несохранённый патч»
       });
-      const line = el('div', 'pl-maprow');
-      line.append(el('span', 'pl-mapch', `File ${k + 1}`), sel);
-      mapBox.appendChild(line);
+      pop.appendChild(b);
+    };
+    mkItem('— not assigned —', !own, async () => {
+      if (!own) return;
+      if (!own.side) {
+        await ctx.api.entityUpdate({ kind: 'strip', ch: own.strip.id, input: -1 });
+        own.strip.input = -1;
+      } else if (own.side === 'R') {
+        await ctx.api.entityUpdate({ kind: 'strip', ch: own.strip.id, input_r: -1 });
+        own.strip.inputR = -1;
+      } else {
+        await ctx.api.entityUpdate({ kind: 'strip', ch: own.strip.id, input: -1 });
+        own.strip.input = -1;
+      }
+      ctx.onChanged?.();
+    });
+    for (const op of opts) {
+      const isOwn = own && own.strip.id === op.strip.id && own.side === op.side;
+      mkItem(op.label, isOwn, async () => {
+        // Снять старого владельца, затем назначить нового.
+        if (own) {
+          if (!own.side) {
+            await ctx.api.entityUpdate({ kind: 'strip', ch: own.strip.id, input: -1 });
+            own.strip.input = -1;
+          } else if (own.side === 'R') {
+            await ctx.api.entityUpdate({ kind: 'strip', ch: own.strip.id, input_r: -1 });
+            own.strip.inputR = -1;
+          } else {
+            await ctx.api.entityUpdate({ kind: 'strip', ch: own.strip.id, input: -1 });
+            own.strip.input = -1;
+          }
+        }
+        if (op.side === 'R') {
+          await ctx.api.entityUpdate({ kind: 'strip', ch: op.strip.id, input_r: base + k });
+          op.strip.inputR = base + k;
+        } else {
+          await ctx.api.entityUpdate({ kind: 'strip', ch: op.strip.id, input: base + k });
+          op.strip.input = base + k;
+        }
+        ctx.onChanged?.();
+      });
     }
+    document.body.appendChild(pop);
+    // Позиционировать под якорем (если влезает — снизу, иначе сверху).
+    const r = anchor.getBoundingClientRect();
+    pop.style.left = Math.max(4, Math.min(window.innerWidth - pop.offsetWidth - 4, r.left)) + 'px';
+    const below = r.bottom + 4 + pop.offsetHeight < window.innerHeight;
+    pop.style.top = (below ? r.bottom + 4 : Math.max(4, r.top - pop.offsetHeight - 4)) + 'px';
+    patchPop = pop;
+  };
+
+  // Долгий тап/удержание по названию канала → меню патчинга.
+  const bindLongPress = (node, onLong, onShort) => {
+    let timer = 0, longFired = false;
+    const start = (e) => {
+      if (e.button !== undefined && e.button !== 0) return;
+      longFired = false;
+      const x0 = e.clientX, y0 = e.clientY;
+      timer = setTimeout(() => { longFired = true; onLong(e); }, 420);
+      const cancel = () => { clearTimeout(timer); };
+      node.addEventListener('pointerup', cancel, { once: true });
+      node.addEventListener('pointercancel', cancel, { once: true });
+      node.addEventListener('pointermove', (ev) => {
+        if (Math.abs(ev.clientX - x0) > 8 || Math.abs(ev.clientY - y0) > 8) { clearTimeout(timer); }
+      }, { once: true });
+    };
+    node.addEventListener('pointerdown', start);
+    node.addEventListener('click', (e) => { if (!longFired && onShort) onShort(e); });
   };
 
   const renderPlaylist = () => {
@@ -516,6 +661,9 @@ export function renderPlayerScreen(ctx) {
   }
 
   // afterStatus — применить новый статус движка: форма волны, каналы, список.
+  // Важно: сначала обновить модель сессии (ctx.onChanged → refreshState), ибо
+  // патчинг каналов и имена стрипов читаются из ctx.session.strips; иначе
+  // renderChannels/refreshPatch рисуют/сравнивают ПРЕДЫДУЩИЙ трек.
   const afterStatus = async (st, forceWave = false) => {
     if (st) applyStatus(st);
     const stx = S.status;
@@ -523,9 +671,9 @@ export function renderPlayerScreen(ctx) {
       if (forceWave) S.waveformFor = '';
       await loadWaveform(stx.name, forceWave);
     }
+    await ctx.onChanged?.();          // дождаться свежих session.strips (патчинг!)
     renderChannels(); renderPlaylist();
-    if (S.mapOpen) renderMap();
-    ctx.onChanged?.();
+    await refreshPatch();
   };
 
   // JUMP_TO: клик по треку (единая логика в движке: выбор/игра/пауза).
@@ -591,10 +739,16 @@ export function renderPlayerScreen(ctx) {
   loopBtn.addEventListener('click', async () => {
     try { applyStatus(await ctx.api.playerLoop(!S.status.loop)); } catch (e) { ctx.toast?.(e?.message || String(e), true); }
   });
-  mapBtn.addEventListener('click', () => {
-    S.mapOpen = !S.mapOpen;
-    mapBox.classList.toggle('hidden', !S.mapOpen);
-    if (S.mapOpen) renderMap();
+  saveBtn.addEventListener('click', async () => {
+    if (!S.status.loaded) return;
+    try {
+      await refreshPatch();                      // взять актуальный текущий патчинг
+      const r = await ctx.api.playerPatchSave();
+      S.patch.hasSaved = true;
+      S.patch.saved = r?.saved || S.patch.current;
+      updateSaveBtn();
+      ctx.toast?.('Patch saved for track');
+    } catch (e) { ctx.toast?.(e?.message || String(e), true); }
   });
   newListBtn.addEventListener('click', async () => {
     const nm = prompt('New playlist name:', 'playlist ' + (S.lists.length + 1));
@@ -621,7 +775,7 @@ export function renderPlayerScreen(ctx) {
       // клик по волне = seek (только если не был в режиме выбора канала)
       e.preventDefault();
       seekFromCanvas(cv, e);
-    } else if (cv) { S.mapOpen = true; mapBox.classList.remove('hidden'); renderMap(); }
+    }
   });
 
   /* ====================== старт / опрос ====================== */
@@ -631,7 +785,7 @@ export function renderPlayerScreen(ctx) {
     await loadWaveform(S.status.name || '');
     await loadLists();
     renderChannels();
-    if (S.mapOpen) renderMap();
+    await refreshPatch();
     if (S.poll) clearInterval(S.poll);
     S.poll = setInterval(async () => {
       if (!document.contains(root)) { clearInterval(S.poll); S.poll = 0; return; }
@@ -639,21 +793,30 @@ export function renderPlayerScreen(ctx) {
       const prevDone = S.status.streamDone;
       const prevIdx = S.status.currentIndex;
       const prevRdy = S.status.tracksReady;
+      const prevCh = S.status.channels;
+      const prevReady = S.status.tracksReady;
       await refresh();
-      // Автопереход/выбор трека (в движке): имя файла или индекс сменились —
-      // обновить форму волны и выделение в плейлисте.
-      if (S.status.loaded && S.status.name && S.status.name !== prevName) {
+      // B) Смена трека: имя или текущий индекс (даже если имя не поменялось —
+      // например, два одинаковых файла или быстрый переход) → волна заново.
+      const nameChanged = S.status.loaded && S.status.name && S.status.name !== prevName;
+      const idxChanged = S.status.currentIndex !== prevIdx;
+      if (nameChanged || idxChanged) {
         S.waveformFor = '';
-        await loadWaveform(S.status.name, true);
-        const ci = S.status.currentIndex;
-        S.selTrack = (ci != null && ci >= 0) ? ci : S.selTrack;
+        S.selTrack = (S.status.currentIndex != null && S.status.currentIndex >= 0)
+          ? S.status.currentIndex : S.selTrack;
+        await loadWaveform(S.status.name || '', true);
+        await ctx.onChanged?.();   // свежие session.strips (патчинг трека!)
         renderChannels(); renderPlaylist();
-      } else if (S.status.currentIndex !== prevIdx) {
-        S.selTrack = S.status.currentIndex;
-        renderPlaylist();
-      } else if (S.status.loaded && S.status.name && !S.status.streamDone) {
-        // Потоковая загрузка / декодирование в память: волна растёт.
-        await loadWaveform(S.status.name);
+        await refreshPatch();
+      } else if (S.status.loaded && !S.status.streamDone) {
+        // C) Потоковый старт в памяти: волна и прогресс растут по мере чтения.
+        const dec = S.status.decoded || 0;
+        if (dec !== S._lastDec || S.status.channels !== prevCh) {
+          S._lastDec = dec;
+          await loadWaveform(S.status.name);
+          if (S.status.channels !== prevCh) renderChannels();
+          applyStatus(S.status);
+        }
       } else if (S.status.loaded && prevDone !== S.status.streamDone) {
         await loadWaveform(S.status.name, true);
       } else if (S.status.playlist && S.status.tracksReady !== prevRdy) {
@@ -684,7 +847,7 @@ export function renderPlayerScreen(ctx) {
       } catch (e) { ctx.toast?.(e?.message || String(e), true); }
       S.waveformFor = '';
       await loadWaveform(S.status.name || '', true);
-      renderChannels(); renderPlaylist(); if (S.mapOpen) renderMap();
+      renderChannels(); renderPlaylist();
       ctx.onChanged?.();
     },
     // Импорт нескольких файлов (upload → каталог плеера → в текущий плейлист).
@@ -705,7 +868,7 @@ export function renderPlayerScreen(ctx) {
         await loadLists();
         S.waveformFor = '';
         await loadWaveform(S.status.name || '', true);
-        renderChannels(); renderPlaylist(); if (S.mapOpen) renderMap();
+        renderChannels(); renderPlaylist();
         ctx.onSubtop?.();
         ctx.onChanged?.();
         return ok;
@@ -739,7 +902,7 @@ export function renderPlayerScreen(ctx) {
         await loadPlaylist(name);
         S.waveformFor = '';
         await loadWaveform(S.status.name || '', true);
-        renderChannels(); if (S.mapOpen) renderMap();
+        renderChannels();
         ctx.onSubtop?.();
       }
       catch (e) { ctx.toast?.(e?.message || String(e), true); }

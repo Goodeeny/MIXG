@@ -166,7 +166,17 @@ export const api = {
   playerSeek: (body) => post('/api/player/seek', body),
   playerLoop: (on) => post('/api/player/loop', { on: !!on }),
   /** Пики формы волны текущего файла: {bins, channels, frames, rate, peaks:[[…]]}. */
-  playerWaveform: () => j('/api/player/waveform'),
+  playerWaveform: (path) => j('/api/player/waveform' + (path ? `?path=${encodeURIComponent(path)}` : '')),
+  /** Микшер канала файла: {ch, gain|gain_db, mute?, solo?} → {ok, mix}. */
+  playerChannel: (body) => post('/api/player/channel', body),
+  /** Сбросить микшер каналов файла. */
+  playerMixReset: () => post('/api/player/mix_reset', {}),
+  /** Патчинг каналов текущего трека: {ok, path, channels, hasSaved, saved, current}. */
+  playerPatch: () => j('/api/player/patch'),
+  /** Сохранить патчинг текущего трека (в файл пиков). */
+  playerPatchSave: () => post('/api/player/patch/save', {}),
+  /** Применить сохранённый патчинг текущего трека к микшеру. */
+  playerPatchApply: (patch) => post('/api/player/patch/apply', patch ? { patch } : {}),
   /** Выбрать трек из плейлиста: {name, index} — грузит файл в плеер. */
   playerLoadFromPlaylist: (name, index) => post('/api/player/load_from_playlist', { name, index }),
   /** Следующий / предыдущий валидный трек плейлиста (по кругу). */

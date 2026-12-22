@@ -30,6 +30,10 @@
 #include <mutex>
 #include <thread>
 #include <unordered_map>
+#include <cstdint>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
 
 namespace mixg {
 
@@ -45,8 +49,11 @@ struct MemTrack {
     bool valid   = false;          // заголовок прочитан (файл читаемый)
     std::string error;
     std::vector<float> data;
-    std::vector<std::vector<float>> peaks;
+    std::vector<std::vector<float>> peaks;   // под peaksMtx (RT не читает — только снимки)
+    std::mutex peaksMtx;
     std::atomic<bool> ready{false};
+    std::atomic<int>  decodedFrames{0};   // C: сколько кадров уже прочитано (играть можно сразу)
+    std::atomic<bool> decoding{false};    // загрузчик сейчас читает этот трек
 };
 
 // Слот плейлиста: ссылка на (кэшированный) декодированный трек + свойства
@@ -61,6 +68,14 @@ struct MemPlaylist {
     std::vector<MemSlot> slots;
     std::atomic<int> readyCount{0};
 };
+
+namespace {
+// Снимок пиков трека под его мьютексом (пики меняются загрузчиком по мере чтения).
+inline std::vector<std::vector<float>> snapPeaks(const MemTrack& t) {
+    std::lock_guard<std::mutex> lk(const_cast<MemTrack&>(t).peaksMtx);
+    return t.peaks;
+}
+} // namespace
 
 namespace {
 
@@ -155,6 +170,11 @@ struct Player::Impl {
 Player::Player() : impl_(new Impl()) {
     Impl& I = *impl_;
     I.ring.assign(static_cast<size_t>(kPlayerRingFrames) * I.stride, 0.0f);
+    for (int c = 0; c < kPlayerMaxChannels; ++c) {
+        chGain_[c].store(1.0f, std::memory_order_relaxed);
+        chMute_[c].store(false, std::memory_order_relaxed);
+        chSolo_[c].store(false, std::memory_order_relaxed);
+    }
 }
 
 Player::~Player() {
@@ -281,6 +301,405 @@ void Player::setQueue(std::vector<QueuedTrack> tracks) {
     nextIndex_.store(impl_->queue.empty() ? -1 : impl_->queue.front().index,
                      std::memory_order_relaxed);
     impl_->cmdCv.notify_all();
+}
+
+// ---------------------------------------------------------------------------
+// A) Кэш пиков формы волны на диске (~/.config/mixg/player/.peaks/)
+// ---------------------------------------------------------------------------
+// Ключ — путь + размер + mtime: разные версии файла не путаются. Формат:
+//   "MGPK"  u32 version | u32 bins | u32 channels | f32[channels*bins]
+//   v1: только peaks;  v2: + патчинг (int32 cnt + cnt × stripId/-1/-2);
+//   v3: + микшер каналов (int32 cnt + cnt × [f32 gain, u8 mute, u8 solo]).
+// Загрузка/сохранение — control-поток/фоновый загрузчик (без RT-блокировок).
+namespace {
+std::string peaksCacheDir() {
+    if (const char* e = std::getenv("MIXG_PEAKS_DIR")) {
+        if (*e) return e;
+    }
+    const char* xdg = std::getenv("XDG_CONFIG_HOME");
+    std::string base = (xdg && *xdg) ? std::string(xdg)
+                                     : (std::string(std::getenv("HOME") ? std::getenv("HOME") : ".") + "/.config");
+    return base + "/mixg/player/.peaks";
+}
+std::string peaksCacheFile(const std::string& path) {
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    const auto sz = fs::file_size(path, ec);
+    const auto mt = fs::last_write_time(path, ec);
+    const long long mtc = ec ? 0 : static_cast<long long>(mt.time_since_epoch().count());
+    // FNV-1a 64 от ключа (путь|размер|mtime).
+    const std::string key = path + "|" + std::to_string(sz) + "|" + std::to_string(mtc);
+    uint64_t h = 1469598103934665603ULL;
+    for (unsigned char c : key) { h ^= c; h *= 1099511628211ULL; }
+    char name[40];
+    std::snprintf(name, sizeof(name), "%016llx.pk", static_cast<unsigned long long>(h));
+    return peaksCacheDir() + "/" + name;
+}
+} // namespace
+
+bool Player::loadPeaksCache(const std::string& path, int channels,
+                            std::vector<std::vector<float>>& out) {
+    if (path.empty() || channels <= 0 || channels > kPlayerMaxChannels) return false;
+    const std::string file = peaksCacheFile(path);
+    std::ifstream in(file, std::ios::binary);
+    if (!in) return false;
+    char magic[4] = {};
+    uint32_t ver = 0, bins = 0, ch = 0;
+    in.read(magic, 4);
+    in.read(reinterpret_cast<char*>(&ver), 4);
+    in.read(reinterpret_cast<char*>(&bins), 4);
+    in.read(reinterpret_cast<char*>(&ch), 4);
+    if (!in || std::memcmp(magic, "MGPK", 4) != 0 || (ver != 1 && ver != 2 && ver != 3) ||
+        static_cast<int>(bins) != kPlayerWaveBins || static_cast<int>(ch) != channels) return false;
+    const size_t n = static_cast<size_t>(bins) * static_cast<size_t>(ch);
+    std::vector<float> flat(n, 0.0f);
+    in.read(reinterpret_cast<char*>(flat.data()), static_cast<std::streamsize>(n * sizeof(float)));
+    if (!in) return false;
+    out.assign(static_cast<size_t>(ch), std::vector<float>(bins, 0.0f));
+    bool any = false;
+    for (uint32_t c = 0; c < ch; ++c) {
+        for (uint32_t b = 0; b < bins; ++b) {
+            const float v = flat[static_cast<size_t>(c) * bins + b];
+            out[c][b] = v;
+            if (v != 0.0f) any = true;
+        }
+    }
+    // Файл мог быть создан только ради патчинга (savePatchCache для ещё не
+    // посчитанного трека) — пики нулевые. Такой кэш невалиден: волну надо
+    // пересчитать по файлу (иначе она так и останется пустой).
+    if (!any) return false;
+    return true;
+}
+
+namespace {
+// Сериализация секции микшера каналов (v3): int32 count + count × [f32 gain, u8 mute, u8 solo].
+void writeMixSection(std::ostream& out, const std::vector<Player::TrackMixChannel>& mix) {
+    const int32_t n = static_cast<int32_t>(std::min<size_t>(mix.size(), static_cast<size_t>(kPlayerMaxChannels)));
+    out.write(reinterpret_cast<const char*>(&n), 4);
+    for (int32_t i = 0; i < n; ++i) {
+        const float g = mix[static_cast<size_t>(i)].gain;
+        const uint8_t m = mix[static_cast<size_t>(i)].mute ? 1 : 0;
+        const uint8_t s = mix[static_cast<size_t>(i)].solo ? 1 : 0;
+        out.write(reinterpret_cast<const char*>(&g), 4);
+        out.write(reinterpret_cast<const char*>(&m), 1);
+        out.write(reinterpret_cast<const char*>(&s), 1);
+    }
+}
+} // namespace
+
+// Внутренний помощник: читает секции патчинга и микшера из .pk до перезаписи.
+namespace {
+void readTailSections(const std::string& file, int channels, std::vector<int>& patch,
+                      std::vector<Player::TrackMixChannel>& mix) {
+    std::ifstream in(file, std::ios::binary);
+    if (!in) return;
+    char magic[4] = {}; uint32_t ver = 0, bins = 0, ch = 0;
+    in.read(magic, 4);
+    in.read(reinterpret_cast<char*>(&ver), 4);
+    in.read(reinterpret_cast<char*>(&bins), 4);
+    in.read(reinterpret_cast<char*>(&ch), 4);
+    if (!in || std::memcmp(magic, "MGPK", 4) != 0 || (ver != 2 && ver != 3) ||
+        static_cast<int>(bins) != kPlayerWaveBins || static_cast<int>(ch) != channels) return;
+    in.seekg(static_cast<std::streamoff>(16 + static_cast<size_t>(bins) * ch * sizeof(float)));
+    int32_t cnt = 0;
+    in.read(reinterpret_cast<char*>(&cnt), 4);
+    if (in && cnt > 0 && cnt <= kPlayerMaxChannels) {
+        patch.resize(static_cast<size_t>(cnt));
+        in.read(reinterpret_cast<char*>(patch.data()), static_cast<std::streamsize>(cnt * sizeof(int32_t)));
+        if (!in) patch.clear();
+    }
+    if (ver != 3 || !in) return;
+    int32_t mcnt = 0;
+    in.read(reinterpret_cast<char*>(&mcnt), 4);
+    if (!in || mcnt <= 0 || mcnt > kPlayerMaxChannels) return;
+    mix.assign(static_cast<size_t>(mcnt), Player::TrackMixChannel{});
+    for (int32_t i = 0; i < mcnt; ++i) {
+        float g = 1.0f; uint8_t m = 0, s = 0;
+        in.read(reinterpret_cast<char*>(&g), 4);
+        in.read(reinterpret_cast<char*>(&m), 1);
+        in.read(reinterpret_cast<char*>(&s), 1);
+        if (!in) { mix.clear(); return; }
+        mix[static_cast<size_t>(i)].gain = g;
+        mix[static_cast<size_t>(i)].mute = m != 0;
+        mix[static_cast<size_t>(i)].solo = s != 0;
+    }
+}
+// Общий писатель .pk v3: peaks + патчинг + микшер.
+void writePkFile(const std::string& file, int channels,
+                 const std::vector<std::vector<float>>& peaks,
+                 const std::vector<int>& patch,
+                 const std::vector<Player::TrackMixChannel>& mix) {
+    std::ofstream out(file, std::ios::binary | std::ios::trunc);
+    if (!out) return;
+    const uint32_t ver = 3, bins = static_cast<uint32_t>(kPlayerWaveBins), ch = static_cast<uint32_t>(channels);
+    out.write("MGPK", 4);
+    out.write(reinterpret_cast<const char*>(&ver), 4);
+    out.write(reinterpret_cast<const char*>(&bins), 4);
+    out.write(reinterpret_cast<const char*>(&ch), 4);
+    std::vector<float> flat(static_cast<size_t>(bins) * static_cast<size_t>(ch), 0.0f);
+    for (uint32_t c = 0; c < ch; ++c)
+        for (uint32_t b = 0; b < bins; ++b)
+            flat[static_cast<size_t>(c) * bins + b] =
+                b < peaks[c].size() ? peaks[c][b] : 0.0f;
+    out.write(reinterpret_cast<const char*>(flat.data()), static_cast<std::streamsize>(flat.size() * sizeof(float)));
+    const int32_t pcnt = static_cast<int32_t>(std::min<size_t>(patch.size(), kPlayerMaxChannels));
+    out.write(reinterpret_cast<const char*>(&pcnt), 4);
+    if (pcnt > 0) {
+        std::vector<int32_t> p32(static_cast<size_t>(pcnt), -1);
+        for (size_t i = 0; i < static_cast<size_t>(pcnt); ++i) p32[i] = patch[i];
+        out.write(reinterpret_cast<const char*>(p32.data()), static_cast<std::streamsize>(p32.size() * sizeof(int32_t)));
+    }
+    writeMixSection(out, mix);
+}
+} // namespace
+
+void Player::savePeaksCache(const std::string& path, int channels,
+                            const std::vector<std::vector<float>>& peaks) {
+    if (path.empty() || channels <= 0 || channels > kPlayerMaxChannels) return;
+    if (static_cast<int>(peaks.size()) < channels) return;
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    fs::create_directories(peaksCacheDir(), ec);
+    const std::string file = peaksCacheFile(path);
+    // Сохраняем существующие патчинг и микшер (если есть) — перезапись пиков
+    // их не теряет. ВАЖНО: читаем ДО открытия файла на запись.
+    std::vector<int> patch;
+    std::vector<TrackMixChannel> mix;
+    readTailSections(file, channels, patch, mix);
+    writePkFile(file, channels, peaks, patch, mix);
+}
+
+bool Player::loadPatchCache(const std::string& path, int channels, std::vector<int>& out) {
+    if (path.empty() || channels <= 0 || channels > kPlayerMaxChannels) return false;
+    std::ifstream in(peaksCacheFile(path), std::ios::binary);
+    if (!in) return false;
+    char magic[4] = {}; uint32_t ver = 0, bins = 0, ch = 0;
+    in.read(magic, 4);
+    in.read(reinterpret_cast<char*>(&ver), 4);
+    in.read(reinterpret_cast<char*>(&bins), 4);
+    in.read(reinterpret_cast<char*>(&ch), 4);
+    if (!in || std::memcmp(magic, "MGPK", 4) != 0 || (ver != 2 && ver != 3) ||
+        static_cast<int>(bins) != kPlayerWaveBins || static_cast<int>(ch) != channels) return false;
+    in.seekg(static_cast<std::streamoff>(16 + static_cast<size_t>(bins) * ch * sizeof(float)));
+    int32_t cnt = 0;
+    in.read(reinterpret_cast<char*>(&cnt), 4);
+    if (!in || cnt <= 0 || cnt > kPlayerMaxChannels) return false;
+    std::vector<int32_t> p32(static_cast<size_t>(cnt));
+    in.read(reinterpret_cast<char*>(p32.data()), static_cast<std::streamsize>(cnt * sizeof(int32_t)));
+    if (!in) return false;
+    out.assign(p32.begin(), p32.end());
+    return true;
+}
+
+bool Player::loadMixCache(const std::string& path, int channels, std::vector<TrackMixChannel>& out) {
+    if (path.empty() || channels <= 0 || channels > kPlayerMaxChannels) return false;
+    std::ifstream in(peaksCacheFile(path), std::ios::binary);
+    if (!in) return false;
+    char magic[4] = {}; uint32_t ver = 0, bins = 0, ch = 0;
+    in.read(magic, 4);
+    in.read(reinterpret_cast<char*>(&ver), 4);
+    in.read(reinterpret_cast<char*>(&bins), 4);
+    in.read(reinterpret_cast<char*>(&ch), 4);
+    if (!in || std::memcmp(magic, "MGPK", 4) != 0 || ver != 3 ||
+        static_cast<int>(bins) != kPlayerWaveBins || static_cast<int>(ch) != channels) return false;
+    // Пропускаем peaks, затем секцию патчинга, затем читаем mix.
+    const std::streamoff peaksEnd = static_cast<std::streamoff>(16 + static_cast<size_t>(bins) * ch * sizeof(float));
+    in.seekg(peaksEnd);
+    int32_t pcnt = 0;
+    in.read(reinterpret_cast<char*>(&pcnt), 4);
+    if (!in || pcnt < 0 || pcnt > kPlayerMaxChannels) return false;
+    in.seekg(static_cast<std::streamoff>(pcnt) * sizeof(int32_t), std::ios::cur);
+    int32_t mcnt = 0;
+    in.read(reinterpret_cast<char*>(&mcnt), 4);
+    if (!in || mcnt <= 0 || mcnt > kPlayerMaxChannels) return false;
+    out.assign(static_cast<size_t>(mcnt), TrackMixChannel{});
+    for (int32_t i = 0; i < mcnt; ++i) {
+        float g = 1.0f; uint8_t m = 0, s = 0;
+        in.read(reinterpret_cast<char*>(&g), 4);
+        in.read(reinterpret_cast<char*>(&m), 1);
+        in.read(reinterpret_cast<char*>(&s), 1);
+        if (!in || !(g >= 0.0f)) return false;
+        out[static_cast<size_t>(i)].gain = g;
+        out[static_cast<size_t>(i)].mute = m != 0;
+        out[static_cast<size_t>(i)].solo = s != 0;
+    }
+    return true;
+}
+
+void Player::saveMixCache(const std::string& path, int channels, const std::vector<TrackMixChannel>& mix) {
+    if (path.empty() || channels <= 0 || channels > kPlayerMaxChannels) return;
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    fs::create_directories(peaksCacheDir(), ec);
+    // Перезапись файла с сохранением пиков и патчинга (v3).
+    std::vector<std::vector<float>> peaks;
+    if (!loadPeaksCache(path, channels, peaks))
+        peaks.assign(static_cast<size_t>(channels), std::vector<float>(kPlayerWaveBins, 0.0f));
+    std::vector<int> patch;
+    loadPatchCache(path, channels, patch);
+    const std::string file = peaksCacheFile(path);
+    writePkFile(file, channels, peaks, patch, mix);
+}
+
+void Player::savePatchCache(const std::string& path, int channels, const std::vector<int>& patch) {
+    if (path.empty() || channels <= 0 || channels > kPlayerMaxChannels) return;
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    fs::create_directories(peaksCacheDir(), ec);
+    // Перезапись файла целиком с сохранением пиков (v3) и существующего mix.
+    std::vector<std::vector<float>> peaks;
+    if (!loadPeaksCache(path, channels, peaks)) {
+        // Нет пиков — создаём пустые, патчинг всё равно сохранится.
+        peaks.assign(static_cast<size_t>(channels), std::vector<float>(kPlayerWaveBins, 0.0f));
+    }
+    std::vector<TrackMixChannel> mix;
+    loadMixCache(path, channels, mix);
+    const std::string file = peaksCacheFile(path);
+    writePkFile(file, channels, peaks, patch, mix);
+}
+
+bool Player::trackPatchForPath(const std::string& path, std::vector<int>& out) const {
+    SF_INFO info{};
+    SNDFILE* sf = sf_open(path.c_str(), SFM_READ, &info);
+    if (!sf) return false;
+    const int ch = std::min(info.channels, kPlayerMaxChannels);
+    sf_close(sf);
+    return loadPatchCache(path, ch, out);
+}
+
+bool Player::trackPatch(std::vector<int>& out) const {
+    std::string path;
+    {
+        std::lock_guard<std::mutex> lk(impl_->metaMtx);
+        path = impl_->curMeta.path;
+    }
+    if (path.empty()) return false;
+    return trackPatchForPath(path, out);
+}
+
+void Player::saveTrackPatch(const std::vector<int>& patch) const {
+    int ch = channels();
+    std::string path;
+    {
+        std::lock_guard<std::mutex> lk(impl_->metaMtx);
+        path = impl_->curMeta.path;
+        ch = impl_->curMeta.channels;
+    }
+    if (path.empty() || ch <= 0) return;
+    savePatchCache(path, ch, patch);
+}
+
+bool Player::trackMixForPath(const std::string& path, int channels,
+                             std::vector<TrackMixChannel>& out) const {
+    return loadMixCache(path, channels, out);
+}
+
+void Player::saveTrackMixForPath(const std::string& path, int channels,
+                                 const std::vector<TrackMixChannel>& mix) {
+    saveMixCache(path, channels, mix);
+}
+
+// Применить сохранённые для трека патчинг и микшер каналов к состоянию плеера.
+// Патчинг (strip → input) применяет вызывающий (API/Session), т.к. это модель
+// микшера; здесь — микшер каналов файла (gain/mute/solo — атомики плеера).
+bool Player::applyTrackStateForPath(const std::string& path) {
+    int ch = 0;
+    {
+        SF_INFO info{};
+        SNDFILE* sf = sf_open(path.c_str(), SFM_READ, &info);
+        if (!sf) return false;
+        ch = std::min(info.channels, kPlayerMaxChannels);
+        sf_close(sf);
+    }
+    if (ch <= 0) return false;
+    std::vector<TrackMixChannel> mix;
+    const bool haveMix = loadMixCache(path, ch, mix);
+    if (haveMix) {
+        for (int c = 0; c < kPlayerMaxChannels; ++c) {
+            if (c < static_cast<int>(mix.size())) {
+                const TrackMixChannel& m = mix[static_cast<size_t>(c)];
+                setChannelMix(c, std::clamp(m.gain, 0.0f, 4.0f), m.mute, m.solo);
+            } else {
+                setChannelMix(c, 1.0f, false, false);
+            }
+        }
+    } else {
+        resetChannelMix();
+    }
+    return haveMix;
+}
+
+bool Player::peaksForPath(const std::string& path, std::vector<std::vector<float>>& out) const {
+    // Текущий трек: пики из памяти (могут быть частично заполнены).
+    {
+        std::lock_guard<std::mutex> lk(impl_->metaMtx);
+        if (!impl_->curPeaks.empty() && !path.empty() && impl_->curMeta.path == path) {
+            out = impl_->curPeaks;
+            return true;
+        }
+    }
+    // Иначе — только кэш на диске (без декодирования).
+    SF_INFO info{};
+    SNDFILE* sf = sf_open(path.c_str(), SFM_READ, &info);
+    if (!sf) return false;
+    const int ch = std::min(info.channels, kPlayerMaxChannels);
+    sf_close(sf);
+    return loadPeaksCache(path, ch, out);
+}
+
+// ---------------------------------------------------------------------------
+// Микшер каналов файла (громкость/Mute/Solo)
+// ---------------------------------------------------------------------------
+void Player::setChannelGain(int ch, float lin) noexcept {
+    if (ch < 0 || ch >= kPlayerMaxChannels) return;
+    if (!(lin >= 0.0f)) lin = 0.0f;
+    chGain_[ch].store(lin, std::memory_order_relaxed);
+}
+void Player::setChannelMute(int ch, bool on) noexcept {
+    if (ch < 0 || ch >= kPlayerMaxChannels) return;
+    chMute_[ch].store(on, std::memory_order_relaxed);
+}
+void Player::setChannelSolo(int ch, bool on) noexcept {
+    if (ch < 0 || ch >= kPlayerMaxChannels) return;
+    chSolo_[ch].store(on, std::memory_order_relaxed);
+}
+float Player::channelGain(int ch) const noexcept {
+    return (ch < 0 || ch >= kPlayerMaxChannels) ? 0.0f : chGain_[ch].load(std::memory_order_relaxed);
+}
+bool Player::channelMute(int ch) const noexcept {
+    return (ch < 0 || ch >= kPlayerMaxChannels) ? false : chMute_[ch].load(std::memory_order_relaxed);
+}
+bool Player::channelSolo(int ch) const noexcept {
+    return (ch < 0 || ch >= kPlayerMaxChannels) ? false : chSolo_[ch].load(std::memory_order_relaxed);
+}
+void Player::setChannelMix(int ch, float lin, bool mute, bool solo) noexcept {
+    setChannelGain(ch, lin);
+    setChannelMute(ch, mute);
+    setChannelSolo(ch, solo);
+}
+void Player::resetChannelMix() noexcept {
+    for (int c = 0; c < kPlayerMaxChannels; ++c) setChannelMix(c, 1.0f, false, false);
+}
+
+// Применить микшер к выходу канала (RT-safe, без блокировок).
+void Player::applyChannelMix(float* const* dst, int channels, int frames) noexcept {
+    if (!dst || channels <= 0 || frames <= 0) return;
+    const int n = std::min(channels, kPlayerMaxChannels);
+    bool anySolo = false;
+    for (int c = 0; c < n; ++c) {
+        if (chSolo_[c].load(std::memory_order_relaxed)) { anySolo = true; break; }
+    }
+    for (int c = 0; c < n; ++c) {
+        float* d = dst[c];
+        if (!d) continue;
+        const bool solo = chSolo_[c].load(std::memory_order_relaxed);
+        const bool mute = chMute_[c].load(std::memory_order_relaxed);
+        const float g = chGain_[c].load(std::memory_order_relaxed);
+        const float k = (mute || (anySolo && !solo)) ? 0.0f : g;
+        if (k == 1.0f) continue;
+        if (k == 0.0f) { for (int i = 0; i < frames; ++i) d[i] = 0.0f; continue; }
+        for (int i = 0; i < frames; ++i) d[i] *= k;
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -567,6 +986,13 @@ bool Player::decodeTrack(const std::string& path, bool isNext, int startFrame) {
     }
     sf_close(sf);
 
+    // A) Сохранить пики текущего трека в кэш (целиком, по дочитанному файлу).
+    if (!isNext) {
+        // Текущий файл дочитан до конца — пики полные (startFrame=0) → кэш.
+        if (startFrame <= 0 && filePos >= totalFrames)
+            savePeaksCache(path, ch, peaks);
+    }
+
     if (isNext) {
         {
             std::lock_guard<std::mutex> lk(I.nextPeaksMtx);
@@ -689,6 +1115,7 @@ bool Player::render(int frames, float* const* dst, int channels) noexcept {
     pos_.store(q, std::memory_order_release);
     I.readPos.store(curStart + (q >> kFracBits), std::memory_order_release);
     I.curStart.store(curStart, std::memory_order_relaxed);
+    applyChannelMix(dst, channels, frames);
     return true;
 }
 
@@ -719,8 +1146,8 @@ void Player::syncMetaAfterSwitch() {
         if (cur >= 0 && cur < static_cast<int>(mp->slots.size()) && mp->slots[cur].track) {
             const MemTrack& t = *mp->slots[cur].track;
             np = t.path; nch = t.channels; nf = t.frames; nr = t.rate;
-            if (t.ready.load(std::memory_order_acquire)) npx = t.peaks;
-            else npx.assign(static_cast<size_t>(t.channels), std::vector<float>(kPlayerWaveBins, 0.0f));
+            npx = snapPeaks(t);
+            if (npx.empty()) npx.assign(static_cast<size_t>(t.channels), std::vector<float>(kPlayerWaveBins, 0.0f));
         }
         channels_.store(nch, std::memory_order_relaxed);
         frames_.store(nf, std::memory_order_relaxed);
@@ -789,38 +1216,79 @@ void Player::syncMetaAfterSwitch() {
 // ---------------------------------------------------------------------------
 namespace {
 
+
 // Декодировать файл целиком в MemTrack (data + пики). Вызывается потоком-загрузчиком.
-bool decodeMemTrack(MemTrack& tr) {
+bool decodeMemTrack(MemTrack& tr, Player* progress = nullptr) {
     SF_INFO info{};
     SNDFILE* sf = sf_open(tr.path.c_str(), SFM_READ, &info);
     if (!sf) { tr.error = std::string("не удалось открыть файл: ") + sf_strerror(nullptr); return false; }
     const int ch = std::min(info.channels, kPlayerMaxChannels);
     if (ch <= 0 || info.frames <= 0 || info.samplerate <= 0) { sf_close(sf); tr.error = "файл пуст или не аудио"; return false; }
-    const int frames = static_cast<int>(info.frames);
-    std::vector<float> data(static_cast<size_t>(frames) * static_cast<size_t>(ch));
-    const sf_count_t got = sf_readf_float(sf, data.data(), frames);
-    sf_close(sf);
-    if (got <= 0) { tr.error = "не удалось прочитать файл"; return false; }
-    data.resize(static_cast<size_t>(got) * static_cast<size_t>(ch));
+    const sf_count_t total = info.frames;
+    if (total > (sf_count_t) INT32_MAX) { sf_close(sf); tr.error = "файл слишком длинный"; return false; }
+
+    // C) Потоковый старт: буфер выделяется под весь файл и публикуется сразу,
+    // загрузчик наполняет его блоками (decodedFrames растёт) — RT может играть
+    // уже прочитанную часть, не дожидаясь конца файла.
     tr.channels = ch;
-    tr.frames   = static_cast<int>(got);
+    tr.frames   = static_cast<int>(total);
     tr.rate     = info.samplerate;
-    // Пики формы волны (kPlayerWaveBins на канал).
-    std::vector<std::vector<float>> peaks(static_cast<size_t>(ch),
-                                          std::vector<float>(kPlayerWaveBins, 0.0f));
-    for (int f = 0; f < tr.frames; ++f) {
-        int bin = static_cast<int>((static_cast<int64_t>(f) * kPlayerWaveBins) / tr.frames);
-        if (bin < 0) bin = 0;
-        if (bin >= kPlayerWaveBins) bin = kPlayerWaveBins - 1;
-        for (int c = 0; c < ch; ++c) {
-            const float v = std::fabs(data[static_cast<size_t>(f) * ch + c]);
-            float& m = peaks[static_cast<size_t>(c)][static_cast<size_t>(bin)];
-            if (v > m) m = v > 1.0f ? 1.0f : v;
-        }
+    tr.valid    = true;
+    tr.data.assign(static_cast<size_t>(total) * static_cast<size_t>(ch), 0.0f);
+    tr.decodedFrames.store(0, std::memory_order_release);
+    tr.decoding.store(true, std::memory_order_release);
+
+    // A) Пики: если есть валидный кэш на диске — берём его (волна видна сразу
+    // и не пересчитывается). Иначе считаем по ходу чтения.
+    std::vector<std::vector<float>> peaks;
+    const bool haveCache = Player::loadPeaksCache(tr.path, ch, peaks);
+    if (!haveCache) peaks.assign(static_cast<size_t>(ch), std::vector<float>(kPlayerWaveBins, 0.0f));
+    {
+        std::lock_guard<std::mutex> lk(tr.peaksMtx);
+        tr.peaks = peaks;
     }
-    tr.peaks = std::move(peaks);
-    tr.data  = std::move(data);
-    tr.valid = true;
+
+    sf_count_t got = 0;
+    constexpr int kBlk = 65536;
+    while (got < total) {
+        const int want = static_cast<int>(std::min<sf_count_t>(kBlk, total - got));
+        const sf_count_t n = sf_readf_float(sf, tr.data.data() + static_cast<size_t>(got) * ch, want);
+        if (n <= 0) break;
+        if (!haveCache) {
+            for (sf_count_t f = 0; f < n; ++f) {
+                const int64_t gf = got + f;
+                int bin = static_cast<int>((gf * kPlayerWaveBins) / total);
+                if (bin < 0) bin = 0;
+                if (bin >= kPlayerWaveBins) bin = kPlayerWaveBins - 1;
+                for (int c = 0; c < ch; ++c) {
+                    const float v = std::fabs(tr.data[static_cast<size_t>(gf) * ch + c]);
+                    float& m = peaks[static_cast<size_t>(c)][static_cast<size_t>(bin)];
+                    if (v > m) m = v > 1.0f ? 1.0f : v;
+                }
+            }
+        }
+        got += n;
+        tr.decodedFrames.store(static_cast<int>(got), std::memory_order_release);
+        if (progress) progress->noteMemDecoded(static_cast<int>(got));
+    }
+    sf_close(sf);
+    tr.decoding.store(false, std::memory_order_release);
+    if (got <= 0) {
+        tr.error = "не удалось прочитать файл";
+        tr.valid = false;
+        tr.decodedFrames.store(0, std::memory_order_release);
+        return false;
+    }
+    // Файл мог оказаться короче заголовка — подрезаем.
+    if (got < total) {
+        tr.frames = static_cast<int>(got);
+        tr.data.resize(static_cast<size_t>(got) * static_cast<size_t>(ch));
+    }
+    if (!haveCache) {
+        std::lock_guard<std::mutex> lk(tr.peaksMtx);
+        tr.peaks = peaks;
+        Player::savePeaksCache(tr.path, ch, peaks);
+    }
     tr.ready.store(true, std::memory_order_release);
     return true;
 }
@@ -872,7 +1340,10 @@ void Player::loaderLoop() {
             continue;
         }
         std::shared_ptr<MemTrack> tr = mp->slots[static_cast<size_t>(idx)].track;
-        const bool ok = decodeMemTrack(*tr);
+        const bool isCur = (memPl_.load(std::memory_order_acquire) == mp.get() &&
+                            memIdx_.load(std::memory_order_relaxed) == idx);
+        if (isCur) decoded_.store(0, std::memory_order_relaxed);
+        const bool ok = decodeMemTrack(*tr, isCur ? this : nullptr);
         if (!ok) {
             tr->valid = false;
             tr->ready.store(true, std::memory_order_release);
@@ -884,7 +1355,7 @@ void Player::loaderLoop() {
                 decoded_.store(tr->frames, std::memory_order_relaxed);
                 streamDone_.store(true, std::memory_order_relaxed);
                 std::lock_guard<std::mutex> lk(I.metaMtx);
-                I.curPeaks = tr->peaks;
+                I.curPeaks = snapPeaks(*tr);
                 I.curMeta.path = tr->path;
                 I.curMeta.channels = tr->channels;
                 I.curMeta.frames = tr->frames;
@@ -915,6 +1386,9 @@ void Player::loadPlaylistInMemory(const std::vector<PlayerTrack>& tracks) {
                 std::string err;
                 if (readTrackHeader(t.path, ch, fr, rt, err)) {
                     tr->valid = true; tr->channels = ch; tr->frames = fr; tr->rate = rt;
+                    // A) Кэш пиков с диска — волна видна сразу, ещё до декодирования.
+                    std::vector<std::vector<float>> pk;
+                    if (loadPeaksCache(t.path, ch, pk)) { std::lock_guard<std::mutex> lk(tr->peaksMtx); tr->peaks = std::move(pk); }
                 } else {
                     tr->valid = false; tr->error = err;
                 }
@@ -991,8 +1465,9 @@ bool Player::selectPlaylistTrack(int idx) {
         I.curMeta.channels = t.channels;
         I.curMeta.frames = t.frames;
         I.curMeta.rate = t.rate;
-        if (ready) I.curPeaks = t.peaks;
-        else I.curPeaks.assign(static_cast<size_t>(t.channels), std::vector<float>(kPlayerWaveBins, 0.0f));
+        I.curPeaks = snapPeaks(t);
+        if (I.curPeaks.empty())
+            I.curPeaks.assign(static_cast<size_t>(t.channels), std::vector<float>(kPlayerWaveBins, 0.0f));
     }
     return true;
 }
@@ -1049,7 +1524,9 @@ bool Player::waitingForTrack() const noexcept {
     if (!impl_->memPlOwned || cur < 0 || cur >= static_cast<int>(impl_->memPlOwned->slots.size())) return false;
     const MemSlot& s = impl_->memPlOwned->slots[static_cast<size_t>(cur)];
     if (!s.track || !s.track->valid) return false;
-    return !s.track->ready.load(std::memory_order_acquire);
+    // C) трек играет по мере чтения — «ждём» только если ещё ничего не прочитано.
+    if (s.track->ready.load(std::memory_order_acquire)) return false;
+    return s.track->decodedFrames.load(std::memory_order_acquire) <= 0;
 }
 
 // RT: чтение из памяти (плейлист). Без блокировок: MemPlaylist и MemTrack
@@ -1074,13 +1551,24 @@ bool Player::renderMem(MemPlaylist* mp, int frames, float* const* dst, int chann
     };
 
     for (int i = 0; i < frames; ++i) {
-        // Трек ещё декодируется — тишина, позицию не двигаем.
-        if (!t || !t->valid || !t->ready.load(std::memory_order_acquire)) {
+        if (!t || !t->valid) {
             for (int c = 0; c < channels; ++c) if (dst[c]) dst[c][i] = 0.0f;
             continue;
         }
+        // C) Потоковый старт: играем уже прочитанную часть (decodedFrames растёт
+        // по ходу чтения), не дожидаясь конца файла.
         const int nFile = t->frames, fr = t->rate, ch = t->channels;
+        const int have = (t->ready.load(std::memory_order_acquire))
+                             ? nFile
+                             : t->decodedFrames.load(std::memory_order_acquire);
         int64_t idx = q >> kFracBits;
+        if (idx >= have) {
+            // Данных пока нет (файл ещё читается) — тишина, позицию не двигаем.
+            if (!t->ready.load(std::memory_order_acquire)) {
+                for (int c = 0; c < channels; ++c) if (dst[c]) dst[c][i] = 0.0f;
+                continue;
+            }
+        }
         if (idx >= nFile) {
             // Конец трека.
             if (loop) {
@@ -1126,16 +1614,12 @@ bool Player::renderMem(MemPlaylist* mp, int frames, float* const* dst, int chann
                     return true;
                 }
                 idx = 0;
-                if (!ready) {
-                    // Следующий ещё декодируется — тишина, ждём загрузчик.
-                    if (dst[0]) dst[0][i] = 0.0f;
-                    for (int c = 0; c < channels; ++c) if (dst[c]) dst[c][i] = 0.0f;
-                    continue;
-                }
+                // (C) следующий трек может быть ещё не дочитан — играем то,
+                // что уже прочитано (если 0 — тишина на этом сэмпле).
             }
         }
         const int64_t i0 = idx;
-        const int64_t i1 = (idx + 1 < nFile) ? idx + 1 : idx;
+        const int64_t i1 = (idx + 1 < have) ? idx + 1 : idx;
         const float tt = static_cast<float>(
             static_cast<double>(q & ((int64_t{1} << kFracBits) - 1)) / kFracOne);
         const float* a = &t->data[static_cast<size_t>(i0) * ch];
@@ -1147,6 +1631,7 @@ bool Player::renderMem(MemPlaylist* mp, int frames, float* const* dst, int chann
         q += static_cast<int64_t>(step * kFracOne + 0.5);
     }
     pos_.store(q, std::memory_order_release);
+    applyChannelMix(dst, channels, frames);
     return true;
 }
 

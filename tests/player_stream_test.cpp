@@ -271,6 +271,143 @@ int main() {
         CHECK(pl.playing(), "loop: keeps playing");
     }
 
+    // 5) Кэш пиков (A) + патчинг каналов трека в том же .pk:
+    //    v2 — peaks + секция патчинга; каждый трек хранит свой патчинг;
+    //    перезапись пиков не теряет патчинг.
+    {
+        // Тестовый каталог: .peaks кладётся в /tmp/mixg_peaks_test.
+        setenv("MIXG_PEAKS_DIR", "/tmp/mixg_peaks_test", 1);
+        std::vector<std::vector<float>> big(2, std::vector<float>(kPlayerWaveBins, 0.0f));
+        big[0][0] = 0.1f; big[0][1] = 0.2f; big[0][2] = 0.3f;
+        big[1][0] = 0.4f; big[1][1] = 0.5f; big[1][2] = 0.6f;
+        Player::savePeaksCache(p1, 2, big);
+        std::vector<std::vector<float>> pk;
+        CHECK(Player::loadPeaksCache(p1, 2, pk), "peaks cache round-trip (v2)");
+        CHECK(pk.size() == 2 && pk[0].size() == kPlayerWaveBins, "peaks cache shape");
+        CHECK(pk.size() == 2 && std::fabs(pk[0][0] - 0.1f) < 1e-4f && std::fabs(pk[1][2] - 0.6f) < 1e-4f,
+              "peaks cache values");
+
+        // Патчинг трека: канал 0 → strip 2, канал 1 → R стерео strip 1 (-2).
+        const std::vector<int> pat = { 2, -2 };
+        Player::savePatchCache(p1, 2, pat);
+        std::vector<int> rd;
+        CHECK(Player::loadPatchCache(p1, 2, rd), "patch cache round-trip");
+        CHECK(rd == pat, "patch cache values");
+
+        // Пики после сохранения патчинга всё ещё на месте.
+        pk.clear();
+        CHECK(Player::loadPeaksCache(p1, 2, pk) && std::fabs(pk[0][1] - 0.2f) < 1e-4f,
+              "patch save keeps peaks");
+        // Перезапись пиков не теряет патчинг.
+        std::vector<std::vector<float>> big2(2, std::vector<float>(kPlayerWaveBins, 0.0f));
+        big2[0][0] = 0.7f; big2[0][1] = 0.8f; big2[1][0] = 0.9f; big2[1][1] = 1.0f;
+        Player::savePeaksCache(p1, 2, big2);
+        rd.clear();
+        CHECK(Player::loadPatchCache(p1, 2, rd) && rd == pat, "peaks rewrite keeps patch");
+        pk.clear();
+        CHECK(Player::loadPeaksCache(p1, 2, pk) && std::fabs(pk[0][0] - 0.7f) < 1e-4f, "peaks rewrite values");
+
+        // Второй трек имеет свой патчинг (индивидуально для каждого трека).
+        CHECK(!Player::loadPatchCache(p2, 2, rd), "track 2 has no patch yet");
+        const std::vector<int> pat2 = { -1, 0 };
+        Player::savePatchCache(p2, 2, pat2);
+        rd.clear();
+        CHECK(Player::loadPatchCache(p2, 2, rd) && rd == pat2, "track 2 own patch");
+        rd.clear();
+        CHECK(Player::loadPatchCache(p1, 2, rd) && rd == pat, "track 1 patch unaffected by track 2");
+
+        // Микшер каналов трека (gain/mute/solo) в том же .pk (v3): индивидуально
+        // для трека; сохраняется вместе с патчингом; атомики Player.
+        {
+            std::vector<Player::TrackMixChannel> mix(2);
+            mix[0] = { 0.5f, true, false };
+            mix[1] = { 1.25f, false, true };
+            Player::saveMixCache(p1, 2, mix);
+            std::vector<Player::TrackMixChannel> rmix;
+            CHECK(Player::loadMixCache(p1, 2, rmix), "mix cache round-trip");
+            CHECK(rmix.size() == 2 && std::fabs(rmix[0].gain - 0.5f) < 1e-4f && rmix[0].mute &&
+                  std::fabs(rmix[1].gain - 1.25f) < 1e-4f && rmix[1].solo && !rmix[1].mute,
+                  "mix cache values");
+            // Перезапись патчинга/пиков не теряет mix.
+            const std::vector<int> patM = { 2, -2 };
+            Player::savePatchCache(p1, 2, patM);
+            std::vector<std::vector<float>> pm;
+            if (Player::loadPeaksCache(p1, 2, pm)) Player::savePeaksCache(p1, 2, pm);
+            rmix.clear();
+            CHECK(Player::loadMixCache(p1, 2, rmix) && rmix.size() == 2 &&
+                  std::fabs(rmix[0].gain - 0.5f) < 1e-4f && rmix[0].mute && rmix[1].solo,
+                  "mix survives patch/peaks rewrite");
+
+            // player state: setChannelMix → saveTrackMixForPath → applyTrackStateForPath.
+            Player plm;
+            std::string err;
+            CHECK(plm.load(p1, err), "load for mix state");
+            plm.setChannelMix(0, 0.0f, true, false);
+            plm.setChannelMix(1, 2.0f, false, true);
+            const std::vector<Player::TrackMixChannel> curMix = {
+                { 0.0f, true, false }, { 2.0f, false, true }
+            };
+            plm.saveTrackMixForPath(p1, 2, curMix);
+            plm.resetChannelMix();
+            CHECK(plm.channelGain(0) == 1.0f && !plm.channelMute(0), "mix reset");
+            CHECK(plm.applyTrackStateForPath(p1), "applyTrackStateForPath");
+            CHECK(plm.channelGain(0) == 0.0f && plm.channelMute(0) &&
+                  plm.channelGain(1) == 2.0f && plm.channelSolo(1) && !plm.channelMute(1),
+                  "mix applied from track state");
+            // Свой mix у второго трека (не пересекается с первым).
+            const std::vector<Player::TrackMixChannel> curMix2 = {
+                { 3.0f, false, false }, { 0.25f, false, false }
+            };
+            plm.saveTrackMixForPath(p2, 2, curMix2);
+            plm.resetChannelMix();
+            CHECK(plm.applyTrackStateForPath(p1) && plm.channelGain(1) == 2.0f, "p1 mix independent");
+            CHECK(plm.applyTrackStateForPath(p2) && plm.channelGain(0) == 3.0f, "p2 mix independent");
+        }
+
+        // БАГ-РЕГРЕСС: патчинг сохранили ДО того, как посчитались пики (кэш
+        // создан с нулевыми пиками). Такой кэш пиков невалиден — перед
+        // декодированием (haveCache=false) пики должны пересчитаться, а не
+        // остаться пустыми навсегда (волна «пропала»).
+        {
+            const std::string pZero = p1 + "_zero";
+            writeWav(pZero, 2, rate, rate / 2, 440.0, 0.5);
+            // 1) сохранили патч, не имея пиков (файл .pk с нулевыми пиками)
+            Player::savePatchCache(pZero, 2, { 3, -2 });
+            // 2) пики как кэш НЕ считаются валидными (иначе волна не пересчитается)
+            std::vector<std::vector<float>> zpk;
+            CHECK(!Player::loadPeaksCache(pZero, 2, zpk), "zero-peaks cache is invalid (recompute)");
+            // 3) патчинг при этом сохраняется
+            std::vector<int> zrd;
+            const std::vector<int> zpat = { 3, -2 };
+            CHECK(Player::loadPatchCache(pZero, 2, zrd) && zrd == zpat,
+                  "patch survives zero-peaks cache");
+            // 4) после пересчёта пиков (как делает декодер) кэш валиден и патч на месте
+            std::vector<std::vector<float>> zpk2(2, std::vector<float>(kPlayerWaveBins, 0.0f));
+            zpk2[0][0] = 0.5f; zpk2[1][kPlayerWaveBins - 1] = 0.25f;
+            Player::savePeaksCache(pZero, 2, zpk2);
+            zpk.clear();
+            CHECK(Player::loadPeaksCache(pZero, 2, zpk) && std::fabs(zpk[0][0] - 0.5f) < 1e-4f,
+                  "recomputed peaks are cached");
+            zrd.clear();
+            CHECK(Player::loadPatchCache(pZero, 2, zrd) && zrd == zpat,
+                  "patch kept after peaks recompute");
+        }
+
+        // Патчинг текущего трека через Player (trackPatch / saveTrackPatch).
+        Player pl;
+        std::string err;
+        CHECK(pl.load(p1, err), "load p1 for track patch");
+        std::vector<int> fromCur;
+        CHECK(pl.trackPatchForPath(p1, fromCur) && fromCur == pat, "trackPatchForPath p1");
+        CHECK(pl.trackPatchForPath(p2, fromCur) && fromCur == pat2, "trackPatchForPath p2");
+        pl.saveTrackPatch({ 5, 6 });
+        fromCur.clear();
+        CHECK(pl.trackPatchForPath(p1, fromCur) && (fromCur == std::vector<int>{ 5, 6 }),
+              "saveTrackPatch p1 updates only p1");
+        fromCur.clear();
+        CHECK(pl.trackPatchForPath(p2, fromCur) && fromCur == pat2, "saveTrackPatch p1 does not touch p2");
+    }
+
     if (failures == 0) std::printf("PlayerStream: all tests passed\n");
     else std::printf("PlayerStream: %d failures\n", failures);
     return failures ? 1 : 0;

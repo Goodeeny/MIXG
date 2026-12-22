@@ -58,6 +58,7 @@
 |---|---|
 | `eq8` | 8 полос (gain ±24 дБ) + 9-я динамическая полоса (сайдчейн, кривая ключ-фильтра, RTA), обрезные HP/LP 12/24/36 дБ/окт, опционально ускорение через `lsp-dsp-units` (`-DMIXG_LSP_DSP=ON`) |
 | `gate`, `comp` | нативные динамические ядра с независимыми attack/release/hold, sidechain, метры IN/SC/GR/OUT и «пиковая» панель Levels (пики IN/OUT вверх, GR вниз), Dry/Wet в дБ (заменяют архивные `lspgate`/`lspcomp`) |
+| `rcomp` | R_COMPRESSOR: RMS-детектор с LP/HP-фильтрами входа, knee (2 ветки), pre-comp, auto make-up/release, dry/wet, limiter; UI как у `comp` + секция Detector |
 | `delay`, `delayfx` | задержка с sync/divider от глобального BPM/TAP |
 | `reverb` | алгоритмический реверб |
 | `gen` | генератор сигнала (синус/шум — для тестов) |

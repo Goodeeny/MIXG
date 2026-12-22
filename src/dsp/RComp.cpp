@@ -1,0 +1,491 @@
+#include "dsp/RComp.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+#include <new>
+
+namespace mixg::dsp {
+
+namespace {
+
+using namespace rcompparam;
+
+constexpr float kPi       = 3.14159265358979f;
+constexpr float kMaxFreq  = 19999.0f;
+constexpr float kHpLinear = 0.1f;
+constexpr float kMaxThrLin = 10000.0f;
+constexpr float kKneeCap  = 16.0f;
+constexpr float kKneeSwitch = 0.25f;
+
+constexpr int kMaxRmsMs  = 1000;
+constexpr int kMaxPreMs  = 250;
+
+// Кольцевой буфер: выделяется один раз в init (control-поток) на максимум;
+// RT только читает/пишет. active — рабочая длина (может быть меньше cap).
+struct Ring {
+    float* buf = nullptr;
+    int    cap = 0;
+    int    active = 0;
+    int    pos = 0;
+    float  sum = 0.0f;   // для RMS: сумма квадратов в окне
+
+    bool alloc(int n) {
+        release();
+        if (n <= 0) return true;
+        buf = new (std::nothrow) float[static_cast<size_t>(n)];
+        if (!buf) return false;
+        std::memset(buf, 0, sizeof(float) * static_cast<size_t>(n));
+        cap = n;
+        return true;
+    }
+    void release() { delete[] buf; buf = nullptr; cap = active = pos = 0; sum = 0.0f; }
+    // Сброс активной длины и состояния (без перевыделения).
+    void setActive(int n) {
+        active = std::clamp(n, 0, cap);
+        pos = 0;
+        sum = 0.0f;
+        if (buf && cap > 0) std::memset(buf, 0, sizeof(float) * static_cast<size_t>(cap));
+    }
+};
+
+// RBJ биквадрат (LP/HP) для фильтра детектора.
+struct Biquad {
+    float b0 = 1.0f, b1 = 0.0f, b2 = 0.0f, a1 = 0.0f, a2 = 0.0f;
+    float z1 = 0.0f, z2 = 0.0f;
+    bool  on = false;
+
+    bool setup(float fc, float fs, bool hp) {
+        on = false;
+        z1 = z2 = 0.0f;
+        if (fc <= 0.0f || fc >= kMaxFreq || fc >= 0.5f * fs) return false;
+        const float w = kPi * fc / fs;
+        float K;
+        if (hp) {
+            if (fc < kHpLinear) K = 1.0f / (kPi * fc / fs);
+            else                K = 1.0f / std::tan(w);
+        } else {
+            if (fc < kHpLinear) K = kPi * fc / fs;
+            else                K = std::tan(w);
+        }
+        const float inv = 1.0f / (1.0f + K + K * K);
+        const float k2  = K * K;
+        a1 = 2.0f * (k2 - 1.0f) * inv;
+        a2 = (1.0f - K + k2) * inv;
+        if (!hp) { b0 = inv; b1 = -2.0f * inv; b2 = inv; }
+        else     { b0 = inv; b1 =  2.0f * inv; b2 = inv; }
+        on = true;
+        return true;
+    }
+    inline float run(float x) noexcept {
+        const float y = b0 * x + z1;
+        z1 = b1 * x - a1 * y + z2;
+        z2 = b2 * x - a2 * y;
+        return y;
+    }
+};
+
+struct State {
+    int sampleRate = 48000;
+
+    // Параметры (в user-единицах).
+    float thresholdDb = 0.0f;
+    float ratio       = 4.0f;
+    float attackMs    = 3.0f;
+    float releaseMs   = 300.0f;
+    float preCompMs   = 0.0f;
+    float kneeDb      = 0.0f;
+    float rmsSizeMs   = 10.0f;
+    float lowpassHz   = 20000.0f;
+    float hipassHz    = 0.0f;
+    bool  autoMakeup  = false;
+    bool  autoRelease = false;
+    float legacy      = 0.25f;
+    float makeupDb    = 0.0f;
+    float dryDb       = -80.0f;
+    float wetDb       = 0.0f;
+    bool  limiter     = true;
+
+    // Производные (пересчёт при изменении параметров).
+    float thrLin = 1.0f;
+    float kneeLin = 1.0f;
+    float aCoef = 0.0f;
+    float rCoef = 0.0f;
+    float dryLin = 0.0f;
+    float wetLin = 1.0f;
+    float makeupLin = 1.0f;
+    int   rmsCount = 0;
+    int   preSamples = 0;
+    float cThr = 999.0f, cRatio = -1.0f, cAtk = -1.0f, cRel = -1.0f,
+          cKnee = -1.0f, cRms = -1.0f, cPre = -1.0f, cDry = 999.0f, cWet = 999.0f,
+          cLp = -1.0f, cHp = -1.0f, cLegacy = -1.0f, cMakeup = 999.0f;
+    bool  valid = false;
+
+    // Детектор.
+    Biquad lp, hp;
+    Ring   rmsL, rmsR;   // RMS-окна по каналам (linked max)
+    Ring   pre;          // pre-comp задержка детектора
+
+    float prevGain = 1.0f;
+    float makeup   = 1.0f;
+    float grDb     = 0.0f;   // текущий GR (положительный), для auto release
+
+    // Метры.
+    float meterGr  = 0.0f;
+    float meterEnv = -120.0f;
+    float meterIn  = -120.0f;
+    float meterSc  = -120.0f;
+    float meterOut = -120.0f;
+
+    // История уровней для UI: 4 канала × 512 блоков.
+    static constexpr int kHistLen = 512;
+    float histIn[kHistLen]  = {0};
+    float histSc[kHistLen]  = {0};
+    float histGr[kHistLen]  = {0};
+    float histOut[kHistLen] = {0};
+    int   histPos = 0;
+};
+
+inline float dbToLin(float db) {
+    return db <= -100.0f ? 0.0f : std::pow(10.0f, db * 0.05f);
+}
+
+// Кривая компрессии: x — уровень детектора (лин.).
+inline float kneeGain(float x, float T, float kneeLin, float ratio, float legacy) noexcept {
+    const float slope = (ratio > 1.0f) ? (1.0f - 1.0f / ratio) : 0.0f;
+    if (x <= T) return 1.0f;
+    const float kTop = T * kneeLin;
+    if (x >= kTop) return std::exp(-slope * std::log(x / T));      // (T/x)^slope
+    const float d = (x - T) / (kTop - T);
+    const float kCap = std::min(kneeLin, kKneeCap);
+    if (std::fmod(legacy, 0.5f) < kKneeSwitch)                     // ветка A (weird)
+        return std::pow(kCap, -d * slope);
+    return std::pow(1.0f + d * (kCap - 1.0f), -slope);             // ветка B (classic)
+}
+
+inline void refreshDerived(State& c) {
+    if (!c.valid || c.thresholdDb != c.cThr) {
+        c.cThr = c.thresholdDb;
+        c.thrLin = std::min(dbToLin(c.thresholdDb), kMaxThrLin);
+    }
+    if (!c.valid || c.ratio != c.cRatio) {
+        c.cRatio = c.ratio;
+        c.ratio = std::clamp(c.ratio, 1.0f, 100.0f);
+    }
+    if (!c.valid || c.attackMs != c.cAtk) {
+        c.cAtk = c.attackMs;
+        const float n = c.attackMs * 0.001f * static_cast<float>(c.sampleRate);
+        c.aCoef = n > 1e-9f ? std::exp(-1.0f / n) : 0.0f;
+    }
+    if (!c.valid || c.releaseMs != c.cRel) {
+        c.cRel = c.releaseMs;
+        const float n = c.releaseMs * 0.001f * static_cast<float>(c.sampleRate);
+        c.rCoef = n > 1e-9f ? std::exp(-1.0f / n) : 0.0f;
+    }
+    if (!c.valid || c.kneeDb != c.cKnee) {
+        c.cKnee = c.kneeDb;
+        c.kneeLin = dbToLin(c.kneeDb);
+    }
+    if (!c.valid || c.rmsSizeMs != c.cRms) {
+        c.cRms = c.rmsSizeMs;
+        c.rmsCount = std::max(1, static_cast<int>(std::floor(
+            c.rmsSizeMs * 0.001f * static_cast<float>(c.sampleRate))));
+        c.rmsL.setActive(c.rmsCount);
+        c.rmsR.setActive(c.rmsCount);
+    }
+    if (!c.valid || c.preCompMs != c.cPre) {
+        c.cPre = c.preCompMs;
+        c.preSamples = static_cast<int>(c.preCompMs * 0.001f * static_cast<float>(c.sampleRate) + 0.5f);
+        c.pre.setActive(c.preSamples);
+    }
+    if (!c.valid || c.dryDb != c.cDry) {
+        c.cDry = c.dryDb;
+        c.dryLin = c.dryDb <= -79.5f ? 0.0f : dbToLin(c.dryDb);
+    }
+    if (!c.valid || c.wetDb != c.cWet) {
+        c.cWet = c.wetDb;
+        c.wetLin = c.wetDb <= -79.5f ? 0.0f : dbToLin(c.wetDb);
+    }
+    if (!c.valid || c.makeupDb != c.cMakeup) {
+        c.cMakeup = c.makeupDb;
+        c.makeupLin = dbToLin(c.makeupDb);
+    }
+    if (!c.valid || c.lowpassHz != c.cLp) {
+        c.cLp = c.lowpassHz;
+        c.lp.setup(c.lowpassHz, static_cast<float>(c.sampleRate), false);
+    }
+    if (!c.valid || c.hipassHz != c.cHp) {
+        c.cHp = c.hipassHz;
+        c.hp.setup(c.hipassHz, static_cast<float>(c.sampleRate), true);
+    }
+    if (!c.valid || c.legacy != c.cLegacy) c.cLegacy = c.legacy;
+    if (!c.valid) c.ratio = std::clamp(c.ratio, 1.0f, 100.0f);
+    c.valid = true;
+}
+
+bool init(void* st, int sr) {
+    auto& c = *static_cast<State*>(st);
+    c.sampleRate = sr > 0 ? sr : 48000;
+    const int maxRms = kMaxRmsMs * c.sampleRate / 1000 + 2;
+    const int maxPre = kMaxPreMs * c.sampleRate / 1000 + 2;
+    if (!c.rmsL.alloc(maxRms)) return false;
+    if (!c.rmsR.alloc(maxRms)) return false;
+    if (!c.pre.alloc(maxPre)) return false;
+    c.prevGain = 1.0f;
+    c.makeup = 1.0f;
+    c.grDb = 0.0f;
+    c.valid = false;
+    c.ratio = 4.0f;
+    refreshDerived(c);
+    return true;
+}
+
+void destroy(void* st) {
+    auto& c = *static_cast<State*>(st);
+    c.rmsL.release(); c.rmsR.release(); c.pre.release();
+}
+
+void reset(void* st) {
+    auto& c = *static_cast<State*>(st);
+    c.lp.z1 = c.lp.z2 = 0.0f;
+    c.hp.z1 = c.hp.z2 = 0.0f;
+    c.rmsL.setActive(c.rmsL.active);
+    c.rmsR.setActive(c.rmsR.active);
+    c.pre.setActive(c.pre.active);
+    c.prevGain = 1.0f; c.makeup = 1.0f; c.grDb = 0.0f;
+    c.histPos = 0;
+    std::memset(c.histIn, 0, sizeof c.histIn);
+    std::memset(c.histSc, 0, sizeof c.histSc);
+    std::memset(c.histGr, 0, sizeof c.histGr);
+    std::memset(c.histOut, 0, sizeof c.histOut);
+}
+
+void set(void* st, const float* v, bool /*bypass*/) {
+    auto& c = *static_cast<State*>(st);
+    c.thresholdDb = std::clamp(v[kThreshold], -60.0f, 24.0f);
+    c.ratio       = std::clamp(v[kRatio], 1.0f, 100.0f);
+    c.attackMs    = std::clamp(v[kAttack], 0.1f, 500.0f);
+    c.releaseMs   = std::clamp(v[kRelease], 1.0f, 5000.0f);
+    c.preCompMs   = std::clamp(v[kPreComp], 0.0f, 250.0f);
+    c.kneeDb      = std::clamp(v[kKnee], 0.0f, 24.0f);
+    c.rmsSizeMs   = std::clamp(v[kRmsSize], 1.0f, 1000.0f);
+    c.lowpassHz   = std::clamp(v[kLowpass], 0.0f, 20000.0f);
+    c.hipassHz    = std::clamp(v[kHipass], 0.0f, 20000.0f);
+    c.autoMakeup  = v[kAutoMakeup] >= 0.5f;
+    c.autoRelease = v[kAutoRelease] >= 0.5f;
+    c.legacy      = v[kLegacy];
+    c.makeupDb    = std::clamp(v[kMakeup], 0.0f, 24.0f);
+    c.dryDb       = std::clamp(v[kDry], -80.0f, 6.0f);
+    c.wetDb       = std::clamp(v[kWet], -80.0f, 6.0f);
+    c.limiter     = v[kLimiter] >= 0.5f;
+    refreshDerived(c);
+}
+
+// RMS-окно по одному каналу: среднее x² за active сэмплов, затем sqrt.
+inline float rmsRun(Ring& r, float x) noexcept {
+    const float x2 = x * x;
+    if (r.active <= 0 || !r.buf) return std::sqrt(std::fmax(x2, 0.0f));
+    r.sum += x2 - r.buf[r.pos];
+    r.buf[r.pos] = x2;
+    if (++r.pos >= r.active) r.pos = 0;
+    return std::sqrt(std::fmax(r.sum / static_cast<float>(r.active), 0.0f));
+}
+
+void process(void* st, float* L, float* R, PFrames frames, const ScParams& sc) {
+    auto& c = *static_cast<State*>(st);
+    refreshDerived(c);
+    const int n = static_cast<int>(frames);
+
+    const bool useSc = sc.active && sc.buffer != nullptr;
+    const bool scOff = !useSc && sc.keyOff;
+
+    const float aCoef = c.aCoef;
+    const float rCoefBase = c.rCoef;
+    const float thr = c.thrLin;
+    const float knee = c.kneeLin;
+    const float ratio = c.ratio;
+    const float legacy = c.legacy;
+    const float dryLin = c.dryLin, wetLin = c.wetLin;
+    const bool  usePre = c.pre.active > 0 && c.pre.buf != nullptr;
+
+    float minG = 1.0f;
+    float blockIn = 0.0f, blockSc = 0.0f, blockOut = 0.0f;
+    float lastDet = 0.0f;   // последний уровень детектора (для метра env)
+
+    for (int i = 0; i < n; ++i) {
+        const float inL = L[i], inR = R[i];
+        {
+            const float al = std::fabs(inL), ar = std::fabs(inR);
+            const float pk = al > ar ? al : ar;
+            if (pk > blockIn) blockIn = pk;
+        }
+
+        // --- 1. детектор ---
+        float x;
+        if (useSc) {
+            float k = sc.buffer[i] * sc.keyGain;
+            const float al = std::fabs(k);
+            if (al > blockSc) blockSc = al;
+            if (c.lp.on) k = c.lp.run(k);   // LP→HP, как у входного детектора
+            if (c.hp.on) k = c.hp.run(k);
+            x = rmsRun(c.rmsL, k);
+        } else {
+            float l = inL, r = inR;
+            if (c.lp.on) { l = c.lp.run(l); r = c.lp.run(r); }
+            if (c.hp.on) { l = c.hp.run(l); r = c.hp.run(r); }
+            const float yl = rmsRun(c.rmsL, l);
+            const float yr = rmsRun(c.rmsR, r);
+            x = yl > yr ? yl : yr;   // linked: max по каналам
+            if (!scOff) {
+                const float al = std::fabs(inL), ar = std::fabs(inR);
+                const float pk = al > ar ? al : ar;
+                if (pk > blockSc) blockSc = pk;
+            }
+        }
+        lastDet = x;
+
+        // pre-comp: задержка детектора (не сигнала) — в кольце.
+        if (usePre) {
+            const float y = c.pre.buf[c.pre.pos];
+            c.pre.buf[c.pre.pos] = x;
+            if (++c.pre.pos >= c.pre.active) c.pre.pos = 0;
+            x = y;
+        }
+
+        // --- 2. кривая gain ---
+        const float g = kneeGain(x, thr, knee, ratio, legacy);
+
+        // --- 3. auto release: экспонента от GR (положительный) ---
+        float rCoef = rCoefBase;
+        if (c.autoRelease && c.grDb > 0.0f) {
+            rCoef = std::exp((0.5f - 150.0f / c.grDb) * 0.11512925465f);
+        }
+
+        // --- 4. сглаживание attack/release ---
+        const float coef = (g < c.prevGain) ? aCoef : rCoef;
+        c.prevGain = g + (c.prevGain - g) * coef;
+
+        // Текущий GR (для auto release и метра).
+        c.grDb = c.prevGain < 1.0f ? -20.0f * std::log10(std::max(c.prevGain, 1e-6f)) : 0.0f;
+
+        // --- 5. auto make-up: max(prev_makeup, 1/prevGain) ---
+        if (c.autoMakeup) {
+            const float grLin = 1.0f / std::max(c.prevGain, 1e-9f);
+            if (grLin > c.makeup) c.makeup = grLin;
+        }
+        const float mk = c.autoMakeup ? c.makeup : c.makeupLin;
+
+        // --- 6. mix dry/wet + limiter ---
+        const float gain = c.prevGain * mk;
+        float oL = inL * gain * wetLin + inL * dryLin;
+        float oR = inR * gain * wetLin + inR * dryLin;
+        if (c.limiter) {
+            oL = std::clamp(oL, -1.0f, 1.0f);
+            oR = std::clamp(oR, -1.0f, 1.0f);
+        }
+        L[i] = oL; R[i] = oR;
+        const float ao = std::fabs(oL) > std::fabs(oR) ? std::fabs(oL) : std::fabs(oR);
+        if (ao > blockOut) blockOut = ao;
+
+        if (c.prevGain < minG) minG = c.prevGain;
+    }
+
+    c.meterGr  = minG < 1.0f ? -20.0f * std::log10(std::max(minG, 1e-6f)) : 0.0f;
+    c.meterEnv = lastDet > 1e-9f ? 20.0f * std::log10(lastDet) : -120.0f;
+    c.meterIn  = blockIn  > 1e-9f ? 20.0f * std::log10(blockIn)  : -120.0f;
+    c.meterSc  = blockSc  > 1e-9f ? 20.0f * std::log10(blockSc)  : -120.0f;
+    c.meterOut = blockOut > 1e-9f ? 20.0f * std::log10(blockOut) : -120.0f;
+    const int hp = c.histPos;
+    c.histIn[hp] = blockIn; c.histSc[hp] = blockSc;
+    c.histGr[hp] = c.meterGr > 0.0f ? c.meterGr : 0.0f;
+    c.histOut[hp] = blockOut;
+    c.histPos = (hp + 1) % State::kHistLen;
+}
+
+int latency(const void* st) {
+    const auto& c = *static_cast<const State*>(st);
+    return c.preSamples > 0 ? c.preSamples : 0;
+}
+
+float meter(const void* st, int idx) {
+    const auto& c = *static_cast<const State*>(st);
+    switch (idx) {
+        case kMeterGr:  return c.meterGr;
+        case kMeterEnv: return c.meterEnv;
+        case kMeterIn:  return c.meterIn;
+        case kMeterSc:  return c.meterSc;
+        case kMeterOut: return c.meterOut;
+        default:        return 0.0f;
+    }
+}
+
+int capture(const void* st, float* out, int max) {
+    const auto& c = *static_cast<const State*>(st);
+    const int N = State::kHistLen;
+    const int need = N * 4;
+    if (!out || max < need) return 0;
+    const int pos = c.histPos;
+    for (int i = 0; i < N; ++i) {
+        const int k = (pos + i) % N;
+        out[i]         = c.histIn[k];
+        out[N + i]     = c.histSc[k];
+        out[2 * N + i] = c.histGr[k];
+        out[3 * N + i] = c.histOut[k];
+    }
+    return need;
+}
+
+const ParamDesc kParams[kNumParams] = {
+    { "threshold",  -60.0f,  24.0f,   0.0f, 0, 0, "dB" },
+    { "ratio",        1.0f, 100.0f,   4.0f, 0, 1, ":"  },
+    { "attack",       0.1f, 500.0f,   3.0f, 0, 1, "ms" },
+    { "release",      1.0f,5000.0f, 300.0f, 0, 1, "ms" },
+    { "pre_comp",     0.0f, 250.0f,   0.0f, 0, 0, "ms" },
+    { "knee",         0.0f,  24.0f,   0.0f, 0, 0, "dB" },
+    { "rms_size",     1.0f,1000.0f,  10.0f, 0, 1, "ms" },
+    { "lowpass",      0.0f,20000.0f,20000.0f, 0, 0, "Hz" },
+    { "hipass",       0.0f,20000.0f,   0.0f, 0, 0, "Hz" },
+    { "auto_makeup",  0.0f,   1.0f,   0.0f, 1, 0, ""   },
+    { "auto_release", 0.0f,   1.0f,   0.0f, 1, 0, ""   },
+    { "legacy",       0.0f,   1.0f,  0.25f, 0, 0, ""   },
+    { "makeup",       0.0f,  24.0f,   0.0f, 0, 0, "dB" },
+    { "dry",        -80.0f,   6.0f, -80.0f, 0, 0, "dB" },
+    { "wet",        -80.0f,   6.0f,   0.0f, 0, 0, "dB" },
+    { "limiter",      0.0f,   1.0f,   1.0f, 1, 0, ""   },
+};
+
+const MeterDesc kMeters[kNumMeters] = {
+    { "gain_reduction",  "dB" },
+    { "envelope",        "dB" },
+    { "input_level",     "dB" },
+    { "sidechain_level", "dB" },
+    { "output_level",    "dB" },
+};
+
+void processMono(void* st, float* buf, PFrames frames, const ScParams& sc) {
+    process(st, buf, buf, frames, sc);
+}
+
+const KernelDesc kDesc = {
+    "rcomp",
+    kNumParams,
+    kNumMeters,
+    static_cast<uint32_t>(sizeof(State)),
+    kParams,
+    kMeters,
+    &init,
+    &reset,
+    &set,
+    &process,
+    &processMono,
+    &latency,
+    &meter,
+    &destroy,
+    0, nullptr, nullptr, &capture,
+};
+
+} // namespace
+
+const KernelDesc& rcompDesc() { return kDesc; }
+
+} // namespace mixg::dsp

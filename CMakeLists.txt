@@ -37,6 +37,7 @@ add_library(mixg_rt STATIC
     src/dsp/SvtPreamp.cpp
     src/dsp/Gate.cpp
     src/dsp/Compressor.cpp
+    src/dsp/RComp.cpp
     src/dsp/Delay.cpp
     src/dsp/DelayFx.cpp
     src/dsp/Reverb.cpp
@@ -352,6 +353,7 @@ mixg_add_test(mixg_prof       tests/prof.cpp)
 mixg_add_test(mixg_eq8_test   tests/eq8_test.cpp)
 mixg_add_test(mixg_gate_test  tests/gate_test.cpp)
 mixg_add_test(mixg_comp_test  tests/comp_test.cpp)
+mixg_add_test(mixg_rcomp_test tests/rcomp_test.cpp)
 mixg_add_test(mixg_ampsim_test tests/ampsim_test.cpp)
 mixg_add_test(mixg_fx_test    tests/fx_test.cpp)
 mixg_add_test(mixg_sidechain_test tests/sidechain_test.cpp)

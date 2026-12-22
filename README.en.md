@@ -58,6 +58,7 @@
 |---|---|
 | `eq8` | 8 bands (gain ±24 dB) + 9th dynamic band (sidechain, key-filter curve, RTA), HP/LP cut filters 12/24/36 dB/oct, optional `lsp-dsp-units` acceleration (`-DMIXG_LSP_DSP=ON`) |
 | `gate`, `comp` | native dynamics kernels with independent attack/release/hold, sidechain, IN/SC/GR/OUT meters and a “peaks” Levels panel (IN/OUT peaks up, GR down), Dry/Wet in dB (replace archived `lspgate`/`lspcomp`) |
+| `rcomp` | R_COMPRESSOR: RMS detector with LP/HP input filters, knee (2 branches), pre-comp, auto make-up/release, dry/wet, limiter; UI like `comp` + Detector section |
 | `delay`, `delayfx` | delay with sync/divider from the global BPM/TAP |
 | `reverb` | algorithmic reverb |
 | `gen` | signal generator (sine/noise — for tests) |

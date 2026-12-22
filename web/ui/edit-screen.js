@@ -18,6 +18,7 @@ import { templateFor } from './layout-model.js';
 import { renderEq8 } from './native-eq8.js';
 import { renderGate } from './native-gate.js';
 import { renderComp } from './native-comp.js';
+import { renderRcomp } from './native-rcomp.js';
 import { renderCabIr } from './native-cab.js';
 import { renderAmpForge } from './native-ampforge.js';
 import { renderAmpSim } from './native-ampsim.js';
@@ -54,6 +55,10 @@ const NATIVE_UI = {
   comp: { label: 'Compressor', knobs: [
     ['THR', -60, 0, -18], ['RATIO', 1, 20, 4], ['ATTACK', 0.1, 200, 10, true],
     ['RELEASE', 1, 2000, 120, true], ['KNEE', 0, 30, 6], ['MAKEUP', 0, 24, 0]
+  ]},
+  rcomp: { label: 'R_COMPRESSOR', knobs: [
+    ['THR', -60, 24, 0], ['RATIO', 1, 100, 4], ['ATTACK', 0.1, 500, 3, true],
+    ['RELEASE', 1, 5000, 300, true], ['KNEE', 0, 24, 0], ['MAKEUP', 0, 24, 0]
   ]},
   delay:{ label: 'Delay',     knobs: [['TIME', 0, 2000, 250, true]], sync: 1, div: 2 },
   // Delay FX: time, feedback, mix, mode(0..3: stereo/ping-pong/LR/RL), damp, width.
@@ -777,7 +782,7 @@ function cfgPane(item, kind, { onUpdate, busItems, outs, onDelete, monoMode } = 
    Используются в заголовках вкладок EDIT: «1:Generator», «2:Gate», «3:Empty».
    Типы — как в /api/plugins (natives[].type); CLAP — тип «clap:<id>». */
 export const SLOT_NAMES = {
-  gen: 'Generator', eq8: 'EQ8', gate: 'Gate', comp: 'Comp',
+  gen: 'Generator', eq8: 'EQ8', gate: 'Gate', comp: 'Comp', rcomp: 'R_COMPRESSOR',
   delay: 'Delay', delayfx: 'DelayFX', reverb: 'Reverb',
   lsplimiter: 'LSP Lim',
   lspeq16: 'LSP PEQ', lspgeq32: 'LSP GEQ', lspmbcomp: 'LSP MBC',
@@ -1005,7 +1010,7 @@ export function renderEditScreen({
             holder.appendChild(slot.type === 'dfhall' ? renderDragonfly(common) : renderDragonflyGeneric(common));
           })
           .catch(() => { holder.innerHTML = ''; holder.appendChild(simpleNative()); });
-      } else if (slot.type === 'eq8' || slot.type === 'gate' || slot.type === 'comp' || slot.type === 'ampforge' || slot.type === 'ircab' || slot.type === 'ampsim' || slot.type === 'svtpreamp') {
+      } else if (slot.type === 'eq8' || slot.type === 'gate' || slot.type === 'comp' || slot.type === 'rcomp' || slot.type === 'ampforge' || slot.type === 'ircab' || slot.type === 'ampsim' || slot.type === 'svtpreamp') {
         const holder = el('div', 'native-wrap');
         holder.appendChild(el('div', 'clap-loading', 'Loading parameters…'));
         pane.appendChild(holder);
@@ -1036,6 +1041,10 @@ export function renderEditScreen({
                   bypass: !!slot.bypass, kind: kindCode, ch: chId, slotIdx, host: holder });
             } else if (slot.type === 'comp') {
               card = renderComp({ params, setParam, onBypass: bypassArg,
+                  bypass: !!slot.bypass, kind: kindCode, ch: chId, slotIdx, host: holder,
+                  sc: slot.sc, scSources, onSidechain });
+            } else if (slot.type === 'rcomp') {
+              card = renderRcomp({ params, setParam, onBypass: bypassArg,
                   bypass: !!slot.bypass, kind: kindCode, ch: chId, slotIdx, host: holder,
                   sc: slot.sc, scSources, onSidechain });
             } else {

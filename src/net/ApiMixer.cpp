@@ -969,6 +969,7 @@ void registerMixerRoutes(httplib::Server* svr, Session& session) {
             const char* t = slot.type.c_str();
             const bool scCapable = std::strcmp(t, "gate") == 0 ||
                                    std::strcmp(t, "comp") == 0 ||
+                                   std::strcmp(t, "rcomp") == 0 ||
                                    std::strcmp(t, "eq8")  == 0;
             if (!scCapable) {
                 res.status = 400;

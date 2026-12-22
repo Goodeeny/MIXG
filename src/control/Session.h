@@ -133,6 +133,7 @@ public:
         uint64_t maxGapUs      = 0;
         double   dspLoadPct    = 0.0;
         uint64_t planRevision  = 0;
+        int      latencySamples = 0;   // суммарная PDC-задержка плана, сэмплы
         size_t   deferredPlans = 0;
         uint64_t reconnects    = 0;      // сколько раз движок сам переоткрыл устройство
         bool     deviceLost    = false;  // устройство недоступно, идёт ожидание

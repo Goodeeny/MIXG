@@ -1191,6 +1191,7 @@ Session::Status Session::status() const {
     s.maxGapUs      = 0;
     s.dspLoadPct    = st.dspLoadPct;
     s.planRevision  = p ? p->revision : 0;
+    s.latencySamples = p ? p->latencySamples : 0;
     s.deferredPlans = deferred_.pending();
     return s;
 }

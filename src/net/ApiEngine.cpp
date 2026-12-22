@@ -168,7 +168,8 @@ void registerEngineRoutes(httplib::Server* svr, Session& session) {
             { "late_20x", st.late20x },
             { "max_gap_us", st.maxGapUs },
             { "dsp_load_pct", st.dspLoadPct },
-            { "plan_revision", st.planRevision }
+            { "plan_revision", st.planRevision },
+            { "latency_samples", st.latencySamples }
         };
         res.set_content(j.dump(), "application/json");
     });

@@ -3346,6 +3346,9 @@ async function pollStatus() {
       if (tmDsp) { tmDsp.textContent = `${s.dsp_load_pct.toFixed(1)}%`;
         tmDsp.classList.toggle('warn', s.dsp_load_pct > 70);
         tmDsp.classList.toggle('bad', s.dsp_load_pct > 90); }
+      // PDC берём из status (опрос 1 раз/с): меняется после пересборки плана
+      // (clap/rcomp pre_comp/delay) без refreshState — иначе в топе застревает 0.
+      if (s.latency_samples != null) pdcSamples = Number(s.latency_samples) || 0;
       if (tmPdc) showPdc(s.rate);
       if (tmXrun) { tmXrun.textContent = String(s.xruns ?? 0);
         tmXrun.classList.toggle('warn', (s.xruns ?? 0) > 0); }

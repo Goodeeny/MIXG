@@ -35,7 +35,7 @@
 - **Send rules**: channel → subgroup/master/physical output, channel → FX/AUX; subgroup → AUX; FX → AUX; AUX → nowhere (physical output only).
 - **PDC** (plugin delay compensation), **solo** (including solo-in-place), **sidechain** (including another band/channel), **global TAP/BPM** to sync delays.
 - **Universal strip**: one component works as channel / subgroup / FX / AUX / master / send (including `sendFX`/`sendAUX` with independent level and pan).
-- **Multichannel file player**: WAV/AIFF/FLAC/OGG → virtual inputs `Player k` (physInput = 1000 + k, up to 32 file channels), transport play/pause/stop/seek/loop; every file channel is mapped to a mixer channel (PLAYER screen or CFG → Source). Streaming decode: playback starts from the header, the file is read in the background into a ring buffer; the next playlist track is pre-decoded — seamless gapless track switch.
+- **Multichannel file player**: WAV/AIFF/FLAC/OGG → virtual inputs `Player k` (physInput = 1000 + k, up to 32 file channels), transport play/pause/stop/seek/loop, playlists (`~/.config/mixg/playlists/`), the whole playlist is decoded into RAM with streaming start (`decodedFrames`), gapless track switch (`autoPlay`). PLAYER screen (per file channel: volume/MUTE/SOLO, assigned mixer channel name, waveform with progress; long tap/click on the name — assign a mixer channel), playlist track list on the right. **Per-track state is saved individually** for every file in `~/.config/mixg/player/.peaks/<key>.pk` (`MGPK` v3: waveform peaks + channel patch + channel mix `gain/mute/solo`); **SAVE PATCH** button in the transport ("unsaved" indicator); on track change (including gapless auto-advance) the patch and mix are restored automatically. The peaks cache is recomputed if it only holds patch/mix and no peaks.
 - **Levels/technical**: block 32…1024 samples (default 64; UI offers 32/48/64/96/128/192/256/512/1024, engine accepts up to 8192), 32-bit float internally, up to 256 input/output channels, XR18 18×18, virtual `snd-aloop` device for a test bench.
 
 ### DSP
@@ -72,7 +72,7 @@
 - **Plugin graphical UIs**: EQ8/PEQ (RTA up to 512 bins, response curve, GR band from point D, key-filter curve, sidechain), GEQ (full-area sliders), LSP/Calf/Dragonfly panels; knobs, drag-handles (drag = frequency/gain, pinch/wheel = Q), uniform size and style.
 - **Plugin presets** — bar above the slot in EDIT (save/load/delete; files `~/.config/mixg/presets/<type>/`).
 - **Shows and scenes** (SETTINGS → SCENE): a show = a set of scenes, a scene = a mix snapshot (audio + UI layout); create/select show, save/recall/rename/delete scene (`~/.config/mixg/shows/<show>/`).
-- **PLAYER** — full player screen: transport, channels with waveform + playback progress, track list of the selected playlist (playlists in `~/.config/mixg/playlists/`).
+- **PLAYER** — full player screen (left/right halves): transport (PREV/PLAY/STOP/NEXT/LOOP, **SAVE PATCH**), file channels (gain knob, MUTE/SOLO, assigned channel names, waveform/progress; long tap/click — assign a channel), playlist track list (autoPlay ▶/■, drag & drop, move, delete, file library) (playlists in `~/.config/mixg/playlists/`, per-track state in `~/.config/mixg/player/.peaks/`).
 - **Theme**: `zed` (the only one) — the view layer is separated from logic (contract: element skeleton + theme visuals).
 - Context menu (right click / long tap) is disabled; mouse and finger control; controls fit the window (no extra scrollbars).
 
@@ -180,7 +180,7 @@ All responses are JSON; POST parameters are a JSON body. Main routes:
 | Sessions/scenes | `GET /api/session/list`, `/api/session/layout`, `POST /api/session/save|load`, `DELETE /api/session/remove`, `POST /api/clip/clear` (legacy format; the UI moved to shows/scenes) |
 | Shows/scenes | `GET /api/show/list`, `POST /api/show/create|select`, `DELETE /api/show/remove?name=`; `GET /api/show/scene/list?show=`, `POST /api/show/scene/save|recall|rename`, `DELETE /api/show/scene/remove?show=&name=` |
 | Presets | `GET /api/presets/list?type=`, `POST /api/presets/save|load`, `DELETE /api/presets/remove?type=&name=` |
-| Player | `GET /api/player/status` (`decoded`, `streamDone`, `next`, `nextIndex`, `currentIndex`), `POST /api/player/load` (multipart `file` or `{path}`), `/unload`, `/play`, `/pause`, `/stop`, `/seek {frame\|pos}`, `/loop {on}`, `GET /api/player/waveform` |
+| Player | `GET /api/player/status` (`decoded`, `streamDone`, `next`, `nextIndex`, `currentIndex`, `mix`), `POST /api/player/load` (multipart `file` or `{path}`), `/unload`, `/play`, `/pause`, `/stop`, `/seek {frame\|pos}`, `/loop {on}`, `/channel {ch,gain\|gain_db,mute,solo}` (persisted per track), `/mix_reset`, `GET /api/player/waveform[?path=]`, `/library`; per-track patch: `GET /api/player/patch`, `POST /api/player/patch/save\|apply`; `POST /api/player/upload`, `/load_from_playlist`, `/jump {index}`, `/next\|prev` |
 | Playlists | `GET /api/playlist/list|get`, `POST /api/playlist/create|select|rename|add|remove_track|move_track`, `DELETE /api/playlist/remove` |
 
 Example:

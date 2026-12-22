@@ -35,7 +35,7 @@
 - **Правила посылов**: канал → сабгруппа/мастер/физвыход, канал → FX/AUX; сабгруппа → AUX; FX → AUX; AUX → никуда (только физвыход).
 - **PDC** (компенсация задержек цепочек), **solo** (включая solo-in-place), **sidechain** (в т.ч. от другой полосы/канала), **глобальный TAP/BPM** для синхронизации delay.
 - **Универсальный стрип**: один компонент работает в режимах канал / сабгруппа / FX / AUX / мастер / посыл (в т.ч. `sendFX`/`sendAUX` с независимыми уровнем и панорамой).
-- **Многоканальный файловый плеер**: WAV/AIFF/FLAC/OGG → виртуальные входы `Плеер k` (physInput = 1000 + k, до 32 каналов файла), транспорт пуск/пауза/стоп/seek/loop; каждый канал файла назначается на канал микшера (окно PLAYER в боковой панели или CFG → Источник). Потоковое декодирование: воспроизведение стартует по заголовку, файл читается в фоне в кольцевой буфер; следующий трек плейлиста декодируется заранее — бесшовное переключение без паузы.
+- **Многоканальный файловый плеер**: WAV/AIFF/FLAC/OGG → виртуальные входы `Плеер k` (physInput = 1000 + k, до 32 каналов файла), транспорт пуск/пауза/стоп/seek/loop, плейлисты (`~/.config/mixg/playlists/`), плейлист целиком декодируется в память с потоковым стартом (`decodedFrames`), бесшовное переключение треков (`autoPlay`). Экран PLAYER (канал файла: громкость/MUTE/SOLO, название запатченного канала, форма волны с прогрессом; долгий тап/клик по названию — назначение канала микшера), список треков плейлиста справа. **Состояние трека сохраняется индивидуально** для каждого файла в `~/.config/mixg/player/.peaks/<key>.pk` (формат `MGPK` v3: пики формы волны + патчинг каналов + микшер каналов `gain/mute/solo`); кнопка **SAVE PATCH** в транспорте (индикатор «несохранено»); при смене трека (в т.ч. бесшовном авто-переходе) патчинг и микшер поднимаются автоматически. Кэш пиков пересчитывается, если в нём только патчинг/микшер без пиков.
 - **Уровни/технические**: блок 32…1024 сэмплов (по умолчанию 64; UI предлагает 32/48/64/96/128/192/256/512/1024, движок принимает до 8192), 32-bit float внутри, до 256 каналов входа/выхода, XR18 18×18, виртуальное устройство `snd-aloop` для стенда.
 
 ### DSP
@@ -73,7 +73,7 @@
 - **Графические UI плагинов**: EQ8/PEQ (RTA до 512 бинов, кривая АЧХ, GR-полоса от точки D, кривая ключ-фильтра, сайдчейн), GEQ (слайдеры на всю область), LSP/Calf/Dragonfly панели; кнобы, точки-ручки (drag = частота/гейн, pinch/колесо = добротность), единый размер и стиль.
 - **Пресеты плагинов** — панель над слотом в EDIT (сохранить/загрузить/удалить; файлы `~/.config/mixg/presets/<тип>/`).
 - **Шоу и сцены** (SETTINGS → SCENE): шоу = набор сцен, сцена = снимок микса (звук + раскладка UI); создание/выбор шоу, сохранить/восстановить/переименовать/удалить сцену (`~/.config/mixg/shows/<шоу>/`).
-- **PLAYER** — экран плеера: транспорт, каналы с формой волны и прогрессом, список треков плейлиста (плейлисты в `~/.config/mixg/playlists/`).
+- **PLAYER** — экран плеера (левая/правая половины): транспорт (PREV/PLAY/STOP/NEXT/LOOP, **SAVE PATCH**), каналы файла (кноб громкости, MUTE/SOLO, названия запатченного канала, форма волны/прогресс; долгий тап/клик — назначение канала), список треков плейлиста (autoPlay ▶/■, перетаскивание, перемещение, удаление, библиотека файлов) (плейлисты в `~/.config/mixg/playlists/`, состояние трека — в `~/.config/mixg/player/.peaks/`).
 - **Тема**: `zed` (единственная) — View-слой отделён от логики (контракт: скелет элемента + визуал темы).
 - Отключено контекстное меню (правый клик / долгий тап); управление мышью и пальцем; элементы умещаются в окне (без лишних скроллов).
 
@@ -181,7 +181,7 @@ sh tools/virtual-device.sh stop
 | Сессии/сцены | `GET /api/session/list`, `/api/session/layout`, `POST /api/session/save|load`, `DELETE /api/session/remove`, `POST /api/clip/clear` (старый формат; UI перешёл на шоу/сцены) |
 | Шоу/сцены | `GET /api/show/list`, `POST /api/show/create|select`, `DELETE /api/show/remove?name=`; `GET /api/show/scene/list?show=`, `POST /api/show/scene/save|recall|rename`, `DELETE /api/show/scene/remove?show=&name=` |
 | Пресеты | `GET /api/presets/list?type=`, `POST /api/presets/save|load`, `DELETE /api/presets/remove?type=&name=` |
-| Плеер | `GET /api/player/status` (`decoded`, `streamDone`, `next`, `nextIndex`, `currentIndex`), `POST /api/player/load` (multipart `file` или `{path}`), `/unload`, `/play`, `/pause`, `/stop`, `/seek {frame\|pos}`, `/loop {on}`, `GET /api/player/waveform` |
+| Плеер | `GET /api/player/status` (`decoded`, `streamDone`, `next`, `nextIndex`, `currentIndex`, `mix`), `POST /api/player/load` (multipart `file` или `{path}`), `/unload`, `/play`, `/pause`, `/stop`, `/seek {frame\|pos}`, `/loop {on}`, `/channel {ch,gain\|gain_db,mute,solo}` (сохраняется в трек), `/mix_reset`, `GET /api/player/waveform[?path=]`, `/library`; патчинг трека: `GET /api/player/patch`, `POST /api/player/patch/save\|apply`; `POST /api/player/upload`, `/load_from_playlist`, `/jump {index}`, `/next\|prev` |
 | Плейлисты | `GET /api/playlist/list|get`, `POST /api/playlist/create|select|rename|add|remove_track|move_track`, `DELETE /api/playlist/remove` |
 
 Пример:

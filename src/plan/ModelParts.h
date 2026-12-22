@@ -34,9 +34,9 @@ struct SlotModel {
     Param                values[kMaxKernelParams];
 
     // --- Сайдчейн слота ---
-    // Ключ: OFF — scEnabled=0; SELF — scEnabled=1 и scSource<0 (свой
-    // сигнал — по умолчанию); внешний — scEnabled=1 и scSource >= 0.
-    std::atomic<uint8_t> scEnabled{1};
+    // Ключ: OFF (по умолчанию) — scEnabled=0; SELF — scEnabled=1 и
+    // scSource<0 (свой сигнал); внешний — scEnabled=1 и scSource >= 0.
+    std::atomic<uint8_t> scEnabled{0};
     std::atomic<int>     scSource{-1};        // индекс в ДОМЕНЕ приёмника; <0 — SELF (свой сигнал)
     std::atomic<uint8_t> scDomain{kScDomainNone};
     std::atomic<uint8_t> scKeyMode{kKeyFilterOff};
@@ -45,7 +45,7 @@ struct SlotModel {
     Param                scGainDb;
 
     void resetSidechain() noexcept {
-        scEnabled.store(1, std::memory_order_relaxed);   // по умолчанию SELF
+        scEnabled.store(0, std::memory_order_relaxed);   // по умолчанию OFF
         scSource.store(-1, std::memory_order_relaxed);
         scDomain.store(kScDomainNone, std::memory_order_relaxed);
         scKeyMode.store(kKeyFilterOff, std::memory_order_relaxed);

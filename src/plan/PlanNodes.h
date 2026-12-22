@@ -81,6 +81,10 @@ inline void applyNodeLiveParams(ChainNode& node) noexcept {
         v[i] = node.liveParams[i].value.load(std::memory_order_relaxed);
         node.liveStamp[i] = node.liveParams[i].stamp.load(std::memory_order_relaxed);
     }
+    // Хвост (модель старой сессии короче n_params ядра, напр. comp 8→10):
+    // дефолты ядра, а не мусор стека (иначе Dry/Wet случайный и "хрип").
+    for (int i = np; i < static_cast<int>(node.desc->n_params); ++i)
+        v[i] = node.desc->params ? node.desc->params[i].def : 0.0f;
     node.liveDirty = false;
     node.desc->set(node.state, v, false);
 }

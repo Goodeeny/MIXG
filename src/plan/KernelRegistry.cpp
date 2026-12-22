@@ -249,6 +249,10 @@ int fillChain(ChainNode* out, int maxNodes, const SlotSpec* slots, int slotCount
             const int np = std::min({ slots[i].n_values, static_cast<int>(desc->n_params),
                                      kMaxKernelParams });
             for (int p = 0; p < np; ++p) values[p] = slots[i].values[p];
+            // Хвост — дефолты ядра (старая сессия могла сохранить меньше
+            // параметров, чем теперь у ядра: comp 8→10, ampsim 8→10).
+            for (int p = np; p < static_cast<int>(desc->n_params); ++p)
+                values[p] = desc->params ? desc->params[p].def : 0.0f;
             desc->set(st, values, slots[i].bypass);
         }
         // Живые модели параметров — RT-set на каждом блоке (без гонки с control).

@@ -39,6 +39,20 @@ json slotToJson(const SlotModel& s) {
         for (int k = 0; k < n; ++k) vals.push_back(v(s.values[k]));
         j["values"] = vals;
     }
+    // Сайдчейн слота: без этого он сбрасывался при сохранении/загрузке
+    // сессии. OFF (enabled=false) — не пишем, чтобы не раздувать файл.
+    const bool scOn = f(s.scEnabled);
+    if (scOn || s.scSource.load(std::memory_order_relaxed) >= 0) {
+        j["sc"] = {
+            { "enabled",  scOn },
+            { "source",   s.scSource.load(std::memory_order_relaxed) },
+            { "domain",   s.scDomain.load(std::memory_order_relaxed) },
+            { "key_mode", s.scKeyMode.load(std::memory_order_relaxed) },
+            { "key_freq", v(s.scKeyFreq) },
+            { "key_q",    v(s.scKeyQ) },
+            { "gain_db",  v(s.scGainDb) }
+        };
+    }
     return j;
 }
 
@@ -100,6 +114,21 @@ void slotFromJson(const json& j, SlotModel& s) {
         }
     }
     s.valueCount.store(static_cast<uint8_t>(n), std::memory_order_relaxed);
+    // Сайдчейн слота (нет в старых сессиях → OFF по умолчанию).
+    s.resetSidechain();
+    if (j.contains("sc") && j["sc"].is_object()) {
+        const auto& sc = j["sc"];
+        const bool on = sc.value("enabled", false);
+        s.scEnabled.store(on ? 1 : 0, std::memory_order_relaxed);
+        s.scSource.store(on ? sc.value("source", -1) : -1, std::memory_order_relaxed);
+        s.scDomain.store(static_cast<uint8_t>(on ? sc.value("domain", kScDomainNone)
+                                                 : kScDomainNone), std::memory_order_relaxed);
+        s.scKeyMode.store(static_cast<uint8_t>(std::clamp(sc.value("key_mode", 0), 0, 3)),
+                          std::memory_order_relaxed);
+        s.scKeyFreq.value.store(sc.value("key_freq", 1000.0f), std::memory_order_relaxed);
+        s.scKeyQ.value.store(sc.value("key_q", 0.7f), std::memory_order_relaxed);
+        s.scGainDb.value.store(sc.value("gain_db", 0.0f), std::memory_order_relaxed);
+    }
 }
 
 void slotsFromJson(const json& arr, ModelArray<SlotModel, kMaxSlots>& slots,

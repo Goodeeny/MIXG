@@ -285,6 +285,7 @@ void registerPluginRoutes(httplib::Server* svr, Session& session) {
             slot.pluginId = id;
             slot.bypass.store(0);
             slot.valueCount.store(0);
+            slot.resetSidechain();   // ключ по умолчанию OFF
             if (pos + 1 > n) ref.count->store(pos + 1);
             m.bumpRevision();
             session.requestRecompile();

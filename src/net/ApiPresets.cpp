@@ -260,7 +260,7 @@ void registerPresetRoutes(httplib::Server* svr, Session& session) {
                 const int oldSource  = sm.scSource.load();
                 const int oldDomain  = sm.scDomain.load();
                 const int oldEnabled = sm.scEnabled.load();
-                const bool enabled = sc.value("enabled", true);
+                const bool enabled = sc.value("enabled", false);
                 const int  source  = sc.value("source", -1);
                 sm.scEnabled.store(enabled ? 1 : 0, std::memory_order_relaxed);
                 sm.scSource.store(enabled ? source : -1, std::memory_order_relaxed);

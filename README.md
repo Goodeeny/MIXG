@@ -18,9 +18,21 @@
 
 ![EDIT EQ8](docs/shots/edit-eq8.png)
 
-**EDIT — AMP SIM** (порт усилителя из Bass.G: голоса, Drive/Bass/Mid/Treble/Presence/Volume, выбор лампы tanh/12AX7/6L6/EL34/6V6 с выровненной громкостью):
+**EDIT — GATE** (нативный гейт: IN meter, THR-фейдер, Levels — пики IN/OUT вверх и GR вниз, график Gate с кривой, метры GR/SC/OUT; секции Sidechain / Gate / Dry/Wet):
+
+![EDIT GATE](docs/shots/edit-gate.png)
+
+**EDIT — COMPRESSOR** (нативный компрессор: IN meter, THR-фейдер, Levels — пики IN/OUT вверх и GR вниз, график Compression с кривой и точкой входа/выхода, метры GR/SC/OUT; секции Sidechain / Compressor / Dry/Wet):
+
+![EDIT COMPRESSOR](docs/shots/edit-comp.png)
+
+**EDIT — AMP SIM** (порт усилителя из Bass.G: голоса Modern/Vintage/Crunch/Hi-Gain/Bass Clean/Vintage/Tube/Fuzz, выбор лампы tanh/12AX7/6L6/34/6V6 с выровненной громкостью, Drive/Tone/Dry-Wet; метры IN/OUT):
 
 ![EDIT AMP SIM](docs/shots/edit-ampsim.png)
+
+**EDIT — CABINET IR** (IR-конвольвер кабинетов/ампов — график импульса, секции Impulse / Levels / Dry-Wet; метры IN/OUT):
+
+![EDIT CABINET IR](docs/shots/edit-cabir.png)
 
 
 ## Возможности
@@ -45,16 +57,16 @@
 | Ядро | Назначение |
 |---|---|
 | `eq8` | 8 полос (gain ±24 дБ) + 9-я динамическая полоса (сайдчейн, кривая ключ-фильтра, RTA), обрезные HP/LP 12/24/36 дБ/окт, опционально ускорение через `lsp-dsp-units` (`-DMIXG_LSP_DSP=ON`) |
-| `gate`, `comp` | нативные динамические ядра с независимыми attack/release/hold, sidechain (заменяют архивные `lspgate`/`lspcomp`) |
+| `gate`, `comp` | нативные динамические ядра с независимыми attack/release/hold, sidechain, метры IN/SC/GR/OUT и «пиковая» панель Levels (пики IN/OUT вверх, GR вниз), Dry/Wet в дБ (заменяют архивные `lspgate`/`lspcomp`) |
 | `delay`, `delayfx` | задержка с sync/divider от глобального BPM/TAP |
 | `reverb` | алгоритмический реверб |
 | `gen` | генератор сигнала (синус/шум — для тестов) |
 | LSP-ядра: `lsplimiter`, `lspeq16`, `lspgeq32`, `lspmbcomp`, `lspdeesser` | порты алгоритмов LSP в нашем `KernelDesc` (на `lsp-dsp-units` 1.0.40); `lspcomp` и `lspgate` архивированы — заменены нативными `comp` и `gate` (см. `archive/`) |
 | Calf-ядра: `calfchorus`, `calfphaser` | хорус / фейзер |
 | Dragonfly-ядра: `dfhall`, `dfroom`, `dfearly`, `dfplate` | ревербы Dragonfly |
-| `ircab` | IR-конвольвер кабинетов (гитара/бас) на `lsp-dsp-units::Convolver`; импульсы — `~/.config/mixg/ir/*.wav` (11 популярных кабинетов в комплекте; свои — загрузкой в слоте) |
-| `ampsim` | симулятор усилителя (порт AmpBlock из Bass.G): 8 голосов (Modern/Vintage/Crunch/Hi-Gain + 4 басовых), Drive/Bass/Mid/Treble/Presence/Volume, насыщение tanh или табличные лампы 12AX7/6L6/EL34/6V6 (`src/dsp/valve/*.inc`, guitarix, GPL-2+) с выровненной по громкости лампой |
-| `svtpreamp` | басовый преамп Ampeg SVT (порт SvtPreampBlock из Bass.G): тональный стек Ampeg (3-й порядок IIR) + табличный каскад 12AX7 + кабинетный срез 4.5 кГц |
+| `ircab` | IR-конвольвер кабинетов (гитара/бас) на `lsp-dsp-units::Convolver`; импульсы — `~/.config/mixg/ir/*.wav` (кабинеты + импульсы ампов в комплекте; свои — загрузкой в слоте), Dry/Wet (mix), метры IN/OUT |
+| `ampsim` | симулятор усилителя (порт AmpBlock из Bass.G): 8 голосов (Modern/Vintage/Crunch/Hi-Gain + 4 басовых) с выровненной громкостью, Drive/Bass/Mid/Treble/Presence/Volume, насыщение tanh или табличные лампы 12AX7/6L6/EL34/6V6 (`src/dsp/valve/*.inc`, guitarix, GPL-2+), Dry/Wet, метры IN/OUT, ramp параметров (без щелчков при вращении) |
+| `svtpreamp` | басовый преамп Ampeg SVT (порт SvtPreampBlock из Bass.G): тональный стек Ampeg (3-й порядок IIR) + табличный каскад 12AX7 + кабинетный срез 4.5 кГц, Dry/Wet, метры IN/OUT, ramp параметров |
 
 **Внешние модули** (`plugins/*.so`, ABI `include/mixg_plugin.h`, версия 3): `mixg-lsp.so`, `mixg-calf.so`, `mixg-dragonfly.so`, `mixg-cab.so` — собираются вместе с проектом (при наличии `extern/*`) в `build/plugins/` и загружаются движком при старте; регистрируются наравне со встроенными ядрами (параметры, метры, графики/PLOT для UI).
 
@@ -66,11 +78,11 @@
 ### UI (веб, `web/ui/`)
 
 - **Стартовый экран**: выбор HW-устройства (открытие с макс. числом входов/выходов), частота/блок, кнопка Start; прогресс сканирования плагинов (`boot-screen.js`, `start-dialog.js`). Движок по умолчанию не стартует сам — запускается из UI/API (`--no-start`).
-- **Верхнее меню**: `MIX`, `CHANNELS`, `SUBGROUP`, `FX`, `AUX`, `PLAYER`, `SETTINGS` (вкладки в subtop): `CFG` (создание/список сущностей, +MONO/+STEREO), `ROUTING` (матрица IN/OUT, стерео-каналы `Ch-N (L/R)`), `AUDIO` (устройство, старт/стоп), `SCENE` (шоу/сцены), `THEME`.
+- **Верхнее меню**: `MIX`, `CHANNELS`, `SUBGROUP`, `FX`, `AUX`, `PLAYER`, `SETTINGS` (вкладки в subtop): `CFG` (создание/список сущностей, +MONO/+STEREO), `ROUTING` (матрица IN/OUT, стерео-каналы `Ch-N (L/R)`), `AUDIO` (устройство, старт/стоп), `SCENE` (шоу/сцены), `THEME`. В шапке справа: суммарные метры, **DSP**, **PDC** (суммарная задержка системы в мс), **XRUN**.
 - **MIX / VIEW** — стрипы выбранного набора; **EDIT** — CFG выбранного стрипа + 8 слотов (единый стиль, пустые слоты не сдвигаются), универсальный стрип, чипы навигации (выбранный канал слева, остальные в риббоне, мастер справа), боковая панель.
 - **SENDFX / SENDAUX** — стрипы посылов каналов в выбранную шину, кнопки шин в subtop.
 - **Пикер плагинов**: двух колоночный (фильтры по типу: нативные/CLAP, категории, производителю + поиск), динамически подхватывает новые ядра.
-- **Графические UI плагинов**: EQ8/PEQ (RTA до 512 бинов, кривая АЧХ, GR-полоса от точки D, кривая ключ-фильтра, сайдчейн), GEQ (слайдеры на всю область), LSP/Calf/Dragonfly панели; кнобы, точки-ручки (drag = частота/гейн, pinch/колесо = добротность), единый размер и стиль.
+- **Графические UI плагинов**: EQ8/PEQ (RTA до 512 бинов, кривая АЧХ, GR-полоса от точки D, кривая ключ-фильтра, сайдчейн), GEQ (слайдеры на всю область), **Gate/Compressor** (IN meter, THR-фейдер, Levels — пики IN/OUT вверх и GR вниз, график с кривой, метры GR/SC/OUT; секции Sidechain / процесс / Dry-Wet), **Amp Sim / SVT Preamp / Cabinet IR** в том же стиле (IN/OUT метры, секции с кнобами и Dry/Wet), LSP/Calf/Dragonfly панели; кнобы, точки-ручки (drag = частота/гейн, pinch/колесо = добротность), единый размер и стиль, обновление метро/пиков в такт метрам (частота `meterHz`).
 - **Пресеты плагинов** — панель над слотом в EDIT (сохранить/загрузить/удалить; файлы `~/.config/mixg/presets/<тип>/`).
 - **Шоу и сцены** (SETTINGS → SCENE): шоу = набор сцен, сцена = снимок микса (звук + раскладка UI); создание/выбор шоу, сохранить/восстановить/переименовать/удалить сцену (`~/.config/mixg/shows/<шоу>/`).
 - **PLAYER** — экран плеера (левая/правая половины): транспорт (PREV/PLAY/STOP/NEXT/LOOP, **SAVE PATCH**), каналы файла (кноб громкости, MUTE/SOLO, названия запатченного канала, форма волны/прогресс; долгий тап/клик — назначение канала), список треков плейлиста (autoPlay ▶/■, перетаскивание, перемещение, удаление, библиотека файлов) (плейлисты в `~/.config/mixg/playlists/`, состояние трека — в `~/.config/mixg/player/.peaks/`).

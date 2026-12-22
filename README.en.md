@@ -18,9 +18,21 @@
 
 ![EDIT EQ8](docs/shots/edit-eq8.png)
 
-**EDIT — AMP SIM** (Bass.G amp port: voices, Drive/Bass/Mid/Treble/Presence/Volume, valve select tanh/12AX7/6L6/EL34/6V6 with matched loudness):
+**EDIT — GATE** (native gate: IN meter, THR fader, Levels — IN/OUT peaks up, GR down, Gate transfer graph, GR/SC/OUT meters; Sidechain / Gate / Dry/Wet sections):
+
+![EDIT GATE](docs/shots/edit-gate.png)
+
+**EDIT — COMPRESSOR** (native compressor: IN meter, THR fader, Levels — IN/OUT peaks up and GR down, Compression graph with curve and in/out point, GR/SC/OUT meters; Sidechain / Compressor / Dry/Wet sections):
+
+![EDIT COMPRESSOR](docs/shots/edit-comp.png)
+
+**EDIT — AMP SIM** (Bass.G amp port: Modern/Vintage/Crunch/Hi-Gain/Bass Clean/Vintage/Tube/Fuzz voices, valve select tanh/12AX7/6L6/34/6V6 with matched loudness, Drive/Tone/Dry-Wet; IN/OUT meters):
 
 ![EDIT AMP SIM](docs/shots/edit-ampsim.png)
+
+**EDIT — CABINET IR** (IR convolver for cabs/amps — impulse graph, Impulse / Levels / Dry-Wet sections; IN/OUT meters):
+
+![EDIT CABINET IR](docs/shots/edit-cabir.png)
 
 
 ## Features
@@ -45,16 +57,16 @@
 | Kernel | Purpose |
 |---|---|
 | `eq8` | 8 bands (gain ±24 dB) + 9th dynamic band (sidechain, key-filter curve, RTA), HP/LP cut filters 12/24/36 dB/oct, optional `lsp-dsp-units` acceleration (`-DMIXG_LSP_DSP=ON`) |
-| `gate`, `comp` | native dynamics kernels with independent attack/release/hold, sidechain (replace archived `lspgate`/`lspcomp`) |
+| `gate`, `comp` | native dynamics kernels with independent attack/release/hold, sidechain, IN/SC/GR/OUT meters and a “peaks” Levels panel (IN/OUT peaks up, GR down), Dry/Wet in dB (replace archived `lspgate`/`lspcomp`) |
 | `delay`, `delayfx` | delay with sync/divider from the global BPM/TAP |
 | `reverb` | algorithmic reverb |
 | `gen` | signal generator (sine/noise — for tests) |
 | LSP kernels: `lsplimiter`, `lspeq16`, `lspgeq32`, `lspmbcomp`, `lspdeesser` | LSP algorithm ports into our `KernelDesc` (on `lsp-dsp-units` 1.0.40); `lspcomp` and `lspgate` are archived — replaced by native `comp` and `gate` (see `archive/`) |
 | Calf kernels: `calfchorus`, `calfphaser` | chorus / phaser |
 | Dragonfly kernels: `dfhall`, `dfroom`, `dfearly`, `dfplate` | Dragonfly reverbs |
-| `ircab` | cabinet IR convolver (guitar/bass) on `lsp-dsp-units::Convolver`; impulses — `~/.config/mixg/ir/*.wav` (11 popular cabinets included; upload your own in the slot) |
-| `ampsim` | guitar/bass amp simulator (AmpBlock port from Bass.G): 8 voices (Modern/Vintage/Crunch/Hi-Gain + 4 bass), Drive/Bass/Mid/Treble/Presence/Volume, tanh or tabulated valves 12AX7/6L6/EL34/6V6 (`src/dsp/valve/*.inc`, guitarix, GPL-2+) with loudness-matched valves |
-| `svtpreamp` | Ampeg SVT bass preamp (SvtPreampBlock port from Bass.G): Ampeg tone stack (3rd-order IIR) + tabulated 12AX7 stage + 4.5 kHz cab roll-off |
+| `ircab` | cabinet IR convolver (guitar/bass) on `lsp-dsp-units::Convolver`; impulses — `~/.config/mixg/ir/*.wav` (cabinets + amp impulses included; upload your own in the slot), Dry/Wet (mix), IN/OUT meters |
+| `ampsim` | guitar/bass amp simulator (AmpBlock port from Bass.G): 8 loudness-matched voices (Modern/Vintage/Crunch/Hi-Gain + 4 bass), Drive/Bass/Mid/Treble/Presence/Volume, tanh or tabulated valves 12AX7/6L6/EL34/6V6 (`src/dsp/valve/*.inc`, guitarix, GPL-2+), Dry/Wet, IN/OUT meters, parameter ramping (no zipper noise when turning knobs) |
+| `svtpreamp` | Ampeg SVT bass preamp (SvtPreampBlock port from Bass.G): Ampeg tone stack (3rd-order IIR) + tabulated 12AX7 stage + 4.5 kHz cab roll-off, Dry/Wet, IN/OUT meters, parameter ramping |
 
 **External modules** (`plugins/*.so`, ABI `include/mixg_plugin.h`, version 3): `mixg-lsp.so`, `mixg-calf.so`, `mixg-dragonfly.so`, `mixg-cab.so` — built with the project (when `extern/*` is present) into `build/plugins/` and loaded by the engine at start; registered like built-in kernels (params, meters, UI plots/PLOT).
 
@@ -65,11 +77,11 @@
 ### UI (web, `web/ui/`)
 
 - **Start screen**: HW device selection (opens with max input/output channels), rate/block, Start button; plugin scan progress (`boot-screen.js`, `start-dialog.js`). The engine does not start by itself by default — it is started from the UI/API (`--no-start`).
-- **Top menu**: `MIX`, `CHANNELS`, `SUBGROUP`, `FX`, `AUX`, `PLAYER`, `SETTINGS` (tabs in subtop): `CFG` (create/list entities, +MONO/+STEREO), `ROUTING` (IN/OUT matrix patching, stereo channels as `Ch-N (L/R)`), `AUDIO` (device, start/stop), `SCENE` (shows/scenes), `THEME`.
+- **Top menu**: `MIX`, `CHANNELS`, `SUBGROUP`, `FX`, `AUX`, `PLAYER`, `SETTINGS` (tabs in subtop): `CFG` (create/list entities, +MONO/+STEREO), `ROUTING` (IN/OUT matrix patching, stereo channels as `Ch-N (L/R)`), `AUDIO` (device, start/stop), `SCENE` (shows/scenes), `THEME`. Top-right summary: meters, **DSP**, **PDC** (total system latency in ms), **XRUN**.
 - **MIX / VIEW** — strips of the selected set; **EDIT** — CFG of the selected strip + 8 slots (uniform style, empty slots never shift), universal strip, navigation chips (selected channel on the left, others in a ribbon, master on the right), side rail.
 - **SENDFX / SENDAUX** — channel send strips into the selected bus, bus buttons in subtop.
 - **Plugin picker**: two columns (filters by kind: native/CLAP, category, vendor + search), picks up new kernels dynamically.
-- **Plugin graphical UIs**: EQ8/PEQ (RTA up to 512 bins, response curve, GR band from point D, key-filter curve, sidechain), GEQ (full-area sliders), LSP/Calf/Dragonfly panels; knobs, drag-handles (drag = frequency/gain, pinch/wheel = Q), uniform size and style.
+- **Plugin graphical UIs**: EQ8/PEQ (RTA up to 512 bins, response curve, GR band from point D, key-filter curve, sidechain), GEQ (full-area sliders), **Gate/Compressor** (IN meter, THR fader, Levels — IN/OUT peaks up and GR down, transfer graph, GR/SC/OUT meters; Sidechain / processor / Dry-Wet sections), **Amp Sim / SVT Preamp / Cabinet IR** in the same style (IN/OUT meters, knob sections, Dry/Wet), LSP/Calf/Dragonfly panels; knobs, drag-handles (drag = frequency/gain, pinch/wheel = Q), uniform size and style, meters/peaks polled in sync with the metering rate (`meterHz`).
 - **Plugin presets** — bar above the slot in EDIT (save/load/delete; files `~/.config/mixg/presets/<type>/`).
 - **Shows and scenes** (SETTINGS → SCENE): a show = a set of scenes, a scene = a mix snapshot (audio + UI layout); create/select show, save/recall/rename/delete scene (`~/.config/mixg/shows/<show>/`).
 - **PLAYER** — full player screen (left/right halves): transport (PREV/PLAY/STOP/NEXT/LOOP, **SAVE PATCH**), file channels (gain knob, MUTE/SOLO, assigned channel names, waveform/progress; long tap/click — assign a channel), playlist track list (autoPlay ▶/■, drag & drop, move, delete, file library) (playlists in `~/.config/mixg/playlists/`, per-track state in `~/.config/mixg/player/.peaks/`).

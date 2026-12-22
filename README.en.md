@@ -14,9 +14,13 @@
 
 ![MIX](docs/shots/mix.png)
 
-**EDIT — EQ8** (slot tabs in subtop, response curve + RTA, dynamic band, sidechain, presets):
+**EDIT — EQ8** (slot tabs in subtop, ±24 dB response curve + RTA, cut filter 12/24/36 dB/oct and dynamic band, sidechain, presets):
 
 ![EDIT EQ8](docs/shots/edit-eq8.png)
+
+**EDIT — AMP SIM** (Bass.G amp port: voices, Drive/Bass/Mid/Treble/Presence/Volume, valve select tanh/12AX7/6L6/EL34/6V6 with matched loudness):
+
+![EDIT AMP SIM](docs/shots/edit-ampsim.png)
 
 
 ## Features
@@ -40,8 +44,8 @@
 
 | Kernel | Purpose |
 |---|---|
-| `eq8` | 8 bands + 9th dynamic band (sidechain, key-filter curve, RTA), optional `lsp-dsp-units` acceleration (`-DMIXG_LSP_DSP=ON`) |
-| `gate`, `comp` | dynamics with independent attack/release/hold, sidechain |
+| `eq8` | 8 bands (gain ±24 dB) + 9th dynamic band (sidechain, key-filter curve, RTA), HP/LP cut filters 12/24/36 dB/oct, optional `lsp-dsp-units` acceleration (`-DMIXG_LSP_DSP=ON`) |
+| `gate`, `comp` | native dynamics kernels with independent attack/release/hold, sidechain (replace archived `lspgate`/`lspcomp`) |
 | `delay`, `delayfx` | delay with sync/divider from the global BPM/TAP |
 | `reverb` | algorithmic reverb |
 | `gen` | signal generator (sine/noise — for tests) |
@@ -49,10 +53,14 @@
 | Calf kernels: `calfchorus`, `calfphaser` | chorus / phaser |
 | Dragonfly kernels: `dfhall`, `dfroom`, `dfearly`, `dfplate` | Dragonfly reverbs |
 | `ircab` | cabinet IR convolver (guitar/bass) on `lsp-dsp-units::Convolver`; impulses — `~/.config/mixg/ir/*.wav` (11 popular cabinets included; upload your own in the slot) |
+| `ampsim` | guitar/bass amp simulator (AmpBlock port from Bass.G): 8 voices (Modern/Vintage/Crunch/Hi-Gain + 4 bass), Drive/Bass/Mid/Treble/Presence/Volume, tanh or tabulated valves 12AX7/6L6/EL34/6V6 (`src/dsp/valve/*.inc`, guitarix, GPL-2+) with loudness-matched valves |
+| `svtpreamp` | Ampeg SVT bass preamp (SvtPreampBlock port from Bass.G): Ampeg tone stack (3rd-order IIR) + tabulated 12AX7 stage + 4.5 kHz cab roll-off |
 
 **External modules** (`plugins/*.so`, ABI `include/mixg_plugin.h`, version 3): `mixg-lsp.so`, `mixg-calf.so`, `mixg-dragonfly.so`, `mixg-cab.so` — built with the project (when `extern/*` is present) into `build/plugins/` and loaded by the engine at start; registered like built-in kernels (params, meters, UI plots/PLOT).
 
-**CLAP host** (`src/clap`): scanning, loading, state/params, meters and plots from CLAP plugins (e.g. AmpForge/Bass.G), dynamic plots for the UI.
+**CLAP host** (`src/clap`): scanning, loading, state/params, meters and plots from CLAP plugins, dynamic plots for the UI.
+
+> Native `ampsim`/`svtpreamp` are ported from Bass.G (GPL-3.0+); sources live in `src/dsp/AmpSim.*`, `src/dsp/SvtPreamp.*`, `src/dsp/ValveTables.h`.
 
 ### UI (web, `web/ui/`)
 

@@ -14,9 +14,13 @@
 
 ![MIX](docs/shots/mix.png)
 
-**EDIT — EQ8** (вкладки слотов в subtop, кривая АЧХ + RTA, динамическая полоса, сайдчейн, пресеты):
+**EDIT — EQ8** (вкладки слотов в subtop, кривая АЧХ ±24 дБ + RTA, полоса с обрезным фильтром 12/24/36 дБ/окт и динамической полосой, сайдчейн, пресеты):
 
 ![EDIT EQ8](docs/shots/edit-eq8.png)
+
+**EDIT — AMP SIM** (порт усилителя из Bass.G: голоса, Drive/Bass/Mid/Treble/Presence/Volume, выбор лампы tanh/12AX7/6L6/EL34/6V6 с выровненной громкостью):
+
+![EDIT AMP SIM](docs/shots/edit-ampsim.png)
 
 
 ## Возможности
@@ -40,8 +44,8 @@
 
 | Ядро | Назначение |
 |---|---|
-| `eq8` | 8 полос + 9-я динамическая полоса (сайдчейн, кривая ключ-фильтра, RTA), опционально ускорение через `lsp-dsp-units` (`-DMIXG_LSP_DSP=ON`) |
-| `gate`, `comp` | динамика с независимыми attack/release/hold, sidechain |
+| `eq8` | 8 полос (gain ±24 дБ) + 9-я динамическая полоса (сайдчейн, кривая ключ-фильтра, RTA), обрезные HP/LP 12/24/36 дБ/окт, опционально ускорение через `lsp-dsp-units` (`-DMIXG_LSP_DSP=ON`) |
+| `gate`, `comp` | нативные динамические ядра с независимыми attack/release/hold, sidechain (заменяют архивные `lspgate`/`lspcomp`) |
 | `delay`, `delayfx` | задержка с sync/divider от глобального BPM/TAP |
 | `reverb` | алгоритмический реверб |
 | `gen` | генератор сигнала (синус/шум — для тестов) |
@@ -49,10 +53,15 @@
 | Calf-ядра: `calfchorus`, `calfphaser` | хорус / фейзер |
 | Dragonfly-ядра: `dfhall`, `dfroom`, `dfearly`, `dfplate` | ревербы Dragonfly |
 | `ircab` | IR-конвольвер кабинетов (гитара/бас) на `lsp-dsp-units::Convolver`; импульсы — `~/.config/mixg/ir/*.wav` (11 популярных кабинетов в комплекте; свои — загрузкой в слоте) |
+| `ampsim` | симулятор усилителя (порт AmpBlock из Bass.G): 8 голосов (Modern/Vintage/Crunch/Hi-Gain + 4 басовых), Drive/Bass/Mid/Treble/Presence/Volume, насыщение tanh или табличные лампы 12AX7/6L6/EL34/6V6 (`src/dsp/valve/*.inc`, guitarix, GPL-2+) с выровненной по громкости лампой |
+| `svtpreamp` | басовый преамп Ampeg SVT (порт SvtPreampBlock из Bass.G): тональный стек Ampeg (3-й порядок IIR) + табличный каскад 12AX7 + кабинетный срез 4.5 кГц |
 
 **Внешние модули** (`plugins/*.so`, ABI `include/mixg_plugin.h`, версия 3): `mixg-lsp.so`, `mixg-calf.so`, `mixg-dragonfly.so`, `mixg-cab.so` — собираются вместе с проектом (при наличии `extern/*`) в `build/plugins/` и загружаются движком при старте; регистрируются наравне со встроенными ядрами (параметры, метры, графики/PLOT для UI).
 
-**CLAP-хост** (`src/clap`): сканирование, загрузка, state/params, метры и графики от CLAP-плагинов (например AmpForge/Bass.G), динамические графики для UI.
+**CLAP-хост** (`src/clap`): сканирование, загрузка, state/params, метры и графики от CLAP-плагинов, динамические графики для UI.
+
+> Нативные `ampsim`/`svtpreamp` — порт DSP из проекта Bass.G (GPL-3.0+), исходники лежат в `src/dsp/AmpSim.*`, `src/dsp/SvtPreamp.*`, `src/dsp/ValveTables.h`.
+
 
 ### UI (веб, `web/ui/`)
 

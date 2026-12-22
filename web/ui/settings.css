@@ -319,6 +319,16 @@ html.touch .grp-cell { min-height:max(44px, calc(var(--u)*2.4)); font-size:max(1
 .grp-tab.vg-tab { color:#8ab6d6; background:linear-gradient(180deg,#1f2f3a,#14202a); border-color:#2c4a60; }
 .grp-tab.vg-tab:hover { color:#d0eaff; background:linear-gradient(180deg,#263a48,#182a36); border-color:#3e6a86; }
 .grp-tab.vg-tab.active { color:#fff; background:linear-gradient(180deg,#2f6fa3,#1f4d74); border-color:#60a0e0; box-shadow:inset 0 -2px 0 #8fd0ff; }
+/* Вкладки сабгрупп в SUBGROUP ASSIGN (долгий тап по SUBGROUP) — зелёная гамма
+   (сабгруппы = зеленая зона, как в CFG/SETTINGS). */
+.grp-tab.sg-tab { color:#8fc4a0; background:linear-gradient(180deg,#1f3a2c,#142a20); border-color:#2c6044; }
+.grp-tab.sg-tab:hover { color:#d8ffe6; background:linear-gradient(180deg,#264a38,#18342a); border-color:#3e8660; }
+.grp-tab.sg-tab.active { color:#fff; background:linear-gradient(180deg,#2f8c55,#1f6a3c); border-color:#60e0a0; box-shadow:inset 0 -2px 0 #8fffb8; }
+.grp-tab.sg-tab .grp-n { background:#60e0a0; color:#04220f; }
+/* Каналы в SUBGROUP ASSIGN: назначено — зелёная гамма (как кнопки сабгрупп). */
+.sg-screen .grp-cell.on { color:#fff; background:linear-gradient(180deg,#2f8c55,#1f6a3c);
+  border-color:#60e0a0; box-shadow:inset 0 -2px 0 #8fffb8; }
+.sg-screen .grp-cell.on:hover { filter:brightness(1.08); color:#fff; }
 .grp-btn { position:relative; min-width:64px; height:44px; font:700 15px 'Segoe UI'; cursor:pointer;
   border-radius:8px; color:var(--mute-fg, #ffb3b3);
   background:var(--mute-bg, linear-gradient(180deg,#4a2326,#2e1517));

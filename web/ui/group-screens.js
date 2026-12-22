@@ -96,6 +96,78 @@ export function renderMuteGroupScreen({
   return root;
 }
 
+/* ---------- SUBGROUP ASSIGN (долгий тап по SUBGROUP в верхнем меню) ----------
+ * Как редактор MUTEGROUP/VIEWGROUP: в subtop — вкладки существующих сабгрупп
+ * (1..N), ниже — сетка каналов. Клик по каналу — назначить/снять в выбранную
+ * сабгруппу (один канал — одна сабгруппа: назначение в другую переназначает). */
+/**
+ * @param {object} p
+ * @param {Array<{id:number,name:string}>} p.buses
+ * @param {Array<{id:number,name:string,group:number}>} p.channels  group=-1 — мастер
+ * @param {number} p.active            выбранная сабгруппа (индекс в buses)
+ * @param {(i:number)=>void} p.onSelectBus
+ * @param {(chId:number, g:number)=>void} p.onAssign   g=-1 — снять (в мастер)
+ * @param {(chId:number)=>void} p.onOpen
+ * @param {HTMLElement|null} p.tabsHost  куда вставить ряд вкладок (subtop)
+ */
+export function renderSubgroupScreen({
+  buses = [], channels = [], active = 0, onSelectBus, onAssign, onOpen,
+  tabsHost = null,
+}) {
+  const root = el('div', 'grp-screen sg-screen');
+  const g = Math.max(0, Math.min(Math.max(0, buses.length - 1), active | 0));
+  const cur = buses[g] || null;
+
+  // --- вкладки сабгрупп (в subtop): зелёная гамма, активная — ярче ---
+  const row = el('div', 'grp-tabs grp-tabs-vt sg-tabs' + (tabsHost ? '' : ' grp-btns'));
+  if (!buses.length) {
+    row.appendChild(el('span', 'grp-empty', 'NO SUBGROUPS — CREATE IN SETTINGS → CFG'));
+  }
+  for (let i = 0; i < buses.length; ++i) {
+    const b = buses[i];
+    const n = channels.filter(c => c.group === b.id).length;
+    const t = el('button', 'grp-tab sg-tab' + (i === g ? ' active' : ''),
+      `${b.name || ('BUS ' + (b.id + 1))}${n ? `<span class="grp-n">${n}</span>` : ''}`);
+    t.title = `${b.name || ('BUS ' + (b.id + 1))}: ${n} channel(s)`;
+    t.addEventListener('click', () => onSelectBus?.(i));
+    row.appendChild(t);
+  }
+  (tabsHost || root).appendChild(row);
+
+  // --- заголовок выбранной группы ---
+  if (cur) {
+    const head = el('div', 'grp-head');
+    head.appendChild(el('span', 'grp-title', (cur.name || ('BUS ' + (cur.id + 1))).toUpperCase()));
+    const n = channels.filter(c => c.group === cur.id).length;
+    head.appendChild(el('span', 'grp-hint', `CHANNELS: ${n}`));
+    root.appendChild(head);
+  }
+
+  // --- сетка каналов: клик — назначить в выбранную сабгруппу / снять ---
+  if (cur) {
+    const sec = el('div', 'grp-secup');
+    sec.appendChild(el('div', 'grp-sec', 'CHANNELS'));
+    const grid = el('div', 'grp-grid');
+    if (!channels.length) grid.appendChild(el('div', 'grp-empty', 'NO CHANNELS'));
+    for (const ch of channels) {
+      const here = ch.group === cur.id;
+      const other = ch.group != null && ch.group >= 0 && ch.group !== cur.id && buses.some(b => b.id === ch.group);
+      const b = el('button', 'grp-cell' + (here ? ' on' : ''),
+        ch.name || `CH ${(ch.id ?? 0) + 1}`);
+      if (ch.color) b.style.setProperty('--fc', `var(${ch.color})`);
+      b.title = here ? 'In this subgroup — click to unassign (to master)'
+        : other ? 'In another subgroup — click to move here' : 'Click to assign to this subgroup';
+      b.addEventListener('click', () => onAssign?.(ch.id, here ? -1 : cur.id));
+      b.addEventListener('dblclick', () => onOpen?.(ch.id));
+      grid.appendChild(b);
+    }
+    sec.appendChild(grid);
+    root.appendChild(sec);
+  }
+
+  return root;
+}
+
 /* ---------- VIEWGROUP ----------
  * Модель: state.ids = {zone:[ids]} — whitelist выбранных, порядок массива =
  * порядок показа в MIX/EDIT. Пустой (или отсутствующий) zone = никто не выбран.

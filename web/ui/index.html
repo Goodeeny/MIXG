@@ -273,7 +273,7 @@ import { renderPlayerScreen, stopPlayerPolling } from './player.js';
 import { renderSettingsTab } from './settings-screen.js';
 import { applyTheme, getTokens } from './theme.js';
 import { renderRouting } from './routing-screen.js';
-import { renderMuteGroupScreen, renderViewGroupScreen } from './group-screens.js';
+import { renderMuteGroupScreen, renderViewGroupScreen, renderSubgroupScreen } from './group-screens.js';
 import { api, startMeterPolling } from './api-client.js';
 import { subscribeMeterFrames } from './meter-frames.js';
 import { kindOfItem, zoneOfKind, makeMixCtx } from './strip-descriptor.js';
@@ -305,6 +305,9 @@ let mgPanelOpen = false;  // панель кнопок в side-rail открыт
 let sidePanelMode = 'mute';
 let vgVisible = false;    // VIEWGROUP-экран редактирования (долгий тап/клик)
 let mgActive = 0;          // выбранная мьют-группа (0..7)
+// SUBGROUP ASSIGN: экран ассигна каналов в сабгруппы (долгий тап по SUBGROUP).
+let sgVisible = false;
+let sgActive = 0;          // индекс выбранной сабгруппы (в session.buses)
 
 /* ---------------- ВЬЮВГРУППЫ (8 штук, как мьют-группы) ----------------
    Каждая вьювгруппа = свой набор «какие сущности скрыты / в каком порядке»
@@ -468,6 +471,61 @@ const mkNavBtn = (label, iconKey, title) => {
   return b;
 };
 
+/* Кнопка верхней навигации с ДОЛГИМ нажатием (≥450 мс, мышь/палец):
+   короткое — onClick, долгое — onLong (короткий клик после долгого не идёт). */
+let _navLongTs = 0;
+const bindLongPress = (b, onClick, onLong) => {
+  let timer = 0, longFired = false, px = 0, py = 0, downId = -1;
+  const cancel = () => { if (timer) { clearTimeout(timer); timer = 0; } };
+  const start = (id, x, y) => {
+    downId = id; px = x; py = y; longFired = false;
+    cancel();
+    timer = setTimeout(() => {
+      timer = 0;
+      if (downId === id) { longFired = true; onLong && onLong(); }
+    }, 450);
+  };
+  const end = (id) => {
+    if (downId !== id) return;
+    downId = -1;
+    const wasLong = longFired;
+    cancel(); longFired = false;
+    _navLongTs = performance.now();   // подавить синтетический click после жеста
+    if (!wasLong) onClick && onClick();
+  };
+  const abort = (id) => { if (downId === id) downId = -1; cancel(); longFired = false; };
+  const hasPointer = typeof window !== 'undefined' && 'PointerEvent' in window;
+  if (hasPointer) {
+    b.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      start(e.pointerId, e.clientX, e.clientY);
+    });
+    b.addEventListener('pointermove', (e) => {
+      if (timer && (Math.abs(e.clientX - px) > 12 || Math.abs(e.clientY - py) > 12)) cancel();
+    });
+    b.addEventListener('pointerup', (e) => end(e.pointerId));
+    b.addEventListener('pointercancel', (e) => abort(e.pointerId));
+    b.addEventListener('pointerleave', () => { if (timer) cancel(); });
+  } else {
+    b.addEventListener('touchstart', (e) => {
+      const t = e.changedTouches && e.changedTouches[0];
+      if (t) start(t.identifier, t.clientX, t.clientY);
+    }, { passive: true });
+    b.addEventListener('touchend', (e) => {
+      const t = e.changedTouches && e.changedTouches[0];
+      if (t) end(t.identifier);
+    }, { passive: true });
+    b.addEventListener('touchcancel', (e) => {
+      const t = e.changedTouches && e.changedTouches[0];
+      if (t) abort(t.identifier);
+    }, { passive: true });
+  }
+  b.addEventListener('click', () => {
+    if (performance.now() - _navLongTs < 1200) return;   // click после жеста — не наш
+    onClick && onClick();
+  });
+};
+
 // Навигация-ВИДЫ: MIX (всё) · CHANNELS · SUBGROUP · FX · AUX. + SETTINGS.
 // viewFilter ограничивает зоны, рисуемые в MIX-экране.
 let viewFilter = 'mix';   // mix | channels | subgroup | fx | aux
@@ -478,7 +536,7 @@ const goView = (v) => {
   viewFilter = v;
   _sendPrevView = null;   // явный выбор вида сбрасывает «память» SEND
   settingsVisible = false;   // SETTINGS — как обычный вид: выбор вида его закрывает
-  mgVisible = false; mgPanelOpen = false; vgVisible = false;   // сервисные экраны тоже закрываются
+  mgVisible = false; mgPanelOpen = false; vgVisible = false; sgVisible = false;   // сервисные экраны тоже закрываются
   routingVisible = false;
   currentMode = 'mix';          // все виды — это MIX-экран с фильтром зон
   editor.screen = editorScreenFor('mix');
@@ -496,7 +554,14 @@ const viewBtns = [];
 for (const [v, label, icon, title] of VIEWS) {
   const b = mkNavBtn(label, icon, title);
   b.dataset.view = v;
-  b.addEventListener('click', () => goView(v));
+  if (v === 'subgroup') {
+    // Долгий тап по SUBGROUP — окно ассигна каналов в сабгруппы
+    // (вкладки сабгрупп в subtop + сетка каналов, как редактор MUTEGROUP).
+    b.title = title + ' · long press — channel assignment';
+    bindLongPress(b, () => goView(v), () => { openSubgroupAssign(); });
+  } else {
+    b.addEventListener('click', () => goView(v));
+  }
   modesEl.appendChild(b);
   viewBtns.push(b);
 }
@@ -616,7 +681,7 @@ function buildPlayerSubtop(sub, root) {
 
 function toggleSettings(on) {
   settingsVisible = (on === undefined) ? !settingsVisible : on;
-  if (settingsVisible) { routingVisible = false; mgVisible = false; mgPanelOpen = false; vgVisible = false; }
+  if (settingsVisible) { routingVisible = false; mgVisible = false; mgPanelOpen = false; vgVisible = false; sgVisible = false; }
   render();
   if (settingsVisible) renderSettingsScreen();
 }
@@ -1136,6 +1201,14 @@ function render() {
     renderSideRail();
     return;
   }
+  // SUBGROUP ASSIGN (долгий тап по SUBGROUP в верхнем меню) — как MUTEGROUP.
+  if (sgVisible) {
+    renderSubgroupGroups();
+    renderMasterRail(screenFor('mix'));
+    renderChipRail();
+    renderSideRail();
+    return;
+  }
 
   // PLAYER — экран плеера в области стрипов (мастер-колонка остаётся).
   if (!settingsVisible && !mgVisible && !vgVisible && viewFilter === 'player') {
@@ -1543,6 +1616,7 @@ function openEditFor(kind, item) {
   lastMode = currentMode;
   _sendPrevView = null;   // выход из SEND в EDIT сбрасывает «память» возврата
   settingsVisible = false;   // EDIT — тоже вид: закрывает SETTINGS
+  sgVisible = false;         // и экран ассигна сабгрупп
   currentMode = 'edit';
   editor.screen = editorScreenFor('edit');
   render();
@@ -1982,7 +2056,7 @@ function renderSideRail() {
   const sendView = (mode) => () => {
     lastMode = currentMode;
     settingsVisible = false;   // SEND — тоже вид: закрывает SETTINGS
-    mgVisible = false; mgPanelOpen = false; vgVisible = false;   // SEND закрывает сервисные экраны
+    mgVisible = false; mgPanelOpen = false; vgVisible = false; sgVisible = false;   // SEND закрывает сервисные экраны
     if (currentMode === mode) {
       currentMode = 'mix';
       viewFilter = _sendPrevView || 'mix';
@@ -2002,9 +2076,9 @@ function renderSideRail() {
   // (полный render() пересоздавал DOM стрипов/метров — метры дёргались).
   const toggleSidePanel = (mode) => {
     const opening = !(mgPanelOpen && sidePanelMode === mode);
-    if (settingsVisible || mgVisible || vgVisible) {
+    if (settingsVisible || mgVisible || vgVisible || sgVisible) {
       // Закрыть сервисный экран; панель открыть с нужным типом.
-      vgVisible = false; settingsVisible = false; mgVisible = false;
+      vgVisible = false; settingsVisible = false; mgVisible = false; sgVisible = false;
       mgPanelOpen = true; sidePanelMode = mode;
       render();
     } else {
@@ -2016,7 +2090,7 @@ function renderSideRail() {
   rail.appendChild(mkSideBtnWithLong('MUTEGROUP', 'mute-btn-side' + ((mgVisible || (mgPanelOpen && sidePanelMode === 'mute')) ? ' on' : ''), () => {
     toggleSidePanel('mute');
   }, () => {
-    vgVisible = false; settingsVisible = false; mgVisible = !mgVisible; mgPanelOpen = false;
+    vgVisible = false; settingsVisible = false; mgVisible = !mgVisible; mgPanelOpen = false; sgVisible = false;
     if (mgVisible) renderMuteGroup(); else render();
   }, 'Short click — groups panel; long press — settings'));
   // VIEWGROUP: короткий клик — панель 8 кнопок вьювгрупп (голубоватые) в
@@ -2027,7 +2101,7 @@ function renderSideRail() {
       'view-btn-side' + ((vgVisible || (mgPanelOpen && sidePanelMode === 'view') || vgActive >= 0) ? ' on' : ''),
       () => { toggleSidePanel('view'); },
       () => {
-        mgVisible = false; mgPanelOpen = false; settingsVisible = false; vgVisible = !vgVisible;
+        mgVisible = false; mgPanelOpen = false; settingsVisible = false; sgVisible = false; vgVisible = !vgVisible;
         if (vgVisible) renderViewGroup(); else render();
       },
       'Short click — view groups panel; long press — settings'));
@@ -2309,6 +2383,48 @@ function renderMuteGroup() {
                  : kind === 'aux' ? session.auxes : session.fx;
       const it = list.find(x => x.id === id);
       if (it) openEditFor(kind === 'strip' ? 'channels' : kind === 'bus' ? 'subgroup' : kind, it);
+    },
+  });
+  deck.innerHTML = '';
+  deck.style.padding = '';
+  deck.appendChild(host);
+}
+
+/* ---------- SUBGROUP ASSIGN: экран ассигна каналов в сабгруппы ----------
+   Открывается по ДОЛГОМУ тапу на кнопку SUBGROUP в верхнем меню (короткий
+   — обычный вид SUBGROUP). Как редактор MUTEGROUP/VIEWGROUP: в subtop —
+   вкладки существующих сабгрупп, ниже — сетка каналов. Клик по каналу —
+   назначить в выбранную сабгруппу / снять (в мастер). */
+function openSubgroupAssign() {
+  if (settingsVisible || mgVisible || vgVisible) {
+    settingsVisible = false; mgVisible = false; mgPanelOpen = false; vgVisible = false;
+  }
+  sgVisible = true;
+  sgActive = Math.min(sgActive, Math.max(0, (session.buses || []).length - 1));
+  render();
+}
+function renderSubgroupGroups() {
+  const sub = document.getElementById('subtop');
+  if (sub) { sub.innerHTML = ''; }
+  const nb = (session.buses || []).length;
+  if (sgActive >= nb) sgActive = Math.max(0, nb - 1);
+  const host = renderSubgroupScreen({
+    buses: session.buses || [],
+    channels: session.strips || [],
+    active: sgActive,
+    tabsHost: sub,
+    onSelectBus: (i) => { sgActive = i; renderSubgroupGroups(); },
+    onAssign: (chId, groupId) => {
+      // groupId — id сабгруппы; -1 — снять (в мастер).
+      api.route({ strip: chId, group: groupId })
+        .then(() => refreshState(false))
+        .then(() => renderSubgroupGroups())
+        .catch(e => toast(e.message, true));
+    },
+    onOpen: (chId) => {
+      sgVisible = false;
+      const it = (session.strips || []).find(x => x.id === chId);
+      if (it) openEditFor('channels', it);
     },
   });
   deck.innerHTML = '';

@@ -23,11 +23,15 @@ constexpr int kMaxPreMs  = 250;
 
 // Кольцевой буфер: выделяется один раз в init (control-поток) на максимум;
 // RT только читает/пишет. active — рабочая длина (может быть меньше cap).
+// setActive() — RT-безопасный сброс длины/состояния (без memset): положение,
+// сумма и счётчик обнуляются, а старые значения кольца не читаются, пока окно
+// не наберётся заново (см. rmsRun: вычитаем buf[pos] только при count >= active).
 struct Ring {
     float* buf = nullptr;
     int    cap = 0;
     int    active = 0;
     int    pos = 0;
+    int    count = 0;    // сколько сэмплов положено после сброса (до active)
     float  sum = 0.0f;   // для RMS: сумма квадратов в окне
 
     bool alloc(int n) {
@@ -39,13 +43,13 @@ struct Ring {
         cap = n;
         return true;
     }
-    void release() { delete[] buf; buf = nullptr; cap = active = pos = 0; sum = 0.0f; }
-    // Сброс активной длины и состояния (без перевыделения).
+    void release() { delete[] buf; buf = nullptr; cap = active = pos = count = 0; sum = 0.0f; }
+    // Сброс активной длины и состояния (без перевыделения, без memset — RT-safe).
     void setActive(int n) {
         active = std::clamp(n, 0, cap);
         pos = 0;
+        count = 0;
         sum = 0.0f;
-        if (buf && cap > 0) std::memset(buf, 0, sizeof(float) * static_cast<size_t>(cap));
     }
 };
 
@@ -118,13 +122,14 @@ struct State {
     int   preSamples = 0;
     float cThr = 999.0f, cRatio = -1.0f, cAtk = -1.0f, cRel = -1.0f,
           cKnee = -1.0f, cRms = -1.0f, cPre = -1.0f, cDry = 999.0f, cWet = 999.0f,
-          cLp = -1.0f, cHp = -1.0f, cLegacy = -1.0f, cMakeup = 999.0f;
+          cLp = -1.0f, cHp = -1.0f, cMakeup = 999.0f;
     bool  valid = false;
 
     // Детектор.
-    Biquad lp, hp;
+    Biquad lp, hp;       // фильтры детектора своего сигнала (LP→HP)
+    Biquad keyLp, keyHp; // те же фильтры для внешнего ключа (свой стейт)
     Ring   rmsL, rmsR;   // RMS-окна по каналам (linked max)
-    Ring   pre;          // pre-comp задержка детектора
+    Ring   preL, preR;   // pre-comp: look-ahead задержка АУДИО (L/R)
 
     float prevGain = 1.0f;
     float makeup   = 1.0f;
@@ -170,7 +175,6 @@ inline void refreshDerived(State& c) {
     }
     if (!c.valid || c.ratio != c.cRatio) {
         c.cRatio = c.ratio;
-        c.ratio = std::clamp(c.ratio, 1.0f, 100.0f);
     }
     if (!c.valid || c.attackMs != c.cAtk) {
         c.cAtk = c.attackMs;
@@ -196,7 +200,8 @@ inline void refreshDerived(State& c) {
     if (!c.valid || c.preCompMs != c.cPre) {
         c.cPre = c.preCompMs;
         c.preSamples = static_cast<int>(c.preCompMs * 0.001f * static_cast<float>(c.sampleRate) + 0.5f);
-        c.pre.setActive(c.preSamples);
+        c.preL.setActive(c.preSamples);
+        c.preR.setActive(c.preSamples);
     }
     if (!c.valid || c.dryDb != c.cDry) {
         c.cDry = c.dryDb;
@@ -212,14 +217,16 @@ inline void refreshDerived(State& c) {
     }
     if (!c.valid || c.lowpassHz != c.cLp) {
         c.cLp = c.lowpassHz;
-        c.lp.setup(c.lowpassHz, static_cast<float>(c.sampleRate), false);
+        const float fs = static_cast<float>(c.sampleRate);
+        c.lp.setup(c.lowpassHz, fs, false);
+        c.keyLp.setup(c.lowpassHz, fs, false);
     }
     if (!c.valid || c.hipassHz != c.cHp) {
         c.cHp = c.hipassHz;
-        c.hp.setup(c.hipassHz, static_cast<float>(c.sampleRate), true);
+        const float fs = static_cast<float>(c.sampleRate);
+        c.hp.setup(c.hipassHz, fs, true);
+        c.keyHp.setup(c.hipassHz, fs, true);
     }
-    if (!c.valid || c.legacy != c.cLegacy) c.cLegacy = c.legacy;
-    if (!c.valid) c.ratio = std::clamp(c.ratio, 1.0f, 100.0f);
     c.valid = true;
 }
 
@@ -228,9 +235,13 @@ bool init(void* st, int sr) {
     c.sampleRate = sr > 0 ? sr : 48000;
     const int maxRms = kMaxRmsMs * c.sampleRate / 1000 + 2;
     const int maxPre = kMaxPreMs * c.sampleRate / 1000 + 2;
-    if (!c.rmsL.alloc(maxRms)) return false;
-    if (!c.rmsR.alloc(maxRms)) return false;
-    if (!c.pre.alloc(maxPre)) return false;
+    // При частичном сбое освобождаем уже выделенное (makeKernelState при
+    // init()==false просто удаляет state без вызова destroy()).
+    if (!c.rmsL.alloc(maxRms) || !c.rmsR.alloc(maxRms) ||
+        !c.preL.alloc(maxPre) || !c.preR.alloc(maxPre)) {
+        c.rmsL.release(); c.rmsR.release(); c.preL.release(); c.preR.release();
+        return false;
+    }
     c.prevGain = 1.0f;
     c.makeup = 1.0f;
     c.grDb = 0.0f;
@@ -242,16 +253,19 @@ bool init(void* st, int sr) {
 
 void destroy(void* st) {
     auto& c = *static_cast<State*>(st);
-    c.rmsL.release(); c.rmsR.release(); c.pre.release();
+    c.rmsL.release(); c.rmsR.release(); c.preL.release(); c.preR.release();
 }
 
 void reset(void* st) {
     auto& c = *static_cast<State*>(st);
     c.lp.z1 = c.lp.z2 = 0.0f;
     c.hp.z1 = c.hp.z2 = 0.0f;
+    c.keyLp.z1 = c.keyLp.z2 = 0.0f;
+    c.keyHp.z1 = c.keyHp.z2 = 0.0f;
     c.rmsL.setActive(c.rmsL.active);
     c.rmsR.setActive(c.rmsR.active);
-    c.pre.setActive(c.pre.active);
+    c.preL.setActive(c.preL.active);
+    c.preR.setActive(c.preR.active);
     c.prevGain = 1.0f; c.makeup = 1.0f; c.grDb = 0.0f;
     c.histPos = 0;
     std::memset(c.histIn, 0, sizeof c.histIn);
@@ -282,13 +296,19 @@ void set(void* st, const float* v, bool /*bypass*/) {
 }
 
 // RMS-окно по одному каналу: среднее x² за active сэмплов, затем sqrt.
+// Пока окно не набралось (count < active) старые значения кольца не читаются:
+// вычитаемое берётся только если оно уже записано после сброса (RT-безопасный
+// lazy reset — смена rms_size не делает memset буфера в аудио-колбэке).
 inline float rmsRun(Ring& r, float x) noexcept {
     const float x2 = x * x;
     if (r.active <= 0 || !r.buf) return std::sqrt(std::fmax(x2, 0.0f));
-    r.sum += x2 - r.buf[r.pos];
+    const bool full = r.count >= r.active;
+    r.sum += x2 - (full ? r.buf[r.pos] : 0.0f);
     r.buf[r.pos] = x2;
     if (++r.pos >= r.active) r.pos = 0;
-    return std::sqrt(std::fmax(r.sum / static_cast<float>(r.active), 0.0f));
+    if (!full) ++r.count;
+    const int span = full ? r.active : (r.count > 0 ? r.count : 1);
+    return std::sqrt(std::fmax(r.sum / static_cast<float>(span), 0.0f));
 }
 
 void process(void* st, float* L, float* R, PFrames frames, const ScParams& sc) {
@@ -306,7 +326,11 @@ void process(void* st, float* L, float* R, PFrames frames, const ScParams& sc) {
     const float ratio = c.ratio;
     const float legacy = c.legacy;
     const float dryLin = c.dryLin, wetLin = c.wetLin;
-    const bool  usePre = c.pre.active > 0 && c.pre.buf != nullptr;
+    // pre-comp — look-ahead: детектор видит ВХОД (без задержки), а аудио
+    // (L/R) идёт через кольцо на preSamples → GR начинается раньше, чем
+    // сигнал доходит до выхода. Задержка пути = preSamples (latency()).
+    const bool  usePre = c.preL.active > 0 && c.preL.buf != nullptr &&
+                         c.preR.buf != nullptr;
 
     float minG = 1.0f;
     float blockIn = 0.0f, blockSc = 0.0f, blockOut = 0.0f;
@@ -320,14 +344,14 @@ void process(void* st, float* L, float* R, PFrames frames, const ScParams& sc) {
             if (pk > blockIn) blockIn = pk;
         }
 
-        // --- 1. детектор ---
+        // --- 1. детектор (по ВХОДУ, до pre-comp задержки аудио) ---
         float x;
         if (useSc) {
             float k = sc.buffer[i] * sc.keyGain;
             const float al = std::fabs(k);
             if (al > blockSc) blockSc = al;
-            if (c.lp.on) k = c.lp.run(k);   // LP→HP, как у входного детектора
-            if (c.hp.on) k = c.hp.run(k);
+            if (c.keyLp.on) k = c.keyLp.run(k);   // LP→HP (свой стейт у ключа)
+            if (c.keyHp.on) k = c.keyHp.run(k);
             x = rmsRun(c.rmsL, k);
         } else {
             float l = inL, r = inR;
@@ -343,14 +367,6 @@ void process(void* st, float* L, float* R, PFrames frames, const ScParams& sc) {
             }
         }
         lastDet = x;
-
-        // pre-comp: задержка детектора (не сигнала) — в кольце.
-        if (usePre) {
-            const float y = c.pre.buf[c.pre.pos];
-            c.pre.buf[c.pre.pos] = x;
-            if (++c.pre.pos >= c.pre.active) c.pre.pos = 0;
-            x = y;
-        }
 
         // --- 2. кривая gain ---
         const float g = kneeGain(x, thr, knee, ratio, legacy);
@@ -375,10 +391,19 @@ void process(void* st, float* L, float* R, PFrames frames, const ScParams& sc) {
         }
         const float mk = c.autoMakeup ? c.makeup : c.makeupLin;
 
-        // --- 6. mix dry/wet + limiter ---
+        // --- 6. pre-comp: задержка АУДИО (look-ahead) ---
+        float aL = inL, aR = inR;
+        if (usePre) {
+            aL = c.preL.buf[c.preL.pos]; c.preL.buf[c.preL.pos] = inL;
+            if (++c.preL.pos >= c.preL.active) c.preL.pos = 0;
+            aR = c.preR.buf[c.preR.pos]; c.preR.buf[c.preR.pos] = inR;
+            if (++c.preR.pos >= c.preR.active) c.preR.pos = 0;
+        }
+
+        // --- 7. mix dry/wet + limiter ---
         const float gain = c.prevGain * mk;
-        float oL = inL * gain * wetLin + inL * dryLin;
-        float oR = inR * gain * wetLin + inR * dryLin;
+        float oL = aL * gain * wetLin + aL * dryLin;
+        float oR = aR * gain * wetLin + aR * dryLin;
         if (c.limiter) {
             oL = std::clamp(oL, -1.0f, 1.0f);
             oR = std::clamp(oR, -1.0f, 1.0f);

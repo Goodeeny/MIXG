@@ -545,10 +545,20 @@ void registerMixerRoutes(httplib::Server* svr, Session& session) {
             // fast-path (applyModelParams → desc->set). Полная пересборка на
             // каждый шаг ручки создавала новый фильтр с нулевым состоянием —
             // это и давало скрип при движении GAIN.
-            // Исключение — ядра, у которых параметр меняет latency (PDC).
-            // Сейчас таким является только CLAP (свои задержки плагина);
-            // для нативных латентность постоянна при любых параметрах.
+            // Исключение — параметры, меняющие latency ядра (задержка пути → PDC
+            // считается в compile и не обновляется fast-path’ом):
+            //   rcomp  — pre_comp (look-ahead задержка аудио),
+            //   delay  — time/sync/div (величина задержки).
             session.applyFastPath();
+            {
+                const char* t = slot.type.c_str();
+                const bool latParam =
+                    (std::strcmp(t, "rcomp") == 0 && par == 4) ||
+                    (std::strcmp(t, "delay") == 0 && (par == 0 || par == 1 || par == 2));
+                if (latParam) {
+                    session.requestRecompile();
+                }
+            }
 
             json r = { { "ok", true }, { "value", clamped } };
             res.set_content(r.dump(), "application/json");

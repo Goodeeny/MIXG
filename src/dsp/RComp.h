@@ -9,7 +9,9 @@
 //         A (weird):  knee^(-d*slope)
 //         B (classic): (1 + d*(knee-1))^(-slope)
 //   * Сглаживание gain: coef = (g < prev) ? aCoef : rCoef; prev = g + (prev-g)*coef.
-//   * Pre-comp: задержка детектора на pre_comp_ms (только детектор, не сигнал).
+//   * Pre-comp: look-ahead — детектор видит ВХОД, а аудио (L/R) идёт через кольцо
+//     на pre_comp_ms → GR начинается раньше, чем сигнал дойдёт до выхода.
+//     Задержка пути = preSamples → отдаётся в ПДС (latency()).
 //   * Auto release: rCoef = 10^((0.5 - 150/GR_dB)/20) при GR>0.
 //   * Dry/Wet: out = wet * in*gain*makeup + dry * in; limiter (clamp ±1).
 //

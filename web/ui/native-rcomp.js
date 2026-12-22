@@ -297,12 +297,18 @@ export function renderRcomp({ params, setParam, onBypass, bypass, kind, ch, slot
   const secComp = mkSect('Compressor');
   addKnob(secComp.body, { id: P.RATIO, label: 'Ratio' });
   addKnob(secComp.body, { id: P.KNEE, label: 'Knee', unit: 'dB' });
-  addKnob(secComp.body, { id: P.MAKEUP, label: 'Makeup', unit: 'dB' });
+  const makeupKn = addKnob(secComp.body, { id: P.MAKEUP, label: 'Makeup', unit: 'dB' });
   addKnob(secComp.body, { id: P.ATK, label: 'Attack', unit: 'ms' });
   addKnob(secComp.body, { id: P.REL, label: 'Release', unit: 'ms' });
   addKnob(secComp.body, { id: P.PRECOMP, label: 'Pre-comp', unit: 'ms' });
+  // Ручка Makeup не работает при включённом Auto makeup — гасим её.
+  const setMakeupEnabled = () => {
+    const dis = Math.round(v(P.AUTO_MK)) !== 0;
+    makeupKn.style.opacity = dis ? '0.35' : '1';
+    makeupKn.style.pointerEvents = dis ? 'none' : '';
+  };
   {
-    const mkChk = (id, label) => {
+    const mkChk = (id, label, after) => {
       const f = el('div', 'lspcomp-field');
       f.append(el('div', 'lspcomp-flbl', label));
       const btn = el('button', 'slot-bypass' + (Math.round(v(id)) ? ' on' : ''), Math.round(v(id)) ? 'ON' : 'OFF');
@@ -311,12 +317,15 @@ export function renderRcomp({ params, setParam, onBypass, bypass, kind, ch, slot
         setP(id, nv);
         btn.textContent = nv ? 'ON' : 'OFF';
         btn.classList.toggle('on', !!nv);
+        after && after(nv);
       });
       f.append(btn);
       return f;
     };
-    secComp.body.append(mkChk(P.AUTO_MK, 'Auto makeup'), mkChk(P.AUTO_REL, 'Auto release'));
+    secComp.body.append(mkChk(P.AUTO_MK, 'Auto makeup', setMakeupEnabled),
+                        mkChk(P.AUTO_REL, 'Auto release'));
   }
+  setMakeupEnabled();
 
   /* ----- Detector (pre-filter + RMS) + Legacy + Limiter ----- */
   const secDet = mkSect('Detector');

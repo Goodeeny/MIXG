@@ -123,11 +123,25 @@ int main() {
         CHECK(std::fabs(tb - (0.5f + 0.1900f)) < 0.005f, "dry+wet parallel sum");
     }
 
-    // 6) Pre-comp: сообщает задержку в сэмплах.
+    // 6) Pre-comp (look-ahead): задержка пути = pre_comp_ms * sr, а аудио
+    //    реально сдвигается на столько же (импульс на выходе — на preSamples позже).
     {
-        Ctx c; c.set(-20.f, 4.f, 3.f, 100.f, 0.f, 5.f, 10.f);
-        CHECK(c.latency() == static_cast<int>(10.f * 0.001f * SR + 0.5f),
-              "pre-comp latency = pre_comp_ms * sr");
+        const int pre = 10;
+        Ctx c; c.set(-20.f, 4.f, 3.f, 100.f, 0.f, 5.f, static_cast<float>(pre));
+        const int lat = static_cast<int>(pre * 0.001f * SR + 0.5f);
+        CHECK(c.latency() == lat, "pre-comp latency = pre_comp_ms * sr");
+        // Тихий импульс (ниже порога, без GR): на выходе он должен прийти на lat позже.
+        Ctx d; d.set(24.f, 4.f, 3.f, 100.f, 0.f, 5.f, static_cast<float>(pre));
+        std::vector<float> L(lat + B + 4, 0.0f), R(lat + B + 4, 0.0f);
+        L[0] = 0.25f; R[0] = 0.25f;
+        for (int off = 0; off + B <= static_cast<int>(L.size()); off += B) {
+            ScParams sc{};
+            rcompDesc().process(d.st.data(), L.data() + off, R.data() + off, B, sc);
+        }
+        int firstNz = -1;
+        for (int i = 0; i < static_cast<int>(L.size()); ++i)
+            if (std::fabs(L[i]) > 1e-6f) { firstNz = i; break; }
+        CHECK(firstNz == lat, "pre-comp delays the audio path by latency() samples");
     }
 
     // 7) Внешний ключ (сайдчейн): тихий сигнал, громкий ключ → сжатие сильнее.
@@ -166,6 +180,26 @@ int main() {
         Ctx c; c.set(-20.f, 4.f, 3.f, 100.f, 0.f, 5.f, 0.f, -150.f, 0.f, 0.25f, 24.f, 1.f);
         const float tail = c.runSine(0.5f);
         CHECK(tail <= 1.0001f, "limiter clamps to 1.0");
+    }
+
+    // 11) Смена rms_size на лету (fast-path): окно пересобирается без
+    //     мусора (lazy reset) — после окна выход = steady-state.
+    {
+        Ctx c; c.set(-20.f, 4.f, 3.f, 100.f, 0.f, 5.f);
+        c.runSine(0.5f, SR / 4);              // разогрев на окне 5 мс
+        // Меняем rms_size на 50 мс через set (как делает fast-path на RT).
+        float v[rcompparam::kNumParams];
+        for (int i = 0; i < rcompparam::kNumParams; ++i) v[i] = rcompDesc().params[i].def;
+        v[rcompparam::kThreshold] = -20.f; v[rcompparam::kRatio] = 4.f;
+        v[rcompparam::kAttack] = 3.f; v[rcompparam::kRelease] = 100.f;
+        v[rcompparam::kKnee] = 0.f; v[rcompparam::kRmsSize] = 50.f;
+        v[rcompparam::kDry] = -150.f; v[rcompparam::kWet] = 0.f;
+        rcompDesc().set(c.st.data(), v, false);
+        // Даём окну 50 мс набраться + выход на steady-state.
+        const float tail = c.runSine(0.5f, SR / 2);
+        // Окно 50 мс (2400 сэмплов) = 22 целых периода 440 Гц → RMS ровно 0.5/√2.
+        // x=0.35355 > T=0.1: g=(T/x)^0.75=0.3880 → out=0.5*0.3880=0.1940.
+        CHECK(std::fabs(tail - 0.1940f) < 0.003f, "rms_size change on the fly: steady-state after window");
     }
 
     if (failures == 0) std::printf("R_COMPRESSOR: all tests passed\n");

@@ -64,7 +64,11 @@ json channelMixJson(Player& pl) {
 }
 
 json statusJson(Player& pl) {
+    std::string currentPlaylist();
+    std::string loadedPlaylistName();
+    bool hasPlaylistTracks(const std::string& name);
     const bool loaded = pl.channels() > 0 && pl.frames() > 0;
+    const std::string curPl = currentPlaylist();
     return json{
         { "ok", true },
         { "loaded", loaded },
@@ -89,6 +93,11 @@ json statusJson(Player& pl) {
         { "next", pl.nextName() },
         { "nextIndex", pl.nextIndex() },
         { "currentIndex", pl.currentIndex() },
+        // Кнопка PLAY мастера: есть ли чем играть (трек в плейлисте или
+        // загруженный файл) и имя текущего трека/плейлиста для subtop.
+        { "canPlay", pl.channels() > 0 || (pl.inPlaylistMode() ? pl.playlistCount() > 0
+                                                         : (!curPl.empty() && hasPlaylistTracks(curPl))) },
+        { "playlistName", pl.inPlaylistMode() ? loadedPlaylistName() : curPl },
         { "mix", channelMixJson(pl) },
     };
 }
@@ -236,6 +245,12 @@ bool restoreSavedPatch(Session& session) {
 std::mutex g_plMtx;
 std::string g_loadedName;
 
+// Имя плейлиста, загруженного в плеер (для statusJson — объявлена выше).
+std::string loadedPlaylistName() {
+    std::lock_guard<std::mutex> lk(g_plMtx);
+    return g_loadedName;
+}
+
 // Треки плейлиста → PlayerTrack (index = позиция в списке).
 std::vector<Player::PlayerTrack> tracksOf(const json& pj) {
     std::vector<Player::PlayerTrack> out;
@@ -248,6 +263,12 @@ std::vector<Player::PlayerTrack> tracksOf(const json& pj) {
         out.push_back(std::move(t));
     }
     return out;
+}
+
+// Есть ли в плейлисте name треки (файл плейлиста читается с диска).
+bool hasPlaylistTracks(const std::string& name) {
+    json pj;
+    return !name.empty() && readPlaylist(name, pj) && !tracksOf(pj).empty();
 }
 
 // Открывается ли файл как аудио (только заголовок, без декодирования).
@@ -569,6 +590,24 @@ void registerPlayerRoutes(httplib::Server* svr, Session& session) {
     //   * выбран — играть с начала (позиция 0).
     svr->Post("/api/player/play", [&session](const httplib::Request&, httplib::Response& res) {
         Player& pl = session.player();
+        // Не в режиме плейлиста и ничего не загружено — берём текущий
+        // плейлист (или первый с треками) и грузим его в память: кнопка
+        // PLAY мастера играет «текущий трек плейлиста» даже после старта.
+        if (!pl.inPlaylistMode() && pl.channels() <= 0) {
+            std::string name = currentPlaylist();
+            json pj;
+            if (name.empty() || !readPlaylist(name, pj) || tracksOf(pj).empty()) {
+                std::error_code ec;
+                for (const auto& ent : fs::directory_iterator(playlistsDir(), ec)) {
+                    if (!ent.is_regular_file() || ent.path().extension() != ".json") continue;
+                    const std::string n = ent.path().stem().string();
+                    json t;
+                    if (readPlaylist(n, t) && !tracksOf(t).empty()) { name = n; setCurrentPlaylist(name); break; }
+                }
+            }
+            if (!name.empty() && readPlaylist(name, pj) && !tracksOf(pj).empty())
+                loadPlaylistToPlayer(session, name, /*keepCurrent=*/false);
+        }
         if (pl.inPlaylistMode()) {
             if (pl.playlistIndex() < 0) {
                 // Нет выбранного — первый валидный.

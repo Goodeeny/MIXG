@@ -582,13 +582,31 @@ for (const [v, label, icon, title] of VIEWS) {
   modesEl.appendChild(sb);
 }
 
-// Подшапка (subtop). Кнопки создания убраны (они в SETTINGS → CFG), но
-// сама полоса ОСТАЁТСЯ видимой — пригодится позже (вкладки/действия).
+// Подшапка (subtop): место под вкладки; справа — текущий трек плеера.
 function renderSubtop() {
   const sub = document.getElementById('subtop');
   if (!sub) return;
   sub.innerHTML = '';
   sub.style.display = '';
+}
+
+/** Справа в subtop — имя текущего трека плейлиста (для кнопки PLAY мастера).
+ *  Создаёт элемент, если его нет; текст — из __mixgTrack. */
+function renderSubtopTrack() {
+  const sub = document.getElementById('subtop');
+  if (!sub) return;
+  let t = document.getElementById('subtopTrack');
+  if (!t) {
+    t = document.createElement('span');
+    t.id = 'subtopTrack';
+    t.className = 'subtop-track';
+    sub.appendChild(t);
+  }
+  const tr = window.__mixgTrack || {};
+  const base = (tr.name || '').split('/').pop();
+  t.textContent = tr.canPlay ? (base || tr.playlist || '—') : 'NO TRACK';
+  t.title = tr.name || tr.playlist || '';
+  t.classList.toggle('none', !tr.canPlay);
 }
 
 /* Subtop плеера: «Импорт файла», выбор/новый/удалить плейлист. */
@@ -1144,6 +1162,9 @@ function ballistic(el, target, now) {
    ========================================================================== */
 function render() {
   renderGen++;
+  // После синхронной перерисовки экрана — вернуть индикатор трека в subtop
+  // (вкладки его перестраивают, микротаск добавит заново).
+  queueMicrotask(() => renderSubtopTrack());
   // DOM будет пересобран — сбросить кэш элементов метра (см. getStripMeterEls).
   invalidateStripMeterCache();
   modesEl.querySelectorAll('.mode').forEach(b => {
@@ -1439,17 +1460,18 @@ async function renderSettingsScreen() {
       onStop: guard(async () => { await api.stopEngine(); await pollStatus(); }),
     },
     scenes: {
-      currentShow: currentShow,
+      currentFolder: currentShow,
       activeScene: currentScene,
-      shows: _showsCache || [],
+      folders: (_showsCache || []).map(sh => ({ name: sh.name, scenes: sh.scenes || [] })),
       scenes: _scenesCache || [],
       onSave: (name) => saveSession(name, true),
       onLoad: (name) => loadSession(name),
       onRename: (from, to) => renameScene(from, to),
       onRemove: (name) => api.showSceneRemove(name),
-      onCreateShow: (name) => createShow(name),
-      onSelectShow: (name) => selectShow(name),
-      onRemoveShow: (name) => api.showRemove(name),
+      onSelectFolder: (name) => selectShow(name),
+      onCreateFolder: (name) => createShow(name),
+      onRenameFolder: (from, to) => renameShow(from, to),
+      onRemoveFolder: (name) => removeShow(name),
     },
     onAdd: guard(async (kind, stereo = false) => {
       // CFG: у каналов уже выбраны +MONO / +STEREO — диалог не нужен.
@@ -1567,6 +1589,12 @@ function ctxFor(kind, item) {
     onAction: onStripAction,
     onActionState: (p) => p === 'player_play' ? !!window.__mixgPlaying
                           : p === 'rec_toggle' ? !!recState.recording : false,
+    // Серая кнопка: PLAY без трека в плейлисте, REC без источников записи.
+    onActionDisabled: (p) => p === 'player_play'
+                          ? !((window.__mixgTrack || {}).canPlay)
+                          : p === 'rec_toggle'
+                          ? !((recState.sources || []).length > 0 || recState.recording)
+                          : false,
     // MUTEGROUP: группа заглушена (toggle в панели/экране).
     onIsGroupMuted: (g) => !!(session.muteGroups && session.muteGroups[g]),
   });
@@ -2544,17 +2572,10 @@ async function pollRecorder() {
     recState.session = st.session || '';
     recState.files = st.files || [];
     const engSrcs = (st.sources || []).map(s => s.code);
-    if (engSrcs.length) recState.sources = engSrcs;
-    else {
-      // Источники в движке ещё не выбраны — берём сохранённые в localStorage.
-      try {
-        const saved = JSON.parse(localStorage.getItem('mixg.recSources') || '[]');
-        if (Array.isArray(saved) && saved.length) {
-          recState.sources = saved;
-          api.recorderSetSources(saved).catch(() => {});
-        }
-      } catch { /* ignore */ }
-    }
+    // Источники записи живут в движке и сохраняются в сцене (SessionStore).
+    // localStorage больше не источник правды: пустой набор = ничего не выбрано
+    // (кнопка REC в мастере серая).
+    recState.sources = engSrcs;
     if (recVisible) {
       const el2 = document.getElementById('recTimer');
       if (el2) el2.textContent = fmtRecTime(recState.seconds);
@@ -2576,25 +2597,40 @@ const fmtRecTime = (s) => {
   return `${m}:${String(r).padStart(2, '0')}`;
 };
 
-/* Кнопки PLAY/REC в мастер-стрипе: класс .on по состоянию движка (без перерисовки). */
+/* Кнопки PLAY/REC в мастер-стрипе: класс .on по состоянию движка (без перерисовки),
+   и disabled (серая) — если PLAY нечем играть или у REC нет источников. */
 function syncRecordButtons() {
+  const canPlay = !!((window.__mixgTrack || {}).canPlay);
   document.querySelectorAll('.play-btn[data-action="player_play"]').forEach(b => {
     b.classList.toggle('on', !!window.__mixgPlaying);
+    b.disabled = !canPlay;
+    b.classList.toggle('is-disabled', !canPlay);
   });
+  const canRec = (recState.sources || []).length > 0 || recState.recording;
   document.querySelectorAll('.rec-btn[data-action="rec_toggle"]').forEach(b => {
     b.classList.toggle('on', !!recState.recording);
+    b.disabled = !canRec;
+    b.classList.toggle('is-disabled', !canRec);
   });
 }
 
 /* Клик по кнопкам-действиям (PLAY/REC мастера). */
 const onStripAction = guard(async (item, kind, name, btn) => {
   if (name === 'player_play') {
+    if (!(window.__mixgTrack || {}).canPlay) {
+      toast('No track in playlist', true);
+      return;
+    }
     try {
       const st = await api.playerStatus();
       const playing = !!st.playing;
+      // PLAY: нет выбранного трека — выбирается первый валидный и играет с начала
+      // (логика в движке, /api/player/play); иначе — старт выбранного с начала.
       const res = playing ? await api.playerPause() : await api.playerPlay();
       window.__mixgPlaying = !!(res && res.playing);
-      btn && btn.classList.toggle('on', window.__mixgPlaying);
+      window.__mixgTrack = { ...(window.__mixgTrack || {}), canPlay: true, name: (res && res.name) || (window.__mixgTrack || {}).name || '' };
+      syncRecordButtons();
+      renderSubtopTrack();
     } catch (e) { toast(e?.message || String(e), true); }
     return;
   }
@@ -2679,7 +2715,7 @@ function renderRecorderGrid() {
     if (s.has(code)) s.delete(code); else s.add(code);
     recState.sources = [...s];
     btn.classList.toggle('on', s.has(code));
-    try { localStorage.setItem('mixg.recSources', JSON.stringify(recState.sources)); } catch { /* ignore */ }
+    syncRecordButtons();
     api.recorderSetSources(recState.sources).catch(e => toast(e?.message || String(e), true));
   };
 
@@ -2739,7 +2775,7 @@ function renderRecorderGrid() {
           const anyOn = cs.some(c => s.has(c));
           for (const c of cs) { if (anyOn) s.delete(c); else s.add(c); }
           recState.sources = [...s];
-          try { localStorage.setItem('mixg.recSources', JSON.stringify(recState.sources)); } catch { /* ignore */ }
+          syncRecordButtons();
           api.recorderSetSources(recState.sources).then(() => renderRecorderGrid()).catch(e => toast(e?.message || String(e), true));
         }, () => {
           if (recState.recording) { toast('Stop recording to change sources', true); return; }
@@ -2749,7 +2785,7 @@ function renderRecorderGrid() {
             for (const q of ['IN', 'PRE', 'POST']) for (const c of codesOf(q)) s.delete(c);
             if (pt) { for (const c of codesOf(pt)) s.add(c); entry.lastPt = pt; }
             recState.sources = [...s];
-            try { localStorage.setItem('mixg.recSources', JSON.stringify(recState.sources)); } catch { /* ignore */ }
+            syncRecordButtons();
             api.recorderSetSources(recState.sources).then(() => renderRecorderGrid()).catch(e => toast(e?.message || String(e), true));
             if (pt) toast(`${entry.name}: ${pt}`);
           });
@@ -3542,7 +3578,22 @@ async function selectShow(name) {
   await api.showSelect(name);
   currentShow = name;
   await refreshShows();
-  toast(`Current show: «${name}»`);
+  toast(`Folder «${name}»`);
+}
+
+/** Переименовать папку сцен. */
+async function renameShow(from, to) {
+  await api.showRename(from, to);
+  if (currentShow === from) currentShow = to;
+  await refreshShows();
+}
+
+/** Удалить папку сцен (последнюю / default не даём). */
+async function removeShow(name) {
+  if (name === 'default') { toast('Default folder cannot be deleted', true); return; }
+  await api.showRemove(name);
+  if (currentShow === name) currentShow = 'default';
+  await refreshShows();
 }
 
 async function renameScene(from, to) {
@@ -3589,6 +3640,7 @@ async function loadSession(name) {
     await refreshShows();
     await refreshState();
     render();
+    pollRecorder();   // источники записи — в сцене; кнопка REC в мастере
     toast(`Scene «${name}» loaded`);
   } catch (e) { toast('failed to load: ' + e.message, true); }
 }
@@ -3709,15 +3761,27 @@ startMeters();
 setInterval(pollStatus, 1000);
 
 // Состояние кнопок PLAY/REC в мастер-стрипе: опрос плеера/рекордера.
+// PLAY — доступна, только если в плейлисте есть трек; REC — только если
+// выбраны источники записи (или идёт запись). Серая, когда недоступна.
 async function pollTransportState() {
   try {
     const st = await api.playerStatus();
     const playing = !!st.playing;
-    if (window.__mixgPlaying !== playing) {
-      window.__mixgPlaying = playing;
-      syncRecordButtons();
-    }
+    const canPlay = !!(st.canPlay ?? (st.playlist ? (st.tracks > 0) : st.loaded));
+    window.__mixgPlaying = playing;
+    window.__mixgTrack = { name: st.name || '', canPlay, playing, playlist: st.playlistName || '' };
+    // Источники записи — из сцены/движка: без них кнопка REC серая.
+    try {
+      const rs = await api.recorderStatus();
+      recState.recording = !!rs.recording;
+      recState.seconds = rs.seconds || 0;
+      recState.session = rs.session || recState.session;
+      recState.files = rs.files || recState.files;
+      recState.sources = (rs.sources || []).map(s => s.code);
+    } catch { /* ignore */ }
+    syncRecordButtons();
   } catch { /* ignore */ }
+  renderSubtopTrack();
 }
 setInterval(pollTransportState, 1000);
 pollTransportState();

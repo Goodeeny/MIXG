@@ -67,11 +67,18 @@ inline constexpr int recChR(int base, int ch) noexcept { return base + 2 * ch + 
 // + 64 канала × 3 точки (IN/PRE/POST) × L/R.
 constexpr int kMaxRecChans = 2 + 2 * kMaxBuses + 2 * kMaxAuxes + 2 * kMaxFx
                            + 3 * 2 * kMaxStrips;
+// Максимальный код источника (валидация при разборе).
+constexpr int kRecMaxCode = kRecChPostBase + 2 * kMaxStrips;
 
 struct RecSource {
     int code = kRecMasterL;   // код источника (см. выше)
     std::string label;        // человекочитаемое имя («Master L», «BASS L POST» …)
 };
+
+// Разбор кодов источников → RecSource с подписями по текущей модели.
+// Коды, которых нет в модели (неактивные/несуществующие), пропускаются.
+std::vector<RecSource> recSourcesFromCodes(const struct EngineModel& m,
+                                           const std::vector<int>& codes);
 
 class Recorder {
 public:

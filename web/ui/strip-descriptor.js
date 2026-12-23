@@ -110,7 +110,7 @@ export function entityKindOfZone(zone) {
 
    onParam(item, kind, param, value) — запись параметра в движок (sendParam).
    onToggle(item, kind, param, on)  — тоже; отсутствует → сами зовём onParam. */
-export function makeMixCtx({ item, kind, liveCtx, onParam, onToggle, onAction, onActionState, meterOf, onIsGroupMuted }) {
+export function makeMixCtx({ item, kind, liveCtx, onParam, onToggle, onAction, onActionState, onActionDisabled, meterOf, onIsGroupMuted }) {
   const zone = kind;                          // z.kind: channels|subgroup|…
   const ekind = entityKindOfZone(kind);       // strip|bus|aux|fx|master
   const key = `${zone}:${item.id}`;
@@ -168,6 +168,9 @@ export function makeMixCtx({ item, kind, liveCtx, onParam, onToggle, onAction, o
     levelR: () => meterOf?.(c.item, 'R') ?? 0,
     // Кнопки-действия (PLAY/REC мастера): вызов внешнего обработчика.
     action: (name, btn) => onAction?.(c.item, zone, name, btn),
+    // Кнопка недоступна (серая) — спрашиваем у хоста (PLAY без трека,
+    // REC без выбранных источников).
+    disabled: (name) => !!onActionDisabled?.(name),
   };
   liveCtx.set(key, c);
   return c;

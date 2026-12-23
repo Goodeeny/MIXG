@@ -1,6 +1,7 @@
 #include "control/Recorder.h"
 
 #include "core/Types.h"
+#include "plan/Model.h"
 
 #include <sndfile.h>
 
@@ -167,6 +168,75 @@ Recorder::Recorder() : impl_(new Impl()) {
 Recorder::~Recorder() {
     stop();
 }
+
+std::vector<RecSource> recSourcesFromCodes(const EngineModel& m, const std::vector<int>& codes) {
+    std::vector<RecSource> out;
+    const int ns = std::min<int>(kMaxStrips, m.stripCount.load(std::memory_order_relaxed));
+    const int nb = std::min<int>(kMaxBuses, m.busCount.load(std::memory_order_relaxed));
+    const int nf = std::min<int>(kMaxFx, m.fxCount.load(std::memory_order_relaxed));
+    for (int code : codes) {
+        if (code < 0 || code >= kRecMaxCode) continue;
+        RecSource s;
+        s.code = code;
+        bool ok = true;
+        if (code == kRecMasterL) s.label = "Master L";
+        else if (code == kRecMasterR) s.label = "Master R";
+        else if (code >= kRecBusBase && code < kRecBusBase + 2 * kMaxBuses) {
+            const int b = (code - kRecBusBase) / 2;
+            const bool right = ((code - kRecBusBase) & 1) != 0;
+            if (b >= nb) ok = false;
+            else {
+                const std::string nm = !m.buses[static_cast<size_t>(b)].name.empty()
+                                     ? m.buses[static_cast<size_t>(b)].name : ("Bus " + std::to_string(b + 1));
+                s.label = nm + (right ? " R" : " L");
+            }
+        } else if (code >= kRecFxBase && code < kRecFxBase + 2 * kMaxFx) {
+            const int f = (code - kRecFxBase) / 2;
+            const bool right = ((code - kRecFxBase) & 1) != 0;
+            if (f >= nf) ok = false;
+            else {
+                const std::string nm = !m.fx[static_cast<size_t>(f)].name.empty()
+                                     ? m.fx[static_cast<size_t>(f)].name : ("FX " + std::to_string(f + 1));
+                s.label = nm + (right ? " R" : " L");
+            }
+        } else if (code >= kRecChInBase && code < kRecChInBase + 2 * kMaxStrips) {
+            const int c = (code - kRecChInBase) / 2;
+            const bool right = ((code - kRecChInBase) & 1) != 0;
+            if (c >= ns) ok = false;
+            else {
+                const std::string nm = !m.strips[static_cast<size_t>(c)].name.empty()
+                                     ? m.strips[static_cast<size_t>(c)].name : ("CH " + std::to_string(c + 1));
+                s.label = nm + (right ? " R" : " L") + " IN";
+            }
+        } else if (code >= kRecChPreBase && code < kRecChPreBase + 2 * kMaxStrips) {
+            const int c = (code - kRecChPreBase) / 2;
+            const bool right = ((code - kRecChPreBase) & 1) != 0;
+            if (c >= ns) ok = false;
+            else {
+                const std::string nm = !m.strips[static_cast<size_t>(c)].name.empty()
+                                     ? m.strips[static_cast<size_t>(c)].name : ("CH " + std::to_string(c + 1));
+                s.label = nm + (right ? " R" : " L") + " PRE";
+            }
+        } else if (code >= kRecChPostBase && code < kRecChPostBase + 2 * kMaxStrips) {
+            const int c = (code - kRecChPostBase) / 2;
+            const bool right = ((code - kRecChPostBase) & 1) != 0;
+            if (c >= ns) ok = false;
+            else {
+                const std::string nm = !m.strips[static_cast<size_t>(c)].name.empty()
+                                     ? m.strips[static_cast<size_t>(c)].name : ("CH " + std::to_string(c + 1));
+                s.label = nm + (right ? " R" : " L") + " POST";
+            }
+        } else {
+            ok = false;   // AUX и прочие коды в запись не входят
+        }
+        if (!ok) continue;
+        bool dup = false;
+        for (const auto& e : out) if (e.code == code) { dup = true; break; }
+        if (!dup) out.push_back(s);
+    }
+    return out;
+}
+
 
 void Recorder::setSources(const std::vector<RecSource>& srcs) {
     std::lock_guard<std::mutex> lk(cfgMtx_);

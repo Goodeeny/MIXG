@@ -229,6 +229,28 @@ void registerShowRoutes(httplib::Server* svr, Session& session) {
         } catch (const std::exception&) { sendErr(res, 400, "bad request"); }
     });
 
+    // POST /api/show/rename {from, to} — переименовать папку (шоу).
+    svr->Post("/api/show/rename", [](const httplib::Request& req, httplib::Response& res) {
+        try {
+            const auto j = json::parse(req.body);
+            const std::string from = safeName(j.value("from", ""));
+            const std::string to   = safeName(j.value("to", ""));
+            if (from.empty() || to.empty()) return sendErr(res, 400, "from/to required");
+            if (!showExists(from)) return sendErr(res, 404, "folder not found");
+            if (from == to) return sendJson(res, json{ { "ok", true }, { "name", to } });
+            if (showExists(to)) return sendErr(res, 409, "folder already exists");
+            std::error_code ec;
+            fs::rename(showDir(from), showDir(to), ec);
+            if (ec) return sendErr(res, 400, "rename failed: " + ec.message());
+            if (currentShow() == from) setCurrentShow(to);
+            // В show.json внутри — тоже новое имя.
+            json meta = showMeta(to);
+            meta["name"] = to;
+            writeJson(showDir(to) / "show.json", meta);
+            sendJson(res, json{ { "ok", true }, { "name", to }, { "current", currentShow() } });
+        } catch (const std::exception&) { sendErr(res, 400, "bad request"); }
+    });
+
     // DELETE /api/show/remove?name= — удалить шоу целиком (текущее сбрас. на default).
     svr->Delete("/api/show/remove", [](const httplib::Request& req, httplib::Response& res) {
         const std::string name = req.has_param("name") ? safeName(req.get_param_value("name")) : "";

@@ -417,7 +417,21 @@ html.touch .side-rail .side-groups .side-btn { min-height:44px; font-size:15px; 
 .strip.group-muted .mute-btn { background:var(--view-btn-mute-on-bg, linear-gradient(180deg,#ff6b6b,#e33b3b 60%,#b52a2a)); color:#fff; }
 .grp-row.hidden { opacity:.45; }
 
-/* ===== SCENE: выбор шоу и сцены текущего шоу ===== */
+/* ===== SCENE: папки + сцены (два скроллируемых списка) ===== */
+.set-scene { max-width:100%; width:100%; display:flex; flex-direction:column; gap:10px; min-height:0; }
+.sc-cols { display:grid; grid-template-columns:minmax(140px, 1fr) minmax(220px, 2fr); gap:14px; min-height:0; }
+.sc-col { display:flex; flex-direction:column; min-height:0; min-width:0; }
+.sc-list { display:flex; flex-direction:column; gap:4px; overflow-y:auto; max-height:46vh; min-height:80px;
+  padding:4px; border:1px solid var(--edge,#2a3442); border-radius:8px; background:rgba(0,0,0,.15); }
+.sc-item { display:flex; align-items:center; justify-content:space-between; gap:8px;
+  padding:9px 12px; border-radius:6px; cursor:pointer; border:1px solid transparent;
+  background:rgba(255,255,255,.03); font-size:var(--t-fs,14px); }
+.sc-item:hover { border-color:rgba(79,195,247,.3); }
+.sc-item.on { border-color:var(--info,#4fc3f7); background:rgba(79,195,247,.1); }
+.sc-item-name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.sc-item-meta { opacity:.65; font-size:var(--t-min-fs,12px); flex:none; }
+.sc-ctrl { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; align-items:center; }
+.sc-ctrl .cfg-input { flex:1 1 120px; min-width:100px; }
 .st-show-row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
 .st-show-row .st-show-sel { min-width:180px; }
 .st-show-row .cfg-input { flex:1 1 160px; min-width:140px; }

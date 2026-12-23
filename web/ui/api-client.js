@@ -117,6 +117,7 @@ export const api = {
   showList: () => j('/api/show/list'),
   showCreate: (name) => post('/api/show/create', { name }),
   showSelect: (name) => post('/api/show/select', { name }),
+  showRename: (from, to) => post('/api/show/rename', { from, to }),
   showRemove: (name) => j(`/api/show/remove?name=${encodeURIComponent(name)}`, { method: 'DELETE' }),
   showSceneList: (show) => j('/api/show/scene/list' + (show ? `?show=${encodeURIComponent(show)}` : '')),
   /** layout — документ раскладки UI (exportLayout), сохраняется вместе со звуком. */

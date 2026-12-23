@@ -226,94 +226,109 @@ function renderAudio(ctx) {
 }
 
 /* ============================ SCENE ============================ */
-// Шоу = проект (набор сцен), сцена = снимок микса (звук + раскладка UI).
-// ctx.scenes: { currentShow, scenes:[{name,modified}], activeScene, list() показываем сцены.
+// Сцена = снимок микса (звук + раскладка + источники записи). Сцены лежат
+// в папках (папка = раньше «шоу»; на диске ~/.config/mixg/shows/<папка>/).
+// Слева — папки (скроллируемый список), справа — сцены выбранной папки.
+// Кнопки: SAVE (сохранить текущий микс как сцену в папку), RENAME, DELETE.
+// ctx.scenes: { currentFolder, activeScene, folders:[{name,scenes}],
+//               scenes:[{name,modified}], onSelectFolder, onSave, onLoad,
+//               onRename, onRemove, onCreateFolder, onRenameFolder, onRemoveFolder }
 function renderScene(ctx) {
   const root = el('div', 'set-scene');
   const s = ctx.scenes || {};
   const err = el('div', 'pk-error');
-  const sceneName = el('div', 'st-scene-cur', 'Current scene: <b>' + (s.activeScene || '—') + '</b>');
+  const folders = s.folders || [];
+  const curFolder = s.currentFolder || 'default';
+  const curScenes = s.scenes || [];
+  const sceneName = el('div', 'st-scene-cur',
+    'Current scene: <b>' + (s.activeScene || '—') + '</b>' +
+    ' · Folder: <b>' + curFolder + '</b>');
 
-  /* --- Выбор шоу --- */
-  const showSel = el('select', 'cfg-select sd-select st-show-sel');
-  const shows = s.shows || [];
-  for (const sh of shows) {
-    const o = el('option', null, sh.name); o.value = sh.name;
-    if (sh.name === s.currentShow) o.selected = true;
-    showSel.append(o);
+  const fail = (e) => { err.textContent = e?.message || String(e); };
+  const run = async (fn) => { err.textContent = ''; try { await fn(); ctx.reload(); } catch (e) { fail(e); } };
+
+  // --- папки: скроллируемый список ---
+  const folderList = el('div', 'sc-list');
+  for (const f of folders) {
+    const it = el('div', 'sc-item' + (f.name === curFolder ? ' on' : ''));
+    it.append(el('span', 'sc-item-name', f.name),
+              el('span', 'sc-item-meta', String((f.scenes || []).length)));
+    it.addEventListener('click', () => run(() => s.onSelectFolder?.(f.name)));
+    folderList.appendChild(it);
   }
-  if (!shows.length) { const o = el('option', null, s.currentShow || 'default'); o.value = s.currentShow || 'default'; showSel.append(o); }
-  showSel.addEventListener('change', async () => {
-    err.textContent = '';
-    try { await s.onSelectShow?.(showSel.value); ctx.reload(); } catch (e) { err.textContent = e?.message || String(e); }
-  });
-  const newShowIn = el('input', 'cfg-input'); newShowIn.placeholder = 'New show…'; newShowIn.spellcheck = false;
-  const newShowBtn = el('button', 'btn-editor', '+ Create show');
-  newShowBtn.addEventListener('click', async () => {
-    const nm = newShowIn.value.trim(); if (!nm) { newShowIn.focus(); return; }
-    err.textContent = '';
-    try { await s.onCreateShow?.(nm); newShowIn.value = ''; ctx.reload(); } catch (e) { err.textContent = e?.message || String(e); }
-  });
-  const delShowBtn = el('button', 'btn-editor st-show-del', 'Delete show');
-  let delArmed = false;
-  delShowBtn.addEventListener('click', async () => {
-    if (!delArmed) { delArmed = true; delShowBtn.textContent = 'Really delete?'; setTimeout(() => { if (delShowBtn.isConnected) { delArmed = false; delShowBtn.textContent = 'Delete show'; } }, 3000); return; }
-    err.textContent = '';
-    try { await s.onRemoveShow?.(showSel.value); delArmed = false; delShowBtn.textContent = 'Delete show'; ctx.reload(); } catch (e) { delArmed = false; delShowBtn.textContent = 'Delete show'; err.textContent = e?.message || String(e); }
-  });
-  const showRow = el('div', 'st-show-row'); showRow.append(showSel, newShowIn, newShowBtn, delShowBtn);
+  if (!folders.length) folderList.appendChild(el('div', 'clap-loading', 'No folders'));
 
-  /* --- Сохранение сцены --- */
+  const newFolderIn = el('input', 'cfg-input'); newFolderIn.placeholder = 'New folder…'; newFolderIn.spellcheck = false;
+  const addFolderBtn = el('button', 'st-act', '+ FOLDER');
+  addFolderBtn.addEventListener('click', () => {
+    const nm = newFolderIn.value.trim(); if (!nm) { newFolderIn.focus(); return; }
+    run(async () => { await s.onCreateFolder?.(nm); newFolderIn.value = ''; });
+  });
+  const folderDelBtn = el('button', 'st-act danger', 'DELETE');
+  armConfirm(folderDelBtn, 'DELETE', () => run(() => s.onRemoveFolder?.(curFolder)));
+  const folderRenameBtn = el('button', 'st-act', 'RENAME');
+  folderRenameBtn.addEventListener('click', () => {
+    const nn = prompt('New folder name:', curFolder);
+    if (!nn || nn.trim() === curFolder) return;
+    run(() => s.onRenameFolder?.(curFolder, nn.trim()));
+  });
+  const folderCtrl = el('div', 'sc-ctrl'); folderCtrl.append(addFolderBtn, folderRenameBtn, folderDelBtn);
+  folderCtrl.append(newFolderIn);
+
+  // --- сцены выбранной папки: скроллируемый список ---
+  const sceneList = el('div', 'sc-list');
+  for (const it of curScenes) {
+    const row = el('div', 'sc-item' + (it.name === s.activeScene ? ' on' : ''));
+    row.append(el('span', 'sc-item-name', it.name), el('span', 'sc-item-meta', fmtDate(it.modified)));
+    row.addEventListener('click', () => run(() => s.onLoad?.(it.name)));
+    row.addEventListener('dblclick', () => run(() => s.onLoad?.(it.name)));
+    sceneList.appendChild(row);
+  }
+  if (!curScenes.length) sceneList.appendChild(el('div', 'clap-loading', 'No scenes — save the current mix'));
+
+  // --- действия со сценами: сохранить (имя = текущая сцена или ввод) ---
   const nameIn = el('input', 'cfg-input');
   nameIn.value = s.activeScene || ''; nameIn.placeholder = 'Scene name…'; nameIn.spellcheck = false;
-  const saveBtn = el('button', 'btn-start', 'Save scene');
-  const saveAsBtn = el('button', 'btn-editor', 'Save as…');
-  const row = el('div', 'st-actions'); row.append(saveAsBtn, saveBtn);
-  const doSave = async (name) => {
-    err.textContent = '';
-    try { await s.onSave?.(name); ctx.reload(); } catch (e) { err.textContent = e?.message || String(e); }
-  };
-  saveBtn.addEventListener('click', () => doSave(nameIn.value.trim() || 'Scene 1'));
-  saveAsBtn.addEventListener('click', () => { nameIn.value = ''; nameIn.placeholder = 'New scene name…'; nameIn.focus(); });
+  const saveBtn = el('button', 'st-act', 'SAVE');
+  saveBtn.addEventListener('click', () => run(() => {
+    const nm = nameIn.value.trim();
+    if (!nm) { nameIn.focus(); return; }
+    return s.onSave?.(nm);
+  }));
+  const sceneRenameBtn = el('button', 'st-act', 'RENAME');
+  sceneRenameBtn.addEventListener('click', () => {
+    const sel = (curScenes.find(x => x.name === s.activeScene) || curScenes[0]);
+    if (!sel) return;
+    const nn = prompt('New scene name:', sel.name);
+    if (!nn || nn.trim() === sel.name) return;
+    run(() => s.onRename?.(sel.name, nn.trim()));
+  });
+  const sceneDelBtn = el('button', 'st-act danger', 'DELETE');
+  armConfirm(sceneDelBtn, 'DELETE', () => {
+    const sel = (curScenes.find(x => x.name === s.activeScene) || curScenes[0]);
+    if (!sel) return; run(() => s.onRemove?.(sel.name));
+  });
+  const sceneCtrl = el('div', 'sc-ctrl'); sceneCtrl.append(saveBtn, sceneRenameBtn, sceneDelBtn, nameIn);
 
-  /* --- Список сцен текущего шоу --- */
-  const list = el('div', 'st-list');
-  const items = s.scenes || [];
-  if (!items.length) list.appendChild(el('div', 'clap-loading', 'No scenes — save the current mix as a scene'));
-  for (const it of items) {
-    const rowEl = el('div', 'st-item' + (it.name === s.activeScene ? ' cur' : ''));
-    const main = el('div', 'st-item-main');
-    main.append(el('span', 'st-item-name', it.name), el('span', 'st-item-meta', fmtDate(it.modified)));
-    const acts = el('div', 'st-item-acts');
-    const open = el('button', 'st-act', 'Recall');
-    const ren  = el('button', 'st-act', 'Name');
-    const del  = el('button', 'st-act danger', 'Delete');
-    open.addEventListener('click', async () => {
-      err.textContent = '';
-      try { await s.onLoad?.(it.name); ctx.reload(); } catch (e) { err.textContent = e?.message || String(e); }
-    });
-    ren.addEventListener('click', async () => {
-      const nn = prompt('New scene name:', it.name);
-      if (!nn || nn.trim() === it.name) return;
-      err.textContent = '';
-      try { await s.onRename?.(it.name, nn.trim()); ctx.reload(); } catch (e) { err.textContent = e?.message || String(e); }
-    });
-    let armed = false;
-    del.addEventListener('click', async () => {
-      if (!armed) { armed = true; del.textContent = 'Sure?'; setTimeout(() => { if (del.isConnected) { armed = false; del.textContent = 'Delete'; } }, 3000); return; }
-      err.textContent = '';
-      try { await s.onRemove?.(it.name); ctx.reload(); } catch (e) { err.textContent = e?.message || String(e); }
-    });
-    acts.append(open, ren, del);
-    rowEl.append(main, acts);
-    list.appendChild(rowEl);
-  }
-
-  const f = (label, node) => { const w = el('label', 'st-field'); w.append(el('span', 'cfg-label', label), node); return w; };
-  root.append(el('div', 'st-section', 'Show'), showRow, sceneName,
-              el('div', 'st-section', 'Scene'), f('Name', nameIn), row,
-              el('div', 'st-section', 'Show scenes'), list, err);
+  const cols = el('div', 'sc-cols');
+  const left = el('div', 'sc-col'); left.append(el('div', 'st-section', 'FOLDERS'), folderList, folderCtrl);
+  const right = el('div', 'sc-col'); right.append(el('div', 'st-section', 'SCENES · ' + curFolder), sceneList, sceneCtrl);
+  cols.append(left, right);
+  root.append(sceneName, cols, err);
   return root;
+}
+
+// Кнопка с подтверждением (второй клик в течение 3 с — действие).
+function armConfirm(btn, label, onConfirm) {
+  let armed = false;
+  btn.addEventListener('click', () => {
+    if (!armed) {
+      armed = true; btn.textContent = 'REALLY?';
+      setTimeout(() => { if (btn.isConnected) { armed = false; btn.textContent = label; } }, 3000);
+      return;
+    }
+    armed = false; btn.textContent = label; onConfirm();
+  });
 }
 
 /* ============================ THEME ============================ */

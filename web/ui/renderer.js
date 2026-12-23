@@ -504,8 +504,10 @@ function renderButton(b, on, onToggle, ctx) {
   if (act) {
     btn.dataset.action = act;
     if (on) btn.classList.add('on');
+    if (ctx?.disabled?.(act)) { btn.disabled = true; btn.classList.add('is-disabled'); }
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
+      if (btn.disabled) return;
       ctx?.action?.(act, btn);
     });
     return btn;

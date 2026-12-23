@@ -92,6 +92,13 @@ body{background:var(--theme-body-bg, radial-gradient(1400px 700px at 25% -15%, #
   border:1px solid #2e6b44;border-bottom-color:#0a1a10;color:#b6e2c4;
   box-shadow:0 2px 0 #0a0c0e, inset 0 1px 0 rgba(255,255,255,.08)}
 .play-btn:hover{filter:brightness(1.18)}
+.play-btn:disabled,.rec-btn:disabled,.play-btn.is-disabled,.rec-btn.is-disabled{
+  filter:grayscale(1) brightness(.6);opacity:.5;cursor:not-allowed;pointer-events:none}
+/* Справа в subtop — текущий трек плейлиста (для кнопки PLAY мастера). */
+.subtop-track{margin-left:auto;padding:0 calc(var(--u)*0.9);font:700 calc(var(--fs)*1.1) ui-monospace,monospace;
+  letter-spacing:.04em;color:var(--info,#4fc3f7);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  max-width:40vw}
+.subtop-track.none{color:var(--faint)}
 .play-btn.on{background:linear-gradient(180deg,#5dff9a,#3ddc84 60%,#1f9b57);
   border-color:#8affbe;color:#04220f;
   box-shadow:0 2px 0 #17552f, inset 0 1px 0 rgba(255,255,255,.35),

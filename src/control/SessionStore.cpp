@@ -1,6 +1,7 @@
 #include "control/SessionStore.h"
 
 #include "control/Session.h"
+#include "control/Recorder.h"
 #include "plan/KernelRegistry.h"
 
 #include <algorithm>
@@ -326,6 +327,15 @@ bool SessionStore::save(const std::string& path, std::string& error,
 
     if (haveLayout) j["ui_layout"] = std::move(layoutToKeep);
 
+    // Источники записи рекордера — часть сцены (какие каналы/шины пишутся).
+    // Коды источников; при загрузке они валидируются по числу активных
+    // сущностей (как и в API).
+    {
+        json rs = json::array();
+        for (const auto& s : session_.recorder().sources()) rs.push_back(s.code);
+        j["recorder_sources"] = std::move(rs);
+    }
+
     std::error_code ec;
     fs::create_directories(fs::path(path).parent_path(), ec);
     std::ofstream out(path);
@@ -530,6 +540,18 @@ bool SessionStore::load(const std::string& path, std::string& error) {
         m.master.pan.value.store(mm.value("pan", 0.0f));
         m.master.limiterThresh.value.store(mm.value("limiter_db", 0.0f));
         m.master.soloAttnDb.store(mm.value("solo_mute_db", -12.0f));
+    }
+
+    // Источники записи из сцены. Старые сцены (без поля) оставляют
+    // текущий набор как есть. Коды несуществующих в этой сцене объектов
+    // (канал уже удалён, шины нет) отфильтровываются.
+    if (j.contains("recorder_sources") && j["recorder_sources"].is_array()) {
+        std::vector<int> codes;
+        for (const auto& x : j["recorder_sources"]) {
+            if (x.is_number_integer()) codes.push_back(x.get<int>());
+        }
+        session_.recorder().setSources(recSourcesFromCodes(m, codes));
+        session_.recorderSyncCodes();
     }
 
     // CLAP-состояния применяются ПОСЛЕ пересборки: до неё живого экземпляра

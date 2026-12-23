@@ -50,6 +50,10 @@ void freeBusFx(float*& L, float*& R, StereoDelay& pdc,
 // ядро работает по собственному сигналу.
 void runChain(ChainNode* chain, int count, float* L, float* R, PFrames n) noexcept;
 
+// Один узел цепочки (для поузлового исполнения с съёмом состояния,
+// напр. master-цепь с тапами «pre slot N» для матрицы AUX).
+void runChainNode(ChainNode& node, float* L, float* R, PFrames n) noexcept;
+
 // Цепочка в МОНО: один буфер. Ядра, умеющие processMono, вызываются
 // один раз; прочие — process(buf, buf). Экономия ×2 на eq8.
 void runChainMono(ChainNode* chain, int count, float* buf, PFrames n) noexcept;

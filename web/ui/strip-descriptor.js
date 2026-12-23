@@ -110,7 +110,7 @@ export function entityKindOfZone(zone) {
 
    onParam(item, kind, param, value) — запись параметра в движок (sendParam).
    onToggle(item, kind, param, on)  — тоже; отсутствует → сами зовём onParam. */
-export function makeMixCtx({ item, kind, liveCtx, onParam, onToggle, meterOf, onIsGroupMuted }) {
+export function makeMixCtx({ item, kind, liveCtx, onParam, onToggle, onAction, onActionState, meterOf, onIsGroupMuted }) {
   const zone = kind;                          // z.kind: channels|subgroup|…
   const ekind = entityKindOfZone(kind);       // strip|bus|aux|fx|master
   const key = `${zone}:${item.id}`;
@@ -131,6 +131,8 @@ export function makeMixCtx({ item, kind, liveCtx, onParam, onToggle, meterOf, on
       onParam?.(c.item, zone, p === 'faderDb' ? K.gainKey : p, v);
     },
     state: (p) => {
+      // Кнопки-действия мастера (PLAY/REC): состояние спрашиваем у хоста.
+      if (p === 'player_play' || p === 'rec_toggle') return !!onActionState?.(p);
       // Мастер называет флаги по-своему: в модели это emergency/limiter.
       if (ekind === 'master') {
         if (p === 'emergency' || p === 'mute') return !!c.item.emergency;
@@ -164,6 +166,8 @@ export function makeMixCtx({ item, kind, liveCtx, onParam, onToggle, meterOf, on
     level:  () => meterOf?.(c.item, 'mono') ?? 0,
     levelL: () => meterOf?.(c.item, 'L') ?? 0,
     levelR: () => meterOf?.(c.item, 'R') ?? 0,
+    // Кнопки-действия (PLAY/REC мастера): вызов внешнего обработчика.
+    action: (name, btn) => onAction?.(c.item, zone, name, btn),
   };
   liveCtx.set(key, c);
   return c;

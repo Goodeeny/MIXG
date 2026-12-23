@@ -186,6 +186,11 @@ struct StripNodeState {
     float* preR  = nullptr;
     float* postL = nullptr;   // стерео: после fader, в main и пост-посылы
     float* postR = nullptr;
+    // Снимок PRE для рекордера (до фейдера/мьюта; копия преL/преR или mono).
+    // Заполняется в runStrip перед фейдером — иначе preL/preR мутируют.
+    float* recPreL = nullptr;
+    float* recPreR = nullptr;
+    float* recPreMono = nullptr;
 
     float curGainL = 1.0f;    // сглаживание фейдера между блоками
     float curGainR = 1.0f;
@@ -300,6 +305,9 @@ struct AuxNodeState {
     std::atomic<uint8_t> mute{0};
     std::atomic<int>     muteGroup{-1};   // 0..7 (-1 = без группы)
     std::atomic<uint8_t> postMaster{0};
+    // Точка съёма мастера в режиме матрицы (см. AuxModel::matrixSrc):
+    // 0 — post, 1 — pre fader, 2..9 — pre slot 1..8.
+    std::atomic<uint8_t> matrixSrc{0};
 
     std::atomic<float>   meterPeak{0.0f};
     std::atomic<float>   meterPeakDb{-60.0f};
@@ -427,6 +435,10 @@ struct MasterNodeState {
     // Цепочка вставок мастера (до гейна/панорамы).
     int       chainCount = 0;
     ChainNode chain[kMaxSlots];
+    // Маппинг «модельный слот → индекс в плотной chain» (пустой слот = -1).
+    // Нужен для темпов «PRE SLOT N» матрицы AUX: N — НОМЕР СЛОТА модели
+    // (как видит UI), а не позиция в плотной цепи. Заполняется в компиляторе.
+    int8_t slotToChain[kMaxSlots]{};
 };
 
 // Моно-мастер (Main M/C, как в X32): отдельная шина из суммы L/R

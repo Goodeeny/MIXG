@@ -8,31 +8,33 @@
 
 namespace mixg::detail {
 
-void runChain(ChainNode* chain, int count, float* L, float* R, PFrames n) noexcept {
-    for (int k = 0; k < count; ++k) {
-        ChainNode& node = chain[k];
-        if (!node.valid()) continue;
-        applyNodeLiveParams(node);
-        if (node.bypass.load(std::memory_order_relaxed)) continue;
+void runChainNode(ChainNode& node, float* L, float* R, PFrames n) noexcept {
+    if (!node.valid()) return;
+    applyNodeLiveParams(node);
+    if (node.bypass.load(std::memory_order_relaxed)) return;
 
-        // Сайдчейн: один снимок атомиков на блок. Ключ уже выровнен по PDC
-        // и лежит в node.scBuf (планировщик заполняет его до вызова).
-        ScParams sc{};
-        fillScParams(node, n, sc);
+    // Сайдчейн: один снимок атомиков на блок. Ключ уже выровнен по PDC
+    // и лежит в node.scBuf (планировщик заполняет его до вызова).
+    ScParams sc{};
+    fillScParams(node, n, sc);
 
-        node.desc->process(node.state, L, R, n, sc);
-        sanitizeBlock(L, n);
-        if (R != L) sanitizeBlock(R, n);
-        // Метры ядра → атомики узла (для живых графиков EQ/Gate).
-        if (node.desc->meter) {
-            const int mn = node.desc->n_meters;
-            const int upTo = mn < ChainNode::kMaxMeters ? mn : ChainNode::kMaxMeters;
-            for (int m = 0; m < upTo; ++m)
-                node.meterOut[m].store(node.desc->meter(node.state, m),
-                                       std::memory_order_relaxed);
-            node.meterCount.store(static_cast<uint8_t>(upTo), std::memory_order_relaxed);
-        }
+    node.desc->process(node.state, L, R, n, sc);
+    sanitizeBlock(L, n);
+    if (R != L) sanitizeBlock(R, n);
+    // Метры ядра → атомики узла (для живых графиков EQ/Gate).
+    if (node.desc->meter) {
+        const int mn = node.desc->n_meters;
+        const int upTo = mn < ChainNode::kMaxMeters ? mn : ChainNode::kMaxMeters;
+        for (int m = 0; m < upTo; ++m)
+            node.meterOut[m].store(node.desc->meter(node.state, m),
+                                   std::memory_order_relaxed);
+        node.meterCount.store(static_cast<uint8_t>(upTo), std::memory_order_relaxed);
     }
+}
+
+void runChain(ChainNode* chain, int count, float* L, float* R, PFrames n) noexcept {
+    for (int k = 0; k < count; ++k)
+        runChainNode(chain[k], L, R, n);
 }
 
 void runChainMono(ChainNode* chain, int count, float* buf, PFrames n) noexcept {

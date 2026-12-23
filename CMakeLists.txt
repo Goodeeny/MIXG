@@ -279,6 +279,7 @@ add_executable(mixg
     src/control/Session.cpp
     src/control/SessionStore.cpp
     src/control/Player.cpp
+    src/control/Recorder.cpp
     src/control/RtTune.cpp
     src/control/EntityOps.cpp
     src/net/Api.cpp
@@ -287,6 +288,7 @@ add_executable(mixg
     src/net/ApiPresets.cpp
     src/net/ApiShow.cpp
     src/net/ApiPlayer.cpp
+    src/net/ApiRecorder.cpp
     src/net/ApiPlugins.cpp
     src/net/ApiEngine.cpp
     src/net/ApiMixer.cpp
@@ -320,7 +322,7 @@ endif()
 # движок, а не только модуль. Иначе возможен стихийный ABI-разсинхрон
 # (симптом: плагин есть, но без аудио — параметры читаются по неверным
 # смещениям).
-set_property(SOURCE src/main.cpp src/control/Session.cpp src/control/SessionStore.cpp src/control/Player.cpp
+set_property(SOURCE src/main.cpp src/control/Session.cpp src/control/SessionStore.cpp src/control/Player.cpp src/control/Recorder.cpp
                     src/control/EntityOps.cpp src/net/Api.cpp src/net/ApiSession.cpp src/net/ApiClapState.cpp src/net/ApiPresets.cpp src/net/ApiShow.cpp src/net/ApiPlayer.cpp src/net/ApiPlugins.cpp src/net/ApiEngine.cpp src/net/ApiMixer.cpp src/net/ApiFrames.cpp
              APPEND PROPERTY OBJECT_DEPENDS
              "${CMAKE_CURRENT_SOURCE_DIR}/include/mixg_plugin.h"
@@ -382,6 +384,7 @@ add_executable(mixg_session_test
     src/control/Session.cpp
     src/control/SessionStore.cpp
     src/control/Player.cpp
+    src/control/Recorder.cpp
     src/control/RtTune.cpp
     src/control/EntityOps.cpp
     src/net/Api.cpp
@@ -390,6 +393,7 @@ add_executable(mixg_session_test
     src/net/ApiPresets.cpp
     src/net/ApiShow.cpp
     src/net/ApiPlayer.cpp
+    src/net/ApiRecorder.cpp
     src/net/ApiPlugins.cpp
     src/net/ApiEngine.cpp
     src/net/ApiMixer.cpp
@@ -415,11 +419,22 @@ target_include_directories(mixg_player_stream_test PRIVATE ${CMAKE_CURRENT_SOURC
 target_compile_options(mixg_player_stream_test PRIVATE -O2 -Wall -Wextra -Wno-unused-parameter)
 add_test(NAME mixg_player_stream_test COMMAND mixg_player_stream_test)
 
+# Тест многоканального рекордера (WAV на диск, кольцо RT → писатель).
+add_executable(mixg_recorder_test
+    tests/recorder_test.cpp
+    src/control/Recorder.cpp
+)
+target_link_libraries(mixg_recorder_test PRIVATE pthread ${SNDFILE_LIB})
+target_include_directories(mixg_recorder_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_compile_options(mixg_recorder_test PRIVATE -O2 -Wall -Wextra -Wno-unused-parameter)
+add_test(NAME mixg_recorder_test COMMAND mixg_recorder_test)
+
 add_executable(mixg_cfgmodel_test
     tests/cfgmodel_test.cpp
     src/control/Session.cpp
     src/control/SessionStore.cpp
     src/control/Player.cpp
+    src/control/Recorder.cpp
     src/control/RtTune.cpp
     src/control/EntityOps.cpp
     src/net/Api.cpp
@@ -428,6 +443,7 @@ add_executable(mixg_cfgmodel_test
     src/net/ApiPresets.cpp
     src/net/ApiShow.cpp
     src/net/ApiPlayer.cpp
+    src/net/ApiRecorder.cpp
     src/net/ApiPlugins.cpp
     src/net/ApiEngine.cpp
     src/net/ApiMixer.cpp
@@ -449,6 +465,7 @@ add_executable(mixg_entityops_test
     src/control/Session.cpp
     src/control/SessionStore.cpp
     src/control/Player.cpp
+    src/control/Recorder.cpp
     src/control/RtTune.cpp
     src/control/EntityOps.cpp
     src/net/Api.cpp
@@ -457,6 +474,7 @@ add_executable(mixg_entityops_test
     src/net/ApiPresets.cpp
     src/net/ApiShow.cpp
     src/net/ApiPlayer.cpp
+    src/net/ApiRecorder.cpp
     src/net/ApiPlugins.cpp
     src/net/ApiEngine.cpp
     src/net/ApiMixer.cpp

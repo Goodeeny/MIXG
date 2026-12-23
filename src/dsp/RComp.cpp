@@ -113,6 +113,14 @@ struct State {
     // Производные (пересчёт при изменении параметров).
     float thrLin = 1.0f;
     float kneeLin = 1.0f;
+    float invThr = 1.0f;      // 1/T (быстрый путь в power-домене)
+    float slope = 0.0f;       // 1 − 1/ratio
+    float kneeTop = 1.0f;     // T·kneeLin
+    float kneeInvSpan = 0.0f; // 1/(kneeTop − T) (если колено > 0)
+    bool  kneeWeird = false;  // ветка A (legacy<0.25) — решается раз в refresh
+    float kneeLnCap = 0.0f;   // ln(min(kneeLin, 16))
+    float kneeCapM1 = 0.0f;   // kCap − 1 (ветка B)
+    float thr2 = 1.0f;        // T² (порог в домене мощности — без sqrt)
     float aCoef = 0.0f;
     float rCoef = 0.0f;
     float dryLin = 0.0f;
@@ -121,7 +129,7 @@ struct State {
     int   rmsCount = 0;
     int   preSamples = 0;
     float cThr = 999.0f, cRatio = -1.0f, cAtk = -1.0f, cRel = -1.0f,
-          cKnee = -1.0f, cRms = -1.0f, cPre = -1.0f, cDry = 999.0f, cWet = 999.0f,
+          cKnee = -1.0f, cLegacy = -2.0f, cRms = -1.0f, cPre = -1.0f, cDry = 999.0f, cWet = 999.0f,
           cLp = -1.0f, cHp = -1.0f, cMakeup = 999.0f;
     bool  valid = false;
 
@@ -155,26 +163,26 @@ inline float dbToLin(float db) {
     return db <= -100.0f ? 0.0f : std::pow(10.0f, db * 0.05f);
 }
 
-// Кривая компрессии: x — уровень детектора (лин.).
-inline float kneeGain(float x, float T, float kneeLin, float ratio, float legacy) noexcept {
-    const float slope = (ratio > 1.0f) ? (1.0f - 1.0f / ratio) : 0.0f;
-    if (x <= T) return 1.0f;
-    const float kTop = T * kneeLin;
-    if (x >= kTop) return std::exp(-slope * std::log(x / T));      // (T/x)^slope
-    const float d = (x - T) / (kTop - T);
-    const float kCap = std::min(kneeLin, kKneeCap);
-    if (std::fmod(legacy, 0.5f) < kKneeSwitch)                     // ветка A (weird)
-        return std::pow(kCap, -d * slope);
-    return std::pow(1.0f + d * (kCap - 1.0f), -slope);             // ветка B (classic)
-}
-
 inline void refreshDerived(State& c) {
-    if (!c.valid || c.thresholdDb != c.cThr) {
+    // Кривая: T, knee, ratio, legacy — выведённые поля считаются ЗДЕСЬ (раз в
+    // смену параметров), чтобы в hot loop были только mul/add + один exp/log.
+    if (!c.valid || c.thresholdDb != c.cThr || c.ratio != c.cRatio ||
+        c.kneeDb != c.cKnee || c.legacy != c.cLegacy) {
         c.cThr = c.thresholdDb;
-        c.thrLin = std::min(dbToLin(c.thresholdDb), kMaxThrLin);
-    }
-    if (!c.valid || c.ratio != c.cRatio) {
         c.cRatio = c.ratio;
+        c.cKnee = c.kneeDb;
+        c.cLegacy = c.legacy;
+        c.thrLin = std::min(dbToLin(c.thresholdDb), kMaxThrLin);
+        c.thr2 = c.thrLin * c.thrLin;
+        c.invThr = c.thrLin > 1e-12f ? 1.0f / c.thrLin : 1e12f;
+        c.slope = (c.ratio > 1.0f) ? (1.0f - 1.0f / c.ratio) : 0.0f;
+        c.kneeLin = dbToLin(c.kneeDb);
+        c.kneeTop = c.thrLin * c.kneeLin;
+        c.kneeInvSpan = (c.kneeTop - c.thrLin) > 1e-12f ? 1.0f / (c.kneeTop - c.thrLin) : 0.0f;
+        c.kneeWeird = std::fmod(c.legacy, 0.5f) < kKneeSwitch;
+        const float kCap = std::min(c.kneeLin, kKneeCap);
+        c.kneeLnCap = std::log(kCap);
+        c.kneeCapM1 = kCap - 1.0f;
     }
     if (!c.valid || c.attackMs != c.cAtk) {
         c.cAtk = c.attackMs;
@@ -185,10 +193,6 @@ inline void refreshDerived(State& c) {
         c.cRel = c.releaseMs;
         const float n = c.releaseMs * 0.001f * static_cast<float>(c.sampleRate);
         c.rCoef = n > 1e-9f ? std::exp(-1.0f / n) : 0.0f;
-    }
-    if (!c.valid || c.kneeDb != c.cKnee) {
-        c.cKnee = c.kneeDb;
-        c.kneeLin = dbToLin(c.kneeDb);
     }
     if (!c.valid || c.rmsSizeMs != c.cRms) {
         c.cRms = c.rmsSizeMs;
@@ -299,16 +303,35 @@ void set(void* st, const float* v, bool /*bypass*/) {
 // Пока окно не набралось (count < active) старые значения кольца не читаются:
 // вычитаемое берётся только если оно уже записано после сброса (RT-безопасный
 // lazy reset — смена rms_size не делает memset буфера в аудио-колбэке).
-inline float rmsRun(Ring& r, float x) noexcept {
+// rmsRunP возвращает МОЩНОСТЬ (среднее x²) — sqrt нужен только там, где
+// действительно требуются амплитуды (колено, метры).
+inline float rmsRunP(Ring& r, float x) noexcept {
     const float x2 = x * x;
-    if (r.active <= 0 || !r.buf) return std::sqrt(std::fmax(x2, 0.0f));
+    if (r.active <= 0 || !r.buf) return x2;
     const bool full = r.count >= r.active;
     r.sum += x2 - (full ? r.buf[r.pos] : 0.0f);
     r.buf[r.pos] = x2;
     if (++r.pos >= r.active) r.pos = 0;
     if (!full) ++r.count;
     const int span = full ? r.active : (r.count > 0 ? r.count : 1);
-    return std::sqrt(std::fmax(r.sum / static_cast<float>(span), 0.0f));
+    return r.sum / static_cast<float>(span);
+}
+
+// Кривая по МОЩНОСТИ детектора P = x² (без sqrt в горячем цикле):
+//   P <= T²           → 1
+//   P >= (T*kneeLin)² → exp(-slope/2 · ln(P/T²)) = (T/x)^slope
+//   в колене          → x = sqrt(P), обе ветки как раньше.
+inline float kneeGainP(const State& c, float P) noexcept {
+    if (P <= c.thr2) return 1.0f;
+    const float slope = c.slope;
+    if (slope <= 0.0f) return 1.0f;
+    const float kTop2 = c.kneeTop * c.kneeTop;
+    if (P >= kTop2) return std::exp(-0.5f * slope * std::log(P * (c.invThr * c.invThr)));
+    // Колено (юдкий случай): амплитуда нужна для d = (x−T)/(kTop−T).
+    const float x = std::sqrt(P);
+    const float d = (x - c.thrLin) * c.kneeInvSpan;
+    if (c.kneeWeird) return std::exp(-d * slope * c.kneeLnCap);      // ветка A
+    return std::exp(-slope * std::log(1.0f + d * c.kneeCapM1));      // ветка B
 }
 
 void process(void* st, float* L, float* R, PFrames frames, const ScParams& sc) {
@@ -321,11 +344,11 @@ void process(void* st, float* L, float* R, PFrames frames, const ScParams& sc) {
 
     const float aCoef = c.aCoef;
     const float rCoefBase = c.rCoef;
-    const float thr = c.thrLin;
-    const float knee = c.kneeLin;
-    const float ratio = c.ratio;
-    const float legacy = c.legacy;
     const float dryLin = c.dryLin, wetLin = c.wetLin;
+    const bool  autoRel = c.autoRelease;
+    // fast path: ratio=1 (slope=0) — curve всегда 1, GR не меняется (release → 1).
+    // Всё равно ведём RMS-окна, чтобы состояние окон не разъехалось.
+    const bool  noCompress = (c.slope <= 0.0f);
     // pre-comp — look-ahead: детектор видит ВХОД (без задержки), а аудио
     // (L/R) идёт через кольцо на preSamples → GR начинается раньше, чем
     // сигнал доходит до выхода. Задержка пути = preSamples (latency()).
@@ -334,7 +357,72 @@ void process(void* st, float* L, float* R, PFrames frames, const ScParams& sc) {
 
     float minG = 1.0f;
     float blockIn = 0.0f, blockSc = 0.0f, blockOut = 0.0f;
-    float lastDet = 0.0f;   // последний уровень детектора (для метра env)
+    float lastDetP = 0.0f;  // мощность детектора на последнем сэмпле (метр env)
+
+    // ---- Блоковый fast path: сигнал детектора ниже порога ВЕСЬ блок ----
+    // Условия: без сайдчейна, фильтры ДЕТЕКТОРА выключены (иначе не знаем
+    // будущей картинки из-за памяти фильтра), и МОЩНОСТЬ окна после добавления
+    // блока остаётся ≤ T². Тогда g=1 на весь блок: ни sqrt, ни log/exp в кривой.
+    // Если g всё-таки может быть < prevGain (ранее было сжатие) — только тогда
+    // идём обычным путём (там drop по release).
+    bool fast = noCompress;
+    if (!fast && !useSc && !c.lp.on && !c.hp.on) {
+        float pk2 = 0.0f;
+        for (int i = 0; i < n; ++i) {
+            const float al = std::fabs(L[i]), ar = std::fabs(R[i]);
+            const float pk = al > ar ? al : ar;
+            const float p2 = pk * pk;
+            if (p2 > pk2) pk2 = p2;
+        }
+        const float spanL = static_cast<float>(c.rmsL.active > 0 ? c.rmsL.active : 1);
+        const float spanR = static_cast<float>(c.rmsR.active > 0 ? c.rmsR.active : 1);
+        // Запас: сумма после блока ≤ sum + n*pk2 ≤ span*thr2 (для полного окна).
+        const bool lowNow = (c.rmsL.sum <= spanL * c.thr2) && (c.rmsR.sum <= spanR * c.thr2);
+        const bool lowBlk = (pk2 <= c.thr2) && (c.rmsL.sum + static_cast<float>(n) * pk2 <= spanL * c.thr2)
+                            && (c.rmsR.sum + static_cast<float>(n) * pk2 <= spanR * c.thr2);
+        // Если уже было отпущено/сжато — продолжаем обычным путём (release).
+        fast = (lowNow || lowBlk) && (c.prevGain >= 1.0f - 1e-6f);
+    }
+
+    if (fast) {
+        for (int i = 0; i < n; ++i) {
+            const float inL = L[i], inR = R[i];
+            const float al = std::fabs(inL), ar = std::fabs(inR);
+            const float pk = al > ar ? al : ar;
+            if (pk > blockIn) blockIn = pk;
+            if (!scOff && pk > blockSc) blockSc = pk;
+            // Всё равно ведём окна, чтобы состояние не разъехалось.
+            lastDetP = rmsRunP(c.rmsL, inL);
+            const float pr = rmsRunP(c.rmsR, inR);
+            if (pr > lastDetP) lastDetP = pr;
+
+            // release к 1 (или уже 1)
+            if (c.prevGain < 1.0f) {
+                const float coef = rCoefBase;
+                c.prevGain = 1.0f + (c.prevGain - 1.0f) * coef;
+                if (c.prevGain < minG) minG = c.prevGain;
+            }
+            const float mk = c.autoMakeup ? c.makeup : c.makeupLin;
+            float aL = inL, aR = inR;
+            if (usePre) {
+                aL = c.preL.buf[c.preL.pos]; c.preL.buf[c.preL.pos] = inL;
+                if (++c.preL.pos >= c.preL.active) c.preL.pos = 0;
+                aR = c.preR.buf[c.preR.pos]; c.preR.buf[c.preR.pos] = inR;
+                if (++c.preR.pos >= c.preR.active) c.preR.pos = 0;
+            }
+            const float gain = c.prevGain * mk;
+            float oL = aL * gain * wetLin + aL * dryLin;
+            float oR = aR * gain * wetLin + aR * dryLin;
+            if (c.limiter) {
+                oL = std::clamp(oL, -1.0f, 1.0f);
+                oR = std::clamp(oR, -1.0f, 1.0f);
+            }
+            L[i] = oL; R[i] = oR;
+            const float ao = std::fabs(oL) > std::fabs(oR) ? std::fabs(oL) : std::fabs(oR);
+            if (ao > blockOut) blockOut = ao;
+        }
+        goto block_end;
+    }
 
     for (int i = 0; i < n; ++i) {
         const float inL = L[i], inR = R[i];
@@ -345,44 +433,47 @@ void process(void* st, float* L, float* R, PFrames frames, const ScParams& sc) {
         }
 
         // --- 1. детектор (по ВХОДУ, до pre-comp задержки аудио) ---
-        float x;
+        // Возвращаем МОЩНОСТЬ (P = среднее x²): без sqrt в горячем цикле.
+        float P;
         if (useSc) {
             float k = sc.buffer[i] * sc.keyGain;
             const float al = std::fabs(k);
             if (al > blockSc) blockSc = al;
             if (c.keyLp.on) k = c.keyLp.run(k);   // LP→HP (свой стейт у ключа)
             if (c.keyHp.on) k = c.keyHp.run(k);
-            x = rmsRun(c.rmsL, k);
+            P = rmsRunP(c.rmsL, k);
         } else {
             float l = inL, r = inR;
             if (c.lp.on) { l = c.lp.run(l); r = c.lp.run(r); }
             if (c.hp.on) { l = c.hp.run(l); r = c.hp.run(r); }
-            const float yl = rmsRun(c.rmsL, l);
-            const float yr = rmsRun(c.rmsR, r);
-            x = yl > yr ? yl : yr;   // linked: max по каналам
+            const float yl = rmsRunP(c.rmsL, l);
+            const float yr = rmsRunP(c.rmsR, r);
+            P = yl > yr ? yl : yr;   // linked: max по каналам
             if (!scOff) {
                 const float al = std::fabs(inL), ar = std::fabs(inR);
                 const float pk = al > ar ? al : ar;
                 if (pk > blockSc) blockSc = pk;
             }
         }
-        lastDet = x;
+        lastDetP = P;
 
-        // --- 2. кривая gain ---
-        const float g = kneeGain(x, thr, knee, ratio, legacy);
+        // --- 2. кривая gain (по мощности; sqrt — только в колене) ---
+        const float g = noCompress ? 1.0f : kneeGainP(c, P);
 
         // --- 3. auto release: экспонента от GR (положительный) ---
         float rCoef = rCoefBase;
-        if (c.autoRelease && c.grDb > 0.0f) {
+        // grDb нужен только auto release (и — из minG — метке в конце блока):
+        // раньше здесь был log10 НА КАЖДЫЙ СЭМПЛ. Теперь — только если
+        // autoRelease включён и есть сжатие.
+        if (autoRel && c.grDb > 0.0f) {
             rCoef = std::exp((0.5f - 150.0f / c.grDb) * 0.11512925465f);
         }
 
         // --- 4. сглаживание attack/release ---
         const float coef = (g < c.prevGain) ? aCoef : rCoef;
         c.prevGain = g + (c.prevGain - g) * coef;
-
-        // Текущий GR (для auto release и метра).
-        c.grDb = c.prevGain < 1.0f ? -20.0f * std::log10(std::max(c.prevGain, 1e-6f)) : 0.0f;
+        if (autoRel)
+            c.grDb = c.prevGain < 1.0f ? -20.0f * std::log10(std::max(c.prevGain, 1e-6f)) : 0.0f;
 
         // --- 5. auto make-up: max(prev_makeup, 1/prevGain) ---
         if (c.autoMakeup) {
@@ -415,8 +506,9 @@ void process(void* st, float* L, float* R, PFrames frames, const ScParams& sc) {
         if (c.prevGain < minG) minG = c.prevGain;
     }
 
+block_end:
     c.meterGr  = minG < 1.0f ? -20.0f * std::log10(std::max(minG, 1e-6f)) : 0.0f;
-    c.meterEnv = lastDet > 1e-9f ? 20.0f * std::log10(lastDet) : -120.0f;
+    c.meterEnv = lastDetP > 1e-18f ? 10.0f * std::log10(lastDetP) : -120.0f;   // из мощности
     c.meterIn  = blockIn  > 1e-9f ? 20.0f * std::log10(blockIn)  : -120.0f;
     c.meterSc  = blockSc  > 1e-9f ? 20.0f * std::log10(blockSc)  : -120.0f;
     c.meterOut = blockOut > 1e-9f ? 20.0f * std::log10(blockOut) : -120.0f;

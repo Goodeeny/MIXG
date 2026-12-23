@@ -201,8 +201,11 @@ void freeKernelState(const KernelDesc* desc, void* state) noexcept {
 }
 
 int fillChain(ChainNode* out, int maxNodes, const SlotSpec* slots, int slotCount,
-              int sampleRate, int period) {
+              int sampleRate, int period, int8_t* slotToChain) {
     if (!out || maxNodes <= 0) return 0;
+    if (slotToChain) {
+        for (int i = 0; i < kMaxSlots; ++i) slotToChain[i] = -1;
+    }
     int count = 0;
     const int lim = std::min({ slotCount, maxNodes, kMaxSlots });
     for (int i = 0; i < lim; ++i) {
@@ -222,6 +225,7 @@ int fillChain(ChainNode* out, int maxNodes, const SlotSpec* slots, int slotCount
             node.bypass = slots[i].bypass;
             applyClapParams(st, slots[i]);
             node.latencySamples = node.desc->latency(st);
+            if (slotToChain) slotToChain[i] = static_cast<int8_t>(count);
             ++count;
             continue;
         }
@@ -231,6 +235,7 @@ int fillChain(ChainNode* out, int maxNodes, const SlotSpec* slots, int slotCount
         void* st = makeKernelState(desc, sampleRate);
         if (!st) continue;
 
+        if (slotToChain) slotToChain[i] = static_cast<int8_t>(count);
         node.desc   = desc;
         node.state  = st;
         node.bypass = slots[i].bypass;
@@ -265,6 +270,17 @@ int fillChain(ChainNode* out, int maxNodes, const SlotSpec* slots, int slotCount
 
         node.latencySamples = desc->latency(st);
         ++count;
+    }
+    // Пустые/невалидные слоты не имеют узла в chain. Для точек съёма
+    // («pre slot N» у AUX-матрицы) мапим их на позицию, где слот стоял бы:
+    // перед следующим узлом, либо после всей цепочки (== count).
+    if (slotToChain) {
+        int next = count;
+        for (int i = lim - 1; i >= 0; --i) {
+            if (slotToChain[i] < 0) slotToChain[i] = static_cast<int8_t>(next);
+            else next = slotToChain[i];
+        }
+        for (int i = lim; i < kMaxSlots; ++i) slotToChain[i] = static_cast<int8_t>(count);
     }
     return count;
 }

@@ -115,11 +115,49 @@ int Plan::run(const float* const* in, int numIn,
                            &master.muteGroupMask);
     }
 
+    // Точки съёма мастера для «режима матрицы» AUX (matrixSrc):
+    //   0 — post (сам masterL/R), 1 — pre-fader (до gain/pan/limiter),
+    //   2..9 — pre slot 1..8 (до входа в СЛОТ N мастер-цепи; N — номер
+    //          слота модели, как видит UI — не позиция в плотной chain).
+    //          Пустой слот: точка = куда он встал бы (перед следующим узлом,
+    //          либо после всей цепочки — fillChain проставляет slotToChain).
+    // Набор нужных точек сканируем раз в блок (RT-safe, только атомики).
+    bool needTap[Plan::kMaxMatrixTap] = {};
+    bool tapFilled[Plan::kMaxMatrixTap] = {};
+    for (auto& a : auxes) {
+        if (a.postMaster.load(std::memory_order_relaxed) == 0) continue;
+        const unsigned t = a.matrixSrc.load(std::memory_order_relaxed);
+        if (t >= 1 && t < static_cast<unsigned>(Plan::kMaxMatrixTap)) needTap[t] = true;
+    }
+    for (int t = 1; t < Plan::kMaxMatrixTap; ++t) {
+        if (needTap[t] && !masterTapL[t]) needTap[t] = false;   // нет буфера — fallback
+    }
+
     // Мастер: сначала цепочка вставок (EQ/комп/гейт мастера), затем gain,
     // панорама и клип. Параметры читаются один раз на блок.
-    if (master.chainCount > 0)
-        detail::runChain(master.chain, master.chainCount, masterL, masterR,
-                         static_cast<PFrames>(n));
+    // Поузловое исполнение: перед узлом k снимаем тапы всех модельных
+    // слотов, которые в него маппятся (slotToChain[s] == k) — matrixSrc 2+s.
+    for (int k = 0; k <= master.chainCount; ++k) {
+        // Пустые слоты последнего сегмента (slotToChain == chainCount) — тап
+        // снимается после всей цепочки, перед gain.
+        for (int s = 0; s < kMaxSlots; ++s) {
+            const int t = 2 + s;
+            if (t >= Plan::kMaxMatrixTap) break;
+            if (master.slotToChain[s] == k && needTap[t] && masterTapL[t] && masterTapR[t]) {
+                std::memcpy(masterTapL[t], masterL, static_cast<size_t>(n) * sizeof(float));
+                std::memcpy(masterTapR[t], masterR, static_cast<size_t>(n) * sizeof(float));
+                tapFilled[t] = true;
+            }
+        }
+        if (k < master.chainCount)
+            detail::runChainNode(master.chain[k], masterL, masterR, static_cast<PFrames>(n));
+    }
+    // Тап «pre fader» (1) — после всей цепочки, до gain/pan/limiter.
+    if (needTap[1] && masterTapL[1] && masterTapR[1]) {
+        std::memcpy(masterTapL[1], masterL, static_cast<size_t>(n) * sizeof(float));
+        std::memcpy(masterTapR[1], masterR, static_cast<size_t>(n) * sizeof(float));
+        tapFilled[1] = true;
+    }
 
     const float gainTarget = dbToLin(master.gainDb.load(std::memory_order_relaxed));
     const float panM       = master.pan.load(std::memory_order_relaxed);
@@ -176,12 +214,20 @@ int Plan::run(const float* const* in, int numIn,
         if (peak > 1.0f) master.masterClip.store(1, std::memory_order_relaxed);
     }
 
-    // AUX в «режиме матрицы» (postMaster): питаются посчитанным мастером
-    // (post-master) и обрабатываются после него. В мастер не возвращаются.
+    // AUX в «режиме матрицы» (postMaster): питаются сигналом мастера
+    // (точка съёма — matrixSrc) и обрабатываются после него.
+    // В мастер не возвращаются.
     for (auto& a : auxes) {
-        if (a.postMaster.load(std::memory_order_relaxed) != 0)
-            detail::runAux(a, masterL, masterR, frames, /*feedFromMaster=*/true,
-                           &master.muteGroupMask);
+        if (a.postMaster.load(std::memory_order_relaxed) == 0) continue;
+        const unsigned t = a.matrixSrc.load(std::memory_order_relaxed);
+        float* mL = masterL;
+        float* mR = masterR;
+        if (t >= 1 && t < static_cast<unsigned>(Plan::kMaxMatrixTap) && tapFilled[t]) {
+            mL = masterTapL[t];
+            mR = masterTapR[t];
+        }
+        detail::runAux(a, mL, mR, frames, /*feedFromMaster=*/true,
+                       &master.muteGroupMask);
     }
 
     // Моно-мастер (Main M/C, как в X32): из суммы L/R стерео-мастера
@@ -299,6 +345,10 @@ Plan::~Plan() {
     }
     delete[] masterL;
     delete[] masterR;
+    for (int t = 1; t < kMaxMatrixTap; ++t) {
+        delete[] masterTapL[t];
+        delete[] masterTapR[t];
+    }
 }
 
 } // namespace mixg

@@ -32,6 +32,16 @@ struct Plan final {
     float* masterL = nullptr;
     float* masterR = nullptr;
 
+    // Снимки мастера для «режима матрицы» AUX (matrixSrc):
+    //   0 — post (сам masterL/R, отдельного буфера нет)
+    //   1 — pre-fader (после мастер-цепи, до gain/pan/limiter)
+    //   2..9 — pre-slot 1..8 (до входа в слот N мастер-цепи)
+    // Выделяются на compile (по maxFrames); заполняются в Plan::run только
+    // если на эту точку есть хотя бы один AUX в режиме матрицы.
+    static constexpr int kMaxMatrixTap = 2 + kMaxSlots;
+    float* masterTapL[kMaxMatrixTap]{};
+    float* masterTapR[kMaxMatrixTap]{};
+
     // Шина назначения по плоскому индексу (0..kAuxBase-1 — сабгруппа,
     // kAuxBase.. — AUX, kFxBase.. — FX). nullptr вне диапазона.
     // Нужна чтобы стрип не знал, в какой массив положить посыл.

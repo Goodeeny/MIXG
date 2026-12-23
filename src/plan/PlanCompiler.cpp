@@ -66,6 +66,10 @@ std::unique_ptr<Plan> PlanCompiler::compile(const EngineModel& model,
 
     plan->masterL = new float[static_cast<size_t>(std::max(1, frames))]();
     plan->masterR = new float[static_cast<size_t>(std::max(1, frames))]();
+    for (int t = 1; t < Plan::kMaxMatrixTap; ++t) {
+        plan->masterTapL[t] = new float[static_cast<size_t>(std::max(1, frames))]();
+        plan->masterTapR[t] = new float[static_cast<size_t>(std::max(1, frames))]();
+    }
     plan->master.gainDb.store(detail::paramValue(model.master.gainDb),
                               std::memory_order_relaxed);
     plan->master.pan.store(detail::paramValue(model.master.pan),
@@ -91,7 +95,7 @@ std::unique_ptr<Plan> PlanCompiler::compile(const EngineModel& model,
         detail::buildChain(plan->master.chain, kMaxSlots, model.master.slots,
                            model.master.slotCount.load(std::memory_order_relaxed),
                            sampleRate, frames, &plan->master.chainCount, &lat,
-                           kScDomainNone);
+                           kScDomainNone, &plan->master.slotToChain[0]);
     }
 
     // Моно-мастер (Main M/C): буфер + параметры + своя цепочка.

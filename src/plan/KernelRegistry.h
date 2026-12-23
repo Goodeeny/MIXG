@@ -56,7 +56,7 @@ struct SlotSpec {
 // latencySamples узла берётся после применения параметров слота.
 // period — максимальный размер блока (нужен CLAP-плагину при activate).
 int fillChain(ChainNode* out, int maxNodes, const SlotSpec* slots, int slotCount,
-              int sampleRate, int period);
+              int sampleRate, int period, int8_t* slotToChain = nullptr);
 
 // Является ли тип слотом CLAP: "clap:<path>:<plugin-id>".
 bool isClapSlotType(const char* type) noexcept;

@@ -308,6 +308,9 @@ let mgActive = 0;          // выбранная мьют-группа (0..7)
 // SUBGROUP ASSIGN: экран ассигна каналов в сабгруппы (долгий тап по SUBGROUP).
 let sgVisible = false;
 let sgActive = 0;          // индекс выбранной сабгруппы (в session.buses)
+// REC SETUP: экран настройки рекордера (долгий тап по PLAY/REC в топ-меню).
+let recVisible = false;
+let recState = { sources: [], available: [], recording: false, seconds: 0, file: '', session: '', files: [] };
 
 /* ---------------- ВЬЮВГРУППЫ (8 штук, как мьют-группы) ----------------
    Каждая вьювгруппа = свой набор «какие сущности скрыты / в каком порядке»
@@ -537,6 +540,7 @@ const goView = (v) => {
   _sendPrevView = null;   // явный выбор вида сбрасывает «память» SEND
   settingsVisible = false;   // SETTINGS — как обычный вид: выбор вида его закрывает
   mgVisible = false; mgPanelOpen = false; vgVisible = false; sgVisible = false;   // сервисные экраны тоже закрываются
+  recVisible = false;
   routingVisible = false;
   currentMode = 'mix';          // все виды — это MIX-экран с фильтром зон
   editor.screen = editorScreenFor('mix');
@@ -548,7 +552,7 @@ const VIEWS = [
   ['subgroup', 'SUBGROUP', 'subgroup', 'Subgroups only'],
   ['fx', 'FX', 'fx', 'FX only'],
   ['aux', 'AUX', 'aux', 'AUX only'],
-  ['player', 'PLAYER', 'fx', 'Multichannel player'],
+  ['player', 'PLAY/REC', 'fx', 'Multichannel player · long press — recorder setup'],
 ];
 const viewBtns = [];
 for (const [v, label, icon, title] of VIEWS) {
@@ -559,6 +563,10 @@ for (const [v, label, icon, title] of VIEWS) {
     // (вкладки сабгрупп в subtop + сетка каналов, как редактор MUTEGROUP).
     b.title = title + ' · long press — channel assignment';
     bindLongPress(b, () => goView(v), () => { openSubgroupAssign(); });
+  } else if (v === 'player') {
+    // PLAY/REC: короткий клик — экран плеера; долгий тап — настройка рекордера
+    // (выбор источников записи: мастер, сабгруппы, AUX, FX).
+    bindLongPress(b, () => goView(v), () => { openRecorderSetup(); });
   } else {
     b.addEventListener('click', () => goView(v));
   }
@@ -750,6 +758,7 @@ async function refreshState(renderAfter = true) {
       value: a.fader_db ?? 0,
       pan: a.pan ?? 0,
       postMaster: !!a.post_master,
+      matrixSrc: a.matrix_src ?? 0,
       mute: !!a.mute,
       muteGroup: a.mute_group ?? -1,
       stereo: !!a.stereo,
@@ -1209,6 +1218,14 @@ function render() {
     renderSideRail();
     return;
   }
+  // REC SETUP (долгий тап по PLAY/REC в топ-меню) — выбор источников записи.
+  if (recVisible) {
+    renderRecorderSetup();
+    renderMasterRail(screenFor('mix'));
+    renderChipRail();
+    renderSideRail();
+    return;
+  }
 
   // PLAYER — экран плеера в области стрипов (мастер-колонка остаётся).
   if (!settingsVisible && !mgVisible && !vgVisible && viewFilter === 'player') {
@@ -1546,6 +1563,10 @@ function ctxFor(kind, item) {
     item, kind, liveCtx,
     onParam: sendParam,
     meterOf,
+    // Кнопки-действия мастера: PLAY (транспорт плеера) и REC (рекордер).
+    onAction: onStripAction,
+    onActionState: (p) => p === 'player_play' ? !!window.__mixgPlaying
+                          : p === 'rec_toggle' ? !!recState.recording : false,
     // MUTEGROUP: группа заглушена (toggle в панели/экране).
     onIsGroupMuted: (g) => !!(session.muteGroups && session.muteGroups[g]),
   });
@@ -2494,6 +2515,293 @@ function elSub(tag, cls, text) {
   return e;
 }
 
+/* ---------------- RECORDER: настройка + запись ----------------
+   Долгий тап по кнопке PLAY/REC открывает этот экран: источники записи —
+   мастер L/R, сабгруппы L/R, AUX L/R, FX L/R (каждый источник — канал WAV).
+   Порядок выбора = порядок каналов в файле. КНОПКИ REC/STOP — в стрипе мастера. */
+function openRecorderSetup() {
+  if (settingsVisible || mgVisible || vgVisible || sgVisible) {
+    settingsVisible = false; mgVisible = false; mgPanelOpen = false; vgVisible = false; sgVisible = false;
+  }
+  recVisible = true;
+  render();
+  pollRecorder();
+}
+
+function closeRecorderSetup() {
+  recVisible = false;
+  render();
+}
+
+let _recPoll = 0;
+async function pollRecorder() {
+  clearTimeout(_recPoll);
+  try {
+    const st = await api.recorderStatus();
+    recState.recording = !!st.recording;
+    recState.seconds = st.seconds || 0;
+    recState.file = st.file || '';
+    recState.session = st.session || '';
+    recState.files = st.files || [];
+    const engSrcs = (st.sources || []).map(s => s.code);
+    if (engSrcs.length) recState.sources = engSrcs;
+    else {
+      // Источники в движке ещё не выбраны — берём сохранённые в localStorage.
+      try {
+        const saved = JSON.parse(localStorage.getItem('mixg.recSources') || '[]');
+        if (Array.isArray(saved) && saved.length) {
+          recState.sources = saved;
+          api.recorderSetSources(saved).catch(() => {});
+        }
+      } catch { /* ignore */ }
+    }
+    if (recVisible) {
+      const el2 = document.getElementById('recTimer');
+      if (el2) el2.textContent = fmtRecTime(recState.seconds);
+      const h = document.getElementById('recHead');
+      if (h) h.textContent = recState.recording
+        ? `REC ${fmtRecTime(recState.seconds)} · ${recState.session || ''} (${recState.files.length} files)`
+        : 'RECORDER SOURCES';
+    }
+    // Кнопка REC в мастере — отражает состояние.
+    syncRecordButtons();
+  } catch { /* ignore */ }
+  if (recState.recording) _recPoll = setTimeout(pollRecorder, 300);
+  else _recPoll = 0;
+}
+
+const fmtRecTime = (s) => {
+  s = Math.max(0, Math.floor(s || 0));
+  const m = Math.floor(s / 60), r = s % 60;
+  return `${m}:${String(r).padStart(2, '0')}`;
+};
+
+/* Кнопки PLAY/REC в мастер-стрипе: класс .on по состоянию движка (без перерисовки). */
+function syncRecordButtons() {
+  document.querySelectorAll('.play-btn[data-action="player_play"]').forEach(b => {
+    b.classList.toggle('on', !!window.__mixgPlaying);
+  });
+  document.querySelectorAll('.rec-btn[data-action="rec_toggle"]').forEach(b => {
+    b.classList.toggle('on', !!recState.recording);
+  });
+}
+
+/* Клик по кнопкам-действиям (PLAY/REC мастера). */
+const onStripAction = guard(async (item, kind, name, btn) => {
+  if (name === 'player_play') {
+    try {
+      const st = await api.playerStatus();
+      const playing = !!st.playing;
+      const res = playing ? await api.playerPause() : await api.playerPlay();
+      window.__mixgPlaying = !!(res && res.playing);
+      btn && btn.classList.toggle('on', window.__mixgPlaying);
+    } catch (e) { toast(e?.message || String(e), true); }
+    return;
+  }
+  if (name === 'rec_toggle') {
+    try {
+      if (recState.recording) {
+        const st = await api.recorderStop();
+        recState.recording = !!st.recording;
+        recState.session = st.session || recState.session;
+        recState.files = st.files || recState.files;
+        toast(`Recorded → ${st.session || st.file || ''}`);
+      } else {
+        if (!recState.sources.length) {
+          toast('No recorder sources — long press PLAY/REC to select', true);
+          openRecorderSetup();
+          return;
+        }
+        const st = await api.recorderStart(recState.sources);
+        recState.recording = !!st.recording;
+        recState.file = st.file || '';
+        recState.session = st.session || '';
+        recState.files = st.files || [];
+        toast(`Recording → ${st.session || st.file || ''}`);
+      }
+      syncRecordButtons();
+      pollRecorder();
+    } catch (e) { toast(e?.message || String(e), true); }
+    return;
+  }
+});
+
+/* Экран настройки рекордера: сетка источников по группам (MASTER/BUS/AUX/FX). */
+function renderRecorderSetup() {
+  const sub = document.getElementById('subtop');
+  deck.innerHTML = '';
+  deck.style.padding = '';
+  if (sub) {
+    sub.innerHTML = '';
+    sub.style.display = '';
+    const back = elSub('button', 'subtop-tab subtop-back', 'BACK');
+    back.addEventListener('click', () => closeRecorderSetup());
+    sub.appendChild(back);
+    const t = elSub('span', 'subtop-tab rec-timer', '');
+    t.id = 'recTimer';
+    t.textContent = fmtRecTime(recState.seconds);
+    sub.appendChild(t);
+  }
+  api.recorderSources().then(r => {
+    recState.available = r.items || [];
+    if (recVisible) renderRecorderGrid();
+  }).catch(e => toast(e?.message || String(e), true));
+  renderRecorderGrid();
+}
+
+function renderRecorderGrid() {
+  deck.innerHTML = '';
+  deck.style.padding = '';
+  const root = document.createElement('div');
+  root.className = 'rec-setup';
+  const head = document.createElement('div');
+  head.className = 'rec-setup-head';
+  head.textContent = recState.recording
+    ? `REC ${fmtRecTime(recState.seconds)} · ${recState.session || ''} (${recState.files.length} files)`
+    : 'RECORDER SOURCES';
+  head.id = 'recHead';
+  root.appendChild(head);
+  // Последняя/текущая сессия: папка + список файлов (один на источник).
+  if (recState.session && recState.files.length) {
+    const info = document.createElement('div');
+    info.className = 'rec-last';
+    info.textContent = `${recState.recording ? 'RECORDING' : 'LAST SESSION'}: ${recState.session} — ` +
+      recState.files.map(f => `${f.name}.wav (${f.channels}ch)`).join(', ');
+    root.appendChild(info);
+  }
+
+  const items = recState.available || [];
+  const sel = new Set(recState.sources || []);
+
+  const toggleSel = (code, btn) => {
+    if (recState.recording) { toast('Stop recording to change sources', true); return; }
+    const s = new Set(recState.sources || []);
+    if (s.has(code)) s.delete(code); else s.add(code);
+    recState.sources = [...s];
+    btn.classList.toggle('on', s.has(code));
+    try { localStorage.setItem('mixg.recSources', JSON.stringify(recState.sources)); } catch { /* ignore */ }
+    api.recorderSetSources(recState.sources).catch(e => toast(e?.message || String(e), true));
+  };
+
+  // --- Секции: MASTER, CHANNELS (с точкой IN/PRE/POST), BUSES, FX ---
+  const byGroup = new Map();
+  for (const it of items) {
+    const g = it.group || 'OTHER';
+    if (!byGroup.has(g)) byGroup.set(g, []);
+    byGroup.get(g).push(it);
+  }
+  const secNames = { MASTER: 'MASTER', CHANNELS: 'CHANNELS', BUSES: 'BUSES', FX: 'FX' };
+  for (const g of ['MASTER', 'CHANNELS', 'BUSES', 'FX']) {
+    const list = byGroup.get(g);
+    if (!list || !list.length) continue;
+    const sec = document.createElement('div');
+    sec.className = 'rec-sec';
+    const h = document.createElement('div');
+    h.className = 'grp-sec';
+    h.textContent = secNames[g] || g;
+    sec.appendChild(h);
+    const grid = document.createElement('div');
+    grid.className = 'rec-grid';
+
+    if (g === 'CHANNELS') {
+      // Каналы: один элемент на канал — три варианта точки (IN/PRE/POST).
+      // Короткий клик — включить/выключить канал в выбранной точке (по последней
+      // выбранной, по умолчанию POST). Долгий тап — меню выбора точки записи.
+      const chMap = new Map();
+      for (const it of list) {
+        const c = it.ch ?? 0;
+        if (!chMap.has(c)) chMap.set(c, { ch: c, name: (it.label || '').replace(/\s+(L|R)\s+(IN|PRE|POST)$/, ''), pts: {} });
+        chMap.get(c).pts[it.point || 'POST'] = it;
+      }
+      for (const entry of chMap.values()) {
+        const pts = entry.pts;
+        // Цель канала в WAV: стерео — пара (l, r), моно — один код (l == r).
+        const codesOf = (pt) => {
+          const it = pts[pt];
+          if (!it) return [];
+          return (it.r != null && it.r !== it.l) ? [it.l, it.r] : [it.l];
+        };
+        // Какие точки включены сейчас (одна из IN/PRE/POST или ни одной).
+        const activePts = ['IN', 'PRE', 'POST'].filter(pt => pts[pt] && codesOf(pt).some(c => sel.has(c)));
+        const curPt = activePts[0] || 'POST';
+        const active = activePts.length > 0;
+        const b = document.createElement('button');
+        b.className = 'rec-src rec-ch' + (active ? ' on' : '');
+        b.innerHTML = `${entry.name || ('CH ' + (entry.ch + 1))}<span class="rec-pt">${active ? curPt : '—'}</span>`;
+        b.title = `${entry.name || ('CH ' + (entry.ch + 1))}: short press — record on/off · long press — choose point (IN / PRE / POST)`;
+        bindLongPress(b, () => {
+          if (recState.recording) { toast('Stop recording to change sources', true); return; }
+          // Короткий клик: вкл/выкл канал в выбранной точке (или в последней из спомненной).
+          const targetPt = active ? curPt : (entry.lastPt || 'POST');
+          const cs = codesOf(targetPt);
+          if (!cs.length) return;
+          const s = new Set(recState.sources || []);
+          const anyOn = cs.some(c => s.has(c));
+          for (const c of cs) { if (anyOn) s.delete(c); else s.add(c); }
+          recState.sources = [...s];
+          try { localStorage.setItem('mixg.recSources', JSON.stringify(recState.sources)); } catch { /* ignore */ }
+          api.recorderSetSources(recState.sources).then(() => renderRecorderGrid()).catch(e => toast(e?.message || String(e), true));
+        }, () => {
+          if (recState.recording) { toast('Stop recording to change sources', true); return; }
+          openRecPointMenu(b, entry, pts, (pt) => {
+            // Сменить точку канала: снять все его текущие коды, поставить новую.
+            const s = new Set(recState.sources || []);
+            for (const q of ['IN', 'PRE', 'POST']) for (const c of codesOf(q)) s.delete(c);
+            if (pt) { for (const c of codesOf(pt)) s.add(c); entry.lastPt = pt; }
+            recState.sources = [...s];
+            try { localStorage.setItem('mixg.recSources', JSON.stringify(recState.sources)); } catch { /* ignore */ }
+            api.recorderSetSources(recState.sources).then(() => renderRecorderGrid()).catch(e => toast(e?.message || String(e), true));
+            if (pt) toast(`${entry.name}: ${pt}`);
+          });
+        });
+        grid.appendChild(b);
+      }
+    } else {
+      for (const it of list) {
+        const b = document.createElement('button');
+        b.className = 'rec-src' + (sel.has(it.code) ? ' on' : '');
+        b.textContent = it.label || ('SRC ' + it.code);
+        b.title = it.label || '';
+        b.addEventListener('click', () => toggleSel(it.code, b));
+        grid.appendChild(b);
+      }
+    }
+    sec.appendChild(grid);
+    root.appendChild(sec);
+  }
+  deck.appendChild(root);
+}
+
+/* Контекстное меню точки записи канала (IN / PRE / POST). */
+function openRecPointMenu(anchor, entry, pts, onPick) {
+  document.querySelectorAll('.rec-menu').forEach(m => m.remove());
+  const menu = document.createElement('div');
+  menu.className = 'rec-menu';
+  const mk = (label, val) => {
+    const b = document.createElement('button');
+    b.className = 'rec-menu-btn';
+    b.textContent = label;
+    b.addEventListener('click', (e) => { e.stopPropagation(); menu.remove(); onPick(val); });
+    return b;
+  };
+  const selSet = new Set(recState.sources || []);
+  menu.appendChild(mk('OFF', null));
+  for (const pt of ['IN', 'PRE', 'POST']) {
+    if (!pts[pt]) continue;
+    const it = pts[pt];
+    const has = selSet.has(it.l) || (it.r != null && selSet.has(it.r));
+    const b = mk(`${pt}${has ? '  ●' : ''}`, pt);
+    if (has) b.classList.add('on');
+    menu.appendChild(b);
+  }
+  const r = anchor.getBoundingClientRect();
+  menu.style.left = Math.min(window.innerWidth - 160, r.left) + 'px';
+  menu.style.top = Math.min(window.innerHeight - 140, r.bottom + 4) + 'px';
+  document.body.appendChild(menu);
+  const close = (e) => { if (!menu.contains(e.target)) { menu.remove(); document.removeEventListener('pointerdown', close); } };
+  setTimeout(() => document.addEventListener('pointerdown', close), 0);
+}
+
 /* Ширина стрипа = 1/12 ширины окна. Плюс подгонка ВЫСОТЫ: полоса
    должна заполнить 10/12 окна (тело фейдера тянется, кнопки — вниз). */
 function fitStripWidths() {
@@ -2768,6 +3076,13 @@ function renderEdit(screen) {
     onCfgChange: async (item, patch) => {
       const kind = kindOf(item);
       if (patch.color) { item.color = patch.color; render(); return; }
+      // Точка съёма мастера в режиме матрицы (AUX) — fast-path, без пересборки.
+      if (patch.matrix_src !== undefined) {
+        try { await api.entityUpdate({ kind: 'aux', ch: item.id, matrix_src: Number(patch.matrix_src) }); }
+        catch (e) { toast(e.message, true); }
+        item.matrixSrc = Number(patch.matrix_src);
+        return;
+      }
       // Режим моно-шины M/C (Оff/Sum/Diff) — fast-path, без пересборки.
       if (patch.mono_mode !== undefined) {
         try { await api.param('monomaster', 0, 'mode', patch.mono_mode); } catch (e) { toast(e.message, true); }
@@ -3392,6 +3707,20 @@ function startMeters() {
 }
 startMeters();
 setInterval(pollStatus, 1000);
+
+// Состояние кнопок PLAY/REC в мастер-стрипе: опрос плеера/рекордера.
+async function pollTransportState() {
+  try {
+    const st = await api.playerStatus();
+    const playing = !!st.playing;
+    if (window.__mixgPlaying !== playing) {
+      window.__mixgPlaying = playing;
+      syncRecordButtons();
+    }
+  } catch { /* ignore */ }
+}
+setInterval(pollTransportState, 1000);
+pollTransportState();
 
 // Контекстное меню (правый клик / долгий тап) на странице отключено.
 document.addEventListener('contextmenu', e => { e.preventDefault(); });

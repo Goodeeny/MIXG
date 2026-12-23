@@ -122,6 +122,8 @@ void applyModelParams(const EngineModel& m, Plan& p) noexcept {
                             std::memory_order_relaxed);
         dst.postMaster.store(src.postMaster.load(std::memory_order_relaxed) ? 1 : 0,
                              std::memory_order_relaxed);
+        dst.matrixSrc.store(src.matrixSrc.load(std::memory_order_relaxed),
+                            std::memory_order_relaxed);
     }
     for (int f = 0; f < p.fx.size(); ++f) {
         auto& src = m.fx[static_cast<size_t>(f)];
@@ -583,6 +585,7 @@ void Session::rtCallback(const float* const* in, int nIn,
         const int nInAll = buildInputs(in, nIn, frames, inAll_);
         runP->run(inAll_.data(), nInAll, out, nOut, frames);
         if (needFade) crossfadeChunk(inAll_.data(), nInAll, out, nOut, frames);
+        recordBlock(*runP, inAll_.data(), nInAll, frames);
         pushSpectrum(*runP, frames);
         startPendingFade();
         return;
@@ -606,6 +609,7 @@ void Session::rtCallback(const float* const* in, int nIn,
                 outPart[c] = out[c] ? out[c] + off : nullptr;
             runP->run(inPart_.data(), nInAll, outPart, nOut, n);
             if (needFade) crossfadeChunk(inPart_.data(), nInAll, outPart, nOut, n);
+            recordBlock(*runP, inPart_.data(), nInAll, n);
             pushSpectrum(*runP, n);
         }
     }
@@ -701,6 +705,80 @@ void Session::stopControlLoop() {
     if (!ctrlThread_.joinable()) return;
     ctrlQuit_.store(true, std::memory_order_release);
     ctrlThread_.join();
+}
+
+void Session::recorderSyncCodes() {
+    // Control-поток: копируем коды источников в фиксированный массив и
+    // публикуем число (release). Вызывать ДО start() записи (когда RT ещё
+    // не читает) или когда запись остановлена.
+    const int n = recorder_.sourceCodesInto(recCodesArr_, kMaxRecChans);
+    recCodesCount_.store(n, std::memory_order_release);
+}
+
+void Session::recordBlock(const Plan& p, const float* const* in, int nIn, int frames) noexcept {
+    // RT-контракт: без аллокаций/блокировок. Буферы источников берутся из
+    // уже посчитанного плана: masterL/R (после мастер-цепи, гейна, панорамы,
+    // лимитера), busL/R (после фейдера), fxL/R — до выходной матрицы.
+    // Каналы: IN (сырой вход карты), PRE (после trim+плагинов, до фейдера),
+    // POST (после фейдера+панорамы). AUX в запись не входит.
+    if (!recorder_.rtActive() || frames <= 0) return;
+    // Коды источников — копия в RT-буфере (без мьютекса): держим статический
+    // снапшот в Session (control-поток обновляет его до старта записи).
+    const int nCh = recCodesCount_.load(std::memory_order_acquire);
+    if (nCh <= 0 || nCh > kMaxRecChans) return;
+    const float* chans[kMaxRecChans];
+    for (int i = 0; i < nCh; ++i) {
+        const int code = recCodesArr_[i];
+        const float* buf = nullptr;
+        if (code == kRecMasterL) buf = p.masterL;
+        else if (code == kRecMasterR) buf = p.masterR;
+        else if (code >= kRecBusBase && code < kRecBusBase + 2 * kMaxBuses) {
+            const int b = (code - kRecBusBase) / 2;
+            const bool right = ((code - kRecBusBase) & 1) != 0;
+            if (b >= 0 && b < static_cast<int>(p.buses.size()))
+                buf = right ? p.buses[static_cast<size_t>(b)].busR : p.buses[static_cast<size_t>(b)].busL;
+        } else if (code >= kRecFxBase && code < kRecFxBase + 2 * kMaxFx) {
+            const int f = (code - kRecFxBase) / 2;
+            const bool right = ((code - kRecFxBase) & 1) != 0;
+            if (f >= 0 && f < static_cast<int>(p.fx.size()))
+                buf = right ? p.fx[static_cast<size_t>(f)].fxR : p.fx[static_cast<size_t>(f)].fxL;
+        } else if (code >= kRecChInBase && code < kRecChInBase + 2 * kMaxStrips) {
+            // IN: сырой вход карты (до inputDb/trim/плагинов).
+            const int c = (code - kRecChInBase) / 2;
+            const bool right = ((code - kRecChInBase) & 1) != 0;
+            if (c >= 0 && c < static_cast<int>(p.strips.size())) {
+                const StripNodeState& s = p.strips[static_cast<size_t>(c)];
+                const int idx = right ? s.physInputR : s.physInput;
+                if (idx >= 0 && idx < nIn && in) buf = in[idx];
+            }
+        } else if (code >= kRecChPreBase && code < kRecChPreBase + 2 * kMaxStrips) {
+            // PRE: после trim+плагинов (и PDC), ДО фейдера (снимок recPre).
+            const int c = (code - kRecChPreBase) / 2;
+            const bool right = ((code - kRecChPreBase) & 1) != 0;
+            if (c >= 0 && c < static_cast<int>(p.strips.size())) {
+                const StripNodeState& s = p.strips[static_cast<size_t>(c)];
+                // Какой путь реально прошёл сталк: стерео только если второй вход
+                // есть в этом блоке (иначе runStrip работает по моно-пути).
+                const bool inR = s.physInputR >= 0 && s.physInputR < nIn && in && in[s.physInputR];
+                const bool stereo = s.stereo.load(std::memory_order_relaxed) != 0 && inR;
+                if (stereo) buf = right ? s.recPreR : s.recPreL;
+                else buf = s.recPreMono;
+            }
+        } else if (code >= kRecChPostBase && code < kRecChPostBase + 2 * kMaxStrips) {
+            // POST: после фейдера (и панорамы для стерео).
+            const int c = (code - kRecChPostBase) / 2;
+            const bool right = ((code - kRecChPostBase) & 1) != 0;
+            if (c >= 0 && c < static_cast<int>(p.strips.size())) {
+                const StripNodeState& s = p.strips[static_cast<size_t>(c)];
+                const bool inR = s.physInputR >= 0 && s.physInputR < nIn && in && in[s.physInputR];
+                const bool stereo = s.stereo.load(std::memory_order_relaxed) != 0 && inR;
+                if (stereo) buf = right ? s.postR : s.postL;
+                else buf = s.postMono;
+            }
+        }
+        chans[i] = buf;
+    }
+    recorder_.pushRT(chans, nCh, frames);
 }
 
 void Session::pushSpectrum(Plan& p, int frames) noexcept {
@@ -1022,6 +1100,9 @@ bool Session::trySetAuxParam(int aux, const std::string& name, float v) noexcept
     else if (name == "muteGroup") m.muteGroup.store(v < 0 ? -1 : static_cast<int>(v),
                                                     std::memory_order_relaxed);
     else if (name == "postMaster") m.postMaster.store(v != 0.0f ? 1 : 0, std::memory_order_relaxed);
+    else if (name == "matrixSrc") m.matrixSrc.store(static_cast<uint8_t>(
+                                                    v < 0 ? 0 : (v > 9 ? 9 : static_cast<int>(v))),
+                                                    std::memory_order_relaxed);
     else return false;
 
     std::lock_guard<std::mutex> lk(paramMtx_);

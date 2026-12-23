@@ -286,8 +286,16 @@ void runStrip(StripNodeState& s,
     }
 
     // --- 8. Фейдер → postMono / postL,R (БЕЗ панорамы для моно) -------
-    // Линейный ramp за блок: за один блок значение ДОХОДИТ до цели —
-    // отклик мгновенный по восприятию (≤1 период, десятки мс), без щелчка.
+    // Снимок PRE для рекордера: до фейдера/мьюта/соло (сигнал после
+    // trim+плагинов+PDC). Иначе фейдер мутирует буфер на месте.
+    if (s.recPreMono || s.recPreL) {
+        if (!stereo) {
+            if (s.recPreMono) std::memcpy(s.recPreMono, s.mono, static_cast<size_t>(n) * sizeof(float));
+        } else {
+            if (s.recPreL) std::memcpy(s.recPreL, s.preL, static_cast<size_t>(n) * sizeof(float));
+            if (s.recPreR) std::memcpy(s.recPreR, s.preR, static_cast<size_t>(n) * sizeof(float));
+        }
+    }
     const float invN = 1.0f / static_cast<float>(n);
     const float dG = (g - s.curGainL) * invN;
     const float dM = (muteTarget - s.curMute) * invN;
@@ -458,6 +466,9 @@ void freeStrip(StripNodeState& s) noexcept {
     delete[] s.preR;   s.preR = nullptr;
     delete[] s.postL;  s.postL = nullptr;
     delete[] s.postR;  s.postR = nullptr;
+    delete[] s.recPreL;    s.recPreL = nullptr;
+    delete[] s.recPreR;    s.recPreR = nullptr;
+    delete[] s.recPreMono; s.recPreMono = nullptr;
     delete[] s.scKey;  s.scKey = nullptr;
     delete[] s.tapBuf; s.tapBuf = nullptr;
 

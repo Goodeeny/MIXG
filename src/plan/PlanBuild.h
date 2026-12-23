@@ -43,7 +43,7 @@ void buildFx(const FxModel& src, FxNodeState& dst, int fxId,
 void buildChain(ChainNode* nodes, int capacity,
                 const ModelArray<SlotModel, kMaxSlots>& slots, uint8_t count,
                 int sampleRate, int period, int* chainCount, int* latency,
-                int domain);
+                int domain, int8_t* slotToChain = nullptr);
 
 // Задержка ядра с учётом bypass (байпас не тянет PDC).
 int chainLatency(const ChainNode* chain, int count) noexcept;

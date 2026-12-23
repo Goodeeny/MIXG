@@ -189,6 +189,13 @@ export const api = {
   /** Флаг autoPlay трека (автопереход на него продолжает играть). */
   playlistSetAutoPlay: (name, index, on) => post('/api/playlist/auto_play', { name, index, autoPlay: !!on }),
 
+  /* --- Рекордер (многоканальный WAV): /api/recorder/* --- */
+  recorderStatus: () => j('/api/recorder/status'),
+  recorderSources: () => j('/api/recorder/sources'),
+  recorderSetSources: (codes) => post('/api/recorder/sources', { sources: codes }),
+  recorderStart: (codes) => post('/api/recorder/start', codes ? { sources: codes } : {}),
+  recorderStop: () => post('/api/recorder/stop', {}),
+
   /* --- Плейлисты (файлы ~/.config/mixg/playlists/<имя>.json) --- */
   playlistList: () => j('/api/playlist/list'),
   playlistCreate: (name) => post('/api/playlist/create', { name }),

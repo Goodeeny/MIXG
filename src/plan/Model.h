@@ -103,6 +103,11 @@ struct AuxModel {
     // «Режим матрицы»: AUX питается сигналом мастера (post-master)
     // и обрабатывается после него. На физический выход — как обычный AUX.
     std::atomic<uint8_t> postMaster{0};
+    // Точка съёма сигнала мастера в режиме матрицы:
+    //   0 — post (после мастера целиком — цепь+fader+pan+limiter)
+    //   1 — pre fader (после цепи мастера, до его фейдера/панорамы)
+    //   2..9 — pre slot 1..8 (до входа в слот N мастер-цепи)
+    std::atomic<uint8_t> matrixSrc{0};
     ModelArray<SlotModel, kMaxSlots> slots;
     std::atomic<uint8_t> slotCount{0};
 };

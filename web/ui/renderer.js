@@ -491,12 +491,28 @@ function renderScale() {
   return s;
 }
 
-function renderButton(b, on, onToggle) {
-  const btn = el('button', b.props.style === 'solo' ? 'solo-btn'
-                     : b.props.style === 'mute' ? 'mute-btn' : 'btn');
+function renderButton(b, on, onToggle, ctx) {
+  const style = b.props.style;
+  const btn = el('button', style === 'solo' ? 'solo-btn'
+                     : style === 'mute' ? 'mute-btn'
+                     : style === 'play' ? 'play-btn'
+                     : style === 'rec' ? 'rec-btn' : 'btn');
   btn.textContent = b.props.text || '—';
+  // Кнопка-ДЕЙСТВИЕ (не параметр сущности): PLAY / REC мастера. Состояние
+  // приходит из ctx.state(псевдо-param), клик уходит в ctx.action(name, btn).
+  const act = b.props.action;
+  if (act) {
+    btn.dataset.action = act;
+    if (on) btn.classList.add('on');
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      ctx?.action?.(act, btn);
+    });
+    return btn;
+  }
   if (on) btn.classList.add('on');
-  btn.addEventListener('click', () => {
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
     btn.classList.toggle('on');
     if (onToggle) onToggle(btn.classList.contains('on'));
   });
@@ -807,7 +823,7 @@ export function renderBlock(screen, b, ctx) {
       }
       break;
     case 'scale':   inner = renderScale(); break;
-    case 'button':  inner = renderButton(b, ctx.state?.(p), on => ctx.toggle?.(p, on)); break;
+    case 'button':  inner = renderButton(b, ctx.state?.(b.props?.action || p), on => ctx.toggle?.(p, on), ctx); break;
     case 'toggle':  inner = renderToggle(b, ctx.state?.(p), on => ctx.toggle?.(p, on)); break;
     case 'select':  inner = renderSelect(b); break;
     case 'led':     inner = renderLed(ctx); break;

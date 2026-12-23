@@ -129,6 +129,7 @@ void registerMixerRoutes(httplib::Server* svr, Session& session) {
                               { "mute", !!x.mute.load() },
                               { "mute_group", x.muteGroup.load() },
                               { "post_master", !!x.postMaster.load() },
+                              { "matrix_src", static_cast<int>(x.matrixSrc.load()) },
                               { "fader_db", x.faderDb.value.load() },
                               { "pan", x.pan.value.load() },
                               { "stereo", !!x.stereo.load() },
@@ -734,6 +735,13 @@ void registerMixerRoutes(httplib::Server* svr, Session& session) {
                     if (Plan* p = session.planForWrite(); p && ch < static_cast<int>(p->auxes.size()))
                         p->auxes[static_cast<size_t>(ch)].postMaster.store(pm ? 1 : 0, std::memory_order_relaxed);
                 }
+                if (kind == "aux" && j.contains("matrix_src")) {
+                    const int src = j.value("matrix_src", 0);
+                    const uint8_t v = static_cast<uint8_t>(src < 0 ? 0 : (src > 9 ? 9 : src));
+                    m.auxes[static_cast<size_t>(ch)].matrixSrc.store(v, std::memory_order_relaxed);
+                    if (Plan* p = session.planForWrite(); p && ch < static_cast<int>(p->auxes.size()))
+                        p->auxes[static_cast<size_t>(ch)].matrixSrc.store(v, std::memory_order_relaxed);
+                }
                 if (kind == "aux" && j.contains("stereo")) {
                     // mono ↔ stereo: у моно-AUX нет правого буфера →
                     // нужно пересобрать план.
@@ -1073,6 +1081,7 @@ void registerMixerRoutes(httplib::Server* svr, Session& session) {
             a.name = j.value("name", "AUX " + std::to_string(idx + 1));
             a.active.store(1);
             a.postMaster.store(0);
+            a.matrixSrc.store(0);
             a.faderDb.value.store(0.0f);
             m.auxCount.store(idx + 1);
             m.bumpRevision();
@@ -1215,6 +1224,7 @@ void registerMixerRoutes(httplib::Server* svr, Session& session) {
             auxes.push_back({ { "id", a }, { "name", m.auxes[static_cast<size_t>(a)].name },
                               { "stereo", !!m.auxes[static_cast<size_t>(a)].stereo.load() },
                               { "post_master", !!m.auxes[static_cast<size_t>(a)].postMaster.load() },
+                              { "matrix_src", static_cast<int>(m.auxes[static_cast<size_t>(a)].matrixSrc.load()) },
                               { "src_l", outSrcAuxL(a) },
                               { "src_r", outSrcAuxR(a) } });
         json fx = json::array();

@@ -688,9 +688,27 @@ function cfgPane(item, kind, { onUpdate, busItems, outs, onDelete, monoMode } = 
     });
     row.appendChild(cb);
     field('Monitor', row);
+    // Точка съёма мастера для режима матрицы (только когда он включён).
+    if (item.postMaster) {
+      const srcSel = el('select', 'cfg-select');
+      srcSel.style.width = '100%';
+      const opts = [['0', 'POST (AFTER MASTER)'], ['1', 'PRE FADER'],
+        ['2', 'PRE SLOT 1'], ['3', 'PRE SLOT 2'], ['4', 'PRE SLOT 3'], ['5', 'PRE SLOT 4'],
+        ['6', 'PRE SLOT 5'], ['7', 'PRE SLOT 6'], ['8', 'PRE SLOT 7'], ['9', 'PRE SLOT 8']];
+      for (const [v, t] of opts) {
+        const o = el('option', null, t);
+        o.value = v;
+        if (Number(item.matrixSrc ?? 0) === Number(v)) o.selected = true;
+        srcSel.appendChild(o);
+      }
+      srcSel.addEventListener('change', () => {
+        onUpdate?.({ matrix_src: Number(srcSel.value) });
+      });
+      field('Matrix source', srcSel);
+    }
     const hint = el('div', 'cfg-field cfg-span2');
     hint.appendChild(el('span', 'cfg-label',
-      'Fed by the master signal (after its fader) — processed after the master. ' +
+      'Fed by the master signal at the selected point (post = after its fader) — processed after the master. ' +
       'Does not return to master (physical output only: SETTINGS → ROUTING → OUT).'));
     grid.appendChild(hint);
 

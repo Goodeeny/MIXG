@@ -28,7 +28,7 @@
 /* Версия КОДОВЫХ шаблонов. Повышайте при изменении геометрии шаблонов
    (channel/subgroup/aux/fx/master): сохранённые сессии со старой версией
    получат новые шаблоны из кода, а пользовательские зоны/правки сохранятся. */
-export const TEMPLATES_REV = 22;
+export const TEMPLATES_REV = 23;
 export const BLOCK_KINDS = {
   knob:   { label: 'Knob',      component: 'knob',   minW: 2, minH: 4 },
   fader:  { label: 'Fader',    component: 'fader',  minW: 2, minH: 8 },
@@ -481,6 +481,11 @@ export function masterTemplate() {
   const out = [
     makeBlock('panner', { x: 0, y: 0, w: W, h: 4.8,
                           bind: { target: 'master', param: 'pan' } }),
+    // PLAY | REC — как SOLO у каналов (та же строка). Действия (не параметры).
+    makeBlock('button', { x: 0.25, y: 4.8, w: 2.7, h: 1.5,
+      props: { text: 'PLAY', style: 'play', action: 'player_play' } }),
+    makeBlock('button', { x: 3.05, y: 4.8, w: 2.7, h: 1.5,
+      props: { text: 'REC', style: 'rec', action: 'rec_toggle' } }),
     makeBlock('led', { x: 1.1, y: 7.6, w: 2.6, h: 0.9, bind: { target: 'master', param: 'clip' } }),
     makeBlock('meter', { x: 1.2, y: 8.8, w: 0.34, h: 20, props: { fill: true, chan: 'L', body: true },
                          bind: { target: 'master', param: 'meter' } }),

@@ -304,25 +304,41 @@ void process(void* st, float* L, float* R, PFrames frames, const ScParams& sc) {
     const float linStart = c.linStart;
     const float relThresh = c.relThresh;
 
-    // --- Быстрый путь: весь блок ниже порога (только без sidechain) ---
+    // --- Быстрый путь: весь блок ниже порога (без SC или без key-фильтра) ---
     // Тогда GR = 1 для всех сэмплов: не нужны ни log, ни exp, ни curve.
     // Баллистику всё равно прогоняем — она копеечная.
     //
-    // Со sidechain фильтр-ключ имеет состояние, которое нельзя прокрутить
-    // «на пробу» — поэтому там быстрый путь не применяем (см. ниже).
-    if (!useSc) {
-        // Детектор — стерео-линкованный пик max(|L|,|R|). Для равных каналов
-        // это |L|; для разбаланса/противофазы — честный пик, а не mid-sum
-        // (L+R)/2, который занижал уровень и «ел» антифазный сигнал.
-        float blockMax = 0.f;
-        for (int i = 0; i < n; ++i) {
-            const float al = std::fabs(L[i]);
-            const float ar = std::fabs(R[i]);
-            const float s = al > ar ? al : ar;
-            if (s > blockMax) blockMax = s;
+    // Со sidechain с key-фильтром (keyMode != 0) путь НЕ применяем: фильтр
+    // имеет состояние, которое нельзя «прокрутить на пробу». Без фильтра
+    // (keyMode == 0) — ключ читается прямо, путь безопасен.
+    if (!useSc || sc.keyMode == 0) {
+        // Детектор — стерео-линкованный пик max(|L|,|R|) (или ключ — без SC).
+        // Для равных каналов это |L|; для разбаланса/противофазы — честный
+        // пик, а не mid-sum (L+R)/2, который занижал уровень и «ел» антифазный
+        // сигнал.
+        float blockMax = 0.f;   // пик сигнала L/R (метр in)
+        float keyMax   = 0.f;   // пик детектора (свой или ключ)
+        if (useSc) {
+            const float kg = sc.keyGain;
+            for (int i = 0; i < n; ++i) {
+                const float al = std::fabs(L[i]);
+                const float ar = std::fabs(R[i]);
+                const float pkm = al > ar ? al : ar;
+                if (pkm > blockMax) blockMax = pkm;
+                const float kk = std::fabs(sc.buffer[i] * kg);
+                if (kk > keyMax) keyMax = kk;
+            }
+        } else {
+            for (int i = 0; i < n; ++i) {
+                const float al = std::fabs(L[i]);
+                const float ar = std::fabs(R[i]);
+                const float s = al > ar ? al : ar;
+                if (s > blockMax) blockMax = s;
+            }
+            keyMax = blockMax;
         }
         // В RMS-режиме огибающая живёт в домене мощности — сравниваем квадраты.
-        const float maxLevel = blockMax;
+        const float maxLevel = keyMax;
         // Быстрый путь только когда И блок, И текущая огибающая ниже порога:
         // зажатый ранее (на громком звуке) env обязан до-отпускаться; если
         // просто пустить тихий блок по быстрому пути (gain = makeup сразу) —
@@ -331,10 +347,16 @@ void process(void* st, float* L, float* R, PFrames frames, const ScParams& sc) {
         // проверялось — только для RMS.)
         const bool envLow = rms ? (e <= linStart * linStart) : (e <= linStart);
         if (maxLevel <= linStart && envLow) {
+            const float kg = useSc ? sc.keyGain : 1.f;
             for (int i = 0; i < n; ++i) {
-                const float al = std::fabs(L[i]);
-                const float ar = std::fabs(R[i]);
-                float s = al > ar ? al : ar;
+                float s;
+                if (useSc) {
+                    s = std::fabs(sc.buffer[i] * kg);
+                } else {
+                    const float al = std::fabs(L[i]);
+                    const float ar = std::fabs(R[i]);
+                    s = al > ar ? al : ar;
+                }
                 if (rms) s *= s;
                 const float d2 = s - e;
                 if (d2 < 0.0f) {
@@ -361,9 +383,9 @@ void process(void* st, float* L, float* R, PFrames frames, const ScParams& sc) {
             // in/sc/out: пик блока. SC: ключ OFF → тишина, SELF → свой вход.
             const float inPk  = blockMax;
             const float outPk = blockMax * (dryLin + makeup * wetLin);
-            const float scPk  = scOff ? 0.f : inPk;
+            const float scPk  = useSc ? keyMax : (scOff ? 0.f : inPk);
             c.meterIn  = inPk  > 1e-9f ? 20.f * std::log10(inPk)  : -120.f;
-            c.meterSc  = scOff ? -120.f : c.meterIn;
+            c.meterSc  = scPk  > 1e-9f ? 20.f * std::log10(scPk)  : -120.f;
             c.meterOut = outPk > 1e-9f ? 20.f * std::log10(outPk) : -120.f;
             const int hp = c.histPos;
             c.histIn[hp] = inPk; c.histSc[hp] = scPk; c.histGr[hp] = 0.f; c.histOut[hp] = outPk;

@@ -78,6 +78,9 @@ inline bool storeAuxParam(Plan* p, int aux, const std::string& name, float v) no
     else if (name == "muteGroup") a.muteGroup.store(v < 0 ? -1 : static_cast<int>(v),
                                                     std::memory_order_relaxed);
     else if (name == "postMaster") a.postMaster.store(v != 0.0f ? 1 : 0, std::memory_order_relaxed);
+    else if (name == "matrixSrc") a.matrixSrc.store(static_cast<uint8_t>(
+                                                    v < 0 ? 0 : (v > 9 ? 9 : static_cast<int>(v))),
+                                                    std::memory_order_relaxed);
     else return false;
     return true;
 }

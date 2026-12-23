@@ -276,6 +276,7 @@ bool SessionStore::save(const std::string& path, std::string& error,
             { "fader_db", v(x.faderDb) }, { "pan", v(x.pan) },
             { "mute", f(x.mute) }, { "mute_group", x.muteGroup.load(std::memory_order_relaxed) },
             { "post_master", f(x.postMaster) },
+            { "matrix_src", static_cast<int>(x.matrixSrc.load(std::memory_order_relaxed)) },
             { "stereo", f(x.stereo) },
             { "slots", slotsToJson(x.slots, x.slotCount.load()) },
             { "plugin_state", pluginStates(session_, "aux", a) }
@@ -453,6 +454,7 @@ bool SessionStore::load(const std::string& path, std::string& error) {
             a.mute.store(x.value("mute", false) ? 1 : 0);
             a.muteGroup.store(x.value("mute_group", -1));
             a.postMaster.store(x.value("post_master", false) ? 1 : 0);
+            a.matrixSrc.store(static_cast<uint8_t>(std::clamp(x.value("matrix_src", 0), 0, 9)));
             a.stereo.store(x.value("stereo", false) ? 1 : 0);
             if (x.contains("slots")) slotsFromJson(x["slots"], a.slots, a.slotCount);
             a.active.store(1);

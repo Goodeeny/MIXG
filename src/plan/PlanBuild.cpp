@@ -126,11 +126,11 @@ void collectSlots(const ModelArray<SlotModel, kMaxSlots>& slots, uint8_t count,
 void buildChain(ChainNode* nodes, int capacity,
                 const ModelArray<SlotModel, kMaxSlots>& slots, uint8_t count,
                 int sampleRate, int period, int* chainCount, int* latency,
-                int domain) {
+                int domain, int8_t* slotToChain) {
     SlotSpec specs[kMaxSlots];
     float    values[static_cast<size_t>(kMaxSlots) * kMaxKernelParams]{};
     collectSlots(slots, count, specs, values, domain);
-    *chainCount = fillChain(nodes, capacity, specs, count, sampleRate, period);
+    *chainCount = fillChain(nodes, capacity, specs, count, sampleRate, period, slotToChain);
     *latency    = chainLatency(nodes, *chainCount);
 }
 
@@ -195,6 +195,10 @@ void buildStrip(const StripModel& src, StripNodeState& dst, int stripId,
     dst.preR  = allocFrames(frames);
     dst.postL = allocFrames(frames);
     dst.postR = allocFrames(frames);
+    // Снимок PRE для рекордера (до фейдера): копия preL/preR или mono.
+    dst.recPreL    = allocFrames(frames);
+    dst.recPreR    = allocFrames(frames);
+    dst.recPreMono = allocFrames(frames);
     // Моно-путь (default): рабочий буфер и источник отправок без панорамы.
     dst.mono     = allocFrames(frames);
     dst.postMono = allocFrames(frames);
@@ -284,6 +288,7 @@ void buildAux(const AuxModel& src, AuxNodeState& dst, int auxId,
     dst.muteGroup.store(src.muteGroup.load(std::memory_order_relaxed),
                         std::memory_order_relaxed);
     dst.postMaster.store(paramFlag(src.postMaster) ? 1 : 0, std::memory_order_relaxed);
+    dst.matrixSrc.store(src.matrixSrc.load(std::memory_order_relaxed), std::memory_order_relaxed);
     const bool auxStereo = src.stereo.load(std::memory_order_relaxed) != 0;
     dst.stereo.store(auxStereo ? 1 : 0, std::memory_order_relaxed);
 

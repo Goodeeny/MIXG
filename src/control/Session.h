@@ -10,6 +10,7 @@
 #include "transport/AudioTransport.h"
 #include "transport/TransportConfig.h"
 #include "control/Player.h"
+#include "control/Recorder.h"
 #include "plan/KernelRegistry.h"
 #include "core/DeferredFree.h"
 #include "core/Spectrum.h"
@@ -53,6 +54,15 @@ public:
     /// physInput = kPlayerInBase + канал файла (лишние каналы — тишина).
     Player& player() noexcept { return player_; }
     const Player& player() const noexcept { return player_; }
+    /// Многоканальный рекордер (WAV на диск): источники — буферы плана.
+    Recorder& recorder() noexcept { return recorder_; }
+    const Recorder& recorder() const noexcept { return recorder_; }
+    /// Записать блок рекордеру (вызывается из RT-потока после мастеринга,
+    /// до выходной матрицы). in/nIn — указатели входов блока (для IN-источников
+    /// каналов); буферы PRE/POST и шин берутся из плана p.
+    void recordBlock(const Plan& p, const float* const* in, int nIn, int frames) noexcept;
+    /// Обновить RT-копию кодов источников записи (control-поток; ДО start).
+    void recorderSyncCodes();
     /// План для записи fast-path параметров (атомики узлов). Структура
     /// плана неизменна — менять можно только поля-атомики узлов.
     Plan*        planForWrite() noexcept { return live_.load(std::memory_order_acquire); }
@@ -180,6 +190,13 @@ public:
 private:
     EngineModel  model_;
     Player       player_;
+    Recorder     recorder_;
+    // Коды источников записи (RT-чтение без мьютекса): фиксированный массив
+    // + атомарный счётчик. Control-поток заполняет массив ДО start() и только
+    // потом поднимает счётчик (release) — RT читает (acquire) без гонок.
+    int recCodesArr_[kMaxRecChans]{};
+    std::atomic<int> recCodesCount_{0};
+    std::vector<int> recCodesScratch_;
     AudioTransport* transport_ = nullptr;
     TransportConfig tcfg_;
     PlanCompiler compiler_;

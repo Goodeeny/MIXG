@@ -276,12 +276,22 @@ function renderScene(ctx) {
   folderCtrl.append(newFolderIn);
 
   // --- сцены выбранной папки: скроллируемый список ---
+  // Клик — ТОЛЬКО выбор (подсветка), НЕ загрузка: загрузка сцены
+  // затирает текущие настройки микса → только по отдельной кнопке
+  // LOAD с подтверждением (armConfirm).
+  let selectedScene = s.activeScene && curScenes.some(x => x.name === s.activeScene)
+    ? s.activeScene : null;
   const sceneList = el('div', 'sc-list');
+  const rowsOf = [];
+  const renderRows = () => {
+    for (const r of rowsOf) r.classList.toggle('on', r.dataset.scene === selectedScene);
+  };
   for (const it of curScenes) {
-    const row = el('div', 'sc-item' + (it.name === s.activeScene ? ' on' : ''));
+    const row = el('div', 'sc-item' + (it.name === selectedScene ? ' on' : ''));
+    row.dataset.scene = it.name;
     row.append(el('span', 'sc-item-name', it.name), el('span', 'sc-item-meta', fmtDate(it.modified)));
-    row.addEventListener('click', () => run(() => s.onLoad?.(it.name)));
-    row.addEventListener('dblclick', () => run(() => s.onLoad?.(it.name)));
+    row.addEventListener('click', () => { selectedScene = it.name; renderRows(); });
+    rowsOf.push(row);
     sceneList.appendChild(row);
   }
   if (!curScenes.length) sceneList.appendChild(el('div', 'clap-loading', 'No scenes — save the current mix'));
@@ -308,7 +318,16 @@ function renderScene(ctx) {
     const sel = (curScenes.find(x => x.name === s.activeScene) || curScenes[0]);
     if (!sel) return; run(() => s.onRemove?.(sel.name));
   });
-  const sceneCtrl = el('div', 'sc-ctrl'); sceneCtrl.append(saveBtn, sceneRenameBtn, sceneDelBtn, nameIn);
+  const sceneCtrl = el('div', 'sc-ctrl');
+  // LOAD — отдельная кнопка: загрузить ВЫБРАННУЮ сцену (вторым кликом —
+  // подтверждение; настройки текущего микса будут заменены).
+  const loadBtn = el('button', 'st-act primary', 'LOAD');
+  loadBtn.title = 'Load the selected scene (replaces current mix) — click twice to confirm';
+  armConfirm(loadBtn, 'LOAD', () => {
+    if (!selectedScene) { err.textContent = 'Select a scene first'; return; }
+    run(() => s.onLoad?.(selectedScene));
+  });
+  sceneCtrl.append(loadBtn, saveBtn, sceneRenameBtn, sceneDelBtn, nameIn);
 
   const cols = el('div', 'sc-cols');
   const left = el('div', 'sc-col'); left.append(el('div', 'st-section', 'FOLDERS'), folderList, folderCtrl);

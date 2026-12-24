@@ -166,14 +166,6 @@ void applyModelParams(const EngineModel& m, Plan& p) noexcept {
         m.muteGroupToggle.load(std::memory_order_relaxed),
         std::memory_order_relaxed);
 
-    // Моно-мастер (Main M/C): mode/gain/mute.
-    p.monoMaster.mode.store(m.monoMaster.mode.load(std::memory_order_relaxed),
-                            std::memory_order_relaxed);
-    p.monoMaster.gainDb.store(m.monoMaster.gainDb.value.load(std::memory_order_relaxed),
-                              std::memory_order_relaxed);
-    p.monoMaster.mute.store(m.monoMaster.mute.load(std::memory_order_relaxed) ? 1 : 0,
-                            std::memory_order_relaxed);
-
     // Параметры нативных ядер вставок — через fast-path.
     //
     // Иначе ЛЮБОЕ движение ручки (gain полосы EQ, порог гейта) шло бы
@@ -416,22 +408,10 @@ bool Session::openDevice(const TransportConfig& cfgIn, std::string& err) {
 
     const bool deviceOk = transport_->open(err);
 
-    // Физические выходы под каналы карты: если модель пустая (0 выходов),
-    // создаём outCount = число выходов устройства. БЕЗ автопатчинга (master
-    // пользователь роутит сам в ROUTING). Не трогаем, если выходы уже есть
-    // (сохранённая сессия/ручной патч) — иначе сбрасывали бы раскладку.
-    if (model_.outCount.load(std::memory_order_relaxed) == 0 && cfg.outCh > 0) {
-        int need = static_cast<int>(cfg.outCh);
-        if (need > kMaxOuts) need = kMaxOuts;
-        for (int o = 0; o < need; ++o) {
-            auto& out = model_.outs[static_cast<size_t>(o)];
-            out.physOutput.store(o, std::memory_order_relaxed);
-            out.active.store(1, std::memory_order_relaxed);
-            for (int e = 0; e < kMaxOutSrc; ++e) out.enabled[e].store(0, std::memory_order_relaxed);
-        }
-        model_.outCount.store(need, std::memory_order_relaxed);
-        model_.bumpRevision();
-    }
+    // Физические выходы под каналы карты: их всегда столько, сколько каналов
+    // выхода у устройства (или сколько указано при открытии).
+    deviceOutCh_ = cfg.outCh > 0 ? static_cast<int>(cfg.outCh) : 0;
+    if (cfg.outCh > 0) ensureOutputsForDevice(static_cast<int>(cfg.outCh));
 
     // План собираем в любом случае: устройство может появиться позже.
     if (!recompileLocked(err)) {
@@ -439,6 +419,39 @@ bool Session::openDevice(const TransportConfig& cfgIn, std::string& err) {
         return false;
     }
     return deviceOk;
+}
+
+void Session::ensureOutputsForDevice(int outCh) {
+    if (outCh <= 0) return;
+    int need = outCh;
+    if (need > kMaxOuts) need = kMaxOuts;
+    bool changed = false;
+    // Занятые физ. каналы (сохранённая сцена/ручной патч) не трогаем.
+    bool used[kMaxOuts] = {};
+    const int cur = model_.outCount.load(std::memory_order_relaxed);
+    for (int o = 0; o < cur; ++o) {
+        auto& out = model_.outs[static_cast<size_t>(o)];
+        if (!out.active.load(std::memory_order_relaxed)) continue;
+        const int ph = out.physOutput.load(std::memory_order_relaxed);
+        if (ph >= 0 && ph < kMaxOuts) used[ph] = true;
+    }
+    int next = cur;
+    for (int ph = 0; ph < need; ++ph) {
+        if (used[ph]) continue;
+        // Найти свободный слот (неактивный) под этот физ. канал.
+        int slot = -1;
+        for (int o = 0; o < kMaxOuts; ++o)
+            if (!model_.outs[static_cast<size_t>(o)].active.load(std::memory_order_relaxed)) { slot = o; break; }
+        if (slot < 0) break;
+        auto& out = model_.outs[static_cast<size_t>(slot)];
+        out.physOutput.store(ph, std::memory_order_relaxed);
+        out.active.store(1, std::memory_order_relaxed);
+        for (int e = 0; e < kMaxOutSrc; ++e) out.enabled[e].store(0, std::memory_order_relaxed);
+        if (slot + 1 > next) next = slot + 1;
+        changed = true;
+    }
+    if (next > cur) { model_.outCount.store(next, std::memory_order_relaxed); changed = true; }
+    if (changed) model_.bumpRevision();
 }
 
 void Session::startEngine() {
@@ -963,9 +976,6 @@ Session::SlotRef Session::slotRef(const std::string& kind, int index) noexcept {
         // У мастера один экземпляр — index всегда 0.
         r.slots = &model_.master.slots;
         r.count = &model_.master.slotCount;
-    } else if (kind == "monomaster") {
-        r.slots = &model_.monoMaster.slots;
-        r.count = &model_.monoMaster.slotCount;
     }
     return r;
 }
@@ -1000,7 +1010,6 @@ ChainNode* Session::chainOf(const std::string& kind, int ch) noexcept {
     if (kind == "aux"   && ch < p->auxes.size())  return p->auxes[ch].chain;
     if (kind == "fx"    && ch < p->fx.size())     return p->fx[ch].chain;
     if (kind == "master")                        return p->master.chain;
-    if (kind == "monomaster")                    return p->monoMaster.mono ? p->monoMaster.chain : nullptr;
     return nullptr;
 }
 
@@ -1011,7 +1020,6 @@ static int chainCountOf(Plan* p, const std::string& kind, int ch) noexcept {
     if (kind == "aux"   && ch < p->auxes.size())  return p->auxes[ch].chainCount;
     if (kind == "fx"    && ch < p->fx.size())     return p->fx[ch].chainCount;
     if (kind == "master")                        return p->master.chainCount;
-    if (kind == "monomaster")                    return p->monoMaster.chainCount;
     return 0;
 }
 
@@ -1157,18 +1165,6 @@ bool Session::trySetMasterParam(const std::string& name, float v) noexcept {
 
     std::lock_guard<std::mutex> lk(paramMtx_);
     storeMasterParam(live_.load(std::memory_order_acquire), name, v);
-    return true;
-}
-
-bool Session::trySetMonoMasterParam(const std::string& name, float v) noexcept {
-    if (name == "mode")         model_.monoMaster.mode.store(
-                                    static_cast<int>(v + 0.5f), std::memory_order_relaxed);
-    else if (name == "gainDb")  model_.monoMaster.gainDb.value.store(v, std::memory_order_relaxed);
-    else if (name == "mute")    model_.monoMaster.mute.store(v != 0.0f ? 1 : 0, std::memory_order_relaxed);
-    else return false;
-
-    std::lock_guard<std::mutex> lk(paramMtx_);
-    storeMonoMasterParam(live_.load(std::memory_order_acquire), name, v);
     return true;
 }
 

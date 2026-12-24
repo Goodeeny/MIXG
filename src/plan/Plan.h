@@ -27,18 +27,17 @@ struct Plan final {
     PlanArray<OutputNodeState> outs;
 
     MasterNodeState master;
-    MonoMasterNodeState monoMaster;   // Main M/C (X32-подобная моно-шина)
 
     float* masterL = nullptr;
     float* masterR = nullptr;
 
     // Снимки мастера для «режима матрицы» AUX (matrixSrc):
-    //   0 — post (сам masterL/R, отдельного буфера нет)
+    //   0 — post-fader (сам masterL/R, отдельного буфера нет)
     //   1 — pre-fader (после мастер-цепи, до gain/pan/limiter)
-    //   2..9 — pre-slot 1..8 (до входа в слот N мастер-цепи)
+    //   2 — master input (до цепи вставок мастера)
     // Выделяются на compile (по maxFrames); заполняются в Plan::run только
     // если на эту точку есть хотя бы один AUX в режиме матрицы.
-    static constexpr int kMaxMatrixTap = 2 + kMaxSlots;
+    static constexpr int kMaxMatrixTap = 3;
     float* masterTapL[kMaxMatrixTap]{};
     float* masterTapR[kMaxMatrixTap]{};
 

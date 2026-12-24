@@ -384,6 +384,13 @@ bool SessionStore::load(const std::string& path, std::string& error) {
     m.busCount.store(0);
     m.auxCount.store(0);
     m.fxCount.store(0);
+    m.outCount.store(0);
+    for (int i = 0; i < kMaxOuts; ++i) {
+        auto& o = m.outs[static_cast<size_t>(i)];
+        o.active.store(0);
+        o.physOutput.store(-1);
+        for (int e = 0; e < kMaxOutSrc; ++e) o.enabled[e].store(0);
+    }
     for (int i = 0; i < kMaxStrips; ++i) {
         auto& s = m.strips[static_cast<size_t>(i)];
         s.active.store(0);
@@ -464,7 +471,7 @@ bool SessionStore::load(const std::string& path, std::string& error) {
             a.mute.store(x.value("mute", false) ? 1 : 0);
             a.muteGroup.store(x.value("mute_group", -1));
             a.postMaster.store(x.value("post_master", false) ? 1 : 0);
-            a.matrixSrc.store(static_cast<uint8_t>(std::clamp(x.value("matrix_src", 0), 0, 9)));
+            a.matrixSrc.store(static_cast<uint8_t>(std::clamp(x.value("matrix_src", 0), 0, 2)));
             a.stereo.store(x.value("stereo", false) ? 1 : 0);
             if (x.contains("slots")) slotsFromJson(x["slots"], a.slots, a.slotCount);
             a.active.store(1);
@@ -518,11 +525,10 @@ bool SessionStore::load(const std::string& path, std::string& error) {
                     // (proto=1) не знал парных слотов.
                     int mapped = i;
                     if (j.value("proto", 1) < 2) {
-                        constexpr int kOldMonoMaster = 2 + kMaxBuses + kMaxAuxes;
                         if (i >= 2 && i < 2 + kMaxBuses) mapped = outSrcBusL(i - 2);
-                        else if (i >= 2 + kMaxBuses && i < kOldMonoMaster)
+                        else if (i >= 2 + kMaxBuses && i < 2 + kMaxBuses + kMaxAuxes)
                             mapped = outSrcAuxL(i - (2 + kMaxBuses));
-                        else if (i == kOldMonoMaster) mapped = outSrcMonoMaster(0);
+                        else mapped = -1;   // за пределами матрицы (старый моно-мастер и т.п.)
                     }
                     if (mapped >= 0 && mapped < kMaxOutSrc) o.enabled[mapped].store(1);
                 }
@@ -533,6 +539,9 @@ bool SessionStore::load(const std::string& path, std::string& error) {
         // save не увидят восстановленные выходы (save итерирует outCount).
         m.outCount.store(maxOut);
     }
+    // Физические выходы — всегда по числу каналов устройства (сцена хранит
+    // только свой патч; недостающие выходы добиваются).
+    session_.ensureOutputsForDevice(session_.status().outCh);
 
     if (j.contains("master") && j["master"].is_object()) {
         const auto& mm = j["master"];

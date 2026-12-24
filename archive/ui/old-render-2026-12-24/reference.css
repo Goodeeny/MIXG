@@ -1,0 +1,1697 @@
+/* ==========================================================================
+   MIX.G — reference.css
+   Стили компонентов, перенесённые из approved-референса БЕЗ изменения вида.
+   Источник: livemixer/.refs/ui-reference-approved.html (токены + все классы
+   элементов: полоса, кноб, фейдер, слайдер, кнопки, тумблер, чекбокс, select,
+   индикаторы).
+
+   Изменения против референса — ТОЛЬКО там, где элементы живут в сетке блоков
+   (позиционируются контейнером .block), а не потоком. Эти правила помечены
+   комментарием «СЕТКА».
+   ========================================================================== */
+
+/* ---- 1. ТОКЕНЫ ТЕМЫ ---- */
+:root{
+  --bg:#252525; --panel:#1c1e24; --panel2:#23262e; --raised:#2b2f38;
+  --edge:#33373f; --edgeHi:#414755; --edgeLo:#0c0e11;
+  --txt:#d8dbe2; --dim:#8b909a; --faint:#5b606a;
+  --ok:#3ddc84; --warn:#ffd54f; --danger:#ff5252; --info:#4fc3f7;
+  --a1:#3ddc84; --a2:#4fc3f7; --a3:#b07cf0; --a4:#ffb74d;
+  --a5:#f06292; --a6:#4db6ac; --a7:#ffd54f; --a8:#90a4ae;
+  /* Единая единица масштаба: u = min(W/72, H/36). Значение ставит JS
+     (layout-model.js applyU()). Фолбэк — 20px до первой синхронизации. */
+  --u:20px; --fs:calc(var(--u) * 0.52);
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--theme-body-bg, radial-gradient(1400px 700px at 25% -15%, #1f2229 0%, var(--bg) 65%));
+     color:var(--txt);font:16px 'Segoe UI',Roboto,Helvetica,Arial,sans-serif;
+     user-select:none;-webkit-user-select:none;overflow:hidden}
+
+/* ---- ПОЛОСА КАНАЛА ---- */
+.strips{display:flex;gap:0;align-items:stretch}
+.strip{display:flex;flex-direction:column;gap:0;align-items:flex-start;
+       padding:calc(var(--u)*0.23) calc(var(--u)*0.23) 0;--fc:var(--a1)}
+/* Значок стерео-канала (два линкованных входа) */
+.strip-st-badge{position:absolute;top:calc(var(--u)*0.35);right:calc(var(--u)*0.35);z-index:6;
+  font:800 calc(var(--u)*0.42) 'Segoe UI';letter-spacing:.04em;color:#04222e;
+  background:var(--info,#4fc3f7);border-radius:calc(var(--u)*0.2);
+  padding:0 calc(var(--u)*0.22);pointer-events:none}
+.clip-row{display:flex;justify-content:flex-start;width:100%;height:calc(var(--u)*0.46);
+          align-items:flex-end;margin:0 0 calc(var(--u)*0.2) 0;padding:0}
+.clip-row{width:100%;height:100%;display:flex;align-items:flex-start;justify-content:space-between;
+  gap:calc(var(--u)*0.2);padding:0 calc(var(--u)*0.15)}
+.clip-val{font:600 calc(var(--u)*0.44) ui-monospace,monospace;color:var(--txt);
+  line-height:1;padding-top:calc(var(--u)*0.12);white-space:nowrap;font-variant-numeric:tabular-nums}
+.clip-led{width:calc(var(--u)*0.7);height:calc(var(--u)*0.7);border-radius:calc(var(--u)*0.12);flex:0 0 auto;
+  margin-top:calc(var(--u)*0.1);
+  background:var(--view-led-off-bg, radial-gradient(circle at 35% 30%,#3a2020,#16181d));
+  box-shadow:inset 0 1px 2px rgba(0,0,0,.8),0 0 0 1px #0a0b0e}
+.clip-led.on{background:var(--view-led-on-bg, radial-gradient(circle at 35% 30%,
+    color-mix(in srgb,var(--danger) 70%,#fff), var(--danger) 55%, #240808));
+  box-shadow:0 0 10px var(--view-led-on-glow, var(--danger)), 0 0 18px color-mix(in srgb,var(--danger) 50%,transparent),
+             inset 0 1px 2px rgba(255,255,255,.3)}
+.mute-btn,.solo-btn{width:auto;height:auto;align-self:stretch;flex:1 1 auto;
+  margin:calc(var(--u)*0.18) calc(var(--u)*0.3);border-radius:calc(var(--u)*0.25);cursor:pointer;
+  font:700 var(--fs) 'Segoe UI';letter-spacing:.08em;color:var(--txt);
+  transition:background .12s, box-shadow .12s}
+.ch-name{width:auto;flex:1 1 auto;align-self:stretch;margin:0 calc(var(--u)*0.35) 5px;height:auto;
+  min-height:0;display:flex;align-items:center;
+  justify-content:center;border-radius:calc(var(--u)*0.25);padding:0 calc(var(--u)*0.3);
+  font:700 calc(var(--u)*0.78) 'Segoe UI';letter-spacing:.06em;color:var(--txt);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  background:linear-gradient(180deg,#0b0d11,#14171d);
+  border:1px solid var(--edgeLo);
+  box-shadow:inset 0 3px 7px rgba(0,0,0,.85), inset 0 -1px 0 rgba(255,255,255,.05)}
+.mute-btn:active,.solo-btn:active{transform:translateY(1px)}
+.mute-btn{
+  background:var(--view-btn-mute-bg, linear-gradient(180deg,#4a2426 0%,#3a1c1e 45%,#2a1315 100%));
+  border:1px solid #6e3438;border-bottom-color:#1a0c0d;color:#d9b8ba;
+  box-shadow:0 2px 0 #0a0c0e, inset 0 1px 0 rgba(255,255,255,.08)}
+.mute-btn:hover{filter:brightness(1.18)}
+.mute-btn.on{background:var(--view-btn-mute-on-bg, linear-gradient(180deg,#ff6b6b,#e33b3b 60%,#b52a2a));
+  border-color:#ff9a9a;color:#2a0505;
+  box-shadow:0 2px 0 #5c1414, inset 0 1px 0 rgba(255,255,255,.35),
+             0 0 14px rgba(255,82,82,.6)}
+.solo-btn{
+  background:var(--view-btn-solo-bg, linear-gradient(180deg,#4a4020 0%,#3a3218 45%,#2a2410 100%));
+  border:1px solid #6e5f2c;border-bottom-color:#1a160a;color:#d9cfae;
+  box-shadow:0 2px 0 #0a0c0e, inset 0 1px 0 rgba(255,255,255,.08)}
+.solo-btn:hover{filter:brightness(1.18)}
+.solo-btn.on{background:var(--view-btn-solo-on-bg, linear-gradient(180deg,#ffe082,#ffd54f 60%,#c8a021));
+  border-color:#fff0b3;color:#2a2305;
+  box-shadow:0 2px 0 #6b5510, inset 0 1px 0 rgba(255,255,255,.4),
+             0 0 14px rgba(255,213,79,.6)}
+.play-btn,.rec-btn{width:auto;height:auto;align-self:stretch;flex:1 1 auto;
+  margin:calc(var(--u)*0.18) calc(var(--u)*0.3);border-radius:calc(var(--u)*0.25);cursor:pointer;
+  font:700 var(--fs) 'Segoe UI';letter-spacing:.08em;color:var(--txt);
+  transition:background .12s, box-shadow .12s}
+.play-btn:active,.rec-btn:active{transform:translateY(1px)}
+.play-btn{
+  background:linear-gradient(180deg,#1f3a2a 0%,#18301f 45%,#102016 100%);
+  border:1px solid #2e6b44;border-bottom-color:#0a1a10;color:#b6e2c4;
+  box-shadow:0 2px 0 #0a0c0e, inset 0 1px 0 rgba(255,255,255,.08)}
+.play-btn:hover{filter:brightness(1.18)}
+.play-btn:disabled,.rec-btn:disabled,.play-btn.is-disabled,.rec-btn.is-disabled{
+  filter:grayscale(1) brightness(.6);opacity:.5;cursor:not-allowed;pointer-events:none}
+/* Справа в subtop — текущий трек плейлиста (для кнопки PLAY мастера). */
+.subtop-track{margin-left:auto;padding:0 calc(var(--u)*0.9);font:700 calc(var(--fs)*1.1) ui-monospace,monospace;
+  letter-spacing:.04em;color:var(--info,#4fc3f7);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  max-width:40vw}
+.subtop-track.none{color:var(--faint)}
+.play-btn.on{background:linear-gradient(180deg,#5dff9a,#3ddc84 60%,#1f9b57);
+  border-color:#8affbe;color:#04220f;
+  box-shadow:0 2px 0 #17552f, inset 0 1px 0 rgba(255,255,255,.35),
+             0 0 14px rgba(61,220,132,.55)}
+.rec-btn{
+  background:linear-gradient(180deg,#4a2426 0%,#3a1c1e 45%,#2a1315 100%);
+  border:1px solid #6e3438;border-bottom-color:#1a0c0d;color:#d9b8ba;
+  box-shadow:0 2px 0 #0a0c0e, inset 0 1px 0 rgba(255,255,255,.08)}
+.rec-btn:hover{filter:brightness(1.18)}
+.rec-btn.on{background:linear-gradient(180deg,#ff5a5a,#e33b3b 60%,#b52a2a);
+  border-color:#ff9a9a;color:#2a0505;
+  box-shadow:0 2px 0 #5c1414, inset 0 1px 0 rgba(255,255,255,.35),
+             0 0 14px rgba(255,82,82,.65)}
+.rec-setup{padding:calc(var(--u)*0.8);display:flex;flex-direction:column;gap:calc(var(--u)*0.6)}
+.rec-setup-head{font:700 calc(var(--u)*0.9) 'Segoe UI';letter-spacing:.06em;color:var(--dim)}
+.rec-last{font:600 calc(var(--u)*0.56) ui-monospace,monospace;color:var(--faint);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rec-sec{background:var(--panel);border:1px solid var(--edge);border-radius:calc(var(--u)*0.4);
+  padding:calc(var(--u)*0.4);display:flex;flex-direction:column;gap:calc(var(--u)*0.3)}
+.rec-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(calc(var(--u)*5.2),1fr));
+  gap:calc(var(--u)*0.3)}
+.rec-src{height:calc(var(--u)*2.4);border-radius:calc(var(--u)*0.45);cursor:pointer;
+  font:700 calc(var(--u)*0.62) 'Segoe UI';letter-spacing:.04em;color:var(--dim);
+  background:linear-gradient(180deg,var(--raised),var(--panel2));
+  border:1px solid var(--edgeHi);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rec-src:hover{color:var(--txt);border-color:var(--edgeHi)}
+.rec-src.on{color:#04220f;background:linear-gradient(180deg,#5dff9a,#3ddc84 60%,#1f9b57);
+  border-color:#8affbe;box-shadow:0 0 0 1px rgba(61,220,132,.5) inset}
+.rec-timer{font:700 calc(var(--u)*0.7) ui-monospace,monospace;color:var(--danger);margin-left:auto}
+.rec-ch{display:flex;align-items:center;justify-content:space-between;gap:calc(var(--u)*0.3);padding:0 calc(var(--u)*0.4)}
+.rec-ch .rec-pt{font:700 calc(var(--u)*0.52) ui-monospace,monospace;opacity:.75;letter-spacing:.04em}
+.rec-menu{position:fixed;z-index:500;min-width:calc(var(--u)*6);display:flex;flex-direction:column;
+  background:var(--panel);border:1px solid var(--edgeHi);border-radius:calc(var(--u)*0.4);
+  padding:calc(var(--u)*0.2);box-shadow:0 8px 24px rgba(0,0,0,.5)}
+.rec-menu-btn{height:calc(var(--u)*2.2);border-radius:calc(var(--u)*0.35);cursor:pointer;text-align:left;
+  padding:0 calc(var(--u)*0.45);font:700 calc(var(--u)*0.6) 'Segoe UI';letter-spacing:.04em;
+  color:var(--dim);background:transparent;border:1px solid transparent}
+.rec-menu-btn:hover{color:var(--txt);background:rgba(255,255,255,.06)}
+.rec-menu-btn.on{color:#04220f;background:linear-gradient(180deg,#5dff9a,#3ddc84 60%,#1f9b57);
+  border-color:#8affbe}
+.divider{width:1px;flex:0 0 1px;align-self:stretch;margin:0 6px;
+  background:linear-gradient(180deg,transparent,#000 8%,#0a0c10 50%,#000 92%,transparent);
+  box-shadow:1px 0 0 rgba(255,255,255,.05), -1px 0 0 rgba(0,0,0,.8)}
+
+/* ---- МУЗЫКАЛЬНЫЕ ШКАЛЫ / МЕТР ---- */
+/* Стерео-канал: контейнер двух метров L/R (внутри блока meter). */
+
+.ch-meter{position:relative;width:var(--meter-w,26%);height:100%;border-radius:7px;overflow:hidden;
+  margin:0 auto;
+  background:linear-gradient(90deg,#07080b,#101319 45%,#0b0d11);
+  box-shadow:inset 0 0 0 1px #000, inset 2px 0 4px rgba(0,0,0,.9),
+             inset -2px 0 4px rgba(0,0,0,.9)}
+/* Canvas-метр заполняет контейнер */
+.ch-meter-cv{display:block;width:100%;height:100%}
+/* Перебиваем .block > *{flex:1 1 auto}: метру ширину задаёт --meter-w, не flex. */
+.block > .ch-meter{flex:0 0 var(--meter-w,26%)}
+/* Метр на всю ширину блока (в канальной полосе): цветной бар слева от фейдера. */
+.block > .ch-meter.fill{flex:1 1 auto;width:100%;border-radius:calc(var(--u)*0.12);
+  margin:0;background:#0b0d11;box-shadow:inset 0 0 0 1px #000}
+/* Пик-холд: тонкая яркая линия на максимуме за 200 мс (держется 5 с). */
+.ch-meter-peak{position:absolute;left:0;right:0;height:2px;background:#fff;
+  box-shadow:0 0 4px #fff,0 0 8px color-mix(in srgb,var(--ok) 60%,transparent);
+  pointer-events:none;bottom:0;transition:none}
+.ch-meter-bar{position:absolute;left:2px;right:2px;bottom:2px;top:2px;border-radius:6px;
+  /* Полный градиент по ВСЕЙ шкале −60…+10. Цвет на любой точке — по уровню:
+     до −6 зелёный, −6…0 жёлтый, 0…+10 красный. Видимая часть отсекается
+     clip-path, а не высотой: иначе градиент сжимался к видимой части
+     и при любом уровне был радужный целиком (баг). */
+  background:linear-gradient(to top,
+    var(--ok) 0%, var(--ok) 77.1%, var(--warn) 85.7%, var(--danger) 100%);
+  box-shadow:0 0 8px color-mix(in srgb, var(--ok) 55%, transparent),
+             0 0 18px color-mix(in srgb, var(--ok) 35%, transparent);
+  clip-path:inset(100% 0 0 0);
+  transition:clip-path .07s linear}
+.ch-scale{position:relative;width:100%;height:100%;font-size:calc(var(--u)*0.44);
+          color:var(--faint);font-variant-numeric:tabular-nums}
+.ch-scale i{position:absolute;left:0;right:0;transform:translateY(-50%);font-style:normal;
+  display:flex;align-items:center;justify-content:center;gap:4px;white-space:nowrap}
+.ch-scale i::before,.ch-scale i::after{content:'';height:1px;background:var(--faint)}
+.ch-scale i::before{width:calc(var(--u)*0.3)}
+.ch-scale i::after{width:calc(var(--u)*0.3)}
+.ch-scale i span{min-width:calc(var(--u)*0.96);text-align:center}
+.ch-scale i.major{color:var(--dim);font-weight:600}
+.ch-scale i.major::before,.ch-scale i.major::after{height:1.5px;background:var(--dim)}
+.ch-scale i.major::before{width:calc(var(--u)*0.48)}
+.ch-scale i.major::after{width:calc(var(--u)*0.48)}
+
+/* ---- ФЕЙДЕР (СЕТКА: заполняет блок, а не фиксированные 340px) ---- */
+.fader-fill-wrap{position:relative;width:100%;height:100%}
+.fader-track{position:absolute;left:50%;top:0;bottom:0;width:calc(var(--u)*0.42);margin-left:calc(var(--u)*-0.21);
+  border-radius:calc(var(--u)*0.1);
+  background:#0a0b0e;
+  box-shadow:inset 0 0 0 1px #000, inset 1px 0 2px rgba(0,0,0,.9),
+             inset -1px 0 2px rgba(0,0,0,.9)}
+.fader-fill{position:absolute;left:50%;width:calc(var(--u)*0.23);margin-left:calc(var(--u)*-0.115);border-radius:calc(var(--u)*0.115);
+  background:linear-gradient(180deg,
+    color-mix(in srgb, var(--fc) 78%, #fff) 0%,
+    var(--fc) 18%,
+    color-mix(in srgb, var(--fc) 72%, #000) 100%);
+  box-shadow:0 0 8px color-mix(in srgb, var(--fc) 65%, transparent),
+             0 0 18px color-mix(in srgb, var(--fc) 35%, transparent)}
+.fader-zero{position:absolute;left:50%;width:calc(var(--u)*1.1);margin-left:calc(var(--u)*-0.55);height:2px;
+  border-radius:1px;background:var(--fc);box-shadow:0 0 8px var(--fc);opacity:.9}
+.fader-cap{position:absolute;left:50%;width:calc(var(--u)*2.2);height:calc(var(--u)*2.2);margin-left:calc(var(--u)*-1.1);
+  aspect-ratio:1/1;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  cursor:ns-resize;touch-action:none;
+  background:var(--view-fader-cap-bg, radial-gradient(circle at 34% 28%, #3c4250 0%, #2b2f3a 38%, #242731 62%, #13151a 100%));
+  box-shadow:0 6px 14px rgba(0,0,0,.85), 0 0 0 1px rgba(0,0,0,.7),
+             inset 0 1px 1px rgba(255,255,255,.18), inset 0 -3px 7px rgba(0,0,0,.75)}
+.fader-cap::after{content:'';width:calc(var(--u)*1.0);height:calc(var(--u)*1.0);border-radius:50%;pointer-events:none;
+  background:radial-gradient(circle at 36% 30%,
+    color-mix(in srgb, var(--fc) 55%, #fff), var(--fc) 58%,
+    color-mix(in srgb, var(--fc) 55%, #000));
+  box-shadow:0 0 0 2px rgba(0,0,0,.5), 0 2px 5px rgba(0,0,0,.7),
+             0 0 12px color-mix(in srgb, var(--fc) 70%, transparent),
+             inset 0 2px 3px rgba(255,255,255,.45)}
+/* SVG-ручка фейдера: размер/позиция — JS inline; вид — вектор (чёткий). */
+.fader-cap-svg{position:absolute;left:50%;transform:translateX(-50%);display:block;cursor:ns-resize;touch-action:none;
+  overflow:visible;filter:drop-shadow(0 3px 5px rgba(0,0,0,.6));color:var(--fc)}
+.fader-cap-svg svg{display:block;width:100%;height:100%;overflow:visible;position:relative;z-index:1}
+.fader-cap-svg .fader-cap-glow{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+  pointer-events:none;z-index:0}
+.fader-cap-svg.neutral{color:var(--txt)}
+/* Нейтральный фейдер (канальная полоса): серые ручка/заливка/ноль, чтобы
+   не путаться с цветным метром слева. */
+.fader-fill.neutral{background:linear-gradient(180deg,#8a929c 0%,#5b636d 30%,#333a42 100%);
+  box-shadow:0 0 6px rgba(0,0,0,.6)}
+.fader-zero.neutral{background:var(--view-fader-zero, #c8d0d8);box-shadow:0 0 6px rgba(200,208,216,.7)}
+.fader-cap.neutral{background:var(--view-fader-cap-neutral-bg, radial-gradient(circle at 34% 28%, #5a616b 0%, #3a4049 40%, #2a2f37 64%, #171a1f 100%))}
+.fader-cap.neutral::after{background:radial-gradient(circle at 36% 30%, #eef2f6, #aeb6c0 58%, #6d757f);
+  box-shadow:0 0 0 2px rgba(0,0,0,.5), 0 2px 5px rgba(0,0,0,.7),
+             inset 0 2px 3px rgba(255,255,255,.45)}
+/* Плашка-ручка фейдера (референс Mix1.svg): широкая горизонтальная пластина,
+   ездит по тонкому вертикальному треку. */
+.fader-cap.plate{left:0;margin-left:0;border-radius:calc(var(--u)*0.22);
+  background:var(--view-fader-cap-plate-bg, linear-gradient(180deg,#8f969f 0%,#6b727b 45%,#3d434b 100%));
+  box-shadow:0 2px 5px rgba(0,0,0,.7), inset 0 1px 1px rgba(255,255,255,.35),
+             inset 0 -2px 4px rgba(0,0,0,.5)}
+.fader-cap.plate::after{display:none}
+/* Линия-насечка по центру пластины */
+.fader-cap.plate{background-image:var(--view-fader-cap-plate-bg, linear-gradient(180deg,#8f969f 0%,#6b727b 45%,#3d434b 100%))}
+.fader-fill-wrap.plate-track .fader-track{left:50%}
+
+/* ---- ЛИНИЯ ПАНОРАМЫ (тонкий горизонтальный слайдер) ---- */
+.pan-line{position:relative;width:100%;height:100%;display:flex;align-items:center;
+  padding:0 calc(var(--u)*0.2);cursor:ew-resize;touch-action:none}
+.pan-line-trk{position:relative;width:100%;height:calc(var(--u)*0.18);border-radius:calc(var(--u)*0.09);
+  background:linear-gradient(90deg,#050608,#101319 45%,#0b0d11 55%,#050608);
+  box-shadow:inset 0 0 0 1px #000}
+.pan-line-trk::before{content:'';position:absolute;left:50%;top:calc(var(--u)*-0.16);bottom:calc(var(--u)*-0.16);
+  width:1px;margin-left:-0.5px;background:rgba(255,255,255,.28)}
+.pan-line-fill{position:absolute;top:50%;height:calc(var(--u)*0.18);margin-top:calc(var(--u)*-0.09);
+  border-radius:calc(var(--u)*0.09);background:var(--fc);opacity:.85;box-shadow:0 0 6px var(--fc)}
+.pan-line-kn{position:absolute;top:50%;width:calc(var(--u)*0.9);height:calc(var(--u)*0.9);
+  margin-left:calc(var(--u)*-0.45);margin-top:calc(var(--u)*-0.45);border-radius:50%;
+  background:radial-gradient(circle at 36% 30%, color-mix(in srgb,var(--fc) 55%,#fff), var(--fc) 60%, color-mix(in srgb,var(--fc) 55%,#000));
+  box-shadow:0 0 0 1px rgba(0,0,0,.5), 0 1px 3px rgba(0,0,0,.7), 0 0 8px color-mix(in srgb,var(--fc) 70%,transparent)}
+
+/* ---- КНОБ / ПАНОРАМА (СЕТКА) ---- */
+.knob-fill{width:100%;height:100%;display:flex;align-items:center;justify-content:center}
+.knob{cursor:ns-resize;touch-action:none;filter:drop-shadow(0 4px 5px rgba(0,0,0,.55))}
+.panner-fill{width:100%;height:100%;display:flex;align-items:center;justify-content:center;padding:0}
+.panner-knob{cursor:ns-resize;touch-action:none}
+/* Панорама-колонка (эталон): кноб → шкала L/C/R → позиция. */
+.panner-col{flex-direction:column;justify-content:center;gap:calc(var(--u)*0.12)}
+.panner-cv{display:flex;align-items:center;justify-content:center;width:100%;flex:0 0 auto}
+/* Гибрид кноба: SVG-корпус (снизу) + canvas (сверху, дуга/указатель). */
+.kb-hybrid{position:relative;cursor:ns-resize;touch-action:none}
+.kb-hybrid>svg{display:block;pointer-events:none}
+.kb-hybrid>canvas{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:block;pointer-events:none}
+.knob-arc{pointer-events:none}
+.panner-scale{display:flex;justify-content:space-between;align-items:flex-start;
+  width:min(88px,100%);padding:0 calc(var(--u)*0.25);margin-top:calc(var(--u)*-0.05);
+  font:600 calc(var(--u)*0.46) 'Segoe UI';color:var(--faint)}
+.panner-scale span{position:relative;flex:0 0 auto;min-width:6px;text-align:center;line-height:1;padding-top:calc(var(--u)*0.3)}
+.panner-scale span::before{content:'';position:absolute;left:50%;top:0;width:1px;height:calc(var(--u)*0.24);
+  margin-left:-0.5px;background:var(--edgeHi)}
+.panner-scale span.lit{color:var(--dim)}
+.panner-scale span.lit-center{color:var(--dim)}
+.panner-pos{font:600 calc(var(--u)*0.5) 'Segoe UI';letter-spacing:.4px;margin-top:calc(var(--u)*0.05);
+  color:color-mix(in srgb,var(--fc) 80%,#fff);
+  text-shadow:0 0 calc(var(--u)*0.35) color-mix(in srgb,var(--fc) 45%,transparent)}
+/* Значение dB над ручкой фейдера (эталон .fader-val). top задаётся в JS. */
+.fader-val{position:absolute;left:50%;top:0;transform:translateX(-50%);
+  font:600 calc(var(--u)*0.6) 'Segoe UI';color:var(--txt);white-space:nowrap;pointer-events:none;
+  z-index:3;text-shadow:0 1px 2px #000,0 0 3px #000}
+
+/* ---- СЛАЙДЕР ---- */
+.sl{position:relative;height:100%;touch-action:none;cursor:pointer}
+.sl-trk{position:absolute;left:0;right:0;top:50%;height:calc(var(--u)*0.4);margin-top:calc(var(--u)*-0.2);
+  border-radius:5px;background:var(--view-slider-trk, linear-gradient(180deg,#0a0c0f,#1b1e24));
+  box-shadow:inset 0 1px 3px rgba(0,0,0,.85)}
+.sl-fill{position:absolute;left:0;top:50%;height:calc(var(--u)*0.4);margin-top:calc(var(--u)*-0.2);border-radius:calc(var(--u)*0.2);
+  background:var(--view-slider-fill, linear-gradient(180deg,
+    color-mix(in srgb, var(--fc) 78%, #fff), var(--fc) 30%,
+    color-mix(in srgb, var(--fc) 70%, #000)));
+  box-shadow:0 0 8px color-mix(in srgb, var(--fc) 60%, transparent)}
+.sl-kn{position:absolute;top:50%;width:min(48px,80%);aspect-ratio:1;margin-top:calc(min(48px,80%)/-2);margin-left:calc(min(48px,80%)/-2);
+  border-radius:50%;display:flex;align-items:center;justify-content:center;
+  background:var(--view-slider-knob, radial-gradient(circle at 34% 28%, #3c4250 0%, #2b2f3a 38%, #242731 62%, #13151a 100%));
+  box-shadow:0 4px 9px rgba(0,0,0,.8), 0 0 0 1px rgba(0,0,0,.7),
+             inset 0 1px 1px rgba(255,255,255,.18), inset 0 -2px 5px rgba(0,0,0,.75)}
+.sl-kn::after{content:'';width:42%;aspect-ratio:1;border-radius:50%;pointer-events:none;
+  background:radial-gradient(circle at 36% 30%,
+    color-mix(in srgb, var(--fc) 55%, #fff), var(--fc) 58%,
+    color-mix(in srgb, var(--fc) 55%, #000));
+  box-shadow:0 0 0 2px rgba(0,0,0,.5), 0 1px 4px rgba(0,0,0,.7),
+             0 0 10px color-mix(in srgb, var(--fc) 70%, transparent),
+             inset 0 1px 2px rgba(255,255,255,.45)}
+
+/* ---- КНОПКИ / ТУМБЛЕР / СЕЛЕКТ ---- */
+.btn{font:600 var(--fs) 'Segoe UI';letter-spacing:.06em;color:var(--txt);
+  height:100%;width:100%;padding:0 calc(var(--u)*0.35);border-radius:calc(var(--u)*0.25);cursor:pointer;--fc:var(--a1);
+  background:var(--view-btn-bg, linear-gradient(180deg,var(--raised) 0%,var(--panel2) 45%,#1b1e24 100%));
+  border:1px solid var(--edgeHi);border-bottom-color:var(--edgeLo);
+  box-shadow:0 2px 0 #0a0c0e, inset 0 1px 0 rgba(255,255,255,.10)}
+.btn:hover{filter:brightness(1.14)}
+.btn:active{transform:translateY(1px);box-shadow:inset 0 2px 5px rgba(0,0,0,.65)}
+.btn.on{background:linear-gradient(180deg,var(--fc) 0%,
+    color-mix(in srgb,var(--fc) 72%,#000) 60%,color-mix(in srgb,var(--fc) 55%,#000) 100%);
+  border-color:color-mix(in srgb,var(--fc) 80%,#fff);color:#08120c;
+  box-shadow:0 2px 0 rgba(0,0,0,.65), inset 0 1px 0 rgba(255,255,255,.38)}
+.tgl{position:relative;width:100%;height:100%;border-radius:calc(var(--u)*0.55);cursor:pointer;
+  background:var(--view-toggle-track, linear-gradient(180deg,#0d0f12,#1d2026));border:1px solid var(--edge);
+  box-shadow:inset 0 2px 5px rgba(0,0,0,.75);transition:background .15s;flex:0 0 auto}
+.tgl::after{content:'';position:absolute;top:2px;left:2px;height:calc(100% - 4px);aspect-ratio:1;
+  border-radius:50%;background:var(--view-toggle-knob, linear-gradient(180deg,#f2f5f9,#a9b0bb));transition:left .15s}
+.tgl.on{background:linear-gradient(180deg,var(--view-toggle-on,var(--fc)),color-mix(in srgb,var(--view-toggle-on,var(--fc)) 65%,#000));
+  border-color:color-mix(in srgb,var(--view-toggle-on,var(--fc)) 75%,#fff)}
+.tgl.on::after{left:calc(100% - 2px - (100% - 4px))}
+.tgl.on::after{left:calc(100% - 2px);transform:translateX(-100%)}
+select.sel{appearance:none;-webkit-appearance:none;font:600 var(--fs) 'Segoe UI';color:var(--view-select-label,var(--txt));
+  height:100%;width:100%;padding:0 calc(var(--u)*0.7) 0 calc(var(--u)*0.3);border-radius:calc(var(--u)*0.25);cursor:pointer;
+  background-color:#22252d;
+  background-image:var(--view-select-bg, linear-gradient(180deg,var(--raised),#1b1e24)),
+    conic-gradient(from 45deg at 50% 45%, transparent 0 25%, var(--view-select-arrow,var(--dim)) 0 75%, transparent 0);
+  background-repeat:no-repeat;background-position:0 0, right 11px center;
+  background-size:100% 100%, calc(var(--u)*0.45) calc(var(--u)*0.36);
+  border:1px solid var(--edgeHi);border-bottom-color:var(--edgeLo)}
+select.sel option{background:#22252d;color:var(--txt)}
+
+/* ---- ПОДПИСЬ БЛОКА ---- */
+.block-label{width:100%;height:100%;display:flex;align-items:center;
+  font:500 calc(var(--u)*0.44) 'Segoe UI';color:var(--dim);letter-spacing:.6px;text-transform:uppercase}
+
+/* ---- ПАНЕЛЬ (контейнер/фон) ---- */
+.ui-panel{width:100%;height:100%;border-radius:calc(var(--u)*0.3);overflow:hidden;
+  border:1px solid var(--edge);position:relative}
+.ui-panel.fill-soft{background:linear-gradient(180deg,rgba(35,38,46,.75),rgba(22,25,31,.75))}
+.ui-panel.fill-flat{background:var(--panel)}
+.ui-panel.fill-none{background:transparent;border-style:dashed}
+.ui-panel.fill-accent{background:color-mix(in srgb,var(--fc,#4fc3f7) 16%,transparent);
+  border-color:color-mix(in srgb,var(--fc,#4fc3f7) 40%,transparent)}
+.ui-panel-title{position:absolute;left:calc(var(--u)*0.3);top:calc(var(--u)*0.25);font:600 calc(var(--u)*0.42) 'Segoe UI';
+  letter-spacing:1.2px;text-transform:uppercase;color:var(--faint)}
+
+/* ---- РАЗДЕЛИТЕЛЬ ---- */
+.ui-divider{width:100%;height:100%;display:flex;align-items:center;justify-content:center}
+.ui-divider.h::before{content:'';width:100%;height:1px;background:var(--edgeHi)}
+.ui-divider.v::before{content:'';height:100%;width:1px;background:var(--edgeHi)}
+
+/* ---- СЕТКА БЛОКОВ ---- */
+.block{position:absolute;display:flex;align-items:stretch;justify-content:stretch}
+.block > *{flex:1 1 auto;min-width:0}
+.zone{display:flex;align-items:flex-start;gap:0}
+.strip-block{position:relative}
+
+/* В сетке отступы полосы не нужны: позиция задаётся клетками.
+   Разделитель справа 2px чёрный; слева margin/границу убрали. */
+.strip.grid-strip{padding:0;
+  border-right:2px solid #000}
+/* Выделенная полоса — фон чуть светлее остальных. */
+.strip.grid-strip.selected{
+  background:color-mix(in srgb,var(--bg,#14161a) 82%,#fff)}
+
+/* ==========================================================================
+   РЕДАКТОР (только в режиме редактирования; вид элементов не меняется)
+   ========================================================================== */
+.editing .block{outline:1px dashed rgba(79,195,247,.45);outline-offset:-1px;cursor:move}
+.editing .block:hover{outline-color:rgba(79,195,247,.85)}
+.editing .block.sel{outline:2px solid var(--info);outline-offset:-2px;z-index:20;
+  box-shadow:0 0 0 1px rgba(79,195,247,.35),0 0 14px rgba(79,195,247,.25)}
+.editing .block.sel > *{pointer-events:none}
+.block .resize-handle{display:none;position:absolute;right:-1px;bottom:-1px;
+  width:12px;height:12px;cursor:nwse-resize;z-index:30;
+  background:linear-gradient(135deg,transparent 45%,var(--info) 45%);
+  border-right:2px solid var(--info);border-bottom:2px solid var(--info)}
+.editing .block > *:not(.resize-handle){pointer-events:none}
+.editing .block.sel .resize-handle{display:block;pointer-events:auto}
+
+/* Панель — ПЛАВАЮЩЕЕ окно, а не нижняя полоса: полоса перекрывала стрипы
+   и мешала тянуть блоки. Открывается правой кнопкой по блоку, двигается
+   за шапку, закрывается крестиком. */
+.props-panel{position:fixed;z-index:120;width:320px;max-height:min(70vh,560px);
+  display:none;flex-direction:column;overflow:auto;
+  background:linear-gradient(180deg,#1d2027,#15171c);
+  border:1px solid var(--edgeHi);border-radius:10px;
+  box-shadow:0 18px 48px rgba(0,0,0,.65);
+  font:13px 'Segoe UI'}
+.props-panel.open{display:flex}
+.pp-grip{color:var(--faint);cursor:grab;font-size:13px;line-height:1}
+.pp-head{display:flex;align-items:center;gap:10px;height:44px;padding:0 16px;
+  border-bottom:1px solid var(--edge)}
+.pp-title{font:600 12px 'Segoe UI';letter-spacing:1.6px;color:var(--dim);text-transform:uppercase}
+.pp-sub{font-size:12px;color:var(--faint)}
+.pp-grow{flex:1}
+.pp-btn{width:30px;height:26px;border-radius:5px;cursor:pointer;
+  background:linear-gradient(180deg,var(--raised),var(--panel2));
+  border:1px solid var(--edgeHi);color:var(--txt);font-size:13px}
+.pp-btn:hover{filter:brightness(1.15)}
+.pp-btn.danger{color:#ffb0b0;border-color:#6e3438}
+.pp-body{display:flex;flex-wrap:wrap;gap:12px 18px;padding:14px 16px;align-items:center}
+.pp-field{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--dim)}
+.pp-field > span:first-child{min-width:20px;text-transform:uppercase;letter-spacing:.8px}
+.pp-field input[type=number]{width:64px;height:30px;padding:0 8px;border-radius:5px;
+  background:#0d0f13;border:1px solid var(--edgeHi);color:var(--txt);
+  font:600 13px ui-monospace,monospace}
+.pp-field input[type=text]{width:160px;height:30px;padding:0 8px;border-radius:5px;
+  background:#0d0f13;border:1px solid var(--edgeHi);color:var(--txt);font-size:13px}
+.pp-field select{height:30px;padding:0 26px 0 8px;border-radius:5px;background:#0d0f13;
+  border:1px solid var(--edgeHi);color:var(--txt);font-size:13px;cursor:pointer}
+.pp-colors{display:flex;gap:6px}
+.pp-sw{width:22px;height:22px;border-radius:50%;cursor:pointer;border:2px solid transparent;
+  box-shadow:0 0 0 1px rgba(0,0,0,.6)}
+.pp-sw.on{border-color:#fff}
+.pp-warn{color:var(--warn);font-size:12px;flex-basis:100%}
+.pp-add{display:flex;align-items:center;gap:8px;padding:0 16px 14px;flex-wrap:wrap}
+.pp-add-label{font-size:12px;color:var(--faint);letter-spacing:.8px;text-transform:uppercase}
+.pp-add-btn{height:28px;padding:0 10px;border-radius:5px;cursor:pointer;font-size:12px;
+  background:linear-gradient(180deg,var(--raised),var(--panel2));
+  border:1px solid var(--edgeHi);color:var(--dim)}
+.pp-add-btn:hover{filter:brightness(1.15);color:var(--txt)}
+.pp-zones{display:flex;gap:6px;flex-wrap:wrap}
+.pp-zone.on{background:linear-gradient(180deg,#4fc3f7,#0288d1);border-color:#81d4fa;
+  color:#04222e;box-shadow:0 0 10px rgba(79,195,247,.35)}
+
+/* ==========================================================================
+   РЕЖИМ EDIT — три колонки по референсу Mix1.svg:
+   [левый стрип выбранного] [центр: вкладки + панель + селектор] [мастер]
+   ========================================================================== */
+.edit-screen{display:flex;flex-direction:row;height:100%;min-height:0;align-items:stretch;gap:2px;
+  width:100%;max-width:100%;overflow:hidden}
+.edit-col-left,.edit-col-right{flex:0 0 auto;display:flex;flex-direction:column;
+  padding-top:calc(var(--u)*0.6);max-width:45%;min-width:0;overflow:hidden}
+.edit-col-left{padding-top:0}
+.edit-col-center{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;min-height:0;position:relative}
+.edit-col-left .edit-strip,.edit-col-right .edit-strip{flex:0 0 auto;transform-origin:top left}
+.edit-tabs{display:flex;gap:0;flex:0 0 auto;border-bottom:1px solid var(--edge);
+  overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}
+.edit-tab{flex:0 0 auto;width:calc(var(--u)*6);min-width:0;font:600 calc(var(--u)*0.84) 'Segoe UI';letter-spacing:.04em;
+  color:var(--faint);padding:calc(var(--u)*1.0) calc(var(--u)*0.4);border:0;border-right:1px solid var(--edgeLo);
+  background:var(--edgeLo);cursor:pointer;text-transform:uppercase;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis;user-select:none;text-align:center}
+.edit-tab:hover{color:var(--dim)}
+.edit-tab.active{color:var(--txt);background:var(--panel2)}
+.edit-pane{flex:1 1 auto;min-height:0;min-width:0;overflow:auto;background:var(--panel);padding:calc(var(--u)*0.6)}
+
+/* Селектор каналов/шин/AUX/FX — внизу центральной колонки, скроллится */
+.edit-ribbon{flex:0 0 auto;display:flex;gap:2px;padding:calc(var(--u)*0.3) 0;
+  overflow-x:auto;overflow-y:hidden;
+  border-top:1px solid var(--edge);background:var(--bg);align-items:flex-end;
+  scrollbar-width:none;-ms-overflow-style:none;touch-action:pan-x;overscroll-behavior-x:contain;cursor:grab}
+.edit-ribbon::-webkit-scrollbar{width:0;height:0;display:none}
+.edit-ribbon.ribbon-dragging{cursor:grabbing}
+.edit-ribbon.ribbon-dragging .edit-block{pointer-events:none}
+/* Чип выбора = ровно как блок имени в полосе (.block + .ch-name), но
+   в потоке ленты: не absolute, ширина = стрипу (6u), высота = auto
+   (размер задаёт сам .ch-name как в канальном стрипе). */
+.edit-ribbon .block.edit-block{
+  position:relative;left:auto;top:auto;flex:0 0 auto;
+  width:calc(var(--u)*6);height:calc(var(--u)*2.8);cursor:pointer}
+/* .ch-name в риббоне — ровно как в канальном стрипе: тот же класс задаёт
+   margin/height/шрифт/border/bg. Высота чипа = высоте блока имени в
+   шаблоне (2.8u): имя растягивается (stretch − margin), как в стрипе. */
+.edit-ribbon .block.edit-block.on{ outline:2px solid var(--info,#4fc3f7); outline-offset:-2px; }
+
+/* Плашка-подсказка параметра: внизу справа над лентой. Показывается при
+   наведении/перетаскивании кноба (событие mixg-hint от native-controls). */
+.edit-hint{position:absolute;right:12px;bottom:calc(var(--u)*3.2 + 8px);max-width:46%;
+  padding:7px 11px;border-radius:8px;background:rgba(28,30,36,0.97);
+  border:1px solid var(--edgeHi);color:var(--txt);font:500 12px/1.35 'Segoe UI';
+  box-shadow:0 6px 20px rgba(0,0,0,.45);pointer-events:none;z-index:30;
+  opacity:0;transform:translateY(6px);transition:opacity .12s ease, transform .12s ease}
+.edit-hint.on{opacity:1;transform:translateY(0)}
+
+/* CFG */
+.cfg{display:flex;flex-direction:column;gap:calc(var(--u)*0.4)}
+.cfg-section{display:flex;flex-direction:column;gap:calc(var(--u)*0.35);
+  padding:calc(var(--u)*0.4) calc(var(--u)*0.5);border:1px solid var(--edgeLo);
+  border-radius:calc(var(--u)*0.5);background:rgba(255,255,255,.015)}
+/* Поле на всю ширину сетки (крупное имя, цвет, ряды кнопок, подсказки). */
+.cfg-span2{grid-column:1 / -1}
+/* Крупное поле имени стрипа (UI для планшета — читаемо пальцем). */
+.cfg-name-input{height:calc(var(--u)*2.3);font-size:calc(var(--u)*0.86);font-weight:600}
+/* Ряд мьют-групп: 9 кнопок (— + 1..8); на узком — перенос на 2 ряда. */
+.cfg-btnrow.cfg-btnrow-grp{display:grid;grid-template-columns:repeat(9,minmax(calc(var(--u)*1.8),1fr));gap:calc(var(--u)*0.25)}
+.cfg-btnrow.cfg-btnrow-grp .cfg-btn{min-width:0;padding:0;height:calc(var(--u)*2.0)}
+@media (max-width:900px){ .cfg-btnrow.cfg-btnrow-grp{grid-template-columns:repeat(5,1fr)} }
+.cfg-section-title{font:700 calc(var(--u)*0.5) 'Segoe UI';letter-spacing:.12em;
+  color:var(--dim);text-transform:uppercase;opacity:.85}
+.cfg-delay{display:flex;align-items:center;gap:calc(var(--u)*0.6)}
+.cfg-delay-val{font:600 calc(var(--u)*0.55) ui-monospace,monospace;color:var(--dim);white-space:nowrap}
+.cfg-btnrow{display:flex;flex-wrap:wrap;gap:calc(var(--u)*0.35)}
+.cfg-btn{min-width:calc(var(--u)*3.4);height:calc(var(--u)*2.2);padding:0 calc(var(--u)*0.6);
+  border-radius:calc(var(--u)*0.4);cursor:pointer;font:700 calc(var(--u)*0.62) 'Segoe UI';
+  color:var(--dim);background:linear-gradient(180deg,var(--raised),var(--panel2));
+  border:1px solid var(--edgeHi)}
+.cfg-btn-sm{min-width:calc(var(--u)*2.4);padding:0 calc(var(--u)*0.4)}
+.cfg-btn:hover{color:var(--txt);border-color:var(--edgeHi)}
+.cfg-btn.on{color:#04222e;background:linear-gradient(180deg,var(--info,#4fc3f7),#0288d1);border-color:#81d4fa}
+.cfg-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:calc(var(--u)*0.45) calc(var(--u)*0.8)}
+.cfg-field.cfg-span2{grid-column:1 / -1}
+/* В узкой сетке (1 колонка) span2 не должен создавать пустую колонку. */
+@media (max-width:700px){ .cfg-grid{grid-template-columns:1fr} }
+.cfg-field{display:flex;flex-direction:column;gap:6px}
+.cfg-label{font:600 10.5px 'Segoe UI';letter-spacing:1.3px;color:var(--faint);text-transform:uppercase}
+.cfg-input,.cfg-select{height:34px;padding:0 10px;border-radius:6px;background:#0d0f13;
+  border:1px solid var(--edgeHi);color:var(--txt);font:13px 'Segoe UI'}
+.cfg-select{cursor:pointer}
+.cfg-colors{display:flex;gap:6px;flex-wrap:wrap}
+.cfg-sw{width:26px;height:26px;border-radius:50%;cursor:pointer;border:2px solid transparent;
+  box-shadow:0 0 0 1px rgba(0,0,0,.6)}
+.cfg-sw.on{border-color:#fff;box-shadow:0 0 8px rgba(255,255,255,.4)}
+.cfg-assign{display:flex;flex-direction:column;gap:7px}
+.cfg-chk{display:flex;align-items:center;gap:9px;cursor:pointer;font-size:13px;color:var(--dim)}
+.chk{display:inline-flex;align-items:center;gap:9px;cursor:pointer;font-size:13px;color:var(--dim)}
+.chk-box{width:19px;height:19px;border-radius:5px;position:relative;flex:0 0 auto;
+  background:linear-gradient(180deg,#0d0f12,#1d2026);border:1px solid var(--edgeHi);
+  box-shadow:inset 0 2px 3px rgba(0,0,0,.75)}
+.chk.on .chk-box{background:linear-gradient(180deg,var(--ok),#2aa862);
+  border-color:#63e5a0}
+.chk.on .chk-box::after{content:'';position:absolute;left:5px;top:1px;width:5px;height:10px;
+  border:solid #08120c;border-width:0 2.5px 2.5px 0;transform:rotate(45deg)}
+
+/* слоты */
+.slot-card{display:flex;flex-direction:column;gap:14px}
+.slot-head{display:flex;align-items:center;gap:10px}
+.slot-name{font:600 15px 'Segoe UI';letter-spacing:.6px}
+.slot-tag{font:600 10px ui-monospace,monospace;letter-spacing:1px;color:var(--faint);
+  border:1px solid var(--edgeHi);padding:2px 7px;border-radius:4px;text-transform:uppercase}
+.slot-card.empty .slot-tag{color:var(--warn);border-color:rgba(255,213,79,.35)}
+.slot-empty-box{display:flex;flex-direction:column;gap:10px;align-items:center;
+  padding:34px 20px;border:1px dashed var(--edgeHi);border-radius:10px;
+  background:rgba(0,0,0,.15)}
+.slot-empty-title{font:600 14px 'Segoe UI';color:var(--dim)}
+.slot-empty-hint{font-size:12.5px;color:var(--faint);text-align:center;max-width:340px;line-height:1.5}
+.slot-empty-actions{display:flex;gap:10px;margin-top:8px}
+.slot-pick{height:34px;padding:0 18px;border-radius:6px;cursor:pointer;
+  font:600 13px 'Segoe UI';color:#04222e;
+  background:linear-gradient(180deg,#4fc3f7,#0288d1);border:1px solid #81d4fa}
+.slot-skip{height:34px;padding:0 18px;border-radius:6px;cursor:pointer;
+  font:600 13px 'Segoe UI';color:var(--dim);
+  background:linear-gradient(180deg,var(--raised),var(--panel2));border:1px solid var(--edgeHi)}
+.knob-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:16px}
+.mini-knob{display:flex;flex-direction:column;align-items:center;gap:6px}
+.mini-knob-cv{width:64px;height:64px}
+.mini-knob-lab{font:600 10px 'Segoe UI';letter-spacing:1px;color:var(--faint);text-transform:uppercase}
+
+/* меню слота */
+.slot-menu{background:linear-gradient(180deg,#23262e,#1a1c22);border:1px solid var(--edgeHi);
+  border-radius:8px;padding:5px;box-shadow:0 12px 30px rgba(0,0,0,.6);min-width:190px}
+.slot-menu-item{display:block;width:100%;text-align:left;padding:8px 12px;border:0;
+  border-radius:5px;background:transparent;color:var(--txt);font:13px 'Segoe UI';cursor:pointer}
+.slot-menu-item:hover{background:rgba(79,195,247,.12)}
+
+/* лента каналов снизу */
+.edit-mini{display:flex;flex-direction:column;gap:6px;min-width:92px;padding:8px 10px;
+  border-radius:8px;cursor:pointer;border:1px solid var(--edge);
+  background:linear-gradient(180deg,#1e2128,#171a1f)}
+.edit-mini:hover{border-color:var(--edgeHi)}
+.edit-mini.on{border-color:var(--info);box-shadow:0 0 0 1px var(--info) inset}
+.edit-mini-name{font:700 11.5px 'Segoe UI';letter-spacing:.7px;color:var(--fc);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.edit-mini-meter{height:6px;border-radius:3px;background:#0a0c0f;overflow:hidden;position:relative}
+.edit-mini-meter::after{content:'';position:absolute;left:0;top:0;bottom:0;width:45%;
+  background:var(--fc);opacity:.7}
+/* «+ Канал» в ленте EDIT — создание каналов живёт здесь, а не в MIX. */
+.edit-mini-add{display:flex;align-items:center;justify-content:center;min-width:92px;
+  padding:8px 12px;border-radius:8px;cursor:pointer;font:700 12px 'Segoe UI';
+  letter-spacing:.6px;color:var(--info);background:rgba(79,195,247,.06);
+  border:1px dashed rgba(79,195,247,.45)}
+.edit-mini-add:hover{background:rgba(79,195,247,.14);border-color:var(--info)}
+
+/* ==========================================================================
+   РЕЖИМЫ AUX / FX
+   ========================================================================== */
+/* Режим посылов: #deck по умолчанию — block/auto-высота; чтобы шаблонные
+   стрипы тянулись на всю высоту ленты (как в MIX), #deck должен быть
+   flex-контейнером с min-height:0 (а #lane — тоже flex, чтобы deck получил
+   высоту, а не auto). */
+.strip-lane{display:flex;flex-direction:column}
+.strip-lane > #deck{flex:1 1 auto;min-height:0}
+/* ВАЖНО: overflow:hidden ленты нужен для клипа свайпа в MIX, но в режиме
+   посылов стрипы должны начинаться от самого верха — без горизонтального
+   скролла и без зазоров. */
+#deck:has(> .auxfx-screen){display:flex;flex-direction:column;min-height:0;
+  overflow:hidden}
+.auxfx-screen{display:flex;flex-direction:column;flex:1 1 auto;height:100%;min-height:0;
+  min-width:0}
+.auxfx-head{display:flex;align-items:baseline;gap:14px;padding:14px 20px 6px}
+.auxfx-title{font:600 11px 'Segoe UI';letter-spacing:1.6px;color:var(--faint);text-transform:uppercase}
+.auxfx-target{font:700 16px 'Segoe UI';letter-spacing:1px}
+
+/* Стрипы посылов = те же renderStrip, что и в MIX: без лишних отступов и
+   зазоров, чтобы лента совпадала с MIX 1:1 (gap 0, padding 0). Высота
+   стрипа = высоте ленты (шаблон задан в renderAuxFx).
+   ШИРИНА: сетка — как .stage в MIX (width:max-content), чтобы она ВЫЛЕЗАЛА
+   за #deck и прокручивалась свайпом ленты (scrollLeft #deck). Раньше
+   сетка сжималась по ширине #deck + overflow:hidden → стрипы ужимались
+   (6u → сжатый), а scrollWidth #deck не превышал clientWidth — скролл
+   не работал. */
+.send-grid{flex:1 1 auto;min-height:0;overflow:visible;padding:0;
+  display:flex;gap:0;align-items:stretch;width:max-content;min-width:100%;
+  scrollbar-width:none}
+.send-grid::-webkit-scrollbar{width:0;height:0}
+/* Стрип посыла — flex-элемент ленты: НЕ сжимать (flex:none) и не расти.
+   Без этого 16 стрипов не влезали в ширину #deck, flex ужимал их
+   (156px → 99px), а по этой же причине лента не прокручивалась: grid.scrollWidth
+   уже не превышал ширину (стрипы сжались до суммы ширин контейнера). */
+.send-grid > .strip{flex:0 0 auto}
+.send-strip{display:flex;flex-direction:column;align-items:center;gap:8px;
+  padding:12px 8px;border-radius:10px;min-width:82px;height:420px;
+  background:linear-gradient(180deg,#1e2128,#171a1f);border:1px solid var(--edge)}
+.send-name{font:700 11.5px 'Segoe UI';letter-spacing:.8px;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.send-meter{width:12px;border-radius:6px;background:#0a0c0f;overflow:hidden;
+  box-shadow:inset 0 0 0 1px #000;position:relative;height:100px;flex:0 0 auto}
+.send-meter-bar{position:absolute;left:2px;right:2px;bottom:2px;border-radius:4px;
+  background:linear-gradient(to top,var(--ok) 0%,var(--ok) 70%,var(--warn) 88%,var(--danger) 100%);
+  transition:height .07s linear}
+.send-fader{position:relative;width:34px;height:230px;flex:0 0 auto}
+.send-strip{}
+.send-track{position:absolute;left:50%;top:0;bottom:0;width:10px;margin-left:-5px;
+  border-radius:5px;background:linear-gradient(90deg,#050608,#101319 45%,#0b0d11 55%,#050608);
+  box-shadow:inset 0 0 0 1px #000}
+.send-fill{position:absolute;left:50%;width:6px;margin-left:-3px;border-radius:3px;
+  background:linear-gradient(180deg,color-mix(in srgb,var(--fc) 78%,#fff),var(--fc));
+  box-shadow:0 0 8px color-mix(in srgb,var(--fc) 55%,transparent)}
+.send-cap{position:absolute;left:50%;width:26px;height:26px;margin-left:-13px;border-radius:50%;
+  cursor:ns-resize;touch-action:none;
+  background:var(--view-fader-cap-bg, radial-gradient(circle at 34% 28%,#3c4250,#2b2f3a 38%,#242731 62%,#13151a 100%));
+  box-shadow:0 4px 9px rgba(0,0,0,.8),0 0 0 1px rgba(0,0,0,.7),
+             inset 0 1px 1px rgba(255,255,255,.18),inset 0 -2px 5px rgba(0,0,0,.75)}
+.send-cap::after{content:'';position:absolute;inset:6px;border-radius:50%;
+  background:radial-gradient(circle at 36% 30%,
+    color-mix(in srgb,var(--fc) 55%,#fff),var(--fc) 58%,color-mix(in srgb,var(--fc) 55%,#000))}
+.send-value{font:600 11px ui-monospace,monospace;color:var(--dim)}
+
+/* Посыл выключен (внизу шкалы / «−∞»): капсула и цифра гаснут. */
+.send-fill.off{background:linear-gradient(180deg,#3a3f4a,#242832);box-shadow:none}
+.send-value.off{color:var(--faint);opacity:.6}
+.auxfx-empty{padding:9px 14px;font:600 11.5px 'Segoe UI';color:var(--faint);
+  letter-spacing:.4px}
+
+/* Кнопка BYPASS в шапке карточки слота + вид выключенного плагина. */
+.slot-bypass{font:700 9.5px 'Segoe UI';letter-spacing:.8px;margin-left:auto;
+  height:20px;padding:0 8px;border-radius:4px;cursor:pointer;
+  background:linear-gradient(180deg,#262b34,#1a1e25);border:1px solid var(--edgeHi);
+  color:var(--faint)}
+/* Строка синхронизации delay с темпом (SYNC + делитель). */
+.sync-row{display:flex;align-items:center;gap:calc(var(--u)*0.5);
+  margin-top:calc(var(--u)*0.5);padding-top:calc(var(--u)*0.4);
+  border-top:1px solid var(--edgeLo)}
+.sync-row .clap-name{font:600 calc(var(--u)*0.55) 'Segoe UI';color:var(--dim)}
+.sync-toggle{font:700 calc(var(--u)*0.5) 'Segoe UI';letter-spacing:.04em;margin-left:auto;
+  height:calc(var(--u)*1.8);padding:0 calc(var(--u)*0.7);border-radius:calc(var(--u)*0.35);
+  cursor:pointer;color:var(--faint);background:linear-gradient(180deg,var(--raised),var(--panel2));
+  border:1px solid var(--edgeHi)}
+.sync-toggle.on{color:#04222e;background:linear-gradient(180deg,var(--info,#4fc3f7),#0288d1);
+  border-color:#81d4fa}
+.slot-bypass.on{background:linear-gradient(180deg,#ffb74d,#e65100);border-color:#ffd180;
+  color:#2a1500;box-shadow:0 0 10px rgba(255,183,77,.35)}
+.slot-bypass:disabled{opacity:.4;cursor:default}
+.slot-card.bypassed .knob-grid{opacity:.35;filter:grayscale(.6)}
+
+/* CLAP-плагин: универсальный список параметров (до UI-конструктора). */
+.clap-params{display:flex;flex-direction:column;gap:6px;max-height:340px;overflow:auto;
+  padding:2px 2px 4px}
+.clap-search{font:12px 'Segoe UI';padding:6px 9px;border-radius:6px;
+  background:var(--well,#0b0d11);border:1px solid var(--edgeHi);color:var(--txt)}
+.clap-list{display:flex;flex-direction:column;gap:3px}
+.clap-row{display:grid;grid-template-columns:1fr 130px 54px;gap:8px;align-items:center}
+.clap-name{font:11.5px 'Segoe UI';color:var(--dim);overflow:hidden;
+  text-overflow:ellipsis;white-space:nowrap}
+.clap-range{width:100%;accent-color:var(--a2,#4fc3f7)}
+.clap-val{font:600 11px ui-monospace,monospace;color:var(--dim);text-align:right}
+/* Типы контрола CLAP: тумблер / список / только-чтение. */
+.clap-toggle{width:100%;height:22px;border-radius:5px;cursor:pointer;font:700 10.5px 'Segoe UI';
+  letter-spacing:.6px;color:var(--faint);background:linear-gradient(180deg,#232833,#1a1e26);
+  border:1px solid var(--line,#2a3442)}
+.clap-toggle.on{color:#04220f;background:linear-gradient(180deg,#3ddc84,#1f9b57);border-color:#63e5a0}
+.clap-select{width:100%;height:22px;border-radius:5px;font:600 11px 'Segoe UI';
+  color:var(--txt);background:#1a1e26;border:1px solid var(--line,#2a3442)}
+.clap-ro{display:inline-block;width:100%;text-align:center;color:var(--faint);
+  font:600 11px ui-monospace,monospace}
+.clap-loading{font:11.5px 'Segoe UI';color:var(--faint);padding:10px 4px}
+
+/* Кнопка «+» в конце зоны: узкая, во всю высоту полос. */
+.zone-add{width:34px;min-height:180px;align-self:stretch;margin-left:8px;
+  border-radius:8px;cursor:pointer;font:300 22px 'Segoe UI';
+  background:linear-gradient(180deg,var(--raised),var(--panel2));
+  border:1px solid var(--edgeHi);color:var(--faint);
+  display:flex;align-items:center;justify-content:center;
+  transition:color .12s,border-color .12s}
+.zone-add:hover{color:var(--info);border-color:var(--info);
+  box-shadow:0 0 14px rgba(79,195,247,.25)}
+
+/* Опасное действие в CFG (удаление канала). */
+.cfg-danger{font:600 11.5px 'Segoe UI';padding:8px 14px;border-radius:6px;cursor:pointer;
+  background:linear-gradient(180deg,#3a1f22,#2a1517);border:1px solid #6e3438;
+  color:#ffb0b0}
+.cfg-danger:hover{background:linear-gradient(180deg,#5a2a2e,#3a1c20);border-color:#c62828}
+
+/* Во время перетаскивания/ресайза панель свойств уходит с пути: иначе она
+   перекрывает полосы и жест обрывается. */
+/* Во время перетаскивания блока панель не мешает (она и так плавающая). */
+body.gesturing .props-panel{pointer-events:none;opacity:.85}
+
+/* ==========================================================================
+   Нативные плагины: кнобы, EQ8, Gate
+   ========================================================================== */
+.nk{display:flex;flex-direction:column;align-items:center;gap:1px;user-select:none}
+.nk-cv{cursor:ns-resize;touch-action:none;display:block}
+.nk .kb-hybrid{cursor:ns-resize;touch-action:none}
+.nk-lbl{font:600 11px 'Segoe UI';letter-spacing:.4px;color:var(--faint);text-transform:uppercase}
+.nk-val{font:600 12px ui-monospace,monospace;color:var(--dim)}
+
+/* Единый вид выпадающих списков и чекбоксов во всех нативных плагинах */
+.native-select,select.eq-select,select.slot-select{font:600 14px 'Segoe UI';color:var(--txt);
+  background:#1a1e26;border:1px solid var(--line,#2a3442);border-radius:6px;height:38px;
+  padding:0 10px;min-width:110px}
+.native-chk{display:flex;align-items:center;gap:8px;font:600 14px 'Segoe UI';color:var(--dim);cursor:pointer}
+.native-chk input{width:24px;height:24px}
+
+/* EQ8 */
+.eq-graphbar{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.eq-rta-btn{font:700 12px 'Segoe UI';color:var(--dim);background:#1a1e26;
+  border:1px solid var(--line,#2a3442);border-radius:6px;height:32px;min-width:56px;padding:0 12px;cursor:pointer}
+.eq-rta-btn.on{color:#0b0d12;background:#4fc3f7;border-color:#4fc3f7}
+.eq-graph{position:relative;height:clamp(200px,42vh,500px);background:#0a0a0f;
+  border:1px solid var(--edge);border-radius:8px;overflow:hidden}
+.eq-cv{width:100%;height:100%;display:block}
+.eq-panel{display:flex;flex-direction:row;gap:10px;flex-wrap:wrap;overflow:visible}
+.eq-panel-top{display:flex;align-items:center;gap:8px;flex-wrap:nowrap}
+.eq-lbl{font:600 10px 'Segoe UI';color:var(--faint);text-transform:uppercase}
+/* Сенсорные селекты и кнобы: крупнее */
+.eq-select{font:600 14px 'Segoe UI';color:var(--txt);background:#1a1e26;
+  border:1px solid var(--line,#2a3442);border-radius:6px;height:38px;padding:0 10px;min-width:120px}
+.eq-chk{display:flex;align-items:center;gap:8px;font:600 15px 'Segoe UI';color:var(--dim);cursor:pointer}
+.eq-chk input{width:24px;height:24px}
+.eq-knobs{display:flex;gap:8px;flex-wrap:nowrap;align-items:flex-start}
+/* Группа кнобов по назначению (в одну линию) */
+.eq-group{display:flex;flex-direction:column;gap:6px;padding:8px;flex:0 0 auto;
+  background:var(--panel2,#161a21);border:1px solid var(--edge,#2a3442);border-radius:8px}
+.eq-group-title{font:600 11px 'Segoe UI';color:var(--dim);text-transform:uppercase;
+  letter-spacing:.05em;border-bottom:1px solid var(--line,#2a3442);padding-bottom:6px}
+.eq-dyn{display:flex;gap:10px;flex-wrap:wrap;padding-left:8px;border-left:1px solid var(--line,#2a3442)}
+/* Сайдчейн динамической полосы (внутри панели EQ8) */
+.eq-sc{display:flex;flex-direction:column;gap:6px;margin-top:8px;padding:8px;
+  background:var(--panel2,#161a21);border:1px solid var(--edge,#2a3442);border-radius:8px}
+.eq-sc-title{font:600 11px 'Segoe UI';color:var(--dim);text-transform:uppercase;letter-spacing:.04em}
+.eq-sc-row{display:flex;align-items:center;gap:6px}
+.eq-sc-row .eq-select{min-width:96px;height:32px;font-size:12px}
+.eq-sc-lbl{font:600 11px 'Segoe UI';color:var(--faint);min-width:56px}
+/* Крупный текст кнобов/селектов в EQ8 — читаемость на 10" */
+.eq-panel .nk-lbl{font-size:13px;letter-spacing:.2px}
+.eq-panel .nk-val{font-size:14px}
+.eq-group-title{font-size:13px !important}
+.eq-lbl{font-size:12px !important}
+.eq-sc-knobs{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start;margin-top:2px}
+
+/* Gate */
+.gate-body{display:flex;gap:12px;align-items:stretch;flex-wrap:wrap}
+.gate-thr{display:flex;gap:6px;height:260px}
+.gate-scale{display:flex;flex-direction:column;justify-content:space-between;
+  font:600 9.5px ui-monospace,monospace;color:var(--faint)}
+.gate-thr-range{-webkit-appearance:slider-vertical;width:20px;height:100%;accent-color:var(--a2)}
+.gate-graph{flex:1;min-width:260px;height:260px;background:#0a0a0f;border:1px solid var(--edge);
+  border-radius:8px;overflow:hidden}
+.gate-cv{width:100%;height:100%;display:block}
+.gate-knobs{display:grid;grid-template-columns:repeat(2,auto);gap:10px 14px;align-content:start}
+.gate-ro{font:600 11px ui-monospace,monospace;color:#ffb0b0;margin-left:10px}
+/* Cabinet IR */
+.cabir-selrow{display:flex;align-items:center;gap:8px;margin:6px 0}
+.cabir-label{font:600 11px 'Segoe UI';color:var(--dim);letter-spacing:.04em}
+.cabir-select{flex:1;min-width:160px}
+.cabir-graph{height:150px;background:#0a0a0f;border:1px solid var(--edge);border-radius:8px;overflow:hidden}
+.cabir-cv{width:100%;height:100%;display:block}
+.cabir-knobs{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-top:8px}
+.native-wrap{display:flex;flex-direction:column;gap:8px}
+
+/* ==========================================================================
+   ROUTING — патчинг-матрицы (IN / BUSES / OUT)
+   ========================================================================== */
+.routing-screen{display:flex;flex-direction:column;gap:10px;padding:6px 4px}
+.patch-tabs{display:flex;gap:6px}
+.patch-tab{font:700 12px 'Segoe UI';letter-spacing:1px;height:30px;padding:0 16px;border-radius:6px;
+  cursor:pointer;color:var(--faint);background:transparent;border:1px solid transparent;text-transform:uppercase}
+.patch-tab:hover{color:var(--dim)}
+.patch-tab.active{color:var(--ok,#3ddc84);border-color:var(--ok,#3ddc84);background:rgba(61,220,132,.08)}
+.patch-pane{display:none}
+.patch-bar{display:flex;align-items:center;gap:10px;margin-bottom:8px;flex-wrap:wrap}
+.patch-add{font:700 11.5px 'Segoe UI';padding:7px 12px;border-radius:6px;cursor:pointer;
+  color:#04220f;background:linear-gradient(180deg,#3ddc84,#1f9b57);border:1px solid #63e5a0}
+.patch-hint{font:600 11px ui-monospace,monospace;color:var(--faint)}
+.patch-empty{color:var(--faint);font:13px 'Segoe UI';padding:10px}
+.patch-tbl{border-collapse:separate;border-spacing:0;font-size:12px}
+.patch-tbl th,.patch-tbl td{padding:0;text-align:center;vertical-align:middle}
+.patch-tbl thead th{position:sticky;top:0;z-index:2;background:#1b1d22;
+  border-bottom:1px solid #2a2d33;height:84px;vertical-align:bottom}
+.patch-tbl .rowlbl{color:var(--txt);font-weight:600;background:#14161a;position:sticky;left:0;z-index:1;
+  padding:4px 10px;text-align:right;white-space:nowrap;border-right:1px solid #2a2d33;
+  min-width:74px;height:32px}
+.patch-tbl thead .rowlbl{vertical-align:bottom}
+.collbl-wrap{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:2px;
+  padding:0 2px;width:34px;position:relative}
+.collbl{writing-mode:vertical-rl;transform:rotate(180deg);font:600 11px 'Segoe UI';color:var(--dim);
+  max-height:56px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.collbl-sub{font:600 9px ui-monospace,monospace;color:var(--faint);line-height:1}
+.coldel{position:absolute;top:-1px;right:-1px;width:14px;height:14px;display:flex;align-items:center;
+  justify-content:center;font:700 10px 'Segoe UI';color:#ff8a8a;background:#1b1d22;
+  border:1px solid #2a2d33;border-radius:4px;cursor:pointer;line-height:1;opacity:.6}
+.coldel:hover{opacity:1;border-color:#ff8a8a}
+.xpt{width:32px;height:32px;margin:0;border-radius:7px;cursor:pointer;font-size:13px;
+  color:var(--faint);background:#1a1d23;border:1px solid #2a2d33}
+.xpt:hover{border-color:#4b8d6a}
+.xpt.on{background:#1f4d33;border-color:#00b34d;color:#3ddc84}
+.patch-tbl tbody td{padding:1px 2px}
+.patch-sends{margin-top:18px}
+.patch-h{font:700 12px 'Segoe UI';letter-spacing:1px;color:var(--ok,#3ddc84);margin:0 0 8px}
+.send-cell{padding:2px}
+.send-lvl{width:58px;height:26px;background:#1a1a22;border:1px solid #333;color:var(--txt);
+  border-radius:5px;text-align:center;font:600 11px ui-monospace,monospace}
+/* Разделитель групп источников в матрице посылов: каналы / сабгруппы / FX. */
+.send-grp td.rowlbl{background:#171a1f;color:var(--faint);font:700 11px 'Segoe UI';
+  letter-spacing:.8px;text-transform:uppercase;padding:4px 10px}
+.send-grp .send-grp-td{background:#171a1f;border-bottom:1px solid #23262c}
+/* Ячейка, недоступная по правилу маршрутизации (сабгруппа/FX → FX). */
+.send-na{display:inline-block;color:var(--faint);font:600 13px ui-monospace,monospace;opacity:.55}
+
+/* ==========================================================================
+   Нативный генератор сигналов (gen)
+   ========================================================================== */
+.gen-body{display:flex;flex-direction:column;gap:6px;margin-top:6px}
+/* Ряд генератора — компактный и предсказуемый: высота задаётся кнобом
+   (--knob-max), а не контентом. Все ряды одинаковой высоты. */
+.gen-row{display:flex;align-items:center;gap:12px;
+  padding:6px 12px;background:var(--panel2);border:1px solid var(--edge);border-radius:6px;
+  min-height:calc(var(--knob-max) + 50px)}
+.gen-row .gen-name{flex:1 1 auto;min-width:0}
+.gen-row .nk{flex:0 0 auto}
+.gen-row .nk-lbl{font-size:9px;line-height:11px;letter-spacing:0}
+.gen-row .nk-val{font-size:11px;line-height:13px}
+/* Кноб в генераторе — тот же единый размер (--knob-max), что во всех
+   плагинах; высота строки (--knob-max + 50px) вмещает кноб + подпись +
+   значение без обрезки. Никаких max-width/height на .nk/канве — иначе
+   flex сжимает канву ниже размера (72 → 58). */
+.gen-row .kb-hybrid{flex:0 0 auto}
+.gen-name{font:700 12px 'Segoe UI';letter-spacing:.04em;color:var(--txt);text-transform:uppercase}
+/* чекбокс */
+.gen-chk{position:relative;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;width:20px;height:20px}
+.gen-chk input{position:absolute;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}
+.gen-chk-mark{width:16px;height:16px;border-radius:3px;background:#0d0f13;border:1px solid var(--edgeHi);box-sizing:border-box}
+.gen-chk input:checked + .gen-chk-mark{background:var(--ok);border-color:var(--ok);
+  box-shadow:0 0 8px color-mix(in srgb,var(--ok) 60%, transparent)}
+.gen-chk input:checked + .gen-chk-mark::after{content:'';display:block;width:4px;height:8px;
+  border:solid #0b1116;border-width:0 2px 2px 0;transform:rotate(45deg);margin:1px auto 0}
+/* слайдер уровня */
+.gen-level{display:flex;align-items:center;gap:8px;min-width:0}
+.gen-level-trk{position:relative;flex:1 1 auto;height:8px;border-radius:4px;background:#0d0f13;
+  border:1px solid var(--edge);cursor:pointer;touch-action:none}
+.gen-level-fill{position:absolute;left:0;top:0;bottom:0;width:0;border-radius:4px;background:var(--info);opacity:.85}
+.gen-level-kn{position:absolute;top:50%;width:14px;height:14px;margin-left:-7px;margin-top:-7px;
+  border-radius:50%;background:var(--dim);box-shadow:0 0 0 1px rgba(0,0,0,.5)}
+
+
+/* --------------------------------------------------------------------------
+   AmpForge (нативный): утилиты (Input/Tuner) + палитра 19 педалей +
+   педалборд + редактор. Всё без видимых полос прокрутки — скролл мышью/свайпом.
+   -------------------------------------------------------------------------- */
+.ampforge-card .af-gr{font:600 10px ui-monospace,monospace;color:var(--dim);margin-left:8px}
+.ampforge-card .af-flash{font:600 10px 'Segoe UI';color:var(--ok);margin-left:8px}
+
+/* Панель без видимых скроллбаров (скролл колесом/тачем). */
+.af-app,.af-palette,.af-right,.af-board,.af-editor{scrollbar-width:none;-ms-overflow-style:none}
+.af-app::-webkit-scrollbar,.af-palette::-webkit-scrollbar,.af-right::-webkit-scrollbar,
+.af-board::-webkit-scrollbar,.af-editor::-webkit-scrollbar{display:none;width:0;height:0}
+
+.af-app{display:grid;grid-template-columns:186px 1fr;gap:10px;min-height:360px;height:calc(100% - 24px)}
+.af-palette{border-right:1px solid var(--edge);padding-right:8px;overflow-y:auto;
+  display:flex;flex-direction:column;gap:6px;touch-action:pan-y}
+.af-palette h3{margin:6px 0 2px;font:700 10px 'Segoe UI';text-transform:uppercase;
+  letter-spacing:.08em;color:var(--faint)}
+
+/* Утилиты Input и Tuner */
+.af-utils{display:flex;gap:8px}
+.af-util-inp,.af-util-tun{flex:1 1 0;min-width:0;background:var(--panel2);border:1px solid var(--edge);
+  border-radius:8px;padding:6px;display:flex;flex-direction:column;gap:4px;align-items:center}
+.af-inlabel{font:700 9px 'Segoe UI';letter-spacing:.06em;text-transform:uppercase;color:var(--faint)}
+.af-inmeter{width:100%;height:56px;display:block;background:#0a0a0f;border-radius:4px}
+.af-tuntop{display:flex;align-items:center;justify-content:space-between;width:100%}
+.af-tunercv{width:100%;height:26px;display:block}
+.af-tunnote{font:700 11px ui-monospace,monospace;color:var(--dim)}
+
+/* Элементы палитры */
+.af-pitem{display:flex;align-items:center;gap:8px;background:var(--panel2);border:1px solid var(--edge);
+  border-radius:7px;padding:6px 8px;cursor:pointer;font:600 11.5px 'Segoe UI';color:var(--txt);user-select:none}
+.af-pitem:hover{border-color:var(--edgeHi)}
+.af-pitem.offboard{opacity:.6}
+.af-sw{width:9px;height:9px;border-radius:2px;flex:none}
+.af-pname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.af-onbtn{font:700 9px 'Segoe UI';letter-spacing:.06em;padding:2px 7px;border-radius:5px;
+  border:1px solid var(--edge);background:var(--raised);color:var(--dim);cursor:pointer;flex:none}
+.af-onbtn.on{background:#1e4a34;border-color:#2f6b49;color:var(--ok)}
+
+/* Педалборд */
+.af-right{display:flex;flex-direction:column;gap:8px;min-width:0;min-height:0}
+.af-board{display:flex;gap:10px;align-items:flex-start;min-height:156px;max-width:100%;
+  overflow-x:auto;overflow-y:hidden;padding:6px 2px 10px;
+  scroll-behavior:smooth;touch-action:pan-x;-webkit-overflow-scrolling:touch}
+.af-chip{flex:0 0 auto;width:96px;height:144px;border-radius:10px;cursor:grab;position:relative;
+  overflow:hidden;display:flex;align-items:flex-end;padding:0;
+  background-image:linear-gradient(180deg,rgba(0,0,0,.20) 0%,rgba(0,0,0,0) 55%,rgba(255,255,255,.12) 100%);
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.14),inset 0 1px 0 rgba(255,255,255,.20),0 3px 10px rgba(0,0,0,.35);
+  transition:transform .12s ease,box-shadow .12s ease;touch-action:none;user-select:none}
+.af-chip:hover{transform:translateY(-1px)}
+.af-chip.bypassed{opacity:.5;filter:saturate(.5)}
+.af-chip.sel{box-shadow:inset 0 0 0 1px rgba(255,255,255,.10),0 0 0 3px var(--a2),0 0 22px rgba(79,195,247,.6)}
+.af-chip.dragging{opacity:.85;pointer-events:none;cursor:grabbing;box-shadow:0 14px 30px rgba(0,0,0,.65);transform:none}
+.af-chip-nm{position:absolute;left:0;right:0;bottom:0;display:flex;align-items:flex-end;justify-content:space-between;
+  gap:6px;padding:10px 10px 9px;font:800 14px 'Segoe UI';line-height:1;letter-spacing:.04em;
+  text-transform:uppercase;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.45)}
+.af-chip-t{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.af-chip-t.compact{font-size:15px;letter-spacing:.06em}
+.af-chip-pos{flex:none;font-size:10px;font-weight:700;color:rgba(255,255,255,.62)}
+.af-chip-led{position:absolute;top:8px;right:8px;width:8px;height:8px;border-radius:50%;
+  background:var(--ok);box-shadow:0 0 8px var(--ok)}
+.af-emptyhint{color:var(--faint);font:600 11px 'Segoe UI';padding:14px 4px}
+
+/* Маркер вставки при drag&drop */
+.af-dropmarker{position:fixed;display:none;flex-direction:column;align-items:center;z-index:9999;pointer-events:none}
+.af-dm-arrow{font-size:15px;line-height:1;color:var(--a2);text-shadow:0 0 8px rgba(79,195,247,.9);margin-bottom:2px}
+.af-dm-line{flex:1;width:3px;border-radius:2px;
+  background:linear-gradient(180deg,var(--a2) 0%,rgba(79,195,247,.35) 100%);box-shadow:0 0 10px rgba(79,195,247,.75)}
+
+/* Редактор педали */
+.af-editor{flex:1 1 auto;min-height:120px;border-top:1px solid var(--edge);padding:10px 2px 4px;
+  overflow-y:auto;touch-action:pan-y}
+.af-ehead{display:flex;align-items:center;gap:12px;margin-bottom:10px;flex-wrap:wrap}
+.af-badge{font:800 12px 'Segoe UI';letter-spacing:.05em;text-transform:uppercase;color:#0b0e14;
+  padding:5px 12px;border-radius:7px;box-shadow:0 1px 3px rgba(0,0,0,.35)}
+.af-eknobs{display:flex;flex-wrap:wrap;gap:14px 12px;align-items:flex-start}
+.af-eknobs.off{opacity:.4}
+
+/* Пресетбар */
+.af-presetbar{display:flex;gap:4px;flex-wrap:wrap;margin-left:auto;margin-right:6px}
+.af-pbtn{font:600 9.5px 'Segoe UI';letter-spacing:.04em;padding:3px 8px;border-radius:5px;
+  border:1px solid var(--edge);background:var(--raised);color:var(--dim);cursor:pointer}
+.af-pbtn:hover{border-color:var(--edgeHi);color:var(--txt)}
+/* Строка статуса IR/NAM (имя загруженного файла) */
+.af-statline{font:600 9.5px ui-monospace,monospace;color:var(--dim);letter-spacing:.02em;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 6px;max-width:38vw}
+
+/* toggle On/Off/Bypass */
+.af-toggle{display:flex;align-items:center;gap:7px;font:600 10px 'Segoe UI';letter-spacing:.04em;
+  color:var(--dim);cursor:pointer;user-select:none}
+.af-toggle-led{position:relative;width:24px;height:13px;border-radius:7px;background:var(--raised);transition:.12s}
+.af-toggle-led::after{content:'';position:absolute;top:2px;left:2px;width:9px;height:9px;border-radius:50%;
+  background:var(--faint);transition:.12s}
+.af-toggle.on .af-toggle-led{background:#1e4a34}
+.af-toggle.on .af-toggle-led::after{left:13px;background:var(--ok);box-shadow:0 0 6px var(--ok)}
+.af-toggle.on .af-toggle-cap{color:var(--ok)}
+
+/* --------------------------------------------------------------------------
+   LSP-плагины (нативные): график + GR-метр + сетка ручек.
+   -------------------------------------------------------------------------- */
+.lsp-card .lsp-brand{font:800 12px 'Segoe UI';letter-spacing:.04em;color:var(--a2);
+  padding:2px 8px;border:1px solid var(--edge);border-radius:6px;background:var(--panel2)}
+.lsp-main{display:grid;grid-template-columns:1.2fr 1fr 64px;gap:10px;align-items:stretch;
+  height:clamp(180px,32vh,280px);overflow:hidden;width:100%}
+.lsp-main > *{min-height:0;min-width:0}
+.lsp-leftcol{display:flex;flex-direction:column;gap:6px;min-width:0;min-height:0;height:100%;overflow:hidden}
+.lsp-plot,.lsp-env{position:relative;height:100%;background:#0b0d12;border:1px solid var(--edge);
+  border-radius:8px;overflow:hidden}
+.lsp-plot-cv,.lsp-env-cv{display:block;width:100%;height:100%}
+.lsp-env-cap,.lsp-plot-cap{position:absolute;top:3px;left:6px;z-index:1;font:700 9px 'Segoe UI';
+  letter-spacing:.08em;color:var(--faint);pointer-events:none}
+.lsp-meter{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:56px}
+.lsp-meter-cap{font:700 9px 'Segoe UI';letter-spacing:.08em;color:var(--faint)}
+.lsp-meter-cv{width:100%;flex:1 1 auto;min-height:0;border-radius:4px}
+.lsp-meter-val{font:600 10px ui-monospace,monospace;color:var(--dim)}
+/* Секции ручек (как в LSP: Sidechain · Main · Filters · Mix) */
+.lsp-sect{margin-top:8px;border:1px solid var(--edge);border-radius:8px;padding:6px 8px 10px;
+  background:rgba(255,255,255,.015)}
+.lsp-sect-cap{font:700 10px 'Segoe UI';letter-spacing:.08em;text-transform:uppercase;
+  color:var(--dim);margin-bottom:4px}
+.lsp-knobs{display:grid;grid-template-columns:repeat(auto-fill,minmax(74px,1fr));
+  gap:12px 8px;max-height:300px;overflow-y:auto;
+  scrollbar-width:none;-ms-overflow-style:none}
+.lsp-knobs::-webkit-scrollbar{display:none}
+
+/* ---- LSP Parametric EQ x16: АЧХ + точки полос + knoбы выделенной ---- */
+.lsp-eq-plot{position:relative;height:clamp(240px,40vh,500px);background:#0b0d12;
+  border:1px solid var(--edge);border-radius:8px;overflow:hidden;width:100%}
+.lsp-eq-plot-cv{display:block;width:100%;height:100%}
+/* лента чипов выбора полосы */
+.lsp-eq-chips{display:flex;gap:6px;flex-wrap:wrap;margin:2px 0}
+.lsp-eq-chip{font:700 14px 'Segoe UI';color:var(--faint);background:var(--raised);
+  border:1px solid var(--edge);border-radius:8px;min-width:40px;height:40px;cursor:pointer;
+  padding:0 6px}
+.lsp-eq-chip.on{color:#bfe6ff;border-color:#2b6f93}
+.lsp-eq-chip.sel{color:#06121b;background:#4fc3f7;border-color:#4fc3f7}
+
+/* ---- LSP Graphic EQ x32: 32 вертикальных ползунка под АЧХ ----
+   Растянуты на доступное пространство: ширина = ширине карточки,
+   высота = остатку высоты EDIT (flex-цепочка edit-pane → native-wrap → card). */
+.lsp-geq-sliders{display:flex;gap:2px;align-items:flex-end;width:100%;
+  flex:1 1 auto;min-height:clamp(120px,22vh,180px);padding:6px;background:var(--panel2);
+  border:1px solid var(--edge);border-radius:8px;overflow:hidden}
+.lsp-geq-col{flex:1 1 0;display:flex;flex-direction:column;align-items:center;gap:3px;min-width:0;height:100%}
+.lsp-geq-track{position:relative;flex:1 1 auto;width:100%;max-width:14px;background:var(--edgeLo, #0b0d12);
+  border:1px solid var(--edge);border-radius:3px;cursor:ns-resize;touch-action:none}
+.lsp-geq-fill{position:absolute;left:1px;right:1px;background:var(--view-slider-fill, rgba(79,195,247,0.55))}
+.lsp-geq-thumb{position:absolute;left:-2px;right:-2px;height:5px;border-radius:2px;
+  background:var(--view-fader-zero, var(--txt));box-shadow:0 0 4px rgba(0,0,0,.6)}
+.lsp-geq-cap{font:600 8px ui-monospace,monospace;color:var(--faint);white-space:nowrap}
+
+/* Высота карточки GEQ = вся доступная высота .edit-pane: цепочка
+   flex stretch, чтобы панель ползунков забрала остаток под графиком. */
+.edit-pane:has(.lsp-geq){display:flex;flex-direction:column}
+.edit-pane > .native-wrap:has(.lsp-geq){flex:1 1 auto;min-height:0}
+.slot-card.lsp-geq{flex:1 1 auto;min-height:0}
+.lsp-geq .lsp-geq-sliders{width:100%;max-width:none;padding:8px}
+.lsp-geq .lsp-geq-track{max-width:none}
+.lsp-geq .lsp-geq-col{gap:4px}
+.lsp-geq .lsp-geq-cap{font-size:9px}
+
+/* ---- Dragonfly Hall Reverb: слайдеры Dry/Early/Late + сетка ручек 6×3 ---- */
+.df-card .df-brand{font:800 12px 'Segoe UI';letter-spacing:.04em;color:var(--a2);
+  padding:2px 8px;border:1px solid var(--edge);border-radius:6px;background:var(--panel2)}
+.df-body{display:flex;gap:10px;align-items:stretch;width:100%;max-width:560px}
+.df-sliders{display:flex;gap:8px;padding:6px 8px;background:var(--panel2);
+  border:1px solid var(--edge);border-radius:8px}
+.df-slider-wrap{display:flex;flex-direction:column;align-items:center;gap:3px}
+.df-slider-track{position:relative;width:18px;height:clamp(110px,20vh,160px);background:#0b0d12;
+  border:1px solid var(--edge);border-radius:3px;cursor:ns-resize;touch-action:none}
+.df-slider-fill{position:absolute;left:1px;right:1px;bottom:0;background:rgba(79,195,247,0.55)}
+.df-slider-thumb{position:absolute;left:-2px;right:-2px;height:6px;border-radius:2px;
+  background:var(--txt);box-shadow:0 0 4px rgba(0,0,0,.6)}
+.df-slider-cap{font:600 9px 'Segoe UI';color:var(--dim)}
+.df-grid{flex:1 1 auto;display:grid;grid-template-columns:repeat(6,1fr);
+  grid-auto-rows:auto;gap:6px 4px;align-content:start;min-width:0}
+
+/* ---- LSP Multiband Compressor: 3 полосы + GR ---- */
+.lsp-mb-split{position:relative;height:44px;background:#0b0d12;border:1px solid var(--edge);
+  border-radius:8px;overflow:hidden;width:100%;max-width:560px}
+.lsp-mb-split-cv{display:block;width:100%;height:100%}
+.lsp-mb-bands{display:flex;gap:10px;width:100%;max-width:560px}
+.lsp-mb-bandcol{flex:1 1 0;display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0;
+  background:var(--panel2);border:1px solid var(--edge);border-radius:8px;padding:6px}
+.lsp-mb-bandtitle{font:700 11px 'Segoe UI';letter-spacing:.05em}
+.lsp-mb-knobs{display:grid;grid-template-columns:repeat(3,auto);gap:4px 4px;justify-content:center}
+.lsp-mb-grcap{font:700 8px 'Segoe UI';color:var(--faint);margin-top:2px}
+.lsp-mb-grmeter{position:relative;width:100%;height:48px;background:#0b0d12;border:1px solid var(--edge);
+  border-radius:3px;overflow:hidden}
+.lsp-mb-grfill{position:absolute;left:0;right:0;top:0;height:0;transition:height .05s linear}
+.lsp-mb-grval{font:600 9px ui-monospace,monospace;color:var(--dim)}
+.lsp-mb-globals{display:flex;gap:6px;flex-wrap:wrap;width:100%;max-width:560px;
+  padding:6px;background:var(--panel2);border:1px solid var(--edge);border-radius:8px}
+.lsp-mb-scrow{display:flex;gap:6px;width:100%;max-width:560px;margin-top:6px}
+.lsp-sc-toggle{padding:5px 10px;border-radius:6px;border:1px solid var(--edge);
+  background:var(--raised);color:var(--dim);font:600 11px/1 system-ui,sans-serif;cursor:pointer}
+.lsp-sc-toggle.on{background:var(--a1);color:#0b0d12;border-color:var(--a1)}
+
+/* Calf Chorus/Phaser: VU L/R рядом с АЧХ */
+.calf-vu{display:flex;gap:4px;align-items:flex-end;padding:2px}
+.calf-vu-col{display:flex;flex-direction:column;align-items:center;gap:2px;width:16px;height:100%}
+.calf-vu-cap{font:600 9px/1 ui-monospace,monospace;color:var(--faint)}
+.calf-vu-cv{flex:1;width:14px;min-height:60px;border-radius:2px}
+
+/* Generic Dragonfly (Room/Early/Plate) */
+.df-grid-generic{display:grid;grid-template-columns:repeat(auto-fill,minmax(72px,1fr));
+  gap:8px 6px;width:100%;max-width:560px}
+.df-choice{display:flex;flex-direction:column;align-items:center;gap:4px;justify-content:center}
+.df-choice-cap{font:600 9px 'Segoe UI';color:var(--dim);text-align:center}
+
+/* ==========================================================================
+   Стартовый экран (boot): логотип → скан → выбор HW → СТАРТ
+   ========================================================================== */
+.boot{position:fixed;inset:0;z-index:9000;display:flex;align-items:center;justify-content:center;
+  background:radial-gradient(1200px 600px at 50% 30%, #1a1e26 0%, #0c0e11 70%);
+  transition:opacity .25s ease}
+.boot.boot-hide{opacity:0}
+.boot-stage{display:flex;flex-direction:column;align-items:center;gap:18px;width:min(860px,92vw)}
+.top .brand .brand-logo{width:calc(var(--u)*1.9);height:calc(var(--u)*1.9);display:block;flex:0 0 auto;
+  background:transparent;color:var(--txt);--logo-dot:var(--info,#4fc3f7);margin-left:calc(var(--u)*0.15)}
+.boot-logo{font:800 clamp(48px,10vw,120px) 'Segoe UI',sans-serif;letter-spacing:.02em;
+  line-height:1;display:flex;align-items:baseline;gap:.08em}
+.boot-logo .boot-logo-img{width:clamp(48px,9.5vw,116px);height:clamp(48px,9.5vw,116px);display:block;flex:0 0 auto;
+  background:transparent;color:var(--txt,#e8ebf0);--logo-dot:var(--info,#4fc3f7)}
+.boot-logo-sm .boot-logo-img{width:clamp(26px,4.6vw,48px);height:clamp(26px,4.6vw,48px)}
+.boot-logo-sm{font-size:clamp(28px,5vw,52px)}
+.boot-logo-mix{color:#e8ebf0}
+.boot-logo-dot{color:var(--info)}
+.boot-logo-g{color:var(--info)}
+.boot-logo .boot-logo-mix{color:var(--txt,#e8ebf0)}
+.boot-sub{font:600 15px ui-monospace,monospace;color:var(--faint);letter-spacing:.28em;
+  text-transform:uppercase;margin-top:-6px}
+.boot-scanlabel{font:600 14px 'Segoe UI';color:var(--dim);margin-top:14px}
+.boot-barwrap{width:min(620px,80vw);height:10px;background:#0f1216;border:1px solid var(--edge);
+  border-radius:6px;overflow:hidden}
+.boot-bar{height:100%;width:0;background:linear-gradient(90deg,#2d7f83,#4fc3f7);
+  transition:width .12s linear}
+.boot-scancount{font:600 12px ui-monospace,monospace;color:var(--faint)}
+
+.boot-panel{width:min(760px,92vw);background:var(--panel,#1c1e24);border:1px solid var(--edge);
+  border-radius:14px;padding:22px 24px;display:flex;flex-direction:column;gap:16px;
+  box-shadow:0 24px 60px rgba(0,0,0,.55)}
+.boot-panel-title{font:700 17px 'Segoe UI';color:var(--txt);letter-spacing:.02em}
+.boot-row{display:flex;gap:16px;flex-wrap:wrap}
+.boot-field{display:flex;flex-direction:column;gap:6px;flex:1 1 220px;min-width:200px}
+.boot-lbl{font:600 12px 'Segoe UI';color:var(--faint);text-transform:uppercase;letter-spacing:.05em}
+.boot-select{font:600 15px 'Segoe UI';color:var(--txt);background:#12151a;border:1px solid var(--edge);
+  border-radius:8px;height:44px;padding:0 12px;cursor:pointer;max-width:100%}
+.boot-hint{font:500 12.5px 'Segoe UI';color:var(--faint);line-height:1.4}
+.boot-err{font:600 13px 'Segoe UI';color:#ff9a9a;min-height:0}
+.boot-err:empty{display:none}
+.boot-actions{display:flex;justify-content:flex-end;gap:12px;margin-top:4px}
+.boot-start{font:800 17px 'Segoe UI';letter-spacing:.1em;height:52px;min-width:180px;
+  border-radius:10px;cursor:pointer;color:#04220f;
+  background:linear-gradient(180deg,#3ddc84,#1f9b57);border:1px solid #63e5a0}
+.boot-start:hover{filter:brightness(1.06)}
+.boot-start:disabled{opacity:.6;cursor:default}
+
+/* ==========================================================================
+   Верхняя строка (новое): логотип + навигация + сводка метра/нагрузки
+   ========================================================================== */
+.top .brand{display:flex;align-items:center;gap:calc(var(--u)*0.3);font:800 30px 'Segoe UI';
+  letter-spacing:.01em;color:#e8ebf0;margin-right:calc(var(--u)*0.7);flex:0 0 auto;line-height:1}
+.top .brand > span:first-child{font-size:30px}
+.top .brand .brand-dot,.top .brand .brand-g{color:var(--info)}
+.top .modes{align-items:center;gap:calc(var(--u)*0.16);flex:0 1 auto;min-width:0;overflow:hidden}
+.top .mode{height:calc(var(--u)*2.0);font-size:calc(var(--fs)*1.25);padding:0 calc(var(--u));
+  display:inline-flex;align-items:center;gap:calc(var(--u)*0.28)}
+.top .mode .mode-ico{opacity:.85;display:inline-flex;transform:scale(1.35);transform-origin:center}
+/* Сводка справа: суммарный уровень каналов + DSP + XRUN */
+.top-meter{display:flex;align-items:center;gap:calc(var(--u)*0.55);flex:0 0 auto;
+  font:600 calc(var(--u)*0.62) ui-monospace,monospace;color:var(--faint)}
+.top-meter .tm-group{display:flex;align-items:center;gap:calc(var(--u)*0.3)}
+.top-meter .tm-label{text-transform:uppercase;letter-spacing:.08em;color:var(--faint);font-size:calc(var(--u)*0.55)}
+.top-meter .tm-val{color:var(--dim)}
+.top-meter .tm-val.warn{color:var(--warn)}
+.top-meter .tm-val.bad{color:var(--danger)}
+.tm-bar{width:calc(var(--u)*3.4);height:calc(var(--u)*0.5);background:#0f1216;border:1px solid var(--edge);
+  border-radius:3px;overflow:hidden}
+
+/* Верхние вертикальные метры: один canvas (рисуется в index.html, drawTopMeters) */
+.top-meters{display:flex;align-items:flex-end;gap:2px;height:calc(var(--u)*2.1);
+  padding:0;overflow:visible;flex:0 0 auto}
+.top-meters-cv{display:block;width:100%;height:100%}
+/* Старые DOM-столбики (.tmv) больше не создаются — правило оставлено на
+   случай старых раскладок/тем, которые могут их стилизовать. */
+.tmv{width:calc(var(--u)*0.22);height:100%;min-width:3px;background:#0f1216;border-radius:2px;
+  display:flex;align-items:flex-end;overflow:hidden}
+.tmv-fill{width:100%;height:0;background:linear-gradient(0deg,#3ddc84 0%,#ffd23f 70%,#ff6b6b 100%);
+  transition:height .08s linear}
+.tmv-master{width:calc(var(--u)*0.34);margin-left:calc(var(--u)*0.3);
+  box-shadow:-1px 0 0 var(--edgeHi);padding-left:0}
+.tmv-master .tmv-fill{background:linear-gradient(0deg,#4fc3f7 0%,#ffd23f 70%,#ff6b6b 100%)}
+.tm-bar > i{display:block;height:100%;width:0;background:linear-gradient(90deg,#3ddc84,#ffd23f 70%,#ff6b6b);
+  transition:width .08s linear}
+
+/* Подшапка: кнопки создания (+CHANNEL/+SUBGROUP/+FX/+AUX) */
+.subtop-add {
+  font: 700 calc(var(--u)*0.52) 'Segoe UI'; letter-spacing: .05em;
+  height: calc(var(--u)*1.9); padding: 0 calc(var(--u)*0.9);
+  border-radius: calc(var(--u)*0.35); cursor: pointer; text-transform: uppercase;
+  color: #04220f; background: linear-gradient(180deg,#3ddc84,#1f9b57); border: 1px solid #63e5a0;
+}
+.subtop-add:hover { filter: brightness(1.07); }
+
+/* ==========================================================================
+   TOUCH-ПРОФИЛЬ (планшет 10", сенсор) — html.touch выставляет applyU().
+   Цель: все интерактивные элементы ≥ --tap (≈44px), читаемый текст.
+   Десктоп (без .touch) не затрагивается.
+   ========================================================================== */
+html.touch .mute-btn, /* в стрипах высота задаётся шаблоном — не форсим */
+html.touch .solo-btn{ font-size: calc(var(--fs)*1.05) }
+
+/* SOLO/MUTE в стрипе: визуально оставляем компактными (20–22 px, шаблон в u),
+   но делаем широкую hit-зону (см. ::after ниже): растягивать кнопку
+   визуально нельзя — она наезжает на панораму сверху и LED/метр снизу. */
+html.touch .strip .block:has(> .mute-btn),
+html.touch .strip .block:has(> .solo-btn){ z-index: 3; }
+
+/* ХИТ-ЗОНЫ для мелких кнопок: визуал не меняем (он зашит в шаблон/u),
+   но увеличиваем область нажатия пальцем через ::after (не влияет на
+   layout). На 10" палец ≈60 CSS px, а кнопки в стрипе 20–22 px. */
+html.touch .solo-btn,
+html.touch .mute-btn{ position: relative; }
+html.touch .solo-btn::after,
+html.touch .mute-btn::after{ content:''; position:absolute; inset:-10px -4px; z-index:2; }
+html.touch .cfg-sw{ position: relative; }
+html.touch .cfg-sw::after{ content:''; position:absolute; inset:-9px; }
+html.touch .slot-bypass{ position: relative; }
+html.touch .slot-bypass::after{ content:''; position:absolute; inset:-10px -6px; }
+html.touch .preset-btn,
+html.touch .preset-del,
+html.touch .preset-sel{ position: relative; }
+html.touch .preset-btn::after,
+html.touch .preset-del::after,
+html.touch .preset-sel::after{ content:''; position:absolute; inset:-6px -4px; }
+html.touch .cfg-btn-sm{ position: relative; }
+html.touch .cfg-btn-sm::after{ content:''; position:absolute; inset:-5px -3px; }
+html.touch .xpt{ width: 40px; height: 40px; min-width: 40px; min-height: 40px; }
+html.touch .xpt::after{ content:''; position:absolute; inset:-2px; }
+html.touch .xpt{ position: relative; }
+
+/* Фейдер-cap в touch: шире зона захвата, чтобы палец не попадал в ленту.
+   Размер cap задаёт JS inline (по высоте) — не перебиваем width/height,
+   только расширяем hit-area через ::after (cap уже position:absolute). */
+html.touch .fader-cap-svg::after{ content:''; position:absolute; inset:-8px; z-index:2; }
+/* Plate-cap (мастер): родной ::after отключён (display:none) — занимаем его под хит. */
+html.touch .fader-cap.plate::after{ display:block; content:''; position:absolute; inset:-8px; }
+
+html.touch .edit-tab{ min-height: var(--tap); font-size: calc(var(--fs)*1.6);
+  padding-left: calc(var(--u)*0.7); padding-right: calc(var(--u)*0.7) }
+
+html.touch .mode,
+html.touch .top .mode{ height: max(44px, calc(var(--u)*2.2)); }
+/* Узкий сенсорный экран (10" 1024-1280): кнопки меню компактнее по ширине,
+   чтобы топбар влез целиком (7 вкладок + метры + DSP/XRUN). */
+@media (max-width: 1320px){
+  html.touch .top .mode{ padding: 0 calc(var(--u)*0.55); letter-spacing:.02em;
+    font-size: clamp(11px, calc(var(--fs)*1.05), 14px); }
+  html.touch .top .mode .mode-ico{ display:none; }
+  html.touch .top .brand{ margin-right: calc(var(--u)*0.3); }
+  html.touch .top-meter{ gap: calc(var(--u)*0.3); }
+}
+
+html.touch .zone-add{ width: 44px }
+
+html.touch .edit-mini,
+html.touch .edit-mini-add{ min-height: 52px }
+
+/* Формы/селекты в панелях плагинов и CFG */
+html.touch .eq-select,
+html.touch .native-select,
+html.touch select.eq-select,
+html.touch select.slot-select{ min-height: 44px; height: 44px }
+
+html.touch .eq-chk input{ width: 28px; height: 28px }
+
+/* CLAP-панель: тумблеры и селекты крупнее, шире колонка тумблера */
+html.touch .clap-toggle,
+html.touch .clap-select{ height: 36px; font-size: calc(var(--fs)*1.0) }
+html.touch .clap-row{ grid-template-columns: 1fr 160px 72px; gap: 10px }
+html.touch .clap-range{ height: 28px }
+
+/* Кнопки диалогов (plugin picker / scene / subгруппы) */
+html.touch .pp-btn{ width: 40px; height: 40px }
+html.touch .pp-field input[type=number],
+html.touch .pp-field input[type=text],
+html.touch .pp-field select{ height: 44px }
+html.touch .pp-add-btn{ height: 44px; padding: 0 14px }
+html.touch .pk-close{ width: 44px; height: 44px; font-size: 22px }
+html.touch .sg-chip{ min-height: 44px; padding: 10px 14px }
+html.touch .set-cfg-item{ min-height: 44px }
+
+/* Подшапка: кнопки создания */
+html.touch .subtop-add{ height: max(44px, calc(var(--u)*2.2)) }
+
+/* Подписи/значения кнобов — читаемее на планшете */
+html.touch .nk-lbl{ font-size: 13px }
+html.touch .nk-val{ font-size: 14px }
+html.touch .gen-row .nk-lbl,
+html.touch .gen-row .nk-val{ font-size: 12px }
+
+/* ==========================================================================
+   ЕДИНЫЙ НАБОР РАЗМЕРОВ (все темы).
+   Принцип: одна шкала (через --u), все элементы одной высоты/размера,
+   всё умещается в окно (кастомные панели скроллятся, а не выталкивают UI
+   за пределы экрана). База для всех тем: темы меняют ТОЛЬКО вид (цвета,
+   градиенты), а не размеры.
+   ========================================================================== */
+:root{
+  /* Единая шкала размеров контролов (общая для всех тем). */
+  --ctl-h: clamp(28px, calc(var(--u)*1.32), 40px);   /* высота кнопок/селектов/полей */
+  --ctl-h-sm: clamp(24px, calc(var(--u)*1.05), 34px); /* мелкие кнопки */
+  --ctl-r: calc(var(--u)*0.34);                     /* радиус контролов */
+  --ctl-fs: clamp(11.5px, var(--fs), 15px);         /* текст контролов */
+  --ctl-pad: clamp(8px, calc(var(--u)*0.55), 14px);  /* горизонтальный отступ */
+  --panel-gap: clamp(6px, calc(var(--u)*0.4), 12px);  /* зазор в панелях */
+  --knob-max: clamp(40px, calc(var(--u)*3.6), 72px); /* макс диаметр кнобов */
+}
+
+/* --- Все кнопки управления — одна высота и одна типографика --- */
+.cfg-btn,
+.st-act,
+.patch-add,
+.sg-btn,
+.subtop-add,
+.af-pbtn,
+.btn-editor,
+.btn-start,
+.mode,
+.eq-rta-btn,
+.patch-tab{
+  min-height: var(--ctl-h);
+  font-size: var(--ctl-fs);
+}
+/* Закладки subtop и вкладки EDIT — это «табы», а не кнопки: держим их
+   высоту от родителя, только типографику уравниваем. */
+.subtop-tab{ font-size: var(--ctl-fs); }
+.edit-tab{ font-size: clamp(11px, calc(var(--u)*0.84), 15px); }
+.cfg-btn-sm{ min-height: var(--ctl-h-sm); font-size: clamp(10.5px, calc(var(--fs)*0.92), 13px) }
+
+/* --- Селекты и поля ввода — одна высота --- */
+.cfg-input,.cfg-select,
+.native-select,select.eq-select,select.slot-select,
+.config-select,.sd-select{
+  height: var(--ctl-h);
+  font-size: var(--ctl-fs);
+  border-radius: var(--ctl-r);
+}
+/* Крупное имя стрипа в CFG — выше общей высоты полей (читаемо на планшете). */
+.cfg-input.cfg-name-input{
+  height: clamp(38px, calc(var(--u)*2.3), 56px);
+  font-size: clamp(14px, calc(var(--u)*0.86), 22px);
+  font-weight: 600;
+  padding: 0 calc(var(--u)*0.6);
+}
+/* Ряд мьют-групп в CFG — сетка 9 кнопок (не flex ряда кнопок). */
+.cfg-btnrow.cfg-btnrow-grp{
+  display: grid;
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+  gap: calc(var(--u)*0.25);
+}
+.cfg-btnrow.cfg-btnrow-grp .cfg-btn{
+  min-width: 0; padding: 0;
+  height: clamp(30px, calc(var(--u)*2.0), 46px);
+  font-size: clamp(12px, calc(var(--fs)*1.05), 16px);
+}
+html.touch .cfg-btnrow.cfg-btnrow-grp .cfg-btn{ min-height: var(--tap); }
+/* CFG компактнее: кнобы и секции не должны вызывать вертикальный скролл. */
+.cfg .nk{ gap:0 }
+.cfg .nk .kb-hybrid{ width: clamp(48px, calc(var(--u)*2.9), 60px) !important;
+  height: clamp(48px, calc(var(--u)*2.9), 60px) !important; }
+.cfg .nk .kb-hybrid canvas, .cfg .nk .kb-hybrid svg{ width:100% !important; height:100% !important }
+.cfg .cfg-delay{ gap:calc(var(--u)*0.4) }
+.cfg .cfg-section{ gap:calc(var(--u)*0.25); padding:calc(var(--u)*0.3) calc(var(--u)*0.45) }
+.cfg .cfg-grid{ gap:calc(var(--u)*0.3) calc(var(--u)*0.7) }
+.cfg .cfg-field{ gap:4px }
+.cfg .cfg-label{ line-height:1.1 }
+
+/* --- Чекбоксы — один размер во всех панелях --- */
+.chk-box,
+.gen-chk-mark,
+.native-chk input,
+.eq-chk input{
+  width: clamp(16px, calc(var(--u)*0.9), 24px);
+  height: clamp(16px, calc(var(--u)*0.9), 24px);
+}
+
+/* --- Кнобы: ограничиваем размер сверху, чтобы ряды не вылезали из окна ---
+   Только для .nk: канву не трогаем (иначе flex сжимает её ниже размера). */
+.nk{ max-width: var(--knob-max); }
+.nk .kb-hybrid{ flex: 0 0 auto; }
+
+/* --- Панели плагинов/настроек умещаются в окно: скролл ВНУТРИ панели --- */
+.edit-pane{ overflow: auto; }
+.slot-card{ max-width: 100%; }
+.knob-grid{
+  grid-template-columns: repeat(auto-fill, minmax(clamp(72px, calc(var(--u)*4.4), 92px), 1fr));
+  gap: clamp(10px, calc(var(--u)*0.7), 16px);
+}
+
+/* --- Ряд EQ/гейта/генератора не вылезает по ширине --- */
+.eq-panel{ flex-wrap: wrap; max-width: 100%; min-width: 0; }
+.eq-knobs{ flex-wrap: wrap; }
+.gen-row{ flex-wrap: wrap; gap: var(--panel-gap); }
+.gate-body{ flex-wrap: wrap; }
+
+/* --- CFG-сетка: колонки адаптивны и не вылезают при узком окне --- */
+.cfg-grid{
+  grid-template-columns: repeat(auto-fit, minmax(clamp(160px, calc(var(--u)*11), 240px), 1fr));
+  gap: var(--panel-gap) clamp(12px, calc(var(--u)*0.9), 22px);
+}
+
+/* --- Пресеты плагина (EDIT → слот): компактная панель над карточкой --- */
+.slot-presets-wrap{display:flex;flex-direction:column;gap:6px;margin-bottom:4px}
+.slot-presets{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.preset-lbl{font:600 10.5px 'Segoe UI';letter-spacing:.8px;text-transform:uppercase;color:var(--faint)}
+.preset-sel{height:30px;min-width:130px;max-width:260px;padding:0 8px;border-radius:6px;
+  font:12.5px 'Segoe UI';color:var(--txt);
+  background:linear-gradient(180deg,var(--raised),var(--panel2));border:1px solid var(--edgeHi);cursor:pointer}
+.preset-btn{height:30px;padding:0 12px;border-radius:6px;cursor:pointer;
+  font:600 12px 'Segoe UI';color:var(--dim);
+  background:linear-gradient(180deg,var(--raised),var(--panel2));border:1px solid var(--edgeHi)}
+.preset-btn:hover{color:var(--txt);border-color:var(--edgeHi);background:rgba(255,255,255,.06)}
+.preset-del{width:30px;padding:0;font-size:16px;line-height:1}
+.preset-save-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.preset-name{height:30px;min-width:160px;padding:0 8px;border-radius:6px;
+  font:12.5px 'Segoe UI';color:var(--txt);background:#0d0f12;border:1px solid var(--edgeHi)}
+
+/* ROUTING IN (как в референсе): строки — каналы, колонки — входы.
+   Стерео-канал — две подстроки L/R под общим именем (in-chan, rowSpan 2). */
+.patch-tbl .in-chan{background:#171a20;border-left:1px solid #2a2d33;border-right:1px solid #2a2d33;
+  border-top:1px solid #2a2d33;border-bottom:1px solid #2a2d33;vertical-align:middle;
+  text-align:center;white-space:nowrap;padding:4px 8px;font:700 12px 'Segoe UI';color:var(--txt)}
+.patch-tbl .in-sub{background:#171a20;color:var(--dim);font:700 11px 'Segoe UI';
+  text-align:center;vertical-align:middle;padding:0 6px;width:22px;min-width:22px;
+  border-right:1px solid #2a2d33}
+/* Заголовок и пустышка колонки L/R (у моно-каналов) */
+.patch-tbl thead .in-sub-h{width:22px;min-width:22px;font:600 9px ui-monospace,monospace;
+  color:var(--faint);writing-mode:vertical-rl;transform:rotate(180deg);
+  background:#1b1d22;border-bottom:1px solid #2a2d33}
+.patch-tbl .in-sub-sp{background:#14161a;width:22px;min-width:22px}
+.patch-tbl tr+tr .in-sub{border-top:1px solid #23262c}
+.xpt-r{display:inline-block;margin-left:2px;font:700 9px ui-monospace,monospace;color:var(--ok,#3ddc84);
+  vertical-align:middle;line-height:1;letter-spacing:.02em}
+.xpt:disabled{opacity:.3;cursor:default}
+/* CFG: у каналов две кнопки добавления (+MONO / +STEREO) */
+.set-cfg-addrow{display:flex;gap:6px}
+.set-cfg-addrow .set-cfg-add{flex:1 1 50%;min-width:0;padding:0 6px}
+
+/* ==========================================================================
+   ЧИТАЕМОСТЬ НА 10" ЭКРАНЕ (touch-профиль, ВСЕ ТЕМЫ).
+   Принцип: один минимальный размер шрифта для подписей/заголовков секций
+   и один для текста (--t-min-fs / --t-fs). Крупнее — не мельче.
+   ========================================================================== */
+:root{
+  --t-min-fs: 11.5px;   /* мелкие подписи: заголовки секций, mini-labels */
+  --t-fs: 13.5px;       /* основной текст панелей */
+}
+html.touch{
+  --t-min-fs: 12.5px;
+  --t-fs: 14px;
+}
+/* Заголовки секций/групп — всегда минимум --t-min-fs (это то, что
+   «должно читаться без очков»): grp-sec, cfg-label, cfg-section-title,
+   auxfx-title, eq-group-title, eq-lbl, nk-lbl, lsp-*, preset-lbl. */
+.grp-sec,
+.cfg-label,
+.cfg-section-title,
+.st-section,
+.st-label,
+.st-field label,
+.st-val,
+.st-hint,
+.set-cfg-empty,
+.settings-screen .cfg-label,
+.auxfx-title,
+.eq-group-title,
+.eq-lbl,
+.eq-sc-title,
+.eq-sc-lbl,
+.eq-panel .eq-lbl,
+.cabir-label,
+.preset-lbl,
+.mini-knob-lab,
+.pp-title,
+.pp-add-label,
+.af-inlabel,
+.af-onbtn,
+.lsp-sect-cap,
+.lsp-env-cap,
+.lsp-plot-cap,
+.lsp-meter-cap,
+.df-slider-cap,
+.df-choice-cap,
+.send-grp td.rowlbl,
+.brand,
+.zone-label,
+.block-label,
+.cfg-chk,
+.chk,
+.slot-empty-hint{
+  font-size: var(--t-min-fs) !important;
+  line-height: 1.25;
+}
+/* Текст панелей (описания/подсказки) — не мельче --t-fs. */
+.grp-hint,
+.grp-empty,
+.set-theme-desc,
+.set-touch-hint,
+.auxfx-empty,
+.clap-loading,
+.af-emptyhint,
+.slot-empty-title,
+.pp-sub,
+.pp-warn,
+.boot-hint,
+.send-name,
+.edit-mini-name,
+.auxfx-target,
+.st-show-row .cfg-input{
+  font-size: var(--t-fs);
+}
+/* SETTINGS: подписи полей (cfg-label), статус, подсказки — читаемые. */
+.st-field .cfg-label,
+.settings-screen .cfg-label{ font-size: var(--t-min-fs) !important; color: var(--dim); }
+.st-status{ font-size: var(--t-fs); }
+.sd-hint{ font-size: var(--t-min-fs); color: var(--faint); }
+.st-scene-cur{ font-size: var(--t-fs) !important; }
+.set-touch-btn{ font-size: var(--t-fs) !important; }
+.set-theme-name{ font-size: calc(var(--t-fs) + 1px); }
+.set-theme-desc{ font-size: var(--t-min-fs) !important; }
+.patch-colh{ font-size: var(--t-min-fs) !important; }
+/* Кнопки-ячейки в редакторах групп — текст как у кнопок групп. */
+.grp-cell{ font-size: max(12.5px, calc(var(--u)*0.62)); }
+html.touch .grp-cell{ font-size: 14px; }
+/* Заголовок выбранной группы («Мьют-группа N»). */
+.grp-screen .grp-title,.vg-screen .grp-title{ font-size: var(--t-fs) !important; }
+.grp-toggle{ font-size: var(--t-min-fs) !important; }
+
+/* ==========================================================================
+   SUBTOP: типографика как в TOP.
+   Топ-кнопки .mode: calc(var(--fs)*1.25). Все вкладки subtop (SETTINGS,
+   EDIT, группы, плеер, SEND) и кнопки создания — того же размера.
+   ========================================================================== */
+.top .mode,
+.subtop-tab,
+.grp-tab,
+.edit-tab,
+.subtop-add{
+  font-size: calc(var(--fs) * 1.25) !important;
+  letter-spacing: .05em;
+}
+html.touch .subtop-tab,
+html.touch .grp-tab,
+html.touch .edit-tab,
+html.touch .subtop-add{
+  font-size: calc(var(--fs) * 1.25) !important;
+}
+html.touch .edit-tab{ min-height: var(--tap); }
+@media (max-width: 1320px){
+  html.touch .top .mode{ font-size: clamp(11px, calc(var(--fs)*1.05), 14px); }
+  html.touch .subtop-tab,
+  html.touch .grp-tab,
+  html.touch .edit-tab,
+  html.touch .subtop-add{ font-size: clamp(11px, calc(var(--fs)*1.05), 14px) !important; }
+}
+
+/* ==========================================================================
+   ЯЗЫК ИНТЕРФЕЙСА: английские тексты во всех панелях; для надписей на
+   кнопках/вкладках/заголовках — CAPS (uppercase). Сделано по классам, чтобы
+   не трогать значения (имена каналов, пресетов, выборы пользователя).
+   ========================================================================== */
+/* Кнопки/табы/заголовки/подписи — всегда CAPS. */
+button, .subtop-tab, .edit-tab, .grp-tab, .grp-tab *,
+.mode, .btn, .btn-editor, .btn-start, .subtop-add, .set-cfg-item, .set-cfg-add,
+.set-cfg-colh, .st-section, .grp-sec, .grp-title, .grp-hint, .grp-empty,
+.cfg-label, .cfg-section-title, .auxfx-title, .eq-group-title, .eq-lbl,
+.nk-lbl, .mini-knob-lab, .preset-lbl, .pp-title, .pp-add-label,
+.af-inlabel, .af-onbtn, .lsp-sect-cap, .lsp-env-cap, .lsp-plot-cap,
+.lsp-meter-cap, .df-slider-cap, .df-choice-cap, .brand, .zone-label,
+.block-label, .side-btn, .set-touch-btn, .st-act, .rt-matrix-btn,
+.patch-colh, .patch-h, .patch-tab, .cfg-btn, .cf-btn, .st-field .cfg-label,
+.set-theme-name, .set-theme-desc, .slot-empty-title, .slot-bypass,
+.mute-btn, .solo-btn, .edit-mini-add, .zone-add, .slot-name, .slot-tag,
+.slot-empty-hint, .send-name, .auxfx-target, .grp-toggle, .grp-btn,
+.grp-cell, .vg-cell, .vg-idx, .st-item-name, .st-item-meta,
+.boot-lbl, .boot-panel-title, .boot-start, .boot-select, .boot-hint,
+.askchan-title, .askchan-b, .pk-close, .pk-title, .pk-count,
+.pl-btn, .pl-sub-imp, .pl-trackdel, .pl-mapsel{
+  text-transform: uppercase !important;
+  font-variant-ligatures: none;
+}
+
+/* ==========================================================================
+   lspcomp — компрессор MIX.G native (стиль LSP Compressor Mono).
+   Верх: IN meter → THR fader → Compression graph → GR/SC/OUT → IN/OUT GAIN.
+   Низ: SIDECHAIN → COMPRESSOR → MIX.
+   ========================================================================== */
+.lspcomp-card{display:flex;flex-direction:column;min-height:0}
+.lspcomp-top{
+  display:grid;
+  grid-template-columns:64px 86px 1fr 64px 64px 64px 84px 84px;
+  gap:6px; align-items:stretch; min-height:0; flex:1 1 auto;
+  padding:6px;
+}
+.lspcomp-box{background:#232830;border:1px solid var(--edge,#353b46);border-radius:6px;
+  display:flex;flex-direction:column;min-width:0;min-height:0;position:relative;overflow:hidden}
+.lspcomp-box .lspcomp-cap{flex:0 0 auto;height:24px;display:flex;align-items:center;justify-content:center;
+  font:700 10px 'Segoe UI';letter-spacing:.1em;color:#aab3bf;background:#2f3540;border-bottom:1px solid #181c23}
+.lspcomp-cv{flex:1 1 auto;width:100%;min-height:0;display:block}
+
+/* метры */
+.lspcomp-metercol{display:flex;flex-direction:column;align-items:center;padding:4px 2px 5px;gap:4px;height:100%;min-height:0}
+.lspcomp-mbar{flex:1 1 auto;width:26px;min-height:20px;display:flex;flex-direction:column-reverse;gap:1px;
+  background:#0b0e13;border:1px solid #1b2029;border-radius:2px;padding:1px;overflow:hidden}
+.lspcomp-mbar .lspcomp-mseg{display:block;flex:1 1 auto;min-height:2px;max-height:4px;border-radius:1px;background:#3b434f}
+.lspcomp-val{font:700 10px ui-monospace,monospace;color:#c9d0da;white-space:nowrap}
+.lspcomp-val.neg{color:#e25353}
+
+/* THRESHOLD фейдер */
+.lspcomp-fadercol{display:flex;flex-direction:column;align-items:center;padding:4px 6px 5px;gap:4px;height:100%;min-height:0}
+.lspcomp-fscale{flex:1 1 auto;width:100%;min-height:0;display:flex;align-items:stretch;gap:6px}
+.lspcomp-flbls{flex:0 0 auto;display:flex;flex-direction:column;justify-content:space-between;
+  font:600 9px ui-monospace,monospace;color:#6a7380;text-align:right;padding:2px 0}
+.lspcomp-ftrack{flex:1 1 auto;position:relative;background:#0b0e13;border:1px solid #1b2029;border-radius:3px;
+  cursor:ns-resize;touch-action:none}
+.lspcomp-ffill{position:absolute;left:0;right:0;bottom:0;background:linear-gradient(180deg,rgba(31,182,217,.35),rgba(31,182,217,.12))}
+.lspcomp-fcap{position:absolute;left:-3px;right:-3px;height:12px;border-radius:3px;
+  background:linear-gradient(180deg,#4a525f,#2f3641);border:1px solid #5a6474;box-shadow:0 2px 4px rgba(0,0,0,.5)}
+.lspcomp-fcap::after{content:'';position:absolute;left:3px;right:3px;top:50%;height:1px;background:#9fd8ea;transform:translateY(-50%)}
+.lspcomp-fval{font:700 10px ui-monospace,monospace;color:#d2d8e0;white-space:nowrap}
+
+/* IN/OUT GAIN */
+.lspcomp-gaincol{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;flex:1 1 auto;padding:6px 2px}
+.lspcomp-gainsvg{cursor:ns-resize;touch-action:none;line-height:0}
+.lspcomp-gval{font:700 10px ui-monospace,monospace;color:#d2d8e0;text-align:center;white-space:nowrap}
+
+/* нижняя зона */
+.lspcomp-lower{flex:0 0 auto;display:grid;grid-template-columns:1fr 1.25fr 1fr;gap:6px;padding:0 6px 6px;min-height:0}
+.lspcomp-sect{background:#232830;border:1px solid var(--edge,#353b46);border-radius:6px;display:flex;flex-direction:column;min-width:0}
+.lspcomp-scap{flex:0 0 auto;height:24px;display:flex;align-items:center;padding:0 10px;
+  font:700 10px 'Segoe UI';letter-spacing:.1em;color:#aab3bf;background:#2f3540;border-bottom:1px solid #181c23}
+.lspcomp-sbody{flex:1 1 auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));
+  align-content:start;justify-items:center;gap:10px 4px;padding:8px 6px}
+.lspcomp-field{display:flex;flex-direction:column;gap:4px;width:100%;max-width:110px}
+.lspcomp-flbl{font:700 9.5px 'Segoe UI';color:#8a919c;text-transform:uppercase;letter-spacing:.04em}
+.lspcomp-select{height:24px;background:#1a1f27;color:var(--txt,#cfd3da);border:1px solid #3b4452;border-radius:4px;
+  font:600 11px 'Noto Sans Mono','DejaVu Sans Mono',monospace;padding:0 6px}
+.lspcomp-sect .nk{max-width:none}
+
+/* ---------- Нативный компрессор (comp) ---------- */
+/* верх: IN, THR-фейдер, Levels (волна), Compression, GR, SC, OUT */
+.comp-card .lspcomp-top{grid-template-columns:60px 104px minmax(130px,.85fr) minmax(170px,1fr) 60px 60px 60px}
+.comp-card .lspcomp-lower{grid-template-columns:1.55fr 1.5fr 1.05fr}
+.comp-wavebox{background:#0b0e13;padding:0}
+.comp-wavecv{flex:1 1 auto;width:100%;height:100%;min-height:0;display:block}
+
+/* THR-фейдер (как фейдер канала: трек, заливка, 0 дБ, круглая ручка) */
+.comp-thrbox{padding-bottom:2px}
+.comp-thr-area{flex:1 1 auto;position:relative;display:flex;align-items:stretch;min-height:0;padding:0 2px}
+.comp-thr-scale{flex:0 0 30px;position:relative;min-height:0}
+.comp-thr-tick{position:absolute;right:0;font:600 9px ui-monospace,monospace;color:#6a7380;line-height:10px;white-space:nowrap}
+.comp-thr-tick.minor{color:#aab3bf}
+.comp-thr-fader{flex:1 1 auto;position:relative;min-height:0}
+.comp-thr-fader .fader-cap{left:50%;margin-left:0;transform:translateX(-50%);z-index:2}
+.comp-thr-fader .fader-fill{z-index:1}
+.comp-card .comp-thr-cap{background:var(--raised,#333640);box-shadow:inset 0 0 0 1.5px var(--edgeHi,#4a4e58),0 3px 8px rgba(0,0,0,.6)}
+.comp-card .comp-thr-cap::after{width:42%;height:42%;background:var(--fc,#5ac1fe);box-shadow:0 0 0 1px var(--edge,#3a3d44)}
+.comp-thrbox .lspcomp-fval{padding-bottom:3px}
+
+/* Sidechain: два списка (ключ, фильтр) + кнобы фильтра */
+.comp-sc-selects{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:6px 8px;width:100%;justify-items:stretch}
+.comp-sc-field{display:flex;flex-direction:column;gap:3px;min-width:0}
+.comp-sc-lbl{font:700 9.5px 'Segoe UI';color:#8a919c;text-transform:uppercase;letter-spacing:.04em}
+.comp-sc-select{width:100%;height:28px;background:#1a1f27;color:var(--txt,#cfd3da);border:1px solid #3b4452;border-radius:4px;
+  font:600 11px 'Noto Sans Mono','DejaVu Sans Mono',monospace;padding:0 6px}
+.comp-sc-knobs{grid-column:1/-1;display:flex;justify-content:center;gap:6px;flex-wrap:wrap}
+
+/* --- Amp Sim / SVT Preamp: кнобы в ОДИН горизонтальный ряд, выборы сверху --- */
+.ampsim-selects{display:flex;gap:8px;flex-wrap:wrap}
+.ampsim-field{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1 1 auto}
+.ampsim-lbl{font:700 9.5px 'Segoe UI';color:#8a919c;text-transform:uppercase;letter-spacing:.04em}
+.ampsim-selects .comp-sc-select{min-width:120px}
+.ampsim-knobs{display:flex;flex-direction:row;flex-wrap:wrap;align-items:flex-start;justify-content:flex-start;
+  gap:clamp(8px, calc(var(--u)*0.5), 18px)}
+.ampsim-knobs .nk{flex:0 0 auto}
+
+/* --- IN/OUT метры в нативных карточках (ampsim / svt / cabir): как в компрессоре --- */
+.ampsim-bodyrow{display:flex;align-items:stretch;gap:10px;min-height:0;flex-wrap:wrap}
+.ampsim-bodyrow .ampsim-knobs,.ampsim-bodyrow .cabir-knobs{flex:1 1 auto;min-width:0}
+.io-meters{display:flex;gap:6px;flex:0 0 auto;height:160px}
+.io-meters .lspcomp-box{width:64px}
+/* Метры стоят сразу после кнобов (не прижимаются к правому краю). */
+.ampsim-bodyrow{justify-content:flex-start}
+.ampsim-bodyrow .ampsim-knobs,.ampsim-bodyrow .cabir-knobs{flex:0 1 auto}
+
+/* --- Amp Sim / SVT / CabIR: верх как у компрессора (метры + график/выборы) --- */
+.ampsim-top,.cabir-top{grid-template-columns:60px minmax(0,1fr) 60px;grid-template-rows:minmax(0,1fr)}
+.ampsim-top .ampsim-selects{justify-content:center;align-items:center;height:100%;padding:0 8px}
+.cabir-top .cabir-graph{height:auto;min-height:0;background:#0b0e13;border:0;border-radius:0}
+.ampsim-spacer{background:transparent;border:0}
+/* Секция Impulse в CabIR: селектор + кнопка загрузки в одну строку */
+.cabir-impbody{display:flex;flex-wrap:nowrap;align-items:center;gap:8px}
+.cabir-impbody .cabir-selrow{margin:0;flex:1 1 auto;min-width:0}
+.cabir-impbody .cabir-select{flex:1 1 auto;min-width:0}
+/* В этих карточках нижняя зона — секции как в компрессоре */
+.ampsim-card .lspcomp-lower,.svt-card .lspcomp-lower,.cab-ir .lspcomp-lower{
+  grid-template-columns:repeat(3,minmax(0,1fr))}
+.ampsim-card .lspcomp-sbody .nk,.svt-card .lspcomp-sbody .nk,.cab-ir .lspcomp-sbody .nk{flex:0 0 auto}
+/* Перекрываем .comp-card .lspcomp-top (7 колонок): у ampsim/svt/cabir — 3 колонки. */
+.amp-card .lspcomp-top,.ampsim-card .lspcomp-top,.svt-card .lspcomp-top,.cab-ir .lspcomp-top{
+  grid-template-columns:60px minmax(0,1fr) 60px}
+/* Верхняя зона ampsim/svt/cabir не должна разрастаться: фикс. высота как у comp. */
+.ampsim-card .lspcomp-top,.svt-card .lspcomp-top,.cab-ir .lspcomp-top{height:170px;flex:0 0 auto}
+.cab-ir .cabir-graph{height:170px;min-height:0}
+/* CabIR: селектор импульса и кнопка загрузки в одну строку */
+.cabir-impbody .cabir-selrow{flex-wrap:nowrap}
+.cabir-impbody .cabir-up{flex:0 0 auto;white-space:nowrap}
+.cabir-impbody .cabir-label{flex:0 0 auto}

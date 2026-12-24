@@ -175,14 +175,6 @@ void registerMixerRoutes(httplib::Server* svr, Session& session) {
                 { "peak_db", p ? p->master.masterPeakDb.load() : -60.0f },
                 { "slots", slotsOf(m.master.slots, m.master.slotCount.load()) }
             } },
-            // Моно-мастер (Main M/C, X32): mode 0=off 1=sum 2=diff.
-            { "mono_master", {
-                { "mode", m.monoMaster.mode.load() },
-                { "gain_db", m.monoMaster.gainDb.value.load() },
-                { "mute", !!m.monoMaster.mute.load() },
-                { "peak_db", p ? p->monoMaster.meterPeakDb.load() : -60.0f },
-                { "slots", slotsOf(m.monoMaster.slots, m.monoMaster.slotCount.load()) }
-            } },
             { "revision", m.revision.load() },
             { "latency_samples", p ? p->latencySamples : 0 },
             { "solo_count", p ? p->master.soloCount.load() : 0 },
@@ -250,7 +242,6 @@ void registerMixerRoutes(httplib::Server* svr, Session& session) {
         else if (target == "aux")    ok = session.trySetAuxParam(ch, p, v);
         else if (target == "fx")     ok = session.trySetFxParam(ch, p, v);
         else if (target == "master") ok = session.trySetMasterParam(p, v);
-        else if (target == "monomaster") ok = session.trySetMonoMasterParam(p, v);
 
         if (!ok) {
             res.status = 400;
@@ -737,7 +728,8 @@ void registerMixerRoutes(httplib::Server* svr, Session& session) {
                 }
                 if (kind == "aux" && j.contains("matrix_src")) {
                     const int src = j.value("matrix_src", 0);
-                    const uint8_t v = static_cast<uint8_t>(src < 0 ? 0 : (src > 9 ? 9 : src));
+                    // 0 = post fader, 1 = pre fader, 2 = master input (до цепи мастера).
+                    const uint8_t v = static_cast<uint8_t>(src < 0 ? 0 : (src > 2 ? 2 : src));
                     m.auxes[static_cast<size_t>(ch)].matrixSrc.store(v, std::memory_order_relaxed);
                     if (Plan* p = session.planForWrite(); p && ch < static_cast<int>(p->auxes.size()))
                         p->auxes[static_cast<size_t>(ch)].matrixSrc.store(v, std::memory_order_relaxed);
@@ -1262,11 +1254,15 @@ void registerMixerRoutes(httplib::Server* svr, Session& session) {
         if (p) {
             for (int i = 0; i < p->strips.size(); ++i) {
                 const auto& s = p->strips[i];
+                const float preL = s.meterPreL.load(std::memory_order_relaxed);
+                const float preR = s.meterPreR.load(std::memory_order_relaxed);
                 strips.push_back({
                     { "id", i },
                     { "db", s.meterPeakDb.load(std::memory_order_relaxed) },
                     { "dbL", s.meterPeakL.load(std::memory_order_relaxed) },
                     { "dbR", s.meterPeakR.load(std::memory_order_relaxed) },
+                    { "preL", preL }, { "preR", preR },
+                    { "preDb", std::max(preL, preR) },
                     { "peak", s.meterPeak.load(std::memory_order_relaxed) },
                     { "clip", s.clip.load(std::memory_order_relaxed) != 0 }
                 });

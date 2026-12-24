@@ -1,0 +1,99 @@
+/* ==========================================================================
+   MIX.G — окно «Сабгруппы».
+   Наследует каркас pk-dialog (заголовок, подложка) из plugin-picker.css.
+   ========================================================================== */
+
+.sg-dialog { width: min(520px, 94vw); max-height: min(78vh, 620px); }
+
+.sg-section {
+  padding: 10px 16px 4px;
+  font: 600 10.5px 'Segoe UI';
+  letter-spacing: 1.3px;
+  text-transform: uppercase;
+  color: var(--faint, #67707e);
+}
+
+.sg-add {
+  display: flex;
+  gap: 8px;
+  padding: 4px 16px 10px;
+}
+
+.sg-input {
+  flex: 1;
+  font: 13px 'Segoe UI';
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--line, #2a3442);
+  background: rgba(0, 0, 0, .25);
+  color: var(--txt, #dfe6ee);
+}
+.sg-input:focus { outline: none; border-color: var(--info, #4fc3f7); }
+
+.sg-list { flex: 1; overflow-y: auto; padding: 2px 16px 10px; display: flex; flex-direction: column; gap: 6px; }
+
+.sg-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px 6px 10px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, .03);
+  border: 1px solid var(--line, #2a3442);
+  border-left: 3px solid var(--fc, #4fc3f7);
+}
+
+.sg-name {
+  flex: 1;
+  font: 600 13px 'Segoe UI';
+  padding: 6px 8px;
+  border-radius: 5px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--txt, #dfe6ee);
+}
+.sg-name:hover { border-color: var(--line, #2a3442); }
+.sg-name:focus { outline: none; border-color: var(--info, #4fc3f7); background: rgba(0, 0, 0, .25); }
+
+.sg-acts { display: flex; gap: 6px; }
+
+.sg-btn {
+  font: 600 11.5px 'Segoe UI';
+  padding: 6px 10px;
+  border-radius: 5px;
+  cursor: pointer;
+  border: 1px solid var(--line, #2a3442);
+  background: linear-gradient(180deg, var(--raised, #232833), var(--panel2, #1a1e26));
+  color: var(--dim, #9aa4b2);
+  white-space: nowrap;
+}
+.sg-btn:hover { color: var(--txt, #dfe6ee); border-color: var(--lineHi, #3a4658); }
+.sg-btn.primary {
+  color: #04222e;
+  background: linear-gradient(180deg, #4fc3f7, #0288d1);
+  border-color: #81d4fa;
+}
+.sg-btn.primary:disabled { opacity: .4; cursor: default; }
+.sg-btn.danger { color: #ffb0b0; border-color: #6e3438; }
+.sg-btn.danger:hover { background: rgba(198, 40, 40, .18); }
+
+.sg-empty { padding: 14px 0; color: var(--faint, #67707e); font: 13px 'Segoe UI'; }
+.sg-foot { height: 4px; }
+
+/* ---- Новый UX: верх (создать + чипы сабгрупп), низ (каналы) ---- */
+.sg-body { padding: 6px 14px 12px; overflow-y: auto; max-height: min(70vh, 560px); }
+.sg-top { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 4px 0 10px; }
+.sg-chip {
+  font: 600 13px 'Segoe UI'; padding: 8px 12px; border-radius: 8px; cursor: pointer;
+  border: 1px solid var(--line, #2a3442); border-left: 3px solid var(--fc, #4fc3f7);
+  background: linear-gradient(180deg, var(--raised,#232833), var(--panel2,#1a1e26));
+  color: var(--dim, #9aa4b2); white-space: nowrap;
+}
+.sg-chip:hover { color: var(--txt, #dfe6ee); border-color: var(--lineHi, #3a4658); }
+.sg-chip.sel { color: #04222e; background: linear-gradient(180deg,#4fc3f7,#0288d1); border-color: #81d4fa; }
+.sg-chip.ch { border-left-width: 3px; }
+.sg-chip.ch.on { color: #04220f; background: linear-gradient(180deg,#3ddc84,#1f9b57); border-color: #63e5a0; }
+.sg-chgrid { display: flex; flex-wrap: wrap; gap: 8px; padding: 2px 0 6px; }
+
+/* Touch-профиль: кнопки сабгрупп крупнее */
+html.touch .sg-btn { min-height: 44px; padding: 0 16px; font-size: 14px; }

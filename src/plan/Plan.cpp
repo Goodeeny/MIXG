@@ -116,11 +116,9 @@ int Plan::run(const float* const* in, int numIn,
     }
 
     // Точки съёма мастера для «режима матрицы» AUX (matrixSrc):
-    //   0 — post (сам masterL/R), 1 — pre-fader (до gain/pan/limiter),
-    //   2..9 — pre slot 1..8 (до входа в СЛОТ N мастер-цепи; N — номер
-    //          слота модели, как видит UI — не позиция в плотной chain).
-    //          Пустой слот: точка = куда он встал бы (перед следующим узлом,
-    //          либо после всей цепочки — fillChain проставляет slotToChain).
+    //   0 — post-fader (сам masterL/R — отдельный буфер не нужен),
+    //   1 — pre-fader (после мастер-цепи, до gain/pan/limiter),
+    //   2 — master input (до цепи вставок мастера — «вход мастера»).
     // Набор нужных точек сканируем раз в блок (RT-safe, только атомики).
     bool needTap[Plan::kMaxMatrixTap] = {};
     bool tapFilled[Plan::kMaxMatrixTap] = {};
@@ -133,25 +131,18 @@ int Plan::run(const float* const* in, int numIn,
         if (needTap[t] && !masterTapL[t]) needTap[t] = false;   // нет буфера — fallback
     }
 
+    // Тап «вход мастера» (2) — до цепи вставок мастера.
+    if (needTap[2] && masterTapL[2] && masterTapR[2]) {
+        std::memcpy(masterTapL[2], masterL, static_cast<size_t>(n) * sizeof(float));
+        std::memcpy(masterTapR[2], masterR, static_cast<size_t>(n) * sizeof(float));
+        tapFilled[2] = true;
+    }
+
     // Мастер: сначала цепочка вставок (EQ/комп/гейт мастера), затем gain,
     // панорама и клип. Параметры читаются один раз на блок.
-    // Поузловое исполнение: перед узлом k снимаем тапы всех модельных
-    // слотов, которые в него маппятся (slotToChain[s] == k) — matrixSrc 2+s.
-    for (int k = 0; k <= master.chainCount; ++k) {
-        // Пустые слоты последнего сегмента (slotToChain == chainCount) — тап
-        // снимается после всей цепочки, перед gain.
-        for (int s = 0; s < kMaxSlots; ++s) {
-            const int t = 2 + s;
-            if (t >= Plan::kMaxMatrixTap) break;
-            if (master.slotToChain[s] == k && needTap[t] && masterTapL[t] && masterTapR[t]) {
-                std::memcpy(masterTapL[t], masterL, static_cast<size_t>(n) * sizeof(float));
-                std::memcpy(masterTapR[t], masterR, static_cast<size_t>(n) * sizeof(float));
-                tapFilled[t] = true;
-            }
-        }
-        if (k < master.chainCount)
-            detail::runChainNode(master.chain[k], masterL, masterR, static_cast<PFrames>(n));
-    }
+    for (int k = 0; k < master.chainCount; ++k)
+        detail::runChainNode(master.chain[k], masterL, masterR, static_cast<PFrames>(n));
+
     // Тап «pre fader» (1) — после всей цепочки, до gain/pan/limiter.
     if (needTap[1] && masterTapL[1] && masterTapR[1]) {
         std::memcpy(masterTapL[1], masterL, static_cast<size_t>(n) * sizeof(float));
@@ -230,47 +221,6 @@ int Plan::run(const float* const* in, int numIn,
                        &master.muteGroupMask);
     }
 
-    // Моно-мастер (Main M/C, как в X32): из суммы L/R стерео-мастера
-    // (post). mode: 1 = sum (L+R)/2, 2 = diff (L−R)/2, 0 = выкл.
-    // Своя цепочка слотов + фейдер. Вывод — через выходную матрицу.
-    {
-        const int mode = monoMaster.mode.load(std::memory_order_relaxed);
-        if (monoMaster.mono && mode != 0) {
-            for (PFrames i = 0; i < n; ++i) {
-                const float m = (mode == 2)
-                    ? (masterL[i] - masterR[i]) * 0.5f
-                    : (masterL[i] + masterR[i]) * 0.5f;
-                monoMaster.mono[i] = m;
-            }
-            if (monoMaster.chainCount > 0)
-                detail::runChain(monoMaster.chain, monoMaster.chainCount,
-                                 monoMaster.mono, monoMaster.mono, n);
-            // Фейдер + mute (ramp по сэмплам, как у других узлов).
-            const float gT = dbToLin(monoMaster.gainDb.load(std::memory_order_relaxed));
-            const float mT = monoMaster.mute.load(std::memory_order_relaxed) ? 0.0f : 1.0f;
-            const float invN = 1.0f / static_cast<float>(n);
-            const float dG = (gT - monoMaster.curGain) * invN;
-            const float dM = (mT - monoMaster.curMute) * invN;
-            float g = monoMaster.curGain, gm = monoMaster.curMute;
-            float pk = 0.0f;
-            for (PFrames i = 0; i < n; ++i) {
-                g += dG; gm += dM;
-                float v = monoMaster.mono[i] * g * gm;
-                if (!std::isfinite(v)) v = 0.0f;
-                monoMaster.mono[i] = v;
-                const float a = std::fabs(v); if (a > pk) pk = a;
-            }
-            monoMaster.curGain = gT; monoMaster.curMute = mT;
-            // Метр (PPM 20 дБ/с).
-            const int rate = sampleRate > 0 ? sampleRate : 48000;
-            const float fall = 20.0f * static_cast<float>(n) / static_cast<float>(rate);
-            const float db = pk > 1e-6f ? 20.0f * std::log10(pk) : -120.0f;
-            monoMaster.meterSmooth = (db > monoMaster.meterSmooth) ? db
-                                    : std::max(-120.0f, monoMaster.meterSmooth - fall);
-            monoMaster.meterPeakDb.store(monoMaster.meterSmooth, std::memory_order_relaxed);
-        }
-    }
-
     // Выходная матрица: источник → физический канал.
     // Порядок источников задаёт PlanMatrix.h; источники НЕ пересекаются
     // (master, сабгруппы, AUX — разные буферы), поэтому суммирование простое.
@@ -280,9 +230,6 @@ int Plan::run(const float* const* in, int numIn,
 
         if (o.enable[outSrcMasterL(0)].load(std::memory_order_relaxed)) mixNoGain(dst, masterL, n);
         if (o.enable[outSrcMasterR(0)].load(std::memory_order_relaxed)) mixNoGain(dst, masterR, n);
-        if (monoMaster.mono && o.enable[outSrcMonoMaster(0)].load(std::memory_order_relaxed)
-            && monoMaster.mode.load(std::memory_order_relaxed) != 0)
-            mixNoGain(dst, monoMaster.mono, n);
 
         // Сабгруппы: слот L (outSrcBusL) — левый канал стерео-шины; слот R — правый.
         // Моно-шина (busR == nullptr) отдаёт весь сигнал только через L.
@@ -331,14 +278,6 @@ Plan::~Plan() {
         master.chain[k].desc = nullptr;
     }
     master.chainCount = 0;
-    // Моно-мастер: ядро цепочки + буфер.
-    for (int k = 0; k < monoMaster.chainCount; ++k) {
-        freeKernelState(monoMaster.chain[k].desc, monoMaster.chain[k].state);
-        monoMaster.chain[k].state = nullptr;
-        monoMaster.chain[k].desc = nullptr;
-    }
-    monoMaster.chainCount = 0;
-    delete[] monoMaster.mono; monoMaster.mono = nullptr;
     for (int i = 0; i < outs.size(); ++i) {
         delete[] outs[i].pdc.buf;
         outs[i].pdc.buf = nullptr;

@@ -13,7 +13,7 @@
      СЛОТn  — плагин слота; пустой слот → «выбрать плагин» + «Пропустить»
    ========================================================================== */
 
-import { renderStrip } from './renderer.js';
+import { renderStripSkel } from './renderer-skel.js';
 import { templateFor } from './layout-model.js';
 import { renderEq8 } from './native-eq8.js';
 import { renderGate } from './native-gate.js';
@@ -482,161 +482,317 @@ function sidechainPane({ slot, kind, itemId, slotIdx, sources, onSc }) {
   return card;
 }
 
-/* ---------- CFG: конфигурация канала ---------- */
-function cfgPane(item, kind, { onUpdate, busItems, outs, onDelete, monoMode } = {}) {
+/* ---------- CFG: конфигурация канала (структура — по UI-скелету) ----------
+   Панели:
+     1. IDENTIFICATION: NAME (крупное поле) · COLOR (чипы) · DELETE
+     2. IN / OUT — 3 колонки:
+          [ MONO/STEREO · INPUT SOURCE · PHASE INVERT · TRIM ]
+          [ DELAY: 3 кноба — MS / METERS / FOOTS (одна величина) ]
+          [ OUTPUT: вертикальный список (MASTER / SUBGROUP …), скролл внутри ]
+     3. MUTE GROUP: чипы — / 1..8
+   Всё в пределах окна: скролл только у списка выходов. */
+function cfgPane(item, kind, { onUpdate, busItems, outs, onDelete } = {}) {
   const wrap = el('div', 'cfg');
 
-  // Секция по функциональности: заголовок + сетка полей.
-  const section = (title) => {
-    const sec = el('div', 'cfg-section');
+  const section = (title, cls) => {
+    const sec = el('div', 'cfg-section' + (cls ? ' ' + cls : ''));
     if (title) sec.appendChild(el('div', 'cfg-section-title', title));
-    const grid = el('div', 'cfg-grid');
-    sec.appendChild(grid);
     wrap.appendChild(sec);
-    return grid;
-  };
-  let grid = null;
-  const field = (label, node, span) => {
-    const f = el('label', 'cfg-field' + (span ? ' ' + span : ''));
-    if (label) f.append(el('span', 'cfg-label', label), node); else f.append(node);
-    grid.appendChild(f);
-    return node;
+    return sec;
   };
 
-  // ---- 1. Идентификация: крупное имя + цвет ----
-  grid = section('Identification');
-  const name = el('input', 'cfg-input cfg-name-input'); name.value = item.name || '';
-  // Имя фиксируется по blur/Enter (не на каждый символ: пересборка плана).
-  const commitName = () => {
-    const v = name.value.trim();
-    if (v && v !== item.name) onUpdate?.({ name: v });
-  };
-  name.addEventListener('blur', commitName);
-  name.addEventListener('keydown', e => { if (e.key === 'Enter') name.blur(); });
-  field('Name', name, 'cfg-span2');
+  // ===================== 1. IDENTIFICATION =====================
+  {
+    const sec = section('Identification', 'cfg-sec-id');
+    const row = el('div', 'cfg-idrow');
 
-  // Цвет — только метаданные UI (в модели цвета нет: свойство раскладки).
-  const colors = el('div', 'cfg-colors');
-  ['--a1','--a2','--a3','--a4','--a5','--a6','--a7','--a8'].forEach(c => {
-    const sw = el('button', 'cfg-sw');
-    sw.style.background = `var(${c})`;
-    sw.addEventListener('click', () => {
-      colors.querySelectorAll('.cfg-sw').forEach(x => x.classList.remove('on'));
-      sw.classList.add('on');
-      onUpdate?.({ color: c });
+    const nameWrap = el('div', 'cfg-field cfg-idname');
+    nameWrap.appendChild(el('span', 'cfg-label', 'Name'));
+    const name = el('input', 'cfg-input cfg-name-input');
+    name.value = item.name || '';
+    name.spellcheck = false;
+    const commitName = () => {
+      const v = name.value.trim();
+      if (v && v !== item.name) onUpdate?.({ name: v });
+    };
+    name.addEventListener('blur', commitName);
+    name.addEventListener('keydown', e => { if (e.key === 'Enter') name.blur(); });
+    nameWrap.appendChild(name);
+    row.appendChild(nameWrap);
+
+    const colWrap = el('div', 'cfg-field cfg-idcolor');
+    colWrap.appendChild(el('span', 'cfg-label', 'Color'));
+    const colors = el('div', 'cfg-colors');
+    ['--a1','--a2','--a3','--a4','--a5','--a6','--a7','--a8'].forEach(c => {
+      const sw = el('button', 'cfg-sw');
+      sw.title = c;
+      sw.style.background = `var(${c})`;
+      sw.addEventListener('click', () => {
+        colors.querySelectorAll('.cfg-sw').forEach(x => x.classList.remove('on'));
+        sw.classList.add('on');
+        onUpdate?.({ color: c });
+      });
+      if (c === item.color) sw.classList.add('on');
+      colors.appendChild(sw);
     });
-    if (c === item.color) sw.classList.add('on');
-    colors.appendChild(sw);
-  });
-  field('Color', colors, 'cfg-span2');
+    colWrap.appendChild(colors);
+    row.appendChild(colWrap);
 
-  // ---- 2. Режим и источник: моно/стерео, вход, фаза, trim, задержка ----
-  grid = section(kind === 'strip' ? 'Mode and source' : 'Mode');
-  if (kind === 'strip' || kind === 'aux') {
-    const mode = el('label', 'cfg-chk');
-    const cb = el('span', 'chk' + (item.stereo ? ' on' : ''));
-    cb.append(el('span', 'chk-box'),
-      document.createTextNode(kind === 'aux'
-        ? 'Stereo (two linked outputs)'
-        : 'Stereo (two linked inputs)'));
-    cb.addEventListener('click', () => {
-      const on = !cb.classList.contains('on');
-      cb.classList.toggle('on', on);
-      item.stereo = on;
-      onUpdate?.({ stereo: on });
-    });
-    mode.appendChild(cb);
-    field('', mode);
-  }
-  if (kind === 'strip') {
-    const inp = el('select', 'cfg-select');
-    inp.append(el('option', null, 'None'));
-    const cur = item.input ?? -1;
-    // Входы: физканалы устройства + виртуальные входы плеера (kPlayerInBase = 1000).
-    const PL_BASE = 1000, PL_MAX = 32;
-    const devCount = Math.max(8, Math.min(64, window.__mixgInCh || 8));
-    let count = Math.max(devCount, (cur >= 0 && cur < PL_BASE) ? cur + (item.stereo ? 2 : 1) : 0);
-    for (let i = 0; i < count; ++i) {
-      const o = el('option', null, `In ${i + 1}` + (item.stereo ? ` + ${i + 2}` : ''));
-      o.value = String(i);
-      if (i === cur) o.selected = true;
-      inp.appendChild(o);
+    // DELETE — в строке Identification (как в скелете); подтверждение вторым нажатием.
+    if (onDelete) {
+      const label = kind === 'strip' ? 'DELETE' : 'DELETE';
+      const del = el('button', 'cfg-danger cfg-id-del', label);
+      del.title = kind === 'strip' ? 'Delete channel'
+                : kind === 'bus'   ? 'Delete subgroup'
+                : kind === 'aux'   ? 'Delete AUX bus'
+                : kind === 'fx'    ? 'Delete FX channel' : 'Delete';
+      let armed = false, tmr = 0;
+      del.addEventListener('click', () => {
+        if (!armed) {
+          armed = true;
+          del.textContent = 'CLICK AGAIN';
+          del.classList.add('armed');
+          clearTimeout(tmr);
+          tmr = setTimeout(() => {
+            if (!del.isConnected) return;
+            armed = false; del.textContent = label; del.classList.remove('armed');
+          }, 4000);
+          return;
+        }
+        clearTimeout(tmr);
+        armed = false;
+        onDelete(item);
+      });
+      row.appendChild(del);
     }
-    const plCh = window.__mixgPlayerChannels || 0;
-    if (plCh > 0 || cur >= PL_BASE) {
-      const n = Math.max(plCh, cur >= PL_BASE ? (cur - PL_BASE + 1) : 0, 1);
-      for (let k = 0; k < Math.min(n, PL_MAX); ++k) {
-        const v = PL_BASE + k;
-        const o = el('option', null, `Player ${k + 1}`);
-        o.value = String(v);
-        if (v === cur) o.selected = true;
+
+    sec.appendChild(row);
+  }
+
+  // ===================== 2. IN / OUT (3 колонки) =====================
+  {
+    const sec = section('In / Out', 'cfg-sec-io');
+    const cols = el('div', 'io-cols');
+
+    // ---- колонка 1: режим, источник, фаза, трим ----
+    const c1 = el('div', 'io-col io-col-in');
+    if (kind === 'strip' || kind === 'aux') {
+      const cb = el('span', 'chk' + (item.stereo ? ' on' : ''));
+      cb.append(el('span', 'chk-box'),
+        document.createTextNode(kind === 'aux'
+          ? 'Stereo (two linked outputs)'
+          : 'Stereo (two linked inputs)'));
+      cb.addEventListener('click', () => {
+        const on = !cb.classList.contains('on');
+        cb.classList.toggle('on', on);
+        item.stereo = on;
+        onUpdate?.({ stereo: on });
+      });
+      c1.appendChild(cb);
+    }
+    if (kind === 'strip') {
+      const fld = el('div', 'cfg-field');
+      fld.appendChild(el('span', 'cfg-label', 'Input source'));
+      const inp = el('select', 'cfg-select');
+      inp.append(el('option', null, 'None'));
+      const cur = item.input ?? -1;
+      const PL_BASE = 1000, PL_MAX = 32;
+      const devCount = Math.max(8, Math.min(64, window.__mixgInCh || 8));
+      let count = Math.max(devCount, (cur >= 0 && cur < PL_BASE) ? cur + (item.stereo ? 2 : 1) : 0);
+      for (let i = 0; i < count; ++i) {
+        const o = el('option', null, `In ${i + 1}` + (item.stereo ? ` + ${i + 2}` : ''));
+        o.value = String(i);
+        if (i === cur) o.selected = true;
         inp.appendChild(o);
       }
+      const plCh = window.__mixgPlayerChannels || 0;
+      if (plCh > 0 || cur >= PL_BASE) {
+        const n = Math.max(plCh, cur >= PL_BASE ? (cur - PL_BASE + 1) : 0, 1);
+        for (let k = 0; k < Math.min(n, PL_MAX); ++k) {
+          const v = PL_BASE + k;
+          const o = el('option', null, `Player ${k + 1}`);
+          o.value = String(v);
+          if (v === cur) o.selected = true;
+          inp.appendChild(o);
+        }
+      }
+      if (cur < 0) inp.firstChild.selected = true;
+      inp.addEventListener('change', () => {
+        const v = inp.value === 'None' ? -1 : Number(inp.value);
+        onUpdate?.({ input: v });
+      });
+      fld.appendChild(inp);
+      c1.appendChild(fld);
+
+      const ph = el('span', 'chk' + (item.phase ? ' on' : ''));
+      ph.append(el('span', 'chk-box'), document.createTextNode('Phase invert'));
+      ph.addEventListener('click', () => {
+        const on = !ph.classList.contains('on');
+        ph.classList.toggle('on', on);
+        onUpdate?.({ phase: on });
+      });
+      c1.appendChild(ph);
     }
-    if (cur < 0) inp.firstChild.selected = true;
-    inp.addEventListener('change', () => {
-      const v = inp.value === 'None' ? -1 : Number(inp.value);
-      onUpdate?.({ input: v });
-    });
-    field('Input', inp);
+    if (kind !== 'master') {
+      const tf = el('div', 'cfg-field cfg-trim');
+      tf.appendChild(el('span', 'cfg-label', 'Trim'));
+      const trimKnob = makeKnob({
+        min: -24, max: 24, value: item.trim ?? 0, size: window.innerHeight <= 640 ? 32 : KNOB_SIZE, label: 'Trim', unit: 'dB',
+        hint: 'Input trim before chain',
+        onChange: (v) => onUpdate?.({ trim: Math.round(v * 10) / 10 }),
+      });
+      tf.appendChild(trimKnob);
+      c1.appendChild(tf);
+    }
+    cols.appendChild(c1);
 
-    // Фаза — тумблер.
-    const phase = el('label', 'cfg-chk');
-    const ph = el('span', 'chk' + (item.phase ? ' on' : ''));
-    ph.append(el('span', 'chk-box'), document.createTextNode('Phase invert'));
-    ph.addEventListener('click', () => {
-      const on = !ph.classList.contains('on');
-      ph.classList.toggle('on', on);
-      onUpdate?.({ phase: on });
-    });
-    phase.appendChild(ph);
-    field('Phase', phase);
+    // ---- колонка 2: DELAY (3 кноба: MS / METERS / FOOTS — одна величина) ----
+    const c2 = el('div', 'io-col io-col-delay');
+    if (kind !== 'master') {
+      c2.appendChild(el('div', 'cfg-label', 'Delay'));
+      const dMs = item.inputDelay ?? 0;
+      const SPEED = 343.0;
+      const mDist = (ms) => ms / 1000 * SPEED;
+      const ftDist = (ms) => mDist(ms) / 0.3048;
+      let dSendTimer = 0, dLastSent = dMs;
+      const sendDelay = (ms) => {
+        clearTimeout(dSendTimer);
+        dSendTimer = setTimeout(() => {
+          if (Math.abs(ms - dLastSent) < 0.001) return;
+          dLastSent = ms;
+          onUpdate?.({ input_delay_ms: Math.round(ms * 10) / 10 });
+        }, 60);
+      };
+      const knobs = el('div', 'io-knobs');
+      // Кноб сам рисует подпись и значение (nk-lbl/nk-val) — отдельные
+      // подписи не добавляем; размер — компактный, чтобы 3 шт. влезли.
+      const DK = window.innerHeight <= 640 ? 32 : Math.round(KNOB_SIZE * 0.68);
+      const mkKn = (label, unit, get, set) => {
+        const k = makeKnob({
+          min: 0, max: get.max, value: get.v, size: DK, label,
+          step: get.step, pixelsForFull: 1400, curve: 2.2,
+          format: (x) => get.fmt(x),
+          hint: `Input delay — ${label.toLowerCase()}`,
+          onChange: (v) => { set(v); },
+        });
+        knobs.appendChild(k);
+        return { update: (v) => { get.v = v; } };
+      };
+      const msK = mkKn('MS', 'ms', { v: dMs, max: 500, step: 0.1, fmt: x => `${x.toFixed(1)}` },
+        (v) => { const ms = v; sendDelay(ms); });
+      const mK = mkKn('METERS', 'm', { v: mDist(dMs), max: mDist(500), step: 0.01, fmt: x => x.toFixed(2) },
+        (v) => { const ms = v / SPEED * 1000; sendDelay(ms); });
+      const ftK = mkKn('FOOTS', 'ft', { v: ftDist(dMs), max: ftDist(500), step: 0.01, fmt: x => x.toFixed(2) },
+        (v) => { const ms = v * 0.3048 / SPEED * 1000; sendDelay(ms); });
+      // Обновление остальных кнобов при вращении любого — единая величина.
+      const syncKnobs = (ms) => {
+        [msK, mK, ftK].forEach(k => k.update && k.update(ms));
+      };
+      c2.appendChild(knobs);
+    } else {
+      c2.appendChild(el('div', 'cfg-label', 'Delay'));
+    }
+    cols.appendChild(c2);
+
+    // ---- колонка 3: OUTPUT — вертикальный список ----
+    const c3 = el('div', 'io-col io-col-out');
+    c3.appendChild(el('div', 'cfg-label', 'Output'));
+    const list = el('div', 'out-list');
+
+    const outRow = (label, sub, active, onClick, disabled) => {
+      const r = el('button', 'out-row' + (active ? ' on' : '') + (disabled ? ' dis' : ''));
+      const dot = el('span', 'out-dot');
+      r.append(dot, el('span', 'out-nm', label));
+      if (sub) r.appendChild(el('span', 'out-sub', sub));
+      if (!disabled) r.addEventListener('click', onClick);
+      list.appendChild(r);
+      return r;
+    };
+
+    if (kind === 'strip') {
+      const groups = busItems || [];
+      const mk = (label, val, active) => {
+        const b = outRow(label, active ? '●' : '', active, () => onUpdate?.({ group: val }));
+        return b;
+      };
+      list.appendChild(el('div', 'out-h', 'MASTER / SUBGROUP'));
+      mk('MASTER', -1, !(item.group >= 0));
+      groups.forEach((g, i) => mk(g.name || `BUS ${i + 1}`, i, item.group === i));
+      if (!groups.length) list.appendChild(el('div', 'out-empty', 'No subgroups yet'));
+    } else if (kind === 'bus') {
+      list.appendChild(el('div', 'out-h', 'MASTER'));
+      outRow('MASTER', item.toMaster === false ? '' : '●', item.toMaster !== false, () => onUpdate?.({ to_master: item.toMaster === false }));
+    } else if (kind === 'fx') {
+      list.appendChild(el('div', 'out-h', 'MASTER'));
+      outRow('AUDIBLE IN MASTER', item.toMaster ? '●' : '', !!item.toMaster, () => onUpdate?.({ to_master: !item.toMaster }));
+    } else if (kind === 'aux') {
+      // Матричный режим (post-master) + точка съёма мастера + физвыходы AUX.
+      list.appendChild(el('div', 'out-h', 'MATRIX'));
+      outRow('MATRIX MODE (POST-MASTER)', item.postMaster ? '●' : '', !!item.postMaster,
+        () => onUpdate?.({ post_master: !item.postMaster }));
+      if (item.postMaster) {
+        const srcSel = el('select', 'cfg-select out-sel');
+        // Три точки съёма сигнала мастера:
+        //   0 — POST FADER (после мастера: цепь + фейдер + pan + limiter)
+        //   1 — PRE FADER  (после цепи мастера, до фейдера/pan/limiter)
+        //   2 — MASTER INPUT (вход мастера — до его цепи вставок)
+        const opts = [['0', 'POST FADER'], ['1', 'PRE FADER'], ['2', 'MASTER INPUT']];
+        for (const [v, t] of opts) {
+          const o = el('option', null, t);
+          o.value = v;
+          if (Number(item.matrixSrc ?? 0) === Number(v)) o.selected = true;
+          srcSel.appendChild(o);
+        }
+        srcSel.addEventListener('change', () => onUpdate?.({ matrix_src: Number(srcSel.value) }));
+        list.appendChild(srcSel);
+      }
+      // Задержка выхода AUX (у физвыходов, куда идёт AUX).
+      const OUT_AUX_BASE = 2 + 2 * 16;
+      const auxId = item.id ?? 0;
+      const myOuts = (outs || []).filter(o => {
+        const en = o.enabled || [];
+        return en[OUT_AUX_BASE + 2 * auxId] || en[OUT_AUX_BASE + 2 * auxId + 1];
+      });
+      list.appendChild(el('div', 'out-h', 'PHYSICAL OUTPUTS'));
+      if (myOuts.length) {
+        const dMs = myOuts[0].delayMs ?? 0;
+        let oSendTimer = 0, oLastSent = dMs;
+        const sendOutDelay = (ms) => {
+          clearTimeout(oSendTimer);
+          oSendTimer = setTimeout(() => {
+            if (Math.abs(ms - oLastSent) < 0.001) return;
+            oLastSent = ms;
+            for (const o of myOuts) onUpdate?.({ output_delay_ms: Math.round(ms * 10) / 10, output_id: o.id });
+          }, 60);
+        };
+        const outKnob = makeKnob({
+          min: 0, max: 500, value: dMs, size: window.innerHeight <= 640 ? Math.round(KNOB_SIZE * 0.6) : KNOB_SIZE, label: 'Out Delay',
+          step: 0.1, pixelsForFull: 1400, curve: 2.2,
+          format: (x) => `${x.toFixed(1)} ms`,
+          hint: 'AUX output delay (0.1 ms step)',
+          onChange: (v) => sendOutDelay(v),
+        });
+        const box = el('div', 'io-kn io-kn-out');
+        box.append(outKnob, el('div', 'io-kn-l', 'OUT DELAY'));
+        list.appendChild(box);
+        myOuts.forEach(o => outRow(`OUT ${(o.phys ?? o.id) + 1}`, 'AUX', true, () => {}));
+      } else {
+        list.appendChild(el('div', 'out-empty', 'AUX is not patched to any physical output (SETTINGS → ROUTING → OUT)'));
+      }
+    } else if (kind === 'master') {
+      // У мастера нет выхода в списке (идёт в OUTPUT-матрицу).
+      list.appendChild(el('div', 'out-h', 'OUTPUT'));
+      list.appendChild(el('div', 'out-empty', 'Master → OUTPUT matrix (SETTINGS → ROUTING → OUT)'));
+    }
+    c3.appendChild(list);
+    cols.appendChild(c3);
+
+    sec.appendChild(cols);
   }
 
-  // Trim и задержка входа — КНОБЫ (в той же секции «Режим и источник»).
-  if (kind !== 'master') {
-    const trimKnob = makeKnob({
-      min: -24, max: 24, value: item.trim ?? 0, size: KNOB_SIZE, label: 'Trim', unit: 'dB',
-      hint: 'Input trim before chain',
-      onChange: (v) => onUpdate?.({ trim: Math.round(v * 10) / 10 }),
-    });
-    field('Trim', trimKnob);
-
-    // Задержка входа: кноб 0..500 мс (движок: inputDelayMs, пересборка).
-    // Показываем эквивалент в метрах/футах (скорость звука 343 м/с).
-    const dMs = item.inputDelay ?? 0;
-    const SPEED = 343.0;
-    const mDist = (ms) => ms / 1000 * SPEED;
-    const ftDist = (ms) => mDist(ms) / 0.3048;
-    const delayVal = el('div', 'cfg-delay-val');
-    const setDelayInfo = (ms) => {
-      delayVal.textContent = `${ms.toFixed(1)} ms · ${mDist(ms).toFixed(2)} m · ${ftDist(ms).toFixed(2)} ft`;
-    };
-    setDelayInfo(dMs);
-    let dSendTimer = 0, dLastSent = dMs;
-    const sendDelay = (ms) => {
-      clearTimeout(dSendTimer);
-      dSendTimer = setTimeout(() => {
-        if (Math.abs(ms - dLastSent) < 0.001) return;
-        dLastSent = ms;
-        onUpdate?.({ input_delay_ms: Math.round(ms * 10) / 10 });
-      }, 60);
-    };
-    const delayKnob = makeKnob({
-      min: 0, max: 500, value: dMs, size: KNOB_SIZE, label: 'Delay',
-      step: 0.1, pixelsForFull: 1400, curve: 2.2,
-      format: (x) => `${x.toFixed(1)} ms`,
-      hint: 'Input delay (0.1 ms step; lower — finer, higher — faster)',
-      onChange: (v) => { setDelayInfo(v); sendDelay(v); },
-    });
-    const delayWrap = el('div', 'cfg-delay');
-    delayWrap.append(delayKnob, delayVal);
-    field('Input delay', delayWrap, 'cfg-span2');
-  }
-
-  // ---- 3. Мьют-группа (каналы, шины, AUX, FX) ----
+  // ===================== 3. MUTE GROUP =====================
   if (kind === 'strip' || kind === 'bus' || kind === 'aux' || kind === 'fx') {
-    grid = section('Mute group');
+    const sec = section('Mute group', 'cfg-sec-mg');
     const row = el('div', 'cfg-btnrow cfg-btnrow-grp');
     const mk = (label, val, active) => {
       const b = el('button', 'cfg-btn cfg-btn-sm' + (active ? ' on' : ''), label);
@@ -645,148 +801,7 @@ function cfgPane(item, kind, { onUpdate, busItems, outs, onDelete, monoMode } = 
     };
     row.appendChild(mk('—', -1, (item.muteGroup ?? -1) < 0));
     for (let g = 0; g < 8; ++g) row.appendChild(mk(String(g + 1), g, item.muteGroup === g));
-    field('Group', row, 'cfg-span2');
-  }
-
-  // ---- 4. Выход / маршрутизация ----
-  if (kind === 'strip') {
-    grid = section('Output');
-    const groups = busItems || [];
-    const row = el('div', 'cfg-btnrow');
-    const mk = (label, val, active) => {
-      const b = el('button', 'cfg-btn' + (active ? ' on' : ''), label);
-      b.addEventListener('click', () => onUpdate?.({ group: val }));
-      return b;
-    };
-    row.appendChild(mk('Master', -1, !(item.group >= 0)));
-    groups.forEach((g, i) => row.appendChild(mk(g.name || `BUS ${i + 1}`, i, item.group === i)));
-    if (!groups.length) row.appendChild(el('span', 'cfg-label', 'No subgroups yet'));
-    field('Master / Subgroup', row, 'cfg-span2');
-  }
-  if (kind === 'fx') {
-    grid = section('Output');
-    const toMaster = el('label', 'cfg-chk');
-    const cb = el('span', 'chk' + (item.toMaster ? ' on' : ''));
-    cb.append(el('span', 'chk-box'), document.createTextNode('Audible in master'));
-    cb.addEventListener('click', () => {
-      const on = !cb.classList.contains('on');
-      cb.classList.toggle('on', on);
-      onUpdate?.({ to_master: on });
-    });
-    toMaster.appendChild(cb);
-    field('Return', toMaster);
-  }
-  if (kind === 'aux') {
-    grid = section('Output');
-    const row = el('label', 'cfg-chk');
-    const cb = el('span', 'chk' + (item.postMaster ? ' on' : ''));
-    cb.append(el('span', 'chk-box'), document.createTextNode('Matrix mode (post-master)'));
-    cb.addEventListener('click', () => {
-      const on = !cb.classList.contains('on');
-      cb.classList.toggle('on', on);
-      onUpdate?.({ post_master: on });
-    });
-    row.appendChild(cb);
-    field('Monitor', row);
-    // Точка съёма мастера для режима матрицы (только когда он включён).
-    if (item.postMaster) {
-      const srcSel = el('select', 'cfg-select');
-      srcSel.style.width = '100%';
-      const opts = [['0', 'POST (AFTER MASTER)'], ['1', 'PRE FADER'],
-        ['2', 'PRE SLOT 1'], ['3', 'PRE SLOT 2'], ['4', 'PRE SLOT 3'], ['5', 'PRE SLOT 4'],
-        ['6', 'PRE SLOT 5'], ['7', 'PRE SLOT 6'], ['8', 'PRE SLOT 7'], ['9', 'PRE SLOT 8']];
-      for (const [v, t] of opts) {
-        const o = el('option', null, t);
-        o.value = v;
-        if (Number(item.matrixSrc ?? 0) === Number(v)) o.selected = true;
-        srcSel.appendChild(o);
-      }
-      srcSel.addEventListener('change', () => {
-        onUpdate?.({ matrix_src: Number(srcSel.value) });
-      });
-      field('Matrix source', srcSel);
-    }
-    const hint = el('div', 'cfg-field cfg-span2');
-    hint.appendChild(el('span', 'cfg-label',
-      'Fed by the master signal at the selected point (post = after its fader) — processed after the master. ' +
-      'Does not return to master (physical output only: SETTINGS → ROUTING → OUT).'));
-    grid.appendChild(hint);
-
-    // Задержка выхода AUX: у физвыходов, куда идёт AUX (слоты L или R:
-    // outSrcAuxL = 2 + 2*16 + 2*a, outSrcAuxR = ...+1 — см. PlanMatrix.h).
-    const OUT_AUX_BASE = 2 + 2 * 16;
-    const auxId = item.id ?? 0;
-    const myOuts = (outs || []).filter(o => {
-        const en = o.enabled || [];
-        return en[OUT_AUX_BASE + 2 * auxId] || en[OUT_AUX_BASE + 2 * auxId + 1];
-    });
-    if (myOuts.length) {
-      const dMs = myOuts[0].delayMs ?? 0;
-      const outVal = el('div', 'cfg-delay-val');
-      const setOutInfo = (ms) => {
-        outVal.textContent = `${ms.toFixed(1)} ms` +
-          (myOuts.length > 1 ? ` · outputs: ${myOuts.map(o => (o.phys ?? o.id) + 1).join(', ')}` : '');
-      };
-      setOutInfo(dMs);
-      let oSendTimer = 0, oLastSent = dMs;
-      const sendOutDelay = (ms) => {
-        clearTimeout(oSendTimer);
-        oSendTimer = setTimeout(() => {
-          if (Math.abs(ms - oLastSent) < 0.001) return;
-          oLastSent = ms;
-          for (const o of myOuts) onUpdate?.({ output_delay_ms: Math.round(ms * 10) / 10, output_id: o.id });
-        }, 60);
-      };
-      const outKnob = makeKnob({
-        min: 0, max: 500, value: dMs, size: KNOB_SIZE, label: 'Out Delay',
-        step: 0.1, pixelsForFull: 1400, curve: 2.2,
-        format: (x) => `${x.toFixed(1)} ms`,
-        hint: 'AUX output delay (0.1 ms step)',
-        onChange: (v) => { setOutInfo(v); sendOutDelay(v); },
-      });
-      const outWrap = el('div', 'cfg-delay');
-      outWrap.append(outKnob, outVal);
-      field('Output delay', outWrap, 'cfg-span2');
-    }
-  }
-  if (kind === 'master') {
-    grid = section('Mono bus');
-    const mmMode = monoMode || 0;
-    const sel = el('select', 'cfg-select');
-    [['Off', 0], ['Mono (L+R)/2', 1], ['Difference (L−R)/2', 2]].forEach(([n, idv]) => {
-      const o = el('option', null, n); o.value = String(idv);
-      if (idv === mmMode) o.selected = true; sel.appendChild(o);
-    });
-    sel.addEventListener('change', () => onUpdate?.({ mono_mode: Number(sel.value) }));
-    field('Mono bus (M/C)', sel);
-  }
-
-  // ---- 5. Удаление (destructive — подтверждение вторым нажатием) ----
-  if (onDelete) {
-    const gridDel = section('Danger zone');
-    const label = kind === 'strip' ? 'Delete channel'
-                : kind === 'bus'   ? 'Delete subgroup'
-                : kind === 'aux'   ? 'Delete AUX bus'
-                : kind === 'fx'    ? 'Delete FX channel'
-                : 'Delete';
-    const del = el('button', 'cfg-danger', label);
-    let armed = false;
-    del.addEventListener('click', () => {
-      if (!armed) {
-        armed = true;
-        del.textContent = 'Click again — will be deleted';
-        setTimeout(() => {
-          if (!del.isConnected) return;
-          armed = false;
-          del.textContent = label;
-        }, 4000);
-        return;
-      }
-      onDelete(item);
-    });
-    const f = el('div', 'cfg-field');
-    f.appendChild(del);
-    gridDel.appendChild(f);
+    sec.appendChild(row);
   }
 
   return wrap;
@@ -859,8 +874,11 @@ export function renderEditScreen({
   onSlotMoveLeft, onSlotMoveRight, meterOf, onEditParam,
   templateScreen, onAddChannel, slotsEnabled = true,
   scSources, onSidechain, showTabsInline = true, onPresetLoaded, toast,
+  chainItems: chainItemsIn, onChainSelect,
 }) {
-  const root = el('div', 'edit-screen');
+  // Каркас строго по скелету: .edit-main > [strip] [.edit-col > screen + .chan]
+  // (master-col — глобальная колонка справа, рисуется отдельно).
+  const root = el('div', 'edit-main');
 
   // Активный объект и его зона
   const kind = session.kind || 'channels';
@@ -872,10 +890,8 @@ export function renderEditScreen({
   // /api/slot/* возвращает пусто: нет ни параметров, ни полос АЧХ).
   const chId = (item && item.id != null) ? item.id : 0;
 
-  // ---- каркас: [левый стрип] [центр: вкладки+панель+селектор] [мастер] ----
-  const leftCol = el('div', 'edit-col-left');
-  const center  = el('div', 'edit-col-center');
-  const rightCol = el('div', 'edit-col-right');
+  // ---- каркас (скелет): [strip sel] [.edit-col: панель + цепочка] ----
+  const center  = el('div', 'edit-col');
   // Хелпер сборки живого ctx для стрипа (канал слева / мастер справа).
   // УНИВЕРСАЛЬНЫЙ СТРИП: ctx собирает дескриптор (KIND×VIEW=edit), а не
   // ручная копия в edit-screen. Кэш живёт в makeMixCtx (liveCtx).
@@ -901,24 +917,23 @@ export function renderEditScreen({
   const nSlots = slotsEnabled ? (screen.editSlots ?? 8) : 0;
   const activeTab = screen.editActiveTab ?? 0;
 
-  // ---- ЛЕВЫЙ стрип: выбранный объект (как в MIX). Имя вынесено в #chipRail. ----
-  const tpl = templateFor(templateScreen || screen, kind);
-  const leftStrip = el('div', 'edit-strip');
-  leftStrip.appendChild(renderStrip(screen, tpl,
-    makeCtx(item, itemKind === 'strip' ? 'channels' : kind === 'subgroup' ? 'subgroup' : kind),
-    { hideName: true }));
-  leftCol.appendChild(leftStrip);
-
-  // ---- ПРАВЫЙ стрип мастера НЕ рисуем: мастер живёт в глобальной колонке
-  // #masterCol (видна во всех режимах). Иначе был бы дубль мастера. ----
+  // ---- ЛЕВЫЙ стрип (скелет: .edit-main > .strip) — выбранный объект,
+  // с именем внизу полосы.
+  const zk = itemKind === 'strip' ? 'channels' : kind === 'subgroup' ? 'subgroup' : kind;
+  const leftCtx = makeCtx(item, zk);
+  leftCtx.zone = zk;
+  // Бейдж (как на стрипах MIX): стерео-канал — «ST».
+  const lOpts = { sel: true };
+  if (item?.stereo && itemKind === 'strip') { lOpts.badge = 'ST'; lOpts.badgeTitle = 'Stereo (two linked inputs)'; }
+  const leftStrip = renderStripSkel(leftCtx, lOpts);
+  leftStrip.classList.add('edit-strip');
 
   // содержимое выбранной вкладки
-  const pane = el('div', 'edit-pane');
+  const pane = el('div', 'edit-pane screen');
   if (activeTab === 0) {
     pane.appendChild(cfgPane(item, itemKind, {
       busItems: cfgBusItems,
       outs: cfgOuts,
-      monoMode: session.monoMaster ? session.monoMaster.mode : 0,
       onUpdate: patch => onCfgChange?.(item, patch),
       onDelete: onEntityDelete
     }));
@@ -1084,11 +1099,33 @@ export function renderEditScreen({
       }
     }
   }
-  // Сборка центральной колонки: вкладки сверху, панель снизу.
-  // При showTabsInline=false вкладки рисуются в subtop (см. buildEditTabs)
-  // — тогда здесь не дублируем их.
+  // Сборка колонки: вкладки сверху (если inline), панель, цепочка каналов снизу.
   if (showTabsInline !== false) center.append(tabs, pane);
   else center.append(pane);
+
+  // ---- ЦЕПОЧКА КАНАЛОВ (скелет: `.edit-col > .chan`): ряд полос только с
+  // .name (как низ стрипа). Клик выбирает канал; выбранный — подсвечен.
+  {
+    // Цепочка — ВСЕ сущности (каналы + сабгруппы + AUX + FX, порядок ленты
+    // MIX), независимо от view-фильтра: можно переключиться на любую.
+    const chainItems = (chainItemsIn || session.items || [])
+      .filter(it => (cfgKindOf ? cfgKindOf(it) : 'strip') !== 'master');
+    if (chainItems.length > 1) {
+      const chan = el('div', 'chan');
+      chainItems.forEach((it) => {
+        const chip = el('div', 'strip' + (it === item ? ' sel' : ''));
+        chip.style.setProperty('--fc', `var(${it.color || '--a1'})`);
+        chip.appendChild(el('div', 'name', it.name || 'CH'));
+        chip.addEventListener('click', () => {
+          if (onChainSelect) { onChainSelect(it); return; }
+          const i = (session.items || []).indexOf(it);
+          if (i >= 0) onSelectIndex && onSelectIndex(i);
+        });
+        chan.appendChild(chip);
+      });
+      center.appendChild(chan);
+    }
+  }
 
   // ---- плашка-подсказка параметра (внизу справа над лентой) ----
   // Кноб при наведении/перетаскивании шлёт глобальное событие 'mixg-hint';
@@ -1107,7 +1144,7 @@ export function renderEditScreen({
   const origRemove = root.remove.bind(root);
   root.remove = () => { document.removeEventListener('mixg-hint', onHint); origRemove(); };
 
-  root.append(leftCol, center, rightCol);
+  root.append(leftStrip, center);
   return root;
 }
 

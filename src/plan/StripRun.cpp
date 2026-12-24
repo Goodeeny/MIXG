@@ -297,6 +297,20 @@ void runStrip(StripNodeState& s,
         }
     }
     const float invN = 1.0f / static_cast<float>(n);
+    // --- Метр PRE-FADER (вход в канал до фейдера/мьюта): пик + PPM-спад ---
+    // Источник сигнала — буферы до умножения на фейдер (mono / preL, preR).
+    {
+        const float pl = stereo ? peakOf(s.preL, n) : peakOf(s.mono, n);
+        const float pr = stereo ? peakOf(s.preR, n) : pl;
+        const float dbl = pl > 1e-6f ? 20.0f * std::log10(pl) : -120.0f;
+        const float dbr = pr > 1e-6f ? 20.0f * std::log10(pr) : -120.0f;
+        const float decay = 20.0f * static_cast<float>(n) / static_cast<float>(t.rate > 0 ? t.rate : 48000);
+        float sl = s.meterPreSmoothL; if (dbl > sl) sl = dbl; else sl -= decay; if (sl < -120.0f) sl = -120.0f;
+        float sr = s.meterPreSmoothR; if (dbr > sr) sr = dbr; else sr -= decay; if (sr < -120.0f) sr = -120.0f;
+        s.meterPreSmoothL = sl; s.meterPreSmoothR = sr;
+        s.meterPreL.store(sl, std::memory_order_relaxed);
+        s.meterPreR.store(sr, std::memory_order_relaxed);
+    }
     const float dG = (g - s.curGainL) * invN;
     const float dM = (muteTarget - s.curMute) * invN;
     if (!stereo) {

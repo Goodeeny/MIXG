@@ -98,24 +98,6 @@ std::unique_ptr<Plan> PlanCompiler::compile(const EngineModel& model,
                            kScDomainNone, &plan->master.slotToChain[0]);
     }
 
-    // Моно-мастер (Main M/C): буфер + параметры + своя цепочка.
-    {
-        plan->monoMaster.mono = new float[static_cast<size_t>(std::max(1, frames))]();
-        plan->monoMaster.mode.store(model.monoMaster.mode.load(std::memory_order_relaxed),
-                                    std::memory_order_relaxed);
-        plan->monoMaster.gainDb.store(detail::paramValue(model.monoMaster.gainDb),
-                                      std::memory_order_relaxed);
-        plan->monoMaster.mute.store(detail::paramFlag(model.monoMaster.mute) ? 1 : 0,
-                                    std::memory_order_relaxed);
-        plan->monoMaster.curGain = dbToLin(detail::paramValue(model.monoMaster.gainDb));
-        plan->monoMaster.curMute = detail::paramFlag(model.monoMaster.mute) ? 0.0f : 1.0f;
-        int lat = 0;
-        detail::buildChain(plan->monoMaster.chain, kMaxSlots, model.monoMaster.slots,
-                           model.monoMaster.slotCount.load(std::memory_order_relaxed),
-                           sampleRate, frames, &plan->monoMaster.chainCount, &lat,
-                           kScDomainNone);
-    }
-
     // Соло-логика: считаем активные соло по стрипам и шинам.
     // Приглушение — параметр, его можно менять без пересборки плана.
     int soloCount = 0;

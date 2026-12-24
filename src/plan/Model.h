@@ -104,9 +104,9 @@ struct AuxModel {
     // и обрабатывается после него. На физический выход — как обычный AUX.
     std::atomic<uint8_t> postMaster{0};
     // Точка съёма сигнала мастера в режиме матрицы:
-    //   0 — post (после мастера целиком — цепь+fader+pan+limiter)
-    //   1 — pre fader (после цепи мастера, до его фейдера/панорамы)
-    //   2..9 — pre slot 1..8 (до входа в слот N мастер-цепи)
+    //   0 — POST FADER (после мастера целиком: цепь + fader + pan + limiter)
+    //   1 — PRE FADER  (после цепи мастера, до его фейдера/панорамы/лимитера)
+    //   2 — MASTER INPUT (вход мастера: до его цепи вставок)
     std::atomic<uint8_t> matrixSrc{0};
     ModelArray<SlotModel, kMaxSlots> slots;
     std::atomic<uint8_t> slotCount{0};
@@ -155,16 +155,6 @@ struct MasterModel {
     std::atomic<uint8_t> slotCount{0};
 };
 
-// Моно-мастер (Main M/C, как в X32): сумма/разность L/R стерео-мастера.
-// mode: 0 = выкл, 1 = sum (L+R)/2, 2 = diff (L−R)/2. Своя цепочка + фейдер.
-struct MonoMasterModel {
-    std::atomic<int>   mode{0};
-    Param gainDb;
-    std::atomic<uint8_t> mute{0};
-    ModelArray<SlotModel, kMaxSlots> slots;
-    std::atomic<uint8_t> slotCount{0};
-};
-
 struct EngineModel {
     int sampleRate = 48000;
     int period     = 64;
@@ -188,7 +178,6 @@ struct EngineModel {
     ModelArray<FxModel,     kMaxFx>     fx;
     ModelArray<OutputModel, kMaxOuts>   outs;
     MasterModel master;
-    MonoMasterModel monoMaster;   // Main M/C
 
     // Версия модели: увеличивается любым структурным изменением (добавить/убрать/перепатчить).
     // Параметры версию не двигают.

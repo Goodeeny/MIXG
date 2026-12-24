@@ -79,6 +79,11 @@ public:
     // Открыть устройство и собрать первый план. Возвращает false и текст ошибки.
     bool openDevice(const TransportConfig& cfg, std::string& err);
 
+    // Убедиться, что физических выходов в модели не меньше outCh: недостающие
+    // добиваются (свой патч существующих сохраняется). Вызывается при открытии
+    // устройства и после загрузки сцены (сцена хранит только свой патч).
+    void ensureOutputsForDevice(int outCh);
+
     void startEngine();
     void stopEngine();
 
@@ -100,7 +105,6 @@ public:
     bool trySetAuxParam(int aux, const std::string& name, float v) noexcept;
     bool trySetFxParam(int fx, const std::string& name, float v) noexcept;
     bool trySetMasterParam(const std::string& name, float v) noexcept;
-    bool trySetMonoMasterParam(const std::string& name, float v) noexcept;
 
     // Пересчитать битмаску мьют-групп из модели (mute любого участника
     // глушит всю группу) и записать в план. Вызывается при mute/muteGroup.
@@ -188,6 +192,7 @@ public:
     void applyFastPath();
 
 private:
+    int deviceOutCh_ = 0;   // сколько выходных каналов у открытого устройства
     EngineModel  model_;
     Player       player_;
     Recorder     recorder_;

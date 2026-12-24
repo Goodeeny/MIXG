@@ -1,0 +1,1236 @@
+/* ==========================================================================
+   MIX.G — тема DEFAULT (тёмная, на основе UI-скелета).
+   Вдохновлена интерфейсом редактора Zed:
+     • фон — почти чёрный сине-серый (#15171c), панели чуть светлее (#20242c);
+     • выделение — не неон, а подсветка на 2 тона светлее (#3e4043);
+     • разделители — тонкие, низкоконтрастные (#262b34 / #3f4043);
+     • акцент — холодный голубой #4fc3f7, вторичный — тёплый песочный #ffd54f;
+     • контролы — плоские прямоугольники с мягким радиусом (6px), без
+       объёмных градиентов и «железного» глянца;
+     • текст — #d8dbe2 (основной), #8b909a (вторичный), #5b606a (приглушённый).
+
+   Правила строго под html[data-theme="default"], чтобы не влиять на другие темы.
+   Размеры/геометрия (--u) НЕ меняются — только вид.
+   ========================================================================== */
+html[data-theme="default"]{
+  /* палитра поверхностей */
+  --bg:#15171c;
+  --panel:#20242c;
+  --panel2:#1b1e25;
+  --raised:#262b34;
+  --edge:#2e343f;
+  --edgeHi:#3d4553;
+  --edgeLo:#0c0e11;
+  /* текст */
+  --txt:#d8dbe2;
+  --dim:#8b909a;
+  --faint:#5b606a;
+  /* семантика */
+  --ok:#3ddc84;
+  --warn:#ffd54f;
+  --danger:#ff5252;
+  --info:#4fc3f7;
+  /* акценты каналов: приглушённые, в редакторной гамме */
+  --a1:#3ddc84;
+  --a2:#4fc3f7;
+  --a3:#a99de0;
+  --a4:#d8b06a;
+  --a5:#d98ba5;
+  --a6:#6fc7c0;
+  --a7:#c9c08a;
+  --a8:#9aa5b1;
+}
+
+/* ---- фон/каркас ---- */
+/* Шрифт темы — Noto Sans Mono (моноширинный, редакторная гамма Zed);
+   фоллбэки — на случай отсутствия в системе. Правило на `*` нужно, потому
+   что большинство правил в reference.css/settings.css задают
+   `font: ... 'Segoe UI'` shorthand'ом (своей font-family). */
+html[data-theme="default"],
+html[data-theme="default"] *{
+  font-family:'Noto Sans Mono','Noto Mono',ui-monospace,'Cascadia Mono','DejaVu Sans Mono','Liberation Mono',monospace !important;
+}
+html[data-theme="default"] body{
+  background:var(--bg);
+  color:var(--txt);
+}
+html[data-theme="default"] .top{
+  background:#12151a;
+  border-bottom:1px solid #262b34;
+}
+html[data-theme="default"] .subtop{
+  background:#12151a;
+  border-bottom:1px solid #262b34;
+}
+html[data-theme="default"] .chip-rail{
+  background:#12151a;
+  border-top:1px solid #262b34;
+}
+html[data-theme="default"] .chip-rail .chip-mastercell{
+  background:#12151a;
+  border-left:1px solid #262b34;
+}
+
+/* ---- верхнее меню: плоские вкладки с подчёркиванием (как в редакторе) ---- */
+html[data-theme="default"] .brand{color:#cfcfc8}
+html[data-theme="default"] .brand-dot{color:#4fc3f7}
+html[data-theme="default"] .mode{
+  color:var(--dim);
+  background:transparent;
+  border:1px solid transparent;
+  border-radius:6px;
+  box-shadow:none;
+}
+html[data-theme="default"] .mode:hover{
+  color:var(--txt);
+  background:#20242c;
+  border-color:transparent;
+}
+html[data-theme="default"] .mode.active{
+  color:#eef3f8;
+  background:#262b34;
+  border-color:#3d4553;
+  box-shadow:inset 0 -2px 0 #4fc3f7;
+}
+
+/* ---- полосы (по UI-скелету Default) ----
+   Полоса прозрачная на фоне #15171c, сверху — цветная полоска канала (3px),
+   справа — тонкий разделитель; имя — просто цветной текст (без рамки),
+   выделенная — лёгкая голубая подсветка. */
+html[data-theme="default"] .strip{
+  background:transparent;
+}
+html[data-theme="default"] .strip.grid-strip{
+  border-right:1px solid rgba(255,255,255,.04);
+  border-top:3px solid var(--fc,var(--a1));
+  padding-top:calc(var(--u)*0.25);
+  box-sizing:border-box;
+}
+html[data-theme="default"] .strip.grid-strip.selected{
+  background:rgba(79,195,247,.06);
+}
+html[data-theme="default"] .ch-name{
+  background:transparent;
+  border:0;
+  border-top:1px solid rgba(255,255,255,.04);
+  border-radius:0;
+  color:var(--fc,var(--a1));
+  box-shadow:none;
+  letter-spacing:.05em;
+  font-weight:700;
+}
+html[data-theme="default"] .ch-meter{
+  background:#0c0e11;
+  border-radius:2px;
+  box-shadow:none;
+}
+html[data-theme="default"] .ch-meter-bar{
+  background:linear-gradient(to top,
+    #3ddc84 0%, #3ddc84 74%, #d8b06a 86%, #ff5252 100%);
+  box-shadow:none;
+  border-radius:3px;
+}
+html[data-theme="default"] .ch-meter-peak{background:#eef3f8; box-shadow:none}
+html[data-theme="default"] .ch-scale{color:#8b909a; font-size:calc(var(--u)*0.44)}
+html[data-theme="default"] .ch-scale i.major{color:#8b909a}
+html[data-theme="default"] .ch-scale i::before{background:#3d4553}
+html[data-theme="default"] .ch-scale i.major::before{background:#5b606a}
+html[data-theme="default"] .ch-scale i::after{display:none}
+html[data-theme="default"] .ch-scale i span{text-align:left}
+
+/* ---- фейдер: плоский трек, плоская ручка ---- */
+html[data-theme="default"] .fader-track{
+  background:linear-gradient(180deg,#0c0e11,#12151a);
+  box-shadow:inset 0 0 0 1px #0d0e12;
+}
+html[data-theme="default"] .fader-fill,
+html[data-theme="default"] .fader-fill.neutral{
+  background:linear-gradient(180deg,
+    color-mix(in srgb,var(--fc,var(--a1)) 78%,#fff) 0%,
+    var(--fc,var(--a1)) 22%,
+    color-mix(in srgb,var(--fc,var(--a1)) 78%,#000) 100%);
+  box-shadow:none;
+  border-radius:3px;
+}
+html[data-theme="default"] .fader-zero{background:var(--fc,var(--a1)); opacity:.75}
+html[data-theme="default"] .fader-cap.plate{
+  background:linear-gradient(180deg,#4a4e58 0%,#33363d 45%,#24262c 100%);
+  border-radius:4px;
+  box-shadow:0 1px 3px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.08);
+}
+html[data-theme="default"] .fader-cap-svg{
+  color:var(--fc,var(--a1));
+  /* плоский cap: без «железной» тени-подъёма, только мягкая тень */
+  filter:drop-shadow(0 1px 2px rgba(0,0,0,.5));
+}
+html[data-theme="default"] .fader-cap-svg.neutral{color:var(--fc,var(--a1))}
+/* Свечение (ореол) под ручкой в Zed не рисуется. */
+html[data-theme="default"] .fader-cap-svg .fader-cap-glow{display:none}
+html[data-theme="default"] .fader-val{color:var(--dim)}
+/* Выделенная полоса: в Zed — спокойная подсветка, без неонового ореола. */
+html[data-theme="default"] .deck .strip.selected .fader-cap.plate{
+  box-shadow:0 0 0 1px var(--fc,var(--a1)), 0 1px 3px rgba(0,0,0,.55);
+}
+html[data-theme="default"] .deck .strip.selected .fader-fill{filter:none}
+html[data-theme="default"] .fader-cap.plate::after,
+html[data-theme="default"] .deck .strip.selected .fader-cap.plate::after{
+  /* в Default/Zed пластина БЕЗ круглой точки; в touch ::after — лишь
+     невидимая зона захвата (см. reference.css html.touch) */
+  background:none;
+  box-shadow:none;
+  animation:none;
+  border-radius:0;
+}
+html[data-theme="default"] .deck .strip.selected .fader-cap.plate::after{
+  display:block; /* в touch — хит-зона; без фона/точки */
+}
+
+/* ---- кнопки SOLO/MUTE: плоские, подкрашенные, без объёма ----
+   MUTE — красноватый оттенок, SOLO — желтоватый (вкл — ярче). */
+html[data-theme="default"] .mute-btn{
+  background:#3a2527;
+  border:1px solid #6b3538;
+  color:#e0b6b8;
+  border-radius:5px;
+  box-shadow:none;
+  font-weight:600;
+}
+html[data-theme="default"] .solo-btn{
+  background:#3a3420;
+  border:1px solid #6b5f2a;
+  color:#e0d5b0;
+  border-radius:5px;
+  box-shadow:none;
+  font-weight:600;
+}
+html[data-theme="default"] .mute-btn:hover{
+  background:#4a2c30;
+  color:#fff;
+  border-color:#a04a50;
+}
+html[data-theme="default"] .solo-btn:hover{
+  background:#4a4325;
+  color:#fff;
+  border-color:#a8943c;
+}
+html[data-theme="default"] .mute-btn.on{
+  background:linear-gradient(180deg,#c2454b,#8f2b31);
+  border-color:#ff8a8a;
+  color:#fff;
+  box-shadow:inset 0 -2px 0 #ffb0b0;
+}
+html[data-theme="default"] .solo-btn.on{
+  background:linear-gradient(180deg,#d9b84a,#a8892a);
+  border-color:#ffe08a;
+  color:#2a2305;
+  box-shadow:inset 0 -2px 0 #ffefb0;
+}
+
+/* ---- прочие кнопки/табы ---- */
+html[data-theme="default"] .btn,
+html[data-theme="default"] .btn-editor,
+html[data-theme="default"] .sg-btn,
+html[data-theme="default"] .patch-add,
+html[data-theme="default"] .st-act,
+html[data-theme="default"] .subtop-add,
+html[data-theme="default"] .subtop-tab,
+html[data-theme="default"] .st-tab,
+html[data-theme="default"] .patch-tab{
+  background:#20242c;
+  border:1px solid #2e343f;
+  color:var(--txt);
+  border-radius:6px;
+  box-shadow:none;
+  font-weight:600;
+}
+html[data-theme="default"] .subtop-add:hover,
+html[data-theme="default"] .subtop-tab:hover,
+html[data-theme="default"] .st-tab:hover,
+html[data-theme="default"] .btn:hover,
+html[data-theme="default"] .btn-editor:hover,
+html[data-theme="default"] .sg-btn:hover,
+html[data-theme="default"] .patch-add:hover,
+html[data-theme="default"] .st-act:hover,
+html[data-theme="default"] .patch-tab:hover{
+  background:#2a2f3a;
+  border-color:#3d4553;
+  color:#eef3f8;
+}
+html[data-theme="default"] .btn-start,
+html[data-theme="default"] .subtop-tab.active,
+html[data-theme="default"] .st-tab.active,
+html[data-theme="default"] .sg-btn.primary,
+html[data-theme="default"] .sg-chip.sel,
+html[data-theme="default"] .btn-editor.on,
+html[data-theme="default"] .patch-tab.active{
+  background:color-mix(in srgb,#4fc3f7 22%,#20242c);
+  border-color:#4fc3f7;
+  color:#d6f1ff;
+  box-shadow:inset 0 -2px 0 #4fc3f7;
+}
+html[data-theme="default"] .btn-start{
+  background:color-mix(in srgb,#3ddc84 24%,#20242c);
+  border-color:#3ddc84;
+  color:#e6ffef;
+}
+
+/* ---- селекты / поля / чекбоксы ---- */
+html[data-theme="default"] .native-select,
+html[data-theme="default"] .cfg-select,
+html[data-theme="default"] .eq-select,
+html[data-theme="default"] .sd-select,
+html[data-theme="default"] select.sel,
+html[data-theme="default"] .cfg-input,
+html[data-theme="default"] .patch-hint{
+  background:#12151a;
+  color:var(--txt);
+  border:1px solid #2e343f;
+  border-radius:6px;
+  box-shadow:inset 0 1px 2px rgba(0,0,0,.35);
+}
+html[data-theme="default"] .native-select:focus,
+html[data-theme="default"] .cfg-select:focus,
+html[data-theme="default"] .eq-select:focus,
+html[data-theme="default"] .cfg-input:focus,
+html[data-theme="default"] select.sel:focus{
+  outline:none;
+  border-color:#4fc3f7;
+}
+/* ---- Выпадающие списки и поля ввода — крупнее (малый сенсорный экран):
+   одна высота и один шрифт для select/input/textarea во всех панелях. ---- */
+html[data-theme="default"] select,
+html[data-theme="default"] .cfg-input,
+html[data-theme="default"] .cfg-select,
+html[data-theme="default"] .native-select,
+html[data-theme="default"] .eq-select,
+html[data-theme="default"] .sd-select,
+html[data-theme="default"] select.sel,
+html[data-theme="default"] select.slot-select,
+html[data-theme="default"] .clap-search,
+html[data-theme="default"] .clap-select,
+html[data-theme="default"] .pk-search,
+html[data-theme="default"] .pp-field input[type=number],
+html[data-theme="default"] .pp-field input[type=text],
+html[data-theme="default"] .pp-field select{
+  height: clamp(36px, calc(var(--u)*1.9), 46px);
+  font-size: clamp(13px, calc(var(--u)*0.7), 17px);
+  padding-top: 0;
+  padding-bottom: 0;
+}
+html[data-theme="default"] .cfg-name-input{
+  height: clamp(40px, calc(var(--u)*2.3), 56px);
+  font-size: clamp(14px, calc(var(--u)*0.86), 22px);
+}
+html.touch[data-theme="default"] select,
+html.touch[data-theme="default"] .cfg-input,
+html.touch[data-theme="default"] .cfg-select,
+html.touch[data-theme="default"] .native-select,
+html.touch[data-theme="default"] .eq-select,
+html.touch[data-theme="default"] .sd-select,
+html.touch[data-theme="default"] select.sel,
+html.touch[data-theme="default"] select.slot-select,
+html.touch[data-theme="default"] .clap-search,
+html.touch[data-theme="default"] .clap-select,
+html.touch[data-theme="default"] .pk-search,
+html.touch[data-theme="default"] .pp-field input[type=number],
+html.touch[data-theme="default"] .pp-field input[type=text],
+html.touch[data-theme="default"] .pp-field select{
+  height: 46px;
+  min-height: 46px;
+  font-size: 15px;
+}
+html[data-theme="default"] .clap-select{
+  padding: 0 6px;
+}
+html[data-theme="default"] .native-chk input,
+html[data-theme="default"] .eq-chk input,
+html[data-theme="default"] .chk-box{
+  background:#0c0e11;
+  border:1px solid #3d4553;
+  border-radius:4px;
+  box-shadow:none;
+}
+html[data-theme="default"] .native-chk input:checked,
+html[data-theme="default"] .eq-chk input:checked,
+html[data-theme="default"] .chk.on .chk-box{
+  background:#2b5c86;
+  border-color:#4fc3f7;
+}
+html[data-theme="default"] .nk-lbl{color:var(--faint)}
+html[data-theme="default"] .nk-val{color:var(--txt)}
+
+/* ---- окна/списки/плагины ---- */
+html[data-theme="default"] .pk-dialog,
+html[data-theme="default"] .st-dialog,
+html[data-theme="default"] .sg-dialog,
+html[data-theme="default"] .pk-backdrop ~ .pk-dialog{
+  background:#20242c;
+  border:1px solid #2e343f;
+  border-radius:8px;
+  box-shadow:0 16px 48px rgba(0,0,0,.55);
+}
+html[data-theme="default"] .pk-head,
+html[data-theme="default"] .st-head{
+  border-bottom:1px solid #262b34;
+}
+html[data-theme="default"] .pk-close{
+  background:#20242c;
+  border:1px solid #2e343f;
+  border-radius:6px;
+  color:var(--dim);
+}
+html[data-theme="default"] .pk-close:hover{background:#2e343f; color:var(--txt)}
+html[data-theme="default"] .pk-item,
+html[data-theme="default"] .st-item,
+html[data-theme="default"] .sg-chip{
+  background:#1b1e25;
+  border:1px solid #2e343f;
+  border-radius:6px;
+  color:var(--txt);
+}
+html[data-theme="default"] .pk-item:hover,
+html[data-theme="default"] .st-item:hover{
+  background:#262b34;
+  border-color:#3d4553;
+}
+html[data-theme="default"] .st-item.cur,
+html[data-theme="default"] .pk-item.sel,
+html[data-theme="default"] .sg-chip.sel{
+  background:#262b34;
+  border-color:#4fc3f7;
+}
+html[data-theme="default"] .xpt{
+  background:#12151a;
+  border:1px solid #2e343f;
+  border-radius:4px;
+  color:var(--faint);
+}
+html[data-theme="default"] .xpt.on{
+  background:color-mix(in srgb,#3ddc84 22%,#12151a);
+  border-color:#3ddc84;
+  color:#9fe8b8;
+}
+
+/* ---- панели CFG/EDIT/плагинов: спокойные секции ---- */
+html[data-theme="default"] .cfg-section,
+html[data-theme="default"] .eq-group,
+html[data-theme="default"] .eq-sc,
+html[data-theme="default"] .gen-row{
+  background:#1b1e25;
+  border:1px solid #262b34;
+  border-radius:6px;
+  box-shadow:none;
+}
+html[data-theme="default"] .cfg-btn{
+  background:#20242c;
+  border:1px solid #2e343f;
+  border-radius:5px;
+  color:var(--dim);
+  box-shadow:none;
+}
+html[data-theme="default"] .cfg-btn:hover{background:#2a2f3a; color:var(--txt)}
+html[data-theme="default"] .cfg-btn.on{
+  background:color-mix(in srgb,#4fc3f7 22%,#20242c);
+  border-color:#4fc3f7;
+  color:#d6f1ff;
+}
+html[data-theme="default"] .edit-pane{
+  background:#15171c;
+  border-left:1px solid #262b34;
+}
+html[data-theme="default"] .edit-tab,
+html[data-theme="default"] .auxfx-tab{
+  background:#12151a;
+  color:var(--dim);
+  border-right:1px solid #262b34;
+  border-bottom:1px solid #262b34;
+}
+html[data-theme="default"] .edit-tab:hover{color:var(--txt); background:#20242c}
+html[data-theme="default"] .edit-tab.active,
+html[data-theme="default"] .auxfx-tab.active{
+  background:#20242c;
+  color:#eef3f8;
+  box-shadow:inset 0 2px 0 #4fc3f7;
+}
+html[data-theme="default"] .auxfx-empty{color:var(--faint)}
+html[data-theme="default"] .edit-hint{
+  background:#20242c;
+  border:1px solid #2e343f;
+  color:var(--txt);
+  border-radius:6px;
+  box-shadow:0 8px 24px rgba(0,0,0,.5);
+}
+
+/* ---- EQ-графики / RTA ---- */
+html[data-theme="default"] .eq-graph{
+  background:#0c0e11;
+  border:1px solid #262b34;
+  border-radius:6px;
+}
+html[data-theme="default"] .eq-rta-btn{
+  background:#20242c;
+  border:1px solid #2e343f;
+  border-radius:5px;
+  color:var(--dim);
+}
+html[data-theme="default"] .eq-rta-btn.on{
+  background:color-mix(in srgb,#4fc3f7 22%,#20242c);
+  border-color:#4fc3f7;
+  color:#d6f1ff;
+}
+
+/* ---- сервисная панель справа ---- */
+html[data-theme="default"] .side-rail{
+  background:#12151a;
+  border-left:1px solid #262b34;
+}
+html[data-theme="default"] .side-rail .side-btn{
+  background:#20242c;
+  border:1px solid #2e343f;
+  border-radius:6px;
+  color:var(--dim);
+  box-shadow:none;
+}
+html[data-theme="default"] .side-rail .side-btn:hover{
+  background:#2a2f3a;
+  color:var(--txt);
+  border-color:#3d4553;
+}
+html[data-theme="default"] .side-rail .side-btn.on{
+  background:color-mix(in srgb,#4fc3f7 22%,#20242c);
+  border-color:#4fc3f7;
+  color:#d6f1ff;
+  box-shadow:inset 0 -2px 0 #4fc3f7;
+}
+/* MUTEGROUP в теме zed: мьют-ориентированные кнопки остаются красноватыми
+   (перебиваем более специфичные синие .side-rail .side-btn(.on) выше). */
+html[data-theme="default"] .side-rail .side-btn.mute-btn-side{
+  background:var(--mute-bg, linear-gradient(180deg,#4a2326,#2e1517));
+  border-color:var(--mute-edge, #6e3236);
+  color:var(--mute-fg, #ffb3b3);
+  box-shadow:none;
+}
+html[data-theme="default"] .side-rail .side-btn.mute-btn-side:hover{
+  background:linear-gradient(180deg,#57282b,#34181a);
+  border-color:#c94a4a; color:#fff;
+}
+html[data-theme="default"] .side-rail .side-btn.mute-btn-side.on{
+  background:linear-gradient(180deg,#5a282c,#34181a);
+  border-color:#ff8a8a; color:#fff;
+  box-shadow:0 0 0 1px #ff8a8a inset;
+}
+html[data-theme="default"] .side-rail .side-groups .side-btn,
+html[data-theme="default"] .side-rail .side-groups .side-btn:hover{
+  background:var(--mute-bg, linear-gradient(180deg,#4a2326,#2e1517));
+  border-color:var(--mute-edge, #6e3236);
+  color:var(--mute-fg, #ffb3b3);
+  box-shadow:none;
+}
+html[data-theme="default"] .side-rail .side-groups .side-btn:hover{
+  background:linear-gradient(180deg,#57282b,#34181a);
+  border-color:#c94a4a; color:#fff;
+}
+html[data-theme="default"] .side-rail .side-groups .side-btn.muted,
+html[data-theme="default"] .side-rail .side-groups .side-btn.muted.on{
+  background:linear-gradient(180deg,#ff6b6b,#c62828);
+  border-color:#ff9a9a; color:#2a0505;
+  box-shadow:0 0 10px rgba(255,90,90,.35), inset 0 1px 0 rgba(255,255,255,.18);
+}
+/* VIEWGROUP: панель 8 голубоватых кнопок и кнопка VIEWGROUP в side-rail —
+   голубая гамма (не мьют), активная — ярче; вкладки вьювгрупп в subtop. */
+html[data-theme="default"] .side-rail .side-groups-vg .side-btn,
+html[data-theme="default"] .side-rail .side-groups-vg .side-btn:hover{
+  background:linear-gradient(180deg,#1f2f3a,#14202a);
+  border-color:#2c4a60; color:#7fd8ff; box-shadow:none;
+}
+html[data-theme="default"] .side-rail .side-groups-vg .side-btn:hover{
+  background:linear-gradient(180deg,#263a48,#182a36); border-color:#60a0e0; color:#fff;
+}
+html[data-theme="default"] .side-rail .side-groups-vg .side-btn.on{
+  background:linear-gradient(180deg,#2f6fa3,#1f4d74); border-color:#7fd8ff; color:#fff;
+  box-shadow:0 0 0 2px rgba(143,208,255,.35), 0 0 10px rgba(90,193,254,.35);
+}
+html[data-theme="default"] .side-rail .side-btn.view-btn-side{
+  color:#7fd8ff; border-color:#2f6a94; background:linear-gradient(180deg,#1d3346,#132430);
+}
+html[data-theme="default"] .side-rail .side-btn.view-btn-side:hover{
+  color:#fff; border-color:#7fd8ff; background:linear-gradient(180deg,#254a63,#173041);
+}
+html[data-theme="default"] .side-rail .side-btn.view-btn-side.on{
+  color:#fff; border-color:#8fd8ff;
+  background:linear-gradient(180deg,#2b7fd0,#1c5292); box-shadow:0 0 0 1px rgba(143,208,255,.45) inset;
+}
+/* SENDFX — фиолетовый оттенок (насыщеннее; активная — ярче). */
+html[data-theme="default"] .side-rail .side-btn.send-fx-btn{
+  color:#e2ccff; border-color:#7a52b8; background:#3a2552;
+}
+html[data-theme="default"] .side-rail .side-btn.send-fx-btn:hover{
+  color:#fff; border-color:#c3a6ff; background:#4a2f68;
+}
+html[data-theme="default"] .side-rail .side-btn.send-fx-btn.on{
+  color:#fff; border-color:#c9b3ff; background:linear-gradient(180deg,#7f3fd0,#5a2a9a);
+  box-shadow:inset 0 -2px 0 #d9c8ff;
+}
+/* SENDAUX — жёлтый оттенок (насыщеннее; активная — ярче). */
+html[data-theme="default"] .side-rail .side-btn.send-aux-btn{
+  color:#ffe88a; border-color:#a08a2e; background:#443b10;
+}
+html[data-theme="default"] .side-rail .side-btn.send-aux-btn:hover{
+  color:#fff; border-color:#f2d84a; background:#5a4e16;
+}
+html[data-theme="default"] .side-rail .side-btn.send-aux-btn.on{
+  color:#2a2205; border-color:#ffef8a; background:linear-gradient(180deg,#f5d92e,#c9a500);
+  box-shadow:inset 0 -2px 0 #fff5b0;
+}
+html[data-theme="default"] .grp-tab.vg-tab{ color:#8ab6d6; background:linear-gradient(180deg,#1f2f3a,#14202a); border-color:#2c4a60; }
+html[data-theme="default"] .grp-tab.vg-tab.active{ color:#fff; background:linear-gradient(180deg,#2f6fa3,#1f4d74); border-color:#60a0e0; box-shadow:inset 0 -2px 0 #7fd8ff; }
+html[data-theme="default"] .grp-btn,
+html[data-theme="default"] .grp-toggle{
+  background:var(--mute-bg, linear-gradient(180deg,#4a2326,#2e1517));
+  border-color:var(--mute-edge, #6e3236); color:var(--mute-fg, #ffb3b3);
+}
+html[data-theme="default"] .grp-btn.on{
+  color:#fff; border-color:#ff8a8a; box-shadow:0 0 0 2px rgba(255,138,138,.35);
+}
+html[data-theme="default"] .grp-btn.muted,
+html[data-theme="default"] .grp-toggle.on{
+  color:#2a0505; background:linear-gradient(180deg,#ff6b6b,#c62828);
+  border-color:#ff9a9a; box-shadow:0 0 10px rgba(255,90,90,.35);
+}
+html[data-theme="default"] .grp-btn.on.muted{
+  border-color:#fff; box-shadow:0 0 0 2px rgba(255,255,255,.35), 0 0 12px rgba(255,90,90,.45);
+}
+html[data-theme="default"] .grp-chk.on{
+  background:linear-gradient(180deg,#ff6b6b,#c62828); border-color:#ff9a9a; color:#2a0505;
+}
+html[data-theme="default"] .grp-row.on{ background:rgba(255,107,107,.10); }
+html[data-theme="default"] .grp-n{ background:#ff6b6b; color:#2a0505; }
+html[data-theme="default"] .tap-btn{
+  background:#20242c;
+  border:1px solid #2e343f;
+  border-radius:6px;
+  color:var(--warn);
+}
+html[data-theme="default"] .tap-btn.on{
+  background:color-mix(in srgb,#ffd54f 30%,#20242c);
+  border-color:#ffd54f;
+  color:#ffedcf;
+}
+
+/* ---- статус/метры в шапке ---- */
+html[data-theme="default"] .top .tm-label{color:var(--faint)}
+html[data-theme="default"] .top .tm-val{color:var(--dim)}
+html[data-theme="default"] .top-meters i{background:#0c0e11}
+
+/* ==========================================================================
+   ДОПОЛНЕНИЕ: остальные панели приложения (SETTINGS, ROUTING, диалоги,
+   плагины) — в той же плоской редакторной манере, без «железных» градиентов.
+   ========================================================================== */
+
+/* Вкладки subtop (SETTINGS) — как вкладки редактора: фон не меняется,
+   активная подчёркнута снизу акцентом. */
+html[data-theme="default"] .subtop-tab{
+  background:transparent;
+  border:1px solid transparent;
+  border-bottom:none;
+  border-radius:6px 6px 0 0;
+  color:var(--dim);
+  font-weight:600;
+  box-shadow:none;
+}
+html[data-theme="default"] .subtop-tab:hover{color:var(--txt); background:#1b1e25}
+html[data-theme="default"] .subtop-tab.active{
+  color:#eef3f8;
+  background:#15171c;
+  border-color:#262b34;
+  box-shadow:none;
+}
+html[data-theme="default"] .subtop-tab.active::after{
+  background:#4fc3f7;
+  height:2px;
+}
+html[data-theme="default"] .subtop-back{color:#ff5252; background:transparent; border-color:transparent}
+html[data-theme="default"] .subtop-back:hover{background:rgba(239,113,119,.12)}
+
+/* ---- SETTINGS: секции/поля/кнопки ---- */
+html[data-theme="default"] .settings-screen{background:#15171c}
+html[data-theme="default"] .st-section{color:var(--faint); opacity:.9}
+html[data-theme="default"] .st-status{
+  background:#12151a;
+  border:1px solid #262b34;
+  border-radius:6px;
+  color:var(--dim);
+}
+html[data-theme="default"] .st-status.on{
+  color:#9fe8b8;
+  border-color:#3f7a4c;
+  background:rgba(127,216,143,.08);
+}
+html[data-theme="default"] .st-act{
+  background:#20242c;
+  border:1px solid #2e343f;
+  border-radius:5px;
+  color:var(--dim);
+  box-shadow:none;
+}
+html[data-theme="default"] .st-act:hover{background:#2a2f3a; color:#eef3f8; border-color:#3d4553}
+html[data-theme="default"] .st-act.danger{color:#ff5252; border-color:#6e3a3e}
+html[data-theme="default"] .st-act.danger:hover{background:rgba(239,113,119,.15); border-color:#ff5252}
+html[data-theme="default"] .st-tab{
+  background:transparent;
+  border:0;
+  border-bottom:2px solid transparent;
+  border-radius:0;
+  color:var(--dim);
+  box-shadow:none;
+}
+html[data-theme="default"] .st-tab.active{
+  background:transparent;
+  color:#eef3f8;
+  border-bottom-color:#4fc3f7;
+  box-shadow:none;
+}
+
+/* ---- CFG (список сущностей) ---- */
+html[data-theme="default"] .set-cfg-item{
+  background:linear-gradient(180deg,#262b34,#1b1e25);
+  border:1px solid #2e343f;
+  border-left:3px solid var(--fc,#4fc3f7);
+  border-radius:6px;
+  color:var(--dim);
+}
+html[data-theme="default"] .set-cfg-item:hover{background:#262b34; color:var(--txt); border-color:#3d4553; border-left-color:var(--fc,#4fc3f7)}
+html[data-theme="default"] .set-cfg-empty{color:var(--faint)}
+
+/* ---- ROUTING: таблицы патчинга ---- */
+html[data-theme="default"] .patch-tbl{font-size:12px}
+html[data-theme="default"] .patch-tbl thead th{background:#12151a; border-bottom:1px solid #2e343f}
+html[data-theme="default"] .patch-tbl .rowlbl{background:#12151a; border-right:1px solid #262b34; color:var(--txt)}
+html[data-theme="default"] .patch-tbl tbody td{padding:1px 2px}
+html[data-theme="default"] .patch-h{color:#4fc3f7}
+html[data-theme="default"] .send-lvl{
+  background:#12151a;
+  border:1px solid #2e343f;
+  border-radius:4px;
+  color:var(--txt);
+}
+html[data-theme="default"] .patch-tab{
+  background:transparent;
+  border:1px solid transparent;
+  border-radius:5px;
+  color:var(--dim);
+  box-shadow:none;
+}
+html[data-theme="default"] .patch-tab.active{
+  background:color-mix(in srgb,#4fc3f7 18%,#12151a);
+  border-color:#4fc3f7;
+  color:#d6f1ff;
+  box-shadow:none;
+}
+html[data-theme="default"] .patch-add{
+  background:color-mix(in srgb,#3ddc84 20%,#20242c);
+  border:1px solid #3ddc84;
+  border-radius:5px;
+  color:#e6ffef;
+}
+html[data-theme="default"] .patch-hint{color:var(--faint); background:transparent; border:0; box-shadow:none}
+
+/* ---- THEME: карточки тем и профиль касания ---- */
+html[data-theme="default"] .set-theme-card{
+  background:#1b1e25;
+  border:1px solid #2e343f;
+  border-radius:6px;
+  box-shadow:none;
+}
+html[data-theme="default"] .set-theme-card:hover{background:#262b34; border-color:#3d4553}
+html[data-theme="default"] .set-theme-card.on{
+  background:#262b34;
+  border-color:#4fc3f7;
+  box-shadow:inset 0 0 0 1px #4fc3f7;
+}
+html[data-theme="default"] .set-theme-name{color:#eef3f8}
+html[data-theme="default"] .set-theme-desc{color:var(--faint)}
+html[data-theme="default"] .set-touch-btn{
+  background:#20242c;
+  border:1px solid #2e343f;
+  border-radius:5px;
+  color:var(--dim);
+}
+html[data-theme="default"] .set-touch-btn:hover{background:#2a2f3a; color:#eef3f8; border-color:#3d4553}
+html[data-theme="default"] .set-touch-btn.on{
+  background:color-mix(in srgb,#4fc3f7 20%,#20242c);
+  border-color:#4fc3f7;
+  color:#d6f1ff;
+}
+html[data-theme="default"] .set-touch-hint{color:var(--faint)}
+
+/* ---- Диалоги (выбор плагина, старт, сабгруппы) ---- */
+html[data-theme="default"] .pk-backdrop{background:rgba(10,11,14,.65)}
+html[data-theme="default"] .pk-dialog,
+html[data-theme="default"] .st-dialog,
+html[data-theme="default"] .sg-dialog{
+  background:#20242c;
+  border:1px solid #2e343f;
+  border-radius:8px;
+  box-shadow:0 14px 40px rgba(0,0,0,.55);
+}
+html[data-theme="default"] .pk-search{
+  background:#12151a;
+  border:1px solid #2e343f;
+  border-radius:6px;
+  color:var(--txt);
+}
+html[data-theme="default"] .pk-search:focus{outline:none; border-color:#4fc3f7}
+html[data-theme="default"] .pk-item{
+  background:transparent;
+  border:1px solid transparent;
+  border-radius:5px;
+}
+html[data-theme="default"] .pk-item:hover{background:#2a2f3a; border-color:#3d4553}
+html[data-theme="default"] .pk-item.sel{background:#262b34; border-color:#4fc3f7}
+
+/* ---- Плагины: нативы (EQ8/PEQ/Gate/Comp/LSP/Calf/Dragonfly/AmpForge) ---- */
+html[data-theme="default"] .native-wrap,
+html[data-theme="default"] .slot-card{
+  background:#15171c;
+}
+html[data-theme="default"] .slot-card .slot-head,
+html[data-theme="default"] .slot-empty{
+  border-color:#262b34;
+}
+html[data-theme="default"] .native-select{
+  background:#12151a;
+  border:1px solid #2e343f;
+  border-radius:5px;
+  color:var(--txt);
+}
+html[data-theme="default"] .slot-bypass{
+  background:#20242c;
+  border:1px solid #2e343f;
+  border-radius:4px;
+  color:var(--dim);
+}
+html[data-theme="default"] .slot-bypass.on{
+  background:color-mix(in srgb,#d8b06a 26%,#20242c);
+  border-color:#d8b06a;
+  color:#ffeccb;
+  box-shadow:none;
+}
+html[data-theme="default"] .sync-toggle{
+  background:#20242c;
+  border:1px solid #2e343f;
+  border-radius:5px;
+  color:var(--dim);
+}
+html[data-theme="default"] .sync-toggle.on{
+  background:color-mix(in srgb,#4fc3f7 20%,#20242c);
+  border-color:#4fc3f7;
+  color:#d6f1ff;
+}
+html[data-theme="default"] .gen-chk-mark{
+  background:#0c0e11;
+  border:1px solid #3d4553;
+  border-radius:3px;
+}
+html[data-theme="default"] .gen-name{color:var(--txt)}
+html[data-theme="default"] .lsp-geq-track{background:#0c0e11}
+
+/* ---- Выбор плагина (двухколоночный): левая колонка фильтров ---- */
+html[data-theme="default"] .pk-left{
+  background:#1b1e25;
+  border-right:1px solid #262b34;
+}
+html[data-theme="default"] .pk-fsection-title{color:var(--faint); opacity:.85}
+html[data-theme="default"] .pk-fbtn{
+  color:var(--dim);
+  border:1px solid transparent;
+  border-radius:5px;
+}
+html[data-theme="default"] .pk-fbtn:hover{background:#262b34; color:var(--txt)}
+html[data-theme="default"] .pk-fbtn.on{
+  background:color-mix(in srgb,#4fc3f7 18%,#1b1e25);
+  border-color:#4fc3f7;
+  color:#d6f1ff;
+}
+html[data-theme="default"] .pk-item.on{
+  background:#262b34;
+  border-color:#4fc3f7;
+}
+html[data-theme="default"] .pk-right{background:#20242c}
+html[data-theme="default"] .pk-body{background:#20242c}
+
+/* ==========================================================================
+   Компоненты в стиле UI-скелета (Default).
+   Скругления/границы/размеры кнопок — как в скелете: кнопки 44px с видимой
+   рамкой, вкладки subtop — «вкладки» с акцентной верхней линией,
+   активные — голубые, сосновые/aux/fx — цветные рамки.
+   ========================================================================== */
+
+/* ---- TOP: кнопки навигации — прямоугольные, с рамкой, ширина как стрип ---- */
+html[data-theme="default"] .top{
+  background:#12151a;
+  border-bottom:1px solid var(--edge);
+  padding:calc(var(--u)*0.3) calc(var(--u)*0.7);
+  min-height:calc(var(--u)*2.3 + var(--u)*0.6);
+  align-items:center;
+}
+html[data-theme="default"] .top .modes{gap:calc(var(--u)*0.25)}
+html[data-theme="default"] .top .mode{
+  height:max(44px, calc(var(--u)*1.9));
+  min-height:44px;
+  width:calc(var(--u)*6);
+  padding:0 calc(var(--u)*0.3);
+  justify-content:center;
+  border-radius:6px;
+  border:1px solid var(--edgeHi);
+  background:var(--panel);
+  color:var(--dim);
+  font-weight:700;
+  letter-spacing:.05em;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+html[data-theme="default"] .top .mode .mode-ico{display:none}
+html[data-theme="default"] .top .mode:hover{background:var(--panel2); color:var(--txt); border-color:var(--edgeHi)}
+html[data-theme="default"] .top .mode.active{
+  color:#04222e;
+  background:linear-gradient(180deg,#56c9ff,#37a9e0);
+  border-color:#63d0ff;
+  box-shadow:none;
+}
+
+/* ---- SUBTOP: вкладки-как-вкладки ---- */
+html[data-theme="default"] .subtop{
+  background:#0f1115;
+  border-bottom:1px solid var(--edge);
+  padding:calc(var(--u)*0.3) calc(var(--u)*0.7) 0;
+  min-height:calc(var(--u)*1.9 + var(--u)*0.3);
+  align-items:flex-end;
+  gap:calc(var(--u)*0.3);
+}
+html[data-theme="default"] .subtop-tab,
+html[data-theme="default"] .edit-tab,
+html[data-theme="default"] .grp-tab,
+html[data-theme="default"] .patch-tab,
+html[data-theme="default"] .auxfx-tab{
+  height:max(44px, calc(var(--u)*1.9));
+  min-height:44px;
+  width:calc(var(--u)*6);
+  padding:0 calc(var(--u)*0.3);
+  margin:0 calc(var(--u)*0.12);
+  display:inline-flex; align-items:center; justify-content:center;
+  border-radius:6px 6px 0 0;
+  border:1px solid var(--edgeHi);
+  border-bottom:0;
+  border-top:2px solid var(--edgeHi);
+  background:var(--panel);
+  color:var(--dim);
+  font-weight:700;
+  font-size:calc(var(--u)*0.6);
+  letter-spacing:.05em;
+  white-space:nowrap;
+  overflow:hidden; text-overflow:ellipsis;
+  box-shadow:none;
+}
+html[data-theme="default"] .subtop-tab.active,
+html[data-theme="default"] .edit-tab.active,
+html[data-theme="default"] .grp-tab.active,
+html[data-theme="default"] .patch-tab.active,
+html[data-theme="default"] .auxfx-tab.active{
+  background:var(--panel2);
+  color:var(--txt);
+  border-color:var(--edgeHi);
+  border-top-color:var(--info);
+  box-shadow:none;
+}
+html[data-theme="default"] .subtop-tab:hover:not(.active),
+html[data-theme="default"] .edit-tab:hover:not(.active){color:var(--txt)}
+
+/* ---- нижний рейл чипов ---- */
+html[data-theme="default"] .chip-rail{background:#0e1014;border-top:1px solid var(--edge)}
+html[data-theme="default"] .chip-rail .chip-mastercell{background:#111318;border-left:1px solid var(--edge)}
+html[data-theme="default"] .chip-rail .chip-sel{background:#0e1014}
+html[data-theme="default"] .chip-rail .block.chip .ch-name{
+  background:linear-gradient(180deg,var(--panel2),var(--panel));
+  border:1px solid var(--edgeHi);
+  border-radius:6px;
+  color:var(--fc,var(--a1));
+  font-weight:700;
+  box-shadow:none;
+}
+html[data-theme="default"] .chip-rail .block.chip.on .ch-name{border-color:var(--info);box-shadow:0 0 0 1px var(--info) inset}
+html[data-theme="default"] .chip-rail .tap-btn{
+  height:max(44px, calc(var(--u)*1.9));
+  min-height:44px;
+  border-radius:6px;
+  border:1px solid var(--edgeHi);
+  background:linear-gradient(180deg,var(--panel2),var(--panel));
+  color:var(--dim);
+  font-weight:700;
+}
+
+/* ---- кнопки SOLO/MUTE: как в скелете (рамка, 44px, заливка оттенком) ---- */
+html[data-theme="default"] .solo-btn{
+  height:max(44px, calc(var(--u)*1.9));
+  min-height:44px;
+  border-radius:5px;
+  border:1px solid #7a6524;
+  background:linear-gradient(180deg,#3d3420,#2a2417);
+  color:var(--warn);
+  font-weight:700;
+  box-shadow:none;
+}
+html[data-theme="default"] .mute-btn{
+  height:max(44px, calc(var(--u)*1.9));
+  min-height:44px;
+  border-radius:5px;
+  border:1px solid #6e3438;
+  background:linear-gradient(180deg,#3a2020,#2a1717);
+  color:#ffb3b3;
+  font-weight:700;
+  box-shadow:none;
+}
+html[data-theme="default"] .solo-btn.on{background:#c9a13a;border-color:#ffe08a;color:#2a2305;box-shadow:none}
+html[data-theme="default"] .mute-btn.on{background:#b33a3f;border-color:#ff8a8a;color:#fff;box-shadow:none}
+
+/* ---- кнопки сервисной панели (SENDFX/SENDAUX/MUTEGROUP/VIEWGROUP) ---- */
+html[data-theme="default"] .side-rail .side-btn{
+  height:max(44px, calc(var(--u)*1.9));
+  min-height:44px;
+  border-radius:calc(var(--u)*0.4);
+  border:1px solid var(--edgeHi);
+  background:linear-gradient(180deg,var(--panel2),var(--panel));
+  color:var(--dim);
+  font-weight:700;
+  box-shadow:none;
+}
+html[data-theme="default"] .side-rail .side-btn.send-fx-btn{color:#d9b6ff;border-color:#5a3f80}
+html[data-theme="default"] .side-rail .side-btn.send-aux-btn{color:#ffe08a;border-color:#7a6524}
+html[data-theme="default"] .side-rail .side-btn.mute-btn-side{color:#ffb3b3;border-color:#6e3438}
+html[data-theme="default"] .side-rail .side-btn.view-btn-side{color:#9fe0ff;border-color:#2e5d7a}
+html[data-theme="default"] .side-rail .side-btn.on{border-color:currentColor;filter:brightness(1.3)}
+
+/* ---- поля ввода / селекты / чекбоксы ---- */
+html[data-theme="default"] input[type=text],
+html[data-theme="default"] input[type=number],
+html[data-theme="default"] select{
+  border-radius:6px;
+  border:1px solid var(--edgeHi);
+  background:#0f1217;
+  color:var(--txt);
+}
+html[data-theme="default"] .st-act,
+html[data-theme="default"] .btn-editor,
+html[data-theme="default"] .cfg-btn{
+  border-radius:8px;
+  border:1px solid var(--edgeHi);
+  background:linear-gradient(180deg,var(--panel2),var(--panel));
+  color:var(--txt);
+  font-weight:700;
+}
+
+/* ---- панели/секции: рамка + bg2, как в скелете ---- */
+html[data-theme="default"] .cfg-section,
+html[data-theme="default"] .st-section,
+html[data-theme="default"] .set-cfg-col,
+html[data-theme="default"] .set-cfg-add{
+  border-radius:8px;
+}
+
+/* ==========================================================================
+   ЦЕПОЧКА КАНАЛОВ в EDIT (под панелью CFG/PLUGIN) — как низ канального
+   стрипа: ряд .chan-name (высота кнопки 44px, просто цветной текст с
+   волосяной линией сверху), ширина = ширине стрипа (6u); выбранный —
+   лёгкая голубая подсветка. Прокрутка — колесо/жест, без полосы.
+   ========================================================================== */
+html[data-theme="default"] .edit-col-center > .chan{
+  flex:0 0 auto; min-width:0; display:flex; flex-direction:row; align-items:stretch;
+  gap:calc(var(--u)*0.15); padding:0 calc(var(--u)*0.3);
+  border-top:1px solid var(--edge); background:#111318;
+  overflow-x:auto; overflow-y:hidden;
+  scrollbar-width:none; -ms-overflow-style:none;
+}
+html[data-theme="default"] .edit-col-center > .chan::-webkit-scrollbar{width:0;height:0;display:none}
+html[data-theme="default"] .chan > .chan-strip{
+  flex:0 0 calc(var(--u)*6); min-width:0; display:flex; flex-direction:column;
+  justify-content:flex-start; padding:calc(var(--u)*0.3) calc(var(--u)*0.25) 0;
+  border-right:1px solid rgba(255,255,255,.04); cursor:pointer;
+  background:transparent;
+}
+html[data-theme="default"] .chan > .chan-strip:hover{background:rgba(255,255,255,.04)}
+html[data-theme="default"] .chan > .chan-strip.sel{background:rgba(79,195,247,.08)}
+html[data-theme="default"] .chan > .chan-strip > .chan-name{
+  display:flex; align-items:center; justify-content:center;
+  height:var(--btn-h, 44px); min-height:var(--tap, 44px);
+  border-top:1px solid rgba(255,255,255,.04);
+  font-weight:700; letter-spacing:.05em;
+  font-size:calc(var(--u)*0.66);
+  color:var(--fc,var(--a1));
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  width:100%; box-sizing:border-box;
+}
+
+/* ---- планшетная кнопка BACK в subtop (SEND / группы): как вкладка, но
+   приглушённая и уже, с явной стрелкой; hover — светлее. ---- */
+html[data-theme="default"] .edit-tab.subtop-backtab{
+  width:auto;
+  min-width:calc(var(--u)*5.5);
+  padding:0 calc(var(--u)*0.55);
+  color:var(--dim);
+  background:transparent;
+  border-color:var(--edgeHi);
+  border-style:dashed;
+  letter-spacing:.04em;
+}
+html[data-theme="default"] .edit-tab.subtop-backtab:hover{
+  color:var(--txt);
+  background:var(--panel);
+  border-style:solid;
+}
+
+/* ==========================================================================
+   CFG канала — структура по UI-скелету, вид Default:
+     IDENTIFICATION: NAME (крупно) · COLOR (чипы) · DELETE
+     IN / OUT: [режим·источник·фаза·трим] [DELAY: MS/METERS/FOOTS] [OUTPUT список]
+     MUTE GROUP: чипы — / 1..8
+   Скролл — только у списка OUTPUT; всё в пределах окна.
+   ========================================================================== */
+html[data-theme="default"] .cfg{display:flex; flex-direction:column; gap:calc(var(--u)*0.5);
+  padding:calc(var(--u)*0.5); min-height:0; height:100%; box-sizing:border-box}
+html[data-theme="default"] .cfg .cfg-section{
+  border:1px solid var(--edge); border-radius:8px; background:var(--bg2);
+  padding:calc(var(--u)*0.5); display:flex; flex-direction:column;
+  gap:calc(var(--u)*0.4); min-height:0}
+html[data-theme="default"] .cfg .cfg-section-title{
+  font-weight:700; font-size:calc(var(--u)*0.58); letter-spacing:.08em; color:var(--dim);
+  text-transform:uppercase}
+/* --- Identification: одна строка --- */
+html[data-theme="default"] .cfg-idrow{display:flex; gap:calc(var(--u)*0.6); align-items:flex-end;
+  flex-wrap:wrap}
+html[data-theme="default"] .cfg-idname{flex:1 1 calc(var(--u)*18); min-width:calc(var(--u)*10)}
+html[data-theme="default"] .cfg-idcolor{flex:0 0 auto}
+html[data-theme="default"] .cfg-idname .cfg-name-input{
+  height:max(44px, calc(var(--u)*2.5)); font-size:calc(var(--u)*0.95); font-weight:700;
+  padding:0 calc(var(--u)*0.55)}
+html[data-theme="default"] .cfg-idcolor .cfg-colors{gap:calc(var(--u)*0.3); flex-wrap:nowrap}
+html[data-theme="default"] .cfg-idcolor .cfg-sw{
+  width:max(32px, calc(var(--u)*1.9)); height:max(32px, calc(var(--u)*1.9)); border-radius:50%;
+  border:2px solid transparent; cursor:pointer}
+html[data-theme="default"] .cfg-idcolor .cfg-sw.on{border-color:#fff; box-shadow:0 0 8px rgba(255,255,255,.4)}
+html[data-theme="default"] .cfg-id-del{
+  height:max(44px, calc(var(--u)*2.5)); padding:0 calc(var(--u)*0.7);
+  border-radius:8px; border:1px solid #6e3438; background:#3a2023; color:#ffb3b3;
+  font-weight:700; font-size:calc(var(--u)*0.62); letter-spacing:.05em; cursor:pointer;
+  flex:0 0 auto}
+html[data-theme="default"] .cfg-id-del:hover{background:#4a2a2d; border-color:#a04a50; color:#fff}
+html[data-theme="default"] .cfg-id-del.armed{background:linear-gradient(180deg,#c2454b,#8f2b31);
+  border-color:#ff8a8a; color:#fff}
+/* --- IN / OUT: 3 колонки --- */
+html[data-theme="default"] .cfg-sec-io{flex:1 1 auto; min-height:0}
+html[data-theme="default"] .io-cols{display:grid; flex:1 1 auto; min-height:0;
+  grid-template-columns:minmax(0,1.1fr) max-content minmax(0,1.3fr);
+  gap:calc(var(--u)*0.7); align-items:stretch}
+html[data-theme="default"] .io-col{display:flex; flex-direction:column;
+  gap:calc(var(--u)*0.45); min-width:0; min-height:0}
+html[data-theme="default"] .io-col > .cfg-label{font-weight:700; font-size:calc(var(--u)*0.5);
+  letter-spacing:.07em; color:var(--dim); text-transform:uppercase}
+html[data-theme="default"] .io-col .cfg-field{min-width:0}
+html[data-theme="default"] .io-col-in .chk{min-height:max(44px, var(--tap));
+  font-size:calc(var(--u)*0.6); color:var(--txt)}
+html[data-theme="default"] .io-col-in .chk-box{width:max(22px, calc(var(--u)*1.15));
+  height:max(22px, calc(var(--u)*1.15)); border-radius:5px; border:1px solid var(--edgeHi);
+  background:#0f1217; position:relative; flex:0 0 auto}
+html[data-theme="default"] .io-col-in .chk.on .chk-box{background:var(--info); border-color:var(--info);
+  box-shadow:inset 0 0 0 3px #0f1217}
+html[data-theme="default"] .io-col-in .cfg-select{height:max(44px, calc(var(--u)*2.4));
+  font-size:calc(var(--u)*0.65); border-radius:6px; border:1px solid var(--edgeHi);
+  background:#0f1217; color:var(--txt); padding:0 calc(var(--u)*0.5)}
+html[data-theme="default"] .io-col-in .cfg-trim{flex:0 1 auto; align-items:flex-start}
+/* --- DELAY: 3 кноба друг над другом --- */
+html[data-theme="default"] .io-col-delay{align-items:center}
+html[data-theme="default"] .io-knobs{display:flex; flex-direction:column; gap:calc(var(--u)*0.15);
+  align-items:center; min-height:0}
+html[data-theme="default"] .io-kn{display:flex; flex-direction:column; align-items:center; gap:2px}
+html[data-theme="default"] .io-kn-l{font-size:calc(var(--u)*0.46); color:var(--dim); letter-spacing:.05em}
+/* --- OUTPUT: вертикальный скроллируемый список --- */
+html[data-theme="default"] .io-col-out{min-height:0; align-self:stretch}
+html[data-theme="default"] .io-col-out .out-list{flex:1 1 auto; min-height:0;
+  display:flex; flex-direction:column; gap:calc(var(--u)*0.16);
+  padding:calc(var(--u)*0.3); border:1px solid var(--edge); border-radius:8px;
+  background:var(--bg2); overflow-y:auto; scrollbar-width:none; -ms-overflow-style:none}
+html[data-theme="default"] .io-col-out .out-list::-webkit-scrollbar{width:0; height:0}
+html[data-theme="default"] .out-h{font-weight:700; font-size:calc(var(--u)*0.5); letter-spacing:.07em;
+  color:var(--dim); padding:calc(var(--u)*0.25) calc(var(--u)*0.3) calc(var(--u)*0.1); text-transform:uppercase}
+html[data-theme="default"] .out-row{display:flex; align-items:center; gap:calc(var(--u)*0.35);
+  min-height:max(44px, var(--tap)); width:100%; box-sizing:border-box;
+  padding:0 calc(var(--u)*0.45); border-radius:6px; border:1px solid transparent;
+  background:transparent; color:var(--txt); font-weight:600; font-size:calc(var(--u)*0.62);
+  text-align:left; cursor:pointer}
+html[data-theme="default"] .out-row:hover{background:rgba(255,255,255,.04); border-color:var(--edgeHi)}
+html[data-theme="default"] .out-row.on{background:rgba(79,195,247,.12); border-color:var(--info); color:#c9eeff}
+html[data-theme="default"] .out-row.dis{cursor:default; opacity:.5}
+html[data-theme="default"] .out-dot{width:calc(var(--u)*0.75); height:calc(var(--u)*0.75);
+  border-radius:3px; border:1px solid var(--edgeHi); background:#0f1217; flex:0 0 auto}
+html[data-theme="default"] .out-row.on .out-dot{background:var(--info); border-color:var(--info);
+  box-shadow:inset 0 0 0 2px #0f1217}
+html[data-theme="default"] .out-nm{flex:1 1 auto; min-width:0; white-space:nowrap;
+  overflow:hidden; text-overflow:ellipsis; letter-spacing:.04em}
+html[data-theme="default"] .out-sub{flex:0 0 auto; color:var(--info); font-size:calc(var(--u)*0.5)}
+html[data-theme="default"] .out-empty{font-size:calc(var(--u)*0.52); color:var(--faint); padding:calc(var(--u)*0.3)}
+html[data-theme="default"] .out-sel{height:max(44px, calc(var(--u)*2.2)); font-size:calc(var(--u)*0.6);
+  border-radius:6px; border:1px solid var(--edgeHi); background:#0f1217; color:var(--txt);
+  padding:0 calc(var(--u)*0.4); width:100%}
+html[data-theme="default"] .io-kn-out{margin:calc(var(--u)*0.2) auto}
+/* --- MUTE GROUP: чипы --- */
+html[data-theme="default"] .cfg-sec-mg .cfg-btnrow-grp{display:grid; grid-template-columns:repeat(9,1fr);
+  gap:calc(var(--u)*0.3)}
+html[data-theme="default"] .cfg-sec-mg .cfg-btn{min-width:0; height:max(44px, var(--tap));
+  border-radius:6px; border:1px solid var(--edgeHi); background:var(--panel); color:var(--dim);
+  font-weight:700; font-size:calc(var(--u)*0.62); cursor:pointer}
+html[data-theme="default"] .cfg-sec-mg .cfg-btn.on{background:rgba(79,195,247,.12);
+  border-color:var(--info); color:#c9eeff}
+/* --- компактный низкий экран (10" 3:2) --- */
+@media (max-height:700px){
+  html[data-theme="default"] .cfg{padding:calc(var(--u)*0.3); gap:calc(var(--u)*0.3)}
+  html[data-theme="default"] .cfg .cfg-section{padding:calc(var(--u)*0.35); gap:calc(var(--u)*0.25)}
+  html[data-theme="default"] .io-knobs{gap:calc(var(--u)*0.08)}
+  html[data-theme="default"] .io-kn .nk{transform:scale(.85)}
+}
+
+/* CFG на низком экране (10" 3:2, 1024×600): всё должно влезть без
+   прокрутки панели — уменьшаем отступы/высоты, список OUTPUT скроллится сам. */
+@media (max-height:700px){
+  html[data-theme="default"] .cfg{padding:calc(var(--u)*0.25); gap:calc(var(--u)*0.25)}
+  html[data-theme="default"] .cfg .cfg-section{padding:calc(var(--u)*0.3); gap:calc(var(--u)*0.2)}
+  html[data-theme="default"] .cfg-section-title{font-size:calc(var(--u)*0.5)}
+  html[data-theme="default"] .cfg-idname .cfg-name-input{height:38px; font-size:calc(var(--u)*0.8)}
+  html[data-theme="default"] .cfg-idcolor .cfg-sw{width:28px; height:28px}
+  html[data-theme="default"] .cfg-id-del{height:38px; font-size:calc(var(--u)*0.55)}
+  html[data-theme="default"] .io-col-in .chk{min-height:30px; font-size:calc(var(--u)*0.55)}
+  html[data-theme="default"] .io-col-in .cfg-select{height:30px; font-size:calc(var(--u)*0.55)}
+  html[data-theme="default"] .io-col-in .cfg-field{gap:2px}
+  html[data-theme="default"] .io-col-in .cfg-trim > .cfg-label{display:none}
+  html[data-theme="default"] .io-col-in .cfg-trim .nk{gap:0}
+  html[data-theme="default"] .io-col-in .cfg-trim .nk-lbl{font-size:calc(var(--u)*0.42)}
+  html[data-theme="default"] .io-col-in .cfg-trim .nk-val{font-size:calc(var(--u)*0.46)}
+  html[data-theme="default"] .io-col > .cfg-label{font-size:calc(var(--u)*0.45)}
+  html[data-theme="default"] .io-cols{gap:calc(var(--u)*0.5)}
+  html[data-theme="default"] .io-col{gap:calc(var(--u)*0.25)}
+  html[data-theme="default"] .io-knobs{gap:calc(var(--u)*0.05)}
+  html[data-theme="default"] .io-col-delay .nk-lbl{font-size:calc(var(--u)*0.42)}
+  html[data-theme="default"] .io-col-delay .nk-val{font-size:calc(var(--u)*0.48)}
+  html[data-theme="default"] .out-row{min-height:34px; font-size:calc(var(--u)*0.55)}
+  html[data-theme="default"] .out-h{font-size:calc(var(--u)*0.45); padding:calc(var(--u)*0.15) calc(var(--u)*0.3)}
+  html[data-theme="default"] .cfg-sec-mg .cfg-btn{height:34px; font-size:calc(var(--u)*0.55)}
+}
+/* Низкий экран: кнобы CFG (трими/задержка/out-delay) — меньше 48px, чтобы
+   три штуки DELAY влезли в колонку без прокрутки панели (reference.css
+   форсит clamp(48..60) !important — перебиваем !important с той же базой). */
+@media (max-height:700px){
+  html[data-theme="default"] .cfg .nk .kb-hybrid{
+    width:36px !important; height:36px !important}
+  html[data-theme="default"] .cfg .nk{width:auto !important}
+  html[data-theme="default"] .cfg .io-col-delay .nk-val{font-size:calc(var(--u)*0.46); line-height:1.1}
+  html[data-theme="default"] .cfg .io-col-delay .nk-lbl{line-height:1.1}
+}

@@ -1,0 +1,895 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MIX.G — UI skeletons (wireframes)</title>
+<style>
+/* ==========================================================================
+   MIX.G — скелеты UI (wireframes). Статический файл: без бэкенда, без JS-логики.
+   Цели:
+     · сенсорные мониторы 10–12" (16:9 и 3:2), 1280×800 / 1280×720 / 1366×768
+     · планшеты 10–12"
+     · опция: смартфоны 5–6" (только мониторинг: посылы AUX/шины)
+   Принципы: единая колонка слева (навигация), рабочая зона, нижний рейл чипов,
+   безопасные зоны, цели ≥ 44 px, 1 primary-кнопка на экран, явный путь назад.
+   ========================================================================== */
+:root{
+  --u: 16px;            /* базовая единица сетки (u = min(W/72, H/36) в проде) */
+  --bg: #15171c; --bg2:#1b1e25; --panel:#20242c; --panel2:#262b34;
+  --edge:#2e343f; --edgeHi:#3d4553;
+  --txt:#d8dbe2; --dim:#8b909a; --faint:#5b606a;
+  --info:#4fc3f7; --ok:#3ddc84; --warn:#ffd54f; --danger:#ff5252;
+  --a1:#3ddc84; --a2:#4fc3f7; --a3:#b07cf0; --a4:#ffb74d;
+  --tap: 44px;
+  --rail-h: 56px;
+  /* Единая высота кнопок = высота кнопок TOP-меню. Все кнопки (топ, subtop,
+     solo/mute, play/rec, боковая панель, группы, поля-кнопки и т.п.) — равны.
+     Не меньше --tap (44px) — цель для пальца. */
+  --btn-h: max(var(--tap), calc(var(--u)*1.9));
+  --btn-bd: var(--edgeHi);   /* видимая граница зоны клика */
+  /* Единая ширина кнопок TOP и вкладок SUBTOP = ширина стрипа (6u) */
+  --btn-w: calc(var(--u)*6);
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--txt);font:14px/1.35 ui-monospace,'Noto Sans Mono','Segoe UI',monospace;
+  overflow:hidden;user-select:none;-webkit-user-select:none}
+.wrap{height:100%;display:flex;flex-direction:column;overflow:hidden}
+
+/* ---------- Верх окна: превью-переключатели ---------- */
+.devbar{flex:0 0 auto;display:flex;align-items:center;gap:8px;padding:6px 10px;background:#0e1014;
+  border-bottom:1px solid var(--edge);font-size:12px;white-space:nowrap;overflow-x:auto}
+.devbar b{color:var(--info);letter-spacing:.06em}
+.devbar button{font:inherit;color:var(--dim);background:var(--panel);border:1px solid var(--edge);
+  border-radius:6px;padding:4px 9px;cursor:pointer}
+.devbar button.on{color:#04222e;background:var(--info);border-color:var(--info);font-weight:700}
+.devbar .gap{flex:1}
+.devbar .size{color:var(--faint)}
+.devbar.screen-bar{flex-wrap:wrap;gap:6px;background:#12151b;font-size:12px}
+.devbar.screen-bar button.on{color:#04222e}
+
+/* ---------- Сцена превью (масштабируемая под окно) ---------- */
+.stage-outer{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;
+  background:repeating-linear-gradient(45deg,#111318 0 12px,#13161b 12px 24px);overflow:hidden}
+/* device — рамка устройства нужного соотношения сторон */
+.device{position:relative;background:var(--bg);border:1px solid var(--edgeHi);border-radius:6px;
+  box-shadow:0 20px 60px rgba(0,0,0,.6);overflow:hidden;
+  width:1280px;height:800px;transform-origin:center center}
+.device[data-orient="landscape"]{aspect-ratio:16/9}
+.device.fit{transform:scale(var(--fit,1))}
+
+/* ---------- Скелет приложения ---------- */
+.app{position:absolute;inset:0;display:grid;grid-template-rows:auto auto 1fr;
+  grid-template-columns:1fr;overflow:hidden}
+.app.phone{grid-template-rows:auto 1fr auto}
+
+/* TOP: бренд · навигация · метры/статус */
+.top{display:flex;align-items:center;gap:calc(var(--u)*.6);padding:calc(var(--u)*.3) calc(var(--u)*.7);
+  min-height:calc(var(--btn-h) + var(--u)*0.6);border-bottom:1px solid var(--edge);background:#12151a;min-width:0}
+.brand{display:flex;align-items:center;gap:6px;font-weight:800;font-size:calc(var(--u)*.9);
+  letter-spacing:.02em;flex:0 0 auto}
+.brand i{display:inline-block;width:calc(var(--u)*.8);height:calc(var(--u)*.8);border-radius:50%;
+  background:var(--info);opacity:.9}
+.nav{display:flex;gap:calc(var(--u)*.25);min-width:0;overflow:hidden}
+.nav .n{display:flex;align-items:center;justify-content:center;flex:0 0 auto;width:var(--btn-w);height:var(--btn-h);
+  margin:0 calc(var(--u)*.12);padding:0 calc(var(--u)*.3);border-radius:6px;border:1px solid var(--btn-bd);color:var(--dim);
+  font-weight:700;font-size:calc(var(--u)*.62);letter-spacing:.05em;white-space:nowrap;background:var(--panel);
+  overflow:hidden;text-overflow:ellipsis}
+.nav .n.on{color:#04222e;background:linear-gradient(180deg,#56c9ff,#37a9e0);border-color:#63d0ff}
+.nav .n.hot{color:var(--info);border-color:var(--edge)}
+.top .spacer{flex:1}
+.top-meters{display:flex;gap:4px;align-items:flex-end;height:calc(var(--u)*1.3);flex:0 0 auto}
+.top-meters span{width:5px;background:linear-gradient(180deg,var(--ok),#1d7a4a);border-radius:1px;height:60%}
+.top-meters span:nth-child(even){height:35%;background:linear-gradient(180deg,var(--warn),#8a6a12)}
+.top-meters span.hi{height:90%;background:linear-gradient(180deg,var(--danger),#7a1f1f)}
+.top .stat{display:flex;gap:calc(var(--u)*.5);color:var(--dim);font-size:calc(var(--u)*.55);
+  white-space:nowrap;flex:0 0 auto}
+.top .stat b{color:var(--txt);font-weight:600}
+
+/* SUBTOP: контекстные вкладки + правый «слот» под текущий трек/статус */
+.subtop{display:flex;align-items:flex-end;gap:calc(var(--u)*.3);min-height:calc(var(--btn-h) + var(--u)*0.3);
+  padding:calc(var(--u)*.3) calc(var(--u)*.7) 0;border-bottom:1px solid var(--edge);background:#0f1115;min-width:0;overflow:hidden}
+/* Вкладка: та же ширина/высота, что и кнопки TOP, но «вид вкладки» —
+   без верхних углов рамки, активная — с акцентной нижней линией. */
+.subtop .tab{display:flex;align-items:center;justify-content:center;flex:0 0 auto;width:var(--btn-w);height:var(--btn-h);
+  margin:0 calc(var(--u)*.12);padding:0 calc(var(--u)*.3);border-radius:6px 6px 0 0;
+  font-weight:700;font-size:calc(var(--u)*.6);letter-spacing:.05em;color:var(--dim);
+  border:1px solid var(--btn-bd);border-bottom:0;border-top:2px solid var(--btn-bd);
+  white-space:nowrap;background:transparent;overflow:hidden;text-overflow:ellipsis}
+.subtop .tab.on{color:var(--txt);background:var(--panel2);border-color:var(--btn-bd);border-top-color:var(--info)}
+.subtop .tab:not(.on){background:var(--panel)}
+.subtop .tab.back{color:var(--dim);border-color:var(--edgeHi)}
+.subtop .spacer{flex:1}
+.subtop .now{color:var(--info);font-weight:700;font-size:calc(var(--u)*.6);white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis;max-width:38%}
+
+/* BODY: рабочая зона + мастер-колонка + боковая панель */
+.body{min-height:0;display:grid;grid-template-columns:minmax(0,1fr) calc(var(--u)*13);overflow:hidden}
+.body.wide-master{grid-template-columns:minmax(0,1fr) calc(var(--u)*13)}
+.body.no-master{grid-template-columns:minmax(0,1fr)}
+.body > *{min-height:0}
+.lane{min-width:0;min-height:0;overflow:hidden;display:flex;gap:calc(var(--u)*.15);padding:0 calc(var(--u)*.3);
+  position:relative}
+.lane.scroll::after{content:'';position:absolute;right:0;top:0;bottom:0;width:28px;
+  background:linear-gradient(90deg,transparent,rgba(0,0,0,.55));pointer-events:none}
+.deck{display:flex;gap:calc(var(--u)*.15);min-height:0;min-width:0;height:100%;align-items:stretch}
+
+/* Мастер-колонка: мастер-стрип (6u) + сервисная панель (7u) */
+.master-col{display:flex;border-left:1px solid var(--edge);background:#111318;min-height:0;height:100%;overflow:hidden}
+.master-col .mstrip{flex:0 0 calc(var(--u)*6);min-width:0;border-right:1px solid var(--edgeLo);display:flex;flex-direction:column}
+.side{flex:0 0 calc(var(--u)*7);min-width:0;height:100%;display:flex;flex-direction:column;gap:calc(var(--u)*.45);
+  padding:calc(var(--u)*.55);background:#0f1115;overflow:hidden}
+.side .sb{display:flex;align-items:center;justify-content:center;height:var(--btn-h);
+  border-radius:calc(var(--u)*.4);border:1px solid var(--edgeHi);font-weight:700;font-size:calc(var(--u)*.58);
+  letter-spacing:.05em;color:var(--dim);background:linear-gradient(180deg,var(--panel2),var(--panel))}
+.side .sb.fx{color:#d9b6ff;border-color:#5a3f80}
+.side .sb.aux{color:#ffe08a;border-color:#7a6524}
+.side .sb.mute{color:#ffb3b3;border-color:#6e3438}
+.side .sb.vg{color:#9fe0ff;border-color:#2e5d7a}
+.side .sb.on{filter:brightness(1.35);border-color:currentColor}
+.side .grp-panel{display:grid;grid-template-columns:1fr 1fr;gap:calc(var(--u)*.35)}
+.side .grp-panel .gb{height:var(--btn-h);border-radius:calc(var(--u)*.35);
+  border:1px solid #5a3030;background:linear-gradient(180deg,#3a2020,#2a1717);
+  display:flex;align-items:center;justify-content:center;font-weight:700;color:#ffb3b3;
+  font-size:calc(var(--u)*.58)}
+
+/* Полоса (strip) — скелет из зон: pan · solo · фейдер/метр · mute · имя */
+.strip{flex:0 0 calc(var(--u)*6);min-width:0;display:flex;flex-direction:column;gap:calc(var(--u)*.25);
+  padding:calc(var(--u)*.3) calc(var(--u)*.25);border-right:1px solid rgba(255,255,255,.04);
+  position:relative;border-top:3px solid var(--fc,var(--a1));min-height:0;height:100%}
+.strip .pan{flex:0 0 auto;height:calc(var(--u)*3.6);display:flex;align-items:center;justify-content:center}
+.strip .knob{width:calc(var(--u)*3);height:calc(var(--u)*3);border-radius:50%;
+  border:calc(var(--u)*.22) solid var(--panel2);border-top-color:var(--fc,var(--a1));
+  position:relative;background:radial-gradient(circle at 40% 30%,#2c313b,#1a1d24)}
+.strip .knob::after{content:'';position:absolute;left:50%;top:12%;width:2px;height:34%;
+  background:var(--fc,var(--a1));border-radius:1px;transform:translateX(-50%)}
+.strip .panscale{flex:0 0 auto;display:flex;justify-content:space-between;font-size:calc(var(--u)*.5);color:var(--dim)}
+.strip .solo{flex:0 0 auto;height:var(--btn-h);border-radius:5px;border:1px solid #7a6524;
+  background:linear-gradient(180deg,#3d3420,#2a2417);color:var(--warn);font-weight:700;
+  font-size:calc(var(--u)*.55);display:flex;align-items:center;justify-content:center;letter-spacing:.06em}
+.strip .meter-row{flex:1 1 0;min-height:calc(var(--u)*8);display:flex;gap:calc(var(--u)*.3);
+  align-items:stretch;padding-top:calc(var(--u)*.2)}
+/* Метр — сегментированная шкала: входной (pre-fader) — бледно-голубой,
+   постфейдер (выход) — зелёный. Сегменты = дырки градиента. */
+.strip .mtr{flex:0 0 calc(var(--u)*.9);position:relative;border-radius:2px;
+  background-color:#0c0e11;
+  background-image:repeating-linear-gradient(to top,
+    transparent 0 6px, #0c0e11 6px 8px)}
+.strip .mtr > i{position:absolute;left:0;right:0;bottom:0;display:block;border-radius:2px;
+  background-image:repeating-linear-gradient(to top,
+    transparent 0 6px, #0c0e11 6px 8px)}
+.strip .mtr > .mtr-pre{background-color:#9ec9e4;opacity:.75;height:78%}   /* входной (до фейдера) */
+.strip .mtr > .mtr-post{background-color:var(--ok);height:52%}            /* постфейдер */
+/* Шкала между метром и фейдером */
+.strip .scale{flex:0 0 calc(var(--u)*1.9);position:relative;font-size:calc(var(--u)*.42);color:var(--dim)}
+.strip .scale > span{position:absolute;left:0;right:0;transform:translateY(-50%);
+  display:flex;align-items:center;gap:calc(var(--u)*.12);white-space:nowrap;line-height:1}
+.strip .scale > span::before{content:'';width:calc(var(--u)*.5);height:1px;background:var(--edgeHi)}
+.strip .scale > span::after{content:'';flex:1;height:1px;background:transparent}
+/* Фейдер: плоский трек (Zed) + плоская plate-ручка (как в теме Zed) */
+.strip .fader{flex:1;position:relative;border-radius:3px;
+  background:linear-gradient(180deg,#15161b,#1c1e23);box-shadow:inset 0 0 0 1px #0d0e12}
+.strip .fader::before{content:'';position:absolute;left:50%;top:0;bottom:0;width:1px;background:#2a303b}
+.strip .fader .cap{position:absolute;left:50%;transform:translateX(-50%);width:calc(var(--u)*2.0);
+  height:calc(var(--u)*1.1);border-radius:4px;
+  background:linear-gradient(180deg,#4a4e58 0%,#33363d 45%,#24262c 100%);
+  box-shadow:0 1px 3px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.08)}
+.strip .mute{flex:0 0 auto;height:var(--btn-h);border-radius:5px;border:1px solid #6e3438;
+  background:linear-gradient(180deg,#3a2020,#2a1717);color:#ffb3b3;font-weight:700;
+  font-size:calc(var(--u)*.55);display:flex;align-items:center;justify-content:center;letter-spacing:.06em}
+.strip .name{flex:0 0 auto;height:var(--btn-h);display:flex;align-items:center;justify-content:center;
+  color:var(--fc,var(--a1));font-weight:700;font-size:calc(var(--u)*.58);letter-spacing:.05em;
+  border-top:1px solid rgba(255,255,255,.04)}
+.strip.sel{outline:0;background:rgba(79,195,247,.05)}
+.strip.master{--fc:var(--warn)}
+.strip.master .mtr > .mtr-pre{height:76%}
+.strip.master .mtr > .mtr-post{height:50%}
+.strip .clip{position:absolute;top:calc(var(--u)*.1);right:calc(var(--u)*.25);width:calc(var(--u)*.55);
+  height:calc(var(--u)*.55);border-radius:2px;background:#241414}
+.strip .clip.on{background:var(--danger);box-shadow:0 0 8px var(--danger)}
+.strip .playrec{display:flex;gap:calc(var(--u)*.25)}
+.strip .playrec .pb{flex:1;height:var(--btn-h);border-radius:5px;font-size:calc(var(--u)*.52);font-weight:700;
+  display:flex;align-items:center;justify-content:center;border:1px solid var(--edgeHi);
+  color:var(--dim);background:var(--panel2)}
+.strip .playrec .pb.play{color:var(--ok);border-color:#1f7a4a}
+.strip .playrec .pb.rec{color:var(--danger);border-color:#7a2424}
+
+/* РЕЙЛ ЧИПОВ (низ): выбранный · риббон · MASTER */
+.chips{display:flex;align-items:center;gap:calc(var(--u)*.3);height:var(--rail-h);
+  padding:0 calc(var(--u)*.5);border-top:1px solid var(--edge);background:#0e1014;min-width:0;overflow:hidden}
+.chips .chip{flex:0 0 auto;height:var(--btn-h);min-width:calc(var(--u)*5.5);border-radius:6px;
+  border:1px solid var(--edgeHi);display:flex;align-items:center;justify-content:center;
+  font-weight:700;font-size:calc(var(--u)*.6);letter-spacing:.05em;color:var(--fc,var(--a1));
+  background:linear-gradient(180deg,var(--panel2),var(--panel));padding:0 calc(var(--u)*.6)}
+.chips .chip.sel{border-color:var(--info);box-shadow:0 0 0 1px var(--info) inset}
+.chips .chip.master{color:var(--warn);margin-left:auto}
+.chips .chip.tap{color:var(--dim)}
+
+/* EDIT (CFG / PLUGIN): слева стрип выбранного канала, затем колонка
+   [полотно СВЕРХУ; цепочка каналов ПОД ним], справа — master-col. */
+.edit-main{display:flex;flex-direction:row;min-width:0;min-height:0;height:100%;overflow:hidden}
+.edit-main > .strip{height:100%;flex:0 0 calc(var(--u)*6)}
+.edit-col{display:flex;flex-direction:column;flex:1 1 auto;min-width:0;min-height:0;overflow:hidden}
+.edit-col > .screen,
+.edit-col > .plug{flex:1 1 auto;min-width:0;min-height:0;overflow:auto}
+/* Цепочка каналов — как низ канального стрипа: ряд блоков .name (без
+   цветной полосы сверху); выбранный — подсвечен. */
+.edit-col > .chan{flex:0 0 auto;min-width:0;height:auto;overflow-x:auto;overflow-y:hidden;
+  display:flex;flex-direction:row;align-items:stretch;gap:calc(var(--u)*.15);
+  padding:0 calc(var(--u)*.3);
+  border-top:1px solid var(--edge);background:#111318;
+  scrollbar-width:none;-ms-overflow-style:none}
+.edit-col > .chan::-webkit-scrollbar{display:none;width:0;height:0}
+.edit-col > .chan > .strip{flex:0 0 calc(var(--u)*6);height:auto;width:auto;min-height:0;
+  display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;
+  padding:calc(var(--u)*.3) calc(var(--u)*.25);gap:0;
+  border-right:1px solid rgba(255,255,255,.04);border-top:0;
+  border-radius:0;background:transparent;position:static}
+.edit-col > .chan > .strip > .name{height:var(--btn-h);border:0;
+  border-top:1px solid rgba(255,255,255,.04);width:auto;margin:0;
+  display:flex;align-items:center;justify-content:center;
+  font-size:calc(var(--u)*.58);letter-spacing:.05em;font-weight:700;color:var(--fc,var(--txt))}
+.edit-col > .chan > .strip:hover{background:rgba(255,255,255,.04)}
+.edit-col > .chan > .strip.sel{outline:0;outline-offset:0;background:rgba(79,195,247,.08)}
+
+/* ---------- Зоны для разных экранов ---------- */
+.screen{overflow:auto;min-height:0}
+
+/* EDIT: CFG канала */
+.cfg{display:flex;flex-direction:column;gap:calc(var(--u)*.5);padding:calc(var(--u)*.6);
+  min-height:0;overflow:auto}
+.cfg .sec{border:1px solid var(--edge);border-radius:8px;padding:calc(var(--u)*.55);
+  background:var(--bg2);display:flex;flex-direction:column;gap:calc(var(--u)*.4)}
+.cfg .sec > .cap{font-weight:700;font-size:calc(var(--u)*.55);letter-spacing:.08em;color:var(--dim)}
+.cfg .row{display:flex;flex-wrap:wrap;gap:calc(var(--u)*.5);align-items:center}
+.cfg .fld{display:flex;flex-direction:column;gap:3px;min-width:calc(var(--u)*8)}
+.cfg .fld label{font-size:calc(var(--u)*.5);color:var(--dim);letter-spacing:.06em}
+.cfg input[type=text]{height:var(--btn-h);border-radius:6px;border:1px solid var(--edgeHi);
+  background:#0f1217;color:var(--txt);font:700 calc(var(--u)*.7) inherit;padding:0 calc(var(--u)*.5)}
+.cfg .btn{height:var(--btn-h);min-width:var(--btn-h);padding:0 calc(var(--u)*.7);border-radius:8px;
+  border:1px solid var(--edgeHi);background:linear-gradient(180deg,var(--panel2),var(--panel));
+  color:var(--txt);font-weight:700;font-size:calc(var(--u)*.6);display:inline-flex;align-items:center;justify-content:center}
+.cfg .btn.primary{background:linear-gradient(180deg,#56c9ff,#37a9e0);border-color:#63d0ff;color:#04222e}
+.cfg .btn.danger{color:#ffb3b3;border-color:#6e3438}
+.cfg .sw{display:flex;align-items:center;gap:calc(var(--u)*.35);min-height:var(--btn-h);font-size:calc(var(--u)*.6);color:var(--txt)}
+.cfg .sw i{width:calc(var(--u)*1.1);height:calc(var(--u)*1.1);border-radius:4px;border:1px solid var(--edgeHi);background:#0f1217;flex:0 0 auto}
+.cfg .sw.on i{background:var(--info);border-color:var(--info);box-shadow:inset 0 0 0 3px #0f1217}
+.cfg .chips{display:flex;flex-wrap:wrap;gap:calc(var(--u)*.35);border:0;background:none;padding:0;height:auto;overflow:visible}
+.cfg .chips .chip{min-width:0;height:var(--btn-h);min-height:var(--tap);padding:0 calc(var(--u)*.7)}
+.cfg .chips .chip.on{border-color:var(--info);color:#c9eeff;background:rgba(79,195,247,.12)}
+/* Кнобы в CFG (TRIM / INPUT DELAY ms / m / ft) */
+.cfg .knobs{display:flex;flex-wrap:wrap;gap:calc(var(--u)*.9);align-items:flex-start}
+.cfg .kn{display:flex;flex-direction:column;align-items:center;gap:2px;width:calc(var(--u)*4.4)}
+.cfg .kn .k{width:calc(var(--u)*2.6);height:calc(var(--u)*2.6);border-radius:50%;
+  border:calc(var(--u)*.22) solid var(--panel2);border-top-color:var(--info);
+  background:radial-gradient(circle at 40% 30%,#2c313b,#1a1d24);position:relative}
+.cfg .kn .k::after{content:'';position:absolute;left:50%;top:10%;width:2px;height:32%;
+  background:var(--info);border-radius:1px;transform:translateX(-50%)}
+.cfg .kn .l{font-size:calc(var(--u)*.48);color:var(--dim);letter-spacing:.05em}
+.cfg .kn .v{font-size:calc(var(--u)*.55);color:var(--txt);font-weight:700}
+.cfg .fld .chips{margin-top:calc(var(--u)*.15)}
+/* IN / OUT: 3 колонки — [mono/stereo, input source, phase] | [DELAY: 3 кноба друг над другом] | [OUTPUT список] */
+.cfg .io-cols{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,auto) minmax(0,1.3fr);
+  gap:calc(var(--u)*.7);align-items:stretch}
+.cfg .io-col{display:flex;flex-direction:column;gap:calc(var(--u)*.35);min-width:0}
+.cfg .io-col > .cap{font-weight:700;font-size:calc(var(--u)*.52);letter-spacing:.07em;color:var(--dim)}
+.cfg .io-col .fld{min-width:0}
+.cfg .io-col-delay .knobs{flex-direction:column;gap:calc(var(--u)*.3);align-items:center}
+.cfg .io-col-delay .kn{width:calc(var(--u)*4.4)}
+.cfg .out-cols{display:flex;flex-wrap:wrap;gap:calc(var(--u)*.7);align-items:flex-start}
+.cfg .out-list{display:flex;flex-direction:column;gap:calc(var(--u)*.18);min-width:calc(var(--u)*11);
+  padding:calc(var(--u)*.35);border:1px solid var(--edge);border-radius:8px;background:var(--bg2);
+  overflow-y:auto;scrollbar-width:none;-ms-overflow-style:none}
+.cfg .out-list::-webkit-scrollbar{display:none;width:0;height:0}
+.cfg .out-h{font-weight:700;font-size:calc(var(--u)*.52);letter-spacing:.07em;color:var(--dim);
+  padding:calc(var(--u)*.3) calc(var(--u)*.4) calc(var(--u)*.1)}
+.cfg .io-col-out{min-width:0;align-self:stretch}
+.cfg .io-col-out .out-list{max-height:calc(var(--u)*18);min-width:0}
+/* На широком экране панель IN/OUT растягивается на остаток высоты, а
+   OUTPUT-колонка — на всю доступную высоту (список скроллится внутри). */
+.cfg .sec-io{flex:1 1 auto;min-height:0}
+.cfg .sec-io .io-cols{flex:1 1 auto;min-height:0}
+.cfg .sec-io .io-col{min-height:0}
+.cfg .sec-io .io-col-out{flex:1 1 auto;min-height:0;align-self:stretch}
+.cfg .sec-io .io-col-out .out-list{flex:1 1 auto;min-height:0;max-height:none}
+/* Низкий экран (10" 3:2, 1024×600): панели компактнее, список — ниже,
+   чтобы MUTE GROUP тоже влезла без прокрутки .cfg */
+.device.small .cfg{padding:calc(var(--u)*.3);gap:calc(var(--u)*.25)}
+.device.small .cfg .sec{padding:calc(var(--u)*.35);gap:calc(var(--u)*.2)}
+.device.small .cfg .io-col-delay .knobs{gap:calc(var(--u)*.1)}
+.device.small .cfg .sec-io{flex:0 0 auto}
+.device.small .cfg .sec-io .io-cols{flex:0 0 auto}
+.device.small .cfg .io-col-out .out-list{flex:0 0 auto;max-height:calc(var(--u)*8)}
+.cfg .out-row{min-height:var(--btn-h);padding:0 calc(var(--u)*.4);border-radius:6px;
+  border:1px solid transparent;background:transparent}
+.cfg .out-row:hover{background:rgba(255,255,255,.04)}
+.cfg .out-row.on{background:rgba(79,195,247,.1);border-color:rgba(79,195,247,.4)}
+.cfg .out-row.on i{background:var(--info);border-color:var(--info);box-shadow:inset 0 0 0 3px #0f1217}
+
+/* EDIT: плагин (компрессор) */
+.plug{padding:calc(var(--u)*.5);display:flex;flex-direction:column;gap:calc(var(--u)*.45);min-height:0;overflow:auto}
+.plug .head{display:flex;align-items:center;gap:calc(var(--u)*.4)}
+.plug .head .sel{flex:0 1 calc(var(--u)*14);height:var(--tap);border-radius:8px;border:1px solid var(--edgeHi);
+  background:#0f1217;display:flex;align-items:center;padding:0 calc(var(--u)*.5);color:var(--txt);
+  font-weight:700;font-size:calc(var(--u)*.6)}
+.plug .head .spacer{flex:1}
+.plug .grid2{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:calc(var(--u)*.45);min-height:0}
+.plug .card{border:1px solid var(--edge);border-radius:8px;background:var(--bg2);padding:calc(var(--u)*.4);
+  display:flex;flex-direction:column;gap:calc(var(--u)*.35);min-height:0}
+.plug .card > .cap{font-weight:700;font-size:calc(var(--u)*.52);letter-spacing:.08em;color:var(--dim)}
+.plug .meters{display:flex;gap:calc(var(--u)*.45);height:calc(var(--u)*10)}
+.plug .meters .m{flex:0 0 calc(var(--u)*.8);border-radius:2px;background:linear-gradient(180deg,#0c0e11 0,#0c0e11 60%,#10301f 60%,#1d7a4a 95%,var(--ok) 95%)}
+.plug .meters .m.gr{background:linear-gradient(180deg,#7a4a1f 0,#0c0e11 10%,#0c0e11 100%)}
+.plug .meters .m.out{background:linear-gradient(180deg,#0c0e11 0,#0c0e11 40%,#7a4a1f 40%,#1d7a4a 90%,var(--ok) 90%)}
+.plug .plot{flex:1;min-height:calc(var(--u)*8);border-radius:6px;border:1px solid var(--edge);
+  background:
+   repeating-linear-gradient(0deg,rgba(255,255,255,.05) 0 1px,transparent 1px calc(var(--u)*1)),
+   repeating-linear-gradient(90deg,rgba(255,255,255,.05) 0 1px,transparent 1px calc(var(--u)*1)),
+   #0c0f14;position:relative}
+.plug .plot::after{content:'';position:absolute;left:12%;top:70%;width:80%;height:2px;
+  background:var(--info);transform:rotate(-22deg);transform-origin:left center;opacity:.9}
+.plug .knobs{display:flex;flex-wrap:wrap;gap:calc(var(--u)*.6);align-items:flex-start}
+.plug .kn{display:flex;flex-direction:column;align-items:center;gap:2px;width:calc(var(--u)*4.2)}
+.plug .kn .k{width:calc(var(--u)*2.4);height:calc(var(--u)*2.4);border-radius:50%;
+  border:calc(var(--u)*.2) solid var(--panel2);border-top-color:var(--info);
+  background:radial-gradient(circle at 40% 30%,#2c313b,#1a1d24)}
+.plug .kn .l{font-size:calc(var(--u)*.48);color:var(--dim);letter-spacing:.05em}
+.plug .kn .v{font-size:calc(var(--u)*.55);color:var(--txt);font-weight:700}
+
+/* ROUTING (матpица) */
+.rt{display:grid;grid-template-columns:auto 1fr;gap:0;padding:calc(var(--u)*.5);min-height:0;overflow:auto}
+.rt .rl{display:flex;flex-direction:column}
+.rt .rh{display:flex}
+.rt .cell{width:var(--btn-h);height:var(--btn-h);min-width:var(--btn-h);min-height:var(--btn-h);
+  border:1px solid var(--edge);display:flex;align-items:center;justify-content:center;margin:1px;border-radius:4px}
+.rt .cell.on{background:rgba(61,220,132,.18);border-color:var(--ok)}
+.rt .cell.on::after{content:'';width:10px;height:10px;border-radius:50%;background:var(--ok)}
+.rt .lbl{height:var(--btn-h);min-height:var(--btn-h);display:flex;align-items:center;justify-content:flex-end;
+  padding-right:calc(var(--u)*.5);font-weight:700;font-size:calc(var(--u)*.58);color:var(--txt);white-space:nowrap}
+.rt .colh{height:var(--btn-h);display:flex;align-items:center;justify-content:center;
+  font-size:calc(var(--u)*.48);color:var(--dim);white-space:nowrap}
+
+/* PLAYER */
+.pl{display:grid;grid-template-columns:1.15fr 1fr;min-height:0;height:100%}
+.pl .left{display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--edge)}
+.pl .transport{display:flex;gap:calc(var(--u)*.4);padding:calc(var(--u)*.5);align-items:center}
+.pl .transport .big{width:var(--tap);height:var(--tap);border-radius:8px;border:1px solid var(--edgeHi);
+  background:var(--panel2);display:flex;align-items:center;justify-content:center;color:var(--txt);font-weight:700}
+.pl .transport .big.play{width:calc(var(--u)*4);height:calc(var(--u)*2.4);color:var(--ok);border-color:#1f7a4a}
+.pl .transport .t{color:var(--txt);font-weight:700;font-size:calc(var(--u)*.7);white-space:nowrap}
+.pl .chans{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:2px;padding:0 calc(var(--u)*.4)}
+.pl .ch{display:flex;align-items:center;gap:calc(var(--u)*.4);min-height:calc(var(--u)*3.6);
+  border:1px solid var(--edge);border-radius:6px;padding:0 calc(var(--u)*.4);background:var(--bg2)}
+.pl .ch .k{width:calc(var(--u)*1.8);height:calc(var(--u)*1.8);border-radius:50%;border:calc(var(--u)*.18) solid var(--panel2);
+  border-top-color:var(--info);flex:0 0 auto}
+.pl .ch .ms{display:flex;flex-direction:column;gap:2px;flex:0 0 auto}
+.pl .ch .ms b{font-size:calc(var(--u)*.44);font-weight:700;border:1px solid var(--edgeHi);border-radius:3px;
+  padding:1px 4px;color:var(--dim)}
+.pl .ch .nm{flex:0 0 calc(var(--u)*7);font-size:calc(var(--u)*.55);font-weight:700;color:var(--txt);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pl .ch .wave{flex:1;height:calc(var(--u)*2.2);border-radius:3px;background:
+  linear-gradient(90deg,transparent 0,var(--info) 0 55%,var(--edge) 55% 100%);
+  -webkit-mask:repeating-linear-gradient(90deg,#000 0 3px,transparent 3px 5px);mask:repeating-linear-gradient(90deg,#000 0 3px,transparent 3px 5px)}
+.pl .right{display:flex;flex-direction:column;min-height:0}
+.pl .right .cap{display:flex;align-items:center;gap:calc(var(--u)*.3);padding:calc(var(--u)*.45);
+  font-weight:700;font-size:calc(var(--u)*.55);letter-spacing:.06em;color:var(--dim)}
+.pl .tracks{flex:1;min-height:0;overflow:auto;padding:0 calc(var(--u)*.4);display:flex;flex-direction:column;gap:2px}
+.pl .tr{display:flex;align-items:center;gap:calc(var(--u)*.4);min-height:calc(var(--u)*2.6);
+  border-radius:5px;padding:0 calc(var(--u)*.4);font-size:calc(var(--u)*.58);color:var(--txt);
+  border:1px solid transparent}
+.pl .tr.on{background:rgba(79,195,247,.1);border-color:var(--info)}
+.pl .tr .badge{margin-left:auto;color:var(--dim);font-size:calc(var(--u)*.5)}
+
+/* SCENE: две колонки (папки | сцены) */
+.sc{display:grid;grid-template-columns:1fr 2fr;gap:calc(var(--u)*.6);padding:calc(var(--u)*.6);min-height:0;height:100%}
+.sc .col{display:flex;flex-direction:column;min-height:0}
+.sc .col > .cap{font-weight:700;font-size:calc(var(--u)*.55);letter-spacing:.08em;color:var(--dim);margin-bottom:calc(var(--u)*.3)}
+.sc .list{flex:1;min-height:0;overflow:auto;border:1px solid var(--edge);border-radius:8px;background:rgba(0,0,0,.18);
+  padding:calc(var(--u)*.3);display:flex;flex-direction:column;gap:2px}
+.sc .it{display:flex;align-items:center;justify-content:space-between;min-height:var(--btn-h);
+  border-radius:6px;padding:0 calc(var(--u)*.6);font-size:calc(var(--u)*.62);border:1px solid transparent}
+.sc .it.on{background:rgba(79,195,247,.1);border-color:var(--info)}
+.sc .it em{font-style:normal;color:var(--dim);font-size:calc(var(--u)*.5)}
+.sc .ctrl{display:flex;flex-wrap:wrap;gap:calc(var(--u)*.35);margin-top:calc(var(--u)*.4);align-items:center}
+.sc .ctrl .btn{height:var(--btn-h);padding:0 calc(var(--u)*.6);border-radius:8px;border:1px solid var(--edgeHi);
+  background:linear-gradient(180deg,var(--panel2),var(--panel));color:var(--txt);font-weight:700;
+  font-size:calc(var(--u)*.56);display:inline-flex;align-items:center;justify-content:center}
+.sc .ctrl .btn.primary{background:linear-gradient(180deg,#56c9ff,#37a9e0);border-color:#63d0ff;color:#04222e}
+.sc .ctrl .btn.danger{color:#ffb3b3;border-color:#6e3438}
+.sc .ctrl input{flex:1 1 calc(var(--u)*7);min-width:calc(var(--u)*6);height:var(--btn-h);border-radius:8px;
+  border:1px solid var(--edgeHi);background:#0f1217;color:var(--txt);font:700 calc(var(--u)*.6) inherit;padding:0 calc(var(--u)*.5)}
+
+/* GROUP EDITOR (MUTEGROUP/VIEWGROUP/SUBGROUP) */
+.ge{padding:calc(var(--u)*.6);display:flex;flex-direction:column;gap:calc(var(--u)*.5);min-height:0;height:100%}
+.ge .secs{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:calc(var(--u)*.5)}
+.ge .sec{border:1px solid var(--edge);border-radius:8px;background:var(--bg2);padding:calc(var(--u)*.45)}
+.ge .sec > .cap{font-weight:700;font-size:calc(var(--u)*.55);letter-spacing:.08em;color:var(--dim);margin-bottom:calc(var(--u)*.3)}
+.ge .cells{display:grid;grid-template-columns:repeat(auto-fill,minmax(calc(var(--u)*6.2),1fr));gap:calc(var(--u)*.35)}
+.ge .cell{min-height:var(--btn-h);border-radius:6px;border:1px solid var(--edgeHi);display:flex;align-items:center;
+  justify-content:center;font-weight:700;font-size:calc(var(--u)*.56);color:var(--dim);background:var(--panel)}
+.ge .cell.on{color:#c9eeff;border-color:var(--info);background:rgba(79,195,247,.12)}
+
+/* PHONE (5–6"): только мониторинг AUX/шины */
+.phone .top{height:var(--tap);padding:0 10px;gap:8px}
+.phone .brand{font-size:15px}
+.phone .nav{display:none}
+.phone .body{grid-template-columns:1fr;flex:1;min-height:0}
+.phone .phone-page{padding:10px;display:flex;flex-direction:column;gap:10px;overflow:auto;min-height:0}
+.phone .seg{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px}
+.phone .seg button{flex:0 0 auto;min-height:var(--btn-h);padding:0 14px;border-radius:8px;border:1px solid var(--edgeHi);
+  background:var(--panel);color:var(--dim);font-weight:700;font-size:13px}
+.phone .seg button.on{color:#04222e;background:var(--info);border-color:var(--info)}
+.phone .mbox{flex:1;min-height:0;display:flex;flex-direction:column;gap:10px;overflow:auto}
+.phone .mt{min-height:64px;display:flex;align-items:center;gap:12px;border:1px solid var(--edge);
+  border-radius:10px;padding:0 12px;background:var(--bg2)}
+.phone .mt .nm{flex:1;font-weight:700;font-size:15px;color:var(--txt);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.phone .mt .kn{width:44px;height:44px;border-radius:50%;border:6px solid var(--panel2);border-top-color:var(--info)}
+.phone .mt .val{width:56px;text-align:right;font-weight:700;font-size:14px;color:var(--txt)}
+.phone .bars{display:flex;gap:6px;padding:4px 0}
+.phone .segbtns{display:flex;gap:8px;padding:8px 10px calc(8px + env(safe-area-inset-bottom,0px));
+  border-top:1px solid var(--edge);background:#0e1014}
+.phone .segbtns button{flex:1;min-height:var(--btn-h);border-radius:10px;border:1px solid var(--edgeHi);
+  background:var(--panel2);color:var(--txt);font-weight:700;font-size:14px}
+.phone .segbtns button.on{background:var(--info);color:#04222e;border-color:var(--info)}
+
+/* CONTEXT MENU (long-press on strip) */
+.dialog{position:absolute;inset:0;background:rgba(4,6,9,.55);display:flex;align-items:center;
+  justify-content:center;z-index:20}
+.dlg{min-width:calc(var(--u)*18);border:1px solid var(--edgeHi);border-radius:12px;background:var(--panel);
+  padding:calc(var(--u)*.6);display:flex;flex-direction:column;gap:calc(var(--u)*.25);
+  box-shadow:0 24px 60px rgba(0,0,0,.7)}
+.dlg .cap{font-weight:700;font-size:calc(var(--u)*.55);letter-spacing:.08em;color:var(--dim);
+  padding:calc(var(--u)*.25) calc(var(--u)*.5)}
+.dlg .it{min-height:var(--btn-h);display:flex;align-items:center;padding:0 calc(var(--u)*.5);
+  border-radius:8px;font-weight:700;font-size:calc(var(--u)*.62);color:var(--txt);
+  border:1px solid var(--btn-bd);background:var(--panel)}
+.dlg .it:hover{background:rgba(79,195,247,.12)}
+.dlg .it.danger{color:#ffb3b3}
+
+/* Адаптация скелетов под узкий экран: колонки складываются */
+@media (max-width: 900px){
+  .page .master-col{display:none}
+  .body{grid-template-columns:1fr}
+}
+/* Тонкие скроллбары в теме */
+*{scrollbar-width:thin;scrollbar-color:#3a4250 transparent}
+*::-webkit-scrollbar{width:8px;height:8px}
+*::-webkit-scrollbar-thumb{background:#3a4250;border-radius:4px}
+.legend{font-size:11px;color:var(--faint);padding:4px 10px;border-top:1px solid var(--edge)}
+.legend b{color:var(--dim)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="devbar">
+    <b>MIX.G · UI SKELETONS</b>
+    <span class="gap"></span>
+    <span class="size" id="sizeLbl"></span>
+    <button data-size="1280x800" class="on">10" 16:10 1280×800</button>
+    <button data-size="1280x720">10–12" 16:9 1280×720</button>
+    <button data-size="1366x768">12" 1366×768</button>
+    <button data-size="1024x600">10" 3:2 1024×600</button>
+    <button data-size="1920x1080">1080p</button>
+    <button data-size="390x844">PHONE 390×844</button>
+  </div>
+  <div class="devbar screen-bar" id="screenBar"></div>
+  <div class="stage-outer" id="stageOuter">
+    <div class="device fit" id="device">
+      <!-- содержимое экрана рендерится ниже</b> (статически, по выбранной странице) -->
+      <div class="app" id="app"></div>
+    </div>
+  </div>
+</div>
+<div class="legend">СКЕЛЕТЫ: <b>структура и зоны, не финальный вид.</b> Все цели ≥ 44 px · один primary-акцент · назад — явная кнопка · контент не уходит под мастер/панель.</div>
+<script type="module">
+/* ---------- Скелеты экранов (статическая разметка, без бэкенда) ---------- */
+const h = (tag, cls, html) => {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (html != null) e.innerHTML = html;
+  return e;
+};
+/* Метки шкалы по высоте фейдера (примерный fader-law, как в реальном UI). */
+const scaleMarks = () => {
+  const marks = [[10, '+10'], [6, '+6'], [2, '+2'], [0, '0'], [-2, '−2'], [-6, '−6'],
+                 [-10, '−10'], [-20, '−20'], [-30, '−30'], [-40, '−40'], [-60, '−∞']];
+  return marks.map(([db, lab]) => {
+    const p = db <= -60 ? 100 : (db >= 10 ? 0 : Math.round((10 - db) / 70 * 100));
+    return `<span style="top:${p}%">${lab}</span>`;
+  }).join('');
+};
+const strip = (name, color, opts = {}) => {
+  const s = h('div', 'strip' + (opts.master ? ' master' : '') + (opts.sel ? ' sel' : ''));
+  s.style.setProperty('--fc', color || 'var(--a1)');
+  s.innerHTML = `
+    ${opts.clip ? '<span class="clip on"></span>' : ''}
+    <div class="pan"><div class="knob"></div></div>
+    <div class="panscale"><span>L</span><span>C</span><span>R</span></div>
+    ${opts.master
+      ? `<div class="playrec"><div class="pb play">PLAY</div><div class="pb rec">REC</div></div>`
+      : `<div class="solo">SOLO</div>`}
+    <div class="meter-row">
+      <div class="mtr"><i class="mtr-pre"></i><i class="mtr-post"></i></div>
+      <div class="scale">${scaleMarks()}</div>
+      <div class="fader"><div class="cap" style="top:${opts.fader ?? 52}%"></div></div>
+    </div>
+    <div class="mute">MUTE</div>
+    <div class="name">${name}</div>`;
+  return s;
+};
+const head = (active) => {
+  const t = h('div', 'top');
+  t.innerHTML = `<span class="brand"><i></i>MIX</span>
+    <div class="nav">
+      ${[['MIX','mix'],['CHANNELS','channels'],['SUBGROUP','subgroup'],['FX','fx'],['AUX','aux'],['PLAY/REC','player'],['SETTINGS','settings']]
+        .map(([l, k]) => `<span class="n ${k === active ? 'on' : ''}">${l}</span>`).join('')}
+    </div>
+    <span class="spacer"></span>
+    <div class="top-meters">${'<span></span>'.repeat(12)}<span class="hi"></span>${'<span></span>'.repeat(3)}</div>
+    <div class="stat"><span>DSP <b>6.2%</b></span><span>PDC <b>0</b></span><span>XRUN <b>0</b></span></div>`;
+  return t;
+};
+const subtopHtml = (tabs, now) => {
+  const s = h('div', 'subtop');
+  s.innerHTML = tabs.map(([t, on]) => `<span class="tab ${on ? 'on' : ''}">${t}</span>`).join('') +
+    `<span class="spacer"></span><span class="now">${now || ''}</span>`;
+  return s;
+};
+
+const sideRail = (mode = 'mix') => {
+  const s = h('div', 'side');
+  s.innerHTML = `
+    <div class="sb fx ${mode === 'fx' ? 'on' : ''}">SENDFX</div>
+    <div class="sb aux ${mode === 'aux' ? 'on' : ''}">SENDAUX</div>
+    <div class="sb mute">MUTEGROUP</div>
+    <div class="sb vg">VIEWGROUP</div>
+    ${mode === 'mute' ? `<div class="grp-panel">${'<div class="gb">1</div>'.repeat(8)}</div>` : '<span class="spacer"></span>'}`;
+  return s;
+};
+
+/* Цепочка каналов (EDIT): вертикальный список — только имена, тот же порядок,
+   что в MIX. Выбранный канал выделен. */
+const chanList = (sel = 0) => {
+  const names = ['BASS','GTR','RICO','MILENA','PB','CH 6','Kick','SNARE','Tom1','FTOM'];
+  const c = h('div', 'chan');
+  names.forEach((n, i) => {
+    const s = h('div', 'strip' + (i === sel ? ' sel' : ''));
+    s.style.setProperty('--fc', `var(--a${(i % 8) + 1})`);
+    s.innerHTML = `<div class="name">${n}</div>`;
+    c.append(s);
+  });
+  return c;
+};
+
+/* --- Экраны --- */
+const SCREENS = {
+  /* MIX: лента стрипов + мастер-колонка + чипы */
+  mix() {
+    const a = h('div', 'app');
+    a.append(head('mix'), subtopHtml([], 'Седая ночь.wav'));
+    const body = h('div', 'body');
+    const lane = h('div', 'lane scroll');
+    const deck = h('div', 'deck');
+    const names = ['BASS','GTR','RICO','MILENA','PB','CH 6','Kick','SNARE','Tom1','FTOM'];
+    const colors = ['var(--a1)','var(--a2)','var(--a3)','var(--a4)','var(--a5)','var(--a6)','var(--a7)','var(--a8)','var(--a1)','var(--a2)'];
+    names.forEach((n, i) => deck.append(strip(n, colors[i], { fader: 40 + (i % 4) * 12, clip: i === 4 })));
+    lane.append(deck);
+    const mc = h('div', 'master-col');
+    const m = strip('MASTER', 'var(--warn)', { master: true, fader: 46 });
+    m.classList.add('mstrip');
+    mc.append(m, sideRail());
+    body.append(lane, mc);
+    a.append(body);
+    return a;
+  },
+
+  /* MIX на 1024×600 (3:2): панель уже, мастер не съедает ленту */
+  mixcompact() {
+    return SCREENS.mix();
+  },
+
+  /* КОНТЕКСТНОЕ МЕНЮ (долгий тап по стрипу) */
+  menu() {
+    const a = SCREENS.mix();
+    const dlg = h('div', 'dialog');
+    dlg.innerHTML = `<div class="dlg">
+      <div class="cap">CH 1 · BASS</div>
+      <div class="it">EDIT (CFG)</div>
+      <div class="it">EDIT PLUGINS</div>
+      <div class="it">SEND / ROUTING</div>
+      <div class="it danger">MUTE</div>
+      <div class="it">CANCEL</div>
+    </div>`;
+    a.append(dlg);
+    return a;
+  },
+
+  /* EDIT: CFG канала */
+  cfg() {
+    const a = h('div', 'app');
+    a.append(head('channels'), subtopHtml([['CFG', true], ['1:GATE', false], ['2:SVT PREAMP', false], ['3:EQ8', false], ['4:COMP', false], ['5:AMP SIM', false], ['+ SLOT', false]], 'CH 1 · BASS'));
+    const body = h('div', 'body');
+    const scr = h('div', 'screen cfg');
+    scr.innerHTML = `
+      <div class="sec">
+        <div class="cap">IDENTIFICATION</div>
+        <div class="row">
+          <div class="fld" style="flex:1 1 24u"><label>NAME</label><input type="text" value="BASS"></div>
+          <div class="fld"><label>COLOR</label>
+            <div class="chips">${['G','B','C','Y','P','T','O','S'].map((c,i)=>`<span class="chip ${i===0?'on':''}" style="--fc:var(--a${(i%8)+1})">${c}</span>`).join('')}</div>
+          </div>
+          <span class="btn danger" style="align-self:flex-end">DELETE</span>
+        </div>
+      </div>
+      <div class="sec sec-io">
+        <div class="cap">IN / OUT</div>
+        <div class="io-cols">
+          <div class="io-col">
+            <label class="sw"><i></i>MONO / STEREO</label>
+            <div class="fld"><label>INPUT SOURCE</label><input type="text" value="In 2"></div>
+            <label class="sw"><i></i>PHASE INVERT</label>
+          </div>
+          <div class="io-col io-col-delay">
+            <div class="cap">DELAY</div>
+            <div class="knobs">
+              <div class="kn"><div class="k"></div><div class="l">MS</div><div class="v">0.0</div></div>
+              <div class="kn"><div class="k"></div><div class="l">METERS</div><div class="v">0.00</div></div>
+              <div class="kn"><div class="k"></div><div class="l">FOOTS</div><div class="v">0.00</div></div>
+            </div>
+          </div>
+          <div class="io-col io-col-out">
+            <div class="cap">OUTPUT</div>
+            <div class="out-list">
+              <div class="out-h">MASTER / SUBGROUP</div>
+              ${['MASTER','BUS VOX','BUS INSTR','DRUMS','BASS'].map((n,i)=>`<label class="sw out-row ${i===4?'on':''}"><i></i>${n}</label>`).join('')}
+              <div class="out-h">AUX</div>
+              ${['AUX 1','AUX 2','AUX 3','AUX 4','AUX 5','AUX 6','AUX 7','AUX 8'].map(n=>`<label class="sw out-row"><i></i>${n}</label>`).join('')}
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="sec">
+        <div class="cap">MUTE GROUP</div>
+        <div class="chips">${['—','1','2','3','4','5','6','7','8'].map((n,i)=>`<span class="chip ${i===1?'on':''}">${n}</span>`).join('')}</div>
+      </div>`;
+    // Полоса выбранного канала — слева; затем колонка [полотно сверху;
+    // цепочка каналов под ним]; справа — master-col.
+    const editMain = h('div', 'edit-main');
+    const editCol = h('div', 'edit-col');
+    editCol.append(scr, chanList());
+    editMain.append(strip('BASS', 'var(--a1)', { sel: true, fader: 46 }), editCol);
+    body.append(editMain, (() => { const mc = h('div','master-col'); const m = strip('MASTER','var(--warn)',{master:true}); m.classList.add('mstrip'); mc.append(m, sideRail()); return mc; })());
+    a.append(body);
+    return a;
+  },
+
+  /* EDIT: плагин (компрессор) */
+  plug() {
+    const a = h('div', 'app');
+    a.append(head('channels'), subtopHtml([['CFG', false], ['1:GATE', false], ['2:SVT PREAMP', false], ['3:EQ8', false], ['4:COMP', true], ['5:AMP SIM', false], ['+ SLOT', false]], 'CH 1 · BASS'));
+    const body = h('div', 'body');
+    const p = h('div', 'plug');
+    p.innerHTML = `
+      <div class="head">
+        <div class="sel">COMPRESSOR · NATIVE</div>
+        <span class="spacer"></span>
+        <span class="btn" style="height:var(--tap);padding:0 12px;border:1px solid var(--edgeHi);border-radius:8px;display:flex;align-items:center;font-weight:700;font-size:11px">BYPASS</span>
+      </div>
+      <div class="grid2">
+        <div class="card">
+          <div class="cap">LEVELS</div>
+          <div class="meters"><div class="m"></div><div class="m"></div><div class="plot"></div></div>
+          <div class="plot" style="min-height:calc(var(--u)*9)"></div>
+        </div>
+        <div class="card">
+          <div class="cap">COMPRESSOR</div>
+          <div class="knobs">
+            ${[['RATIO','4.00'],['KNEE','6.0 dB'],['MAKEUP','0.90 dB'],['ATTACK','16.4 ms'],['RELEASE','80.0 ms'],['HOLD','43.8 ms']]
+              .map(([l,v])=>`<div class="kn"><div class="k"></div><div class="l">${l}</div><div class="v">${v}</div></div>`).join('')}
+          </div>
+        </div>
+        <div class="card">
+          <div class="cap">SIDECHAIN</div>
+          <div class="knobs">
+            ${[['KEY','OFF'],['KEY FILTER','WIDE'],['FREQ','1000 Hz'],['Q','0.70'],['KEY GAIN','0.0 dB']]
+              .map(([l,v])=>`<div class="kn"><div class="k"></div><div class="l">${l}</div><div class="v">${v}</div></div>`).join('')}
+          </div>
+          <div class="cap" style="margin-top:auto">DRY/WET</div>
+          <div class="knobs">
+            ${[['DRY','-15.5 dB'],['WET','0.0 dB']].map(([l,v])=>`<div class="kn"><div class="k"></div><div class="l">${l}</div><div class="v">${v}</div></div>`).join('')}
+          </div>
+        </div>
+      </div>`;
+    const editMain = h('div', 'edit-main');
+    const editCol = h('div', 'edit-col');
+    editCol.append(p, chanList());
+    editMain.append(strip('BASS', 'var(--a1)', { sel: true, fader: 46 }), editCol);
+    body.append(editMain, (() => { const mc = h('div','master-col'); const m = strip('MASTER','var(--warn)',{master:true}); m.classList.add('mstrip'); mc.append(m, sideRail()); return mc; })());
+    a.append(body);
+    return a;
+  },
+
+  /* ROUTING: матрица (цели ≥ 44px), закреплённая шапка и первый столбец */
+  routing() {
+    const a = h('div', 'app');
+    a.append(head('settings'), subtopHtml([['CFG', false], ['ROUTING', true], ['AUDIO', false], ['SCENE', false], ['THEME', false]], ''));
+    const body = h('div', 'body no-master');
+    const rt = h('div', 'rt');
+    const cols = ['In 1','In 2','PL 1','PL 2','PL 3','PL 4','PL 5','PL 6'];
+    const rows = [['BASS',1],['GTR',1],['RICO',1],['MILENA',1],['PB L',1],['PB R',1],['CH 6',1]];
+    rt.innerHTML = `<div class="rl"><div class="rh"></div>${rows.map(r=>`<div class="lbl">${r[0]}</div>`).join('')}</div>
+      <div class="rl"><div class="rh">${cols.map(c=>`<div class="colh">${c}</div>`).join('')}</div>
+      ${rows.map((r,ri)=>`<div class="rh">${cols.map((c,ci)=>`<div class="cell ${ri===ci?'on':''}"></div>`).join('')}</div>`).join('')}</div>`;
+    const scr = h('div', 'screen'); scr.append(rt);
+    body.append(scr);
+    a.append(body);
+    return a;
+  },
+
+  /* PLAYER: транспорт + каналы файла (слева) и треки (справа) */
+  player() {
+    const a = h('div', 'app');
+    a.append(head('player'), subtopHtml([['IMPORT FILE', false], ['+ TRACK', false], ['DEFAULT (1)', true], ['+ PLAYLIST', false]], 'Седая ночь.wav'));
+    const body = h('div', 'body');
+    const pl = h('div', 'pl');
+    pl.innerHTML = `
+      <div class="left">
+        <div class="transport">
+          <span class="big">⏮</span><span class="big play">▶</span><span class="big">⏹</span><span class="big">⏩</span>
+          <span class="t">4:28.2 / 4:28.2</span><span class="spacer"></span>
+          <span class="btn" style="height:var(--tap);padding:0 10px;border:1px solid #7a6524;border-radius:8px;display:flex;align-items:center;color:var(--warn);font-weight:700;font-size:11px">SAVE PATCH</span>
+        </div>
+        <div class="chans">${[...Array(6)].map((_,i)=>`<div class="ch"><div class="k"></div><div class="ms"><b>MUTE</b><b>SOLO</b></div><div class="nm">${i<4?'PB L':'- NOT ASSIGNED -'}</div><div class="wave"></div></div>`).join('')}</div>
+      </div>
+      <div class="right">
+        <div class="cap">PLAYLIST: DEFAULT [1/1]</div>
+        <div class="tracks"><div class="tr on">1 · СЕДАЯ НОЧЬ.WAV <span class="badge">✎</span></div></div>
+      </div>`;
+    body.append(pl, (() => { const mc = h('div','master-col'); const m = strip('MASTER','var(--warn)',{master:true}); m.classList.add('mstrip'); mc.append(m, sideRail()); return mc; })());
+    a.append(body);
+    return a;
+  },
+
+  /* SCENE: папки | сцены + операции */
+  scene() {
+    const a = h('div', 'app');
+    a.append(head('settings'), subtopHtml([['CFG', false], ['ROUTING', false], ['AUDIO', false], ['SCENE', true], ['THEME', false]], ''));
+    const body = h('div', 'body no-master');
+    const sc = h('div', 'sc');
+    sc.innerHTML = `
+      <div class="col"><div class="cap">FOLDERS</div>
+        <div class="list"><div class="it on">DEFAULT <em>2</em></div><div class="it">LIVE SHOWS <em>5</em></div></div>
+        <div class="ctrl"><span class="btn">+ FOLDER</span><span class="btn">RENAME</span><span class="btn danger">DELETE</span><input type="text" placeholder="New folder…"></div>
+      </div>
+      <div class="col"><div class="cap">SCENES · DEFAULT</div>
+        <div class="list"><div class="it on">MAIN MIX <em>22.12 14:06</em></div><div class="it">ACOUSTIC <em>21.12 10:11</em></div><div class="it">FULL BAND <em>20.12 19:40</em></div></div>
+        <div class="ctrl"><span class="btn primary">SAVE</span><span class="btn">RENAME</span><span class="btn danger">DELETE</span><input type="text" value="MAIN MIX"></div>
+      </div>`;
+    const scr = h('div', 'screen'); scr.style.height = '100%'; scr.append(sc);
+    body.append(scr);
+    a.append(body);
+    return a;
+  },
+
+  /* SEND (AUX/FX): явный BACK в subtop, лента НЕ уходит под мастер */
+  send() {
+    const a = h('div', 'app');
+    a.append(head('mix'), subtopHtml([['← BACK', false], ['AUX 1', true], ['AUX 2', false], ['AUX 3', false], ['AUX 4', false], ['AUX 5', false], ['AUX 6', false], ['AUX 7', false], ['AUX 8', false]], ''));
+    const body = h('div', 'body');
+    const lane = h('div', 'lane scroll'); const deck = h('div', 'deck');
+    ['BASS','GTR','RICO','MILENA','PB','CH 6','Kick','SNARE','Tom1','FTOM'].forEach((n,i)=>deck.append(strip(n, `var(--a${(i%8)+1})`, { fader: 45 })));
+    lane.append(deck);
+    const mc = h('div', 'master-col'); const m = strip('MASTER','var(--warn)',{master:true}); m.classList.add('mstrip');
+    mc.append(m, sideRail('aux'));
+    body.append(lane, mc);
+    a.append(body);
+    return a;
+  },
+
+  /* GROUP EDITOR: мьют/вьюв группы — сверху вкладки групп, секции каналов */
+  groups() {
+    const a = h('div', 'app');
+    a.append(head('mix'), subtopHtml([['← BACK', false], ['1', true], ['2', false], ['3', false], ['4', false], ['5', false], ['6', false], ['7', false], ['8', false]], ''));
+    const body = h('div', 'body');
+    const ge = h('div', 'ge');
+    const sec = (cap, names) => `<div class="sec"><div class="cap">${cap}</div><div class="cells">${names.map((n,i)=>`<div class="cell ${i<2?'on':''}">${n}</div>`).join('')}</div></div>`;
+    ge.innerHTML = `<div class="secs">
+      ${sec('CHANNELS', ['BASS','GTR','RICO','MILENA','PB','CH 6','Kick','SNARE','Tom1','FTOM'])}
+      ${sec('SUBGROUPS', ['BUS VOX','BUS INSTR','DRUMS','BASS'])}
+      ${sec('FX', ['FX 1','FX 2'])}
+      ${sec('AUX', ['AUX 1','AUX 2','AUX 3','AUX 4','AUX 5','AUX 6','AUX 7','AUX 8'])}
+    </div>`;
+    body.append(ge, (() => { const mc = h('div','master-col'); const m = strip('MASTER','var(--warn)',{master:true}); m.classList.add('mstrip'); mc.append(m, sideRail()); return mc; })());
+    a.append(body);
+    return a;
+  },
+
+  /* PHONE: только мониторинг (посылы AUX/шины) */
+  phone() {
+    const a = h('div', 'app phone');
+    const t = h('div', 'top');
+    t.innerHTML = `<span class="brand"><i></i>MIX</span><span class="spacer"></span>
+      <span class="stat"><span>DSP <b>7%</b></span></span>`;
+    const page = h('div', 'phone-page');
+    page.innerHTML = `
+      <div class="seg"><button class="on">AUX 1</button><button>AUX 2</button><button>AUX 3</button><button>AUX 4</button></div>
+      <div class="mbox">
+        ${['BASS','GTR','RICO','MILENA','PB','KICK'].map(n=>`<div class="mt"><div class="nm">${n}</div><div class="kn"></div><div class="val">-6.0</div><div class="kn"></div><div class="val">0.0</div></div>`).join('')}
+      </div>
+      <div class="segbtns"><button class="on">AUX</button><button>MASTER</button><button>SUB</button></div>`;
+    a.append(t, page);
+    return a;
+  },
+};
+
+/* ---------- Каркас-обёртка: меню выбора экрана было бы лишним — добавим панельку ---------- */
+const SCREEN_LIST = [
+  ['mix', 'MIX'], ['cfg', 'EDIT·CFG'], ['plug', 'EDIT·PLUGIN'], ['routing', 'ROUTING'],
+  ['player', 'PLAYER'], ['scene', 'SCENE'], ['groups', 'GROUP EDITOR'], ['send', 'SEND (AUX/FX)'],
+  ['menu', 'LONG-PRESS MENU'], ['phone', 'PHONE (MONITOR)'],
+];
+
+const app = document.getElementById('app');
+const dev = document.getElementById('device');
+const outer = document.getElementById('stageOuter');
+const sizeLbl = document.getElementById('sizeLbl');
+
+/* Переключатель экранов — отдельная полоса под devbar */
+const devbar = document.querySelector('.devbar');
+const screenBar = document.getElementById('screenBar');
+SCREEN_LIST.forEach(([k, l]) => {
+  const b = h('button', '', l);
+  b.dataset.screen = k;
+  b.addEventListener('click', () => show(k));
+  screenBar.append(b);
+});
+
+let curScreen = 'mix';
+function show(k) {
+  curScreen = k;
+  SCREEN_LIST.forEach(([kk]) => {
+    const b = screenBar.querySelector(`[data-screen="${kk}"]`);
+    if (b) b.classList.toggle('on', kk === k);
+  });
+  const old = document.querySelector('.app');
+  const next = SCREENS[k]();
+  next.id = 'app';
+  if (old) old.replaceWith(next); else document.getElementById('device').appendChild(next);
+  const a = next;
+  const isPhone = k === 'phone';
+  a.classList.toggle('phone', isPhone);
+  dev.dataset.orient = 'landscape';
+  fit();
+}
+
+/* Размеры «устройства» и авто-масштаб под окно */
+let devW = 1280, devH = 800;
+function fit() {
+  dev.style.width = devW + 'px';
+  dev.style.height = devH + 'px';
+  dev.classList.toggle('small', devH <= 620);
+  const ow = outer.clientWidth - 24, oh = outer.clientHeight - 24;
+  const s = Math.min(1, ow / devW, oh / devH);
+  dev.style.transform = `scale(${s})`;
+  dev.style.setProperty('--fit', s);
+  sizeLbl.textContent = `${devW}×${devH} (${Math.round(s * 100)}%)`;
+}
+
+devbar.querySelectorAll('[data-size]').forEach(b => {
+  b.addEventListener('click', () => {
+    devbar.querySelectorAll('[data-size]').forEach(x => x.classList.remove('on'));
+    b.classList.add('on');
+    const [w, hh] = b.dataset.size.split('x').map(Number);
+    devW = w; devH = hh;
+    dev.dataset.orient = w < hh ? 'portrait' : 'landscape';
+    fit();
+  });
+});
+window.addEventListener('resize', fit);
+
+show('mix');
+fit();
+</script>
+</body>
+</html>

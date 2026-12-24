@@ -9,12 +9,13 @@
 <link rel="stylesheet" href="settings.css">
 <link rel="stylesheet" href="subgroups.css">
 <link rel="stylesheet" href="player.css">
-<link rel="stylesheet" href="theme-zed.css">
+<link rel="stylesheet" href="theme-default.css">
+<link rel="stylesheet" href="skel.css">
 <script>
   /* Тема — до отрисовки, чтобы не мигать. */
   try {
-    // Тема только одна — Zed (старые сохранённые 'ref'/'aurora'/… ведут на неё).
-    document.documentElement.setAttribute('data-theme', 'zed');
+    // Тема только одна — Default (старые сохранённые 'zed'/'ref'/'aurora'/… ведут на неё).
+    document.documentElement.setAttribute('data-theme', 'default');
   } catch (e) {}
 </script>
 <style>
@@ -31,46 +32,6 @@
      сетка всегда 3 колонки — лента(10) | мастер(1.5) | панель(1). */
   .mix-body{grid-row:3;min-height:0;display:grid;
        grid-template-columns:10fr calc(var(--u)*13);gap:0}
-  /* Нижний ряд чипов — те же колонки, что и mix-body, чтобы каждый чип
-     стоял РОВНО под своим стрипом: [лента чипов][MASTER-чип]. */
-  .chip-rail{grid-row:4;display:grid;grid-template-columns:10fr calc(var(--u)*13);
-       min-width:0;border-top:1px solid var(--edgeLo);background:var(--bg);z-index:8}
-  /* лента чипов (синхронна с прокруткой стрипов) */
-  .chip-rail .chip-lane{grid-column:1;min-width:0;overflow:hidden;position:relative;
-       padding:calc(var(--u)*0.3) 0;cursor:grab;touch-action:pan-y;
-       min-height:calc(var(--u)*2.8 + var(--u)*0.6)}
-  .chip-rail .chip-lane.ribbon-dragging{cursor:grabbing}
-  .chip-rail .chip-lane.ribbon-dragging .chip{pointer-events:none}
-  .chip-rail .chip-track{display:flex;align-items:flex-end;gap:0;width:max-content;
-       padding:0;min-height:calc(var(--u)*2.8);position:relative}
-  /* Группы чипов — без обёрток: разрыв между группами типов даёт .group-start. */
-  .chip-rail .block.chip.group-start{margin-left:calc(var(--u)*0.4)}
-  /* Закреплённый чип выбранного — слева поверх скроллящегося трека. */
-  .chip-rail .chip-sel{position:absolute;left:0;top:0;z-index:3;
-       display:flex;align-items:flex-end;padding:calc(var(--u)*0.3) 0;
-       background:var(--bg);pointer-events:auto}
-  .chip-rail .chip-sel .chip{width:var(--strip-w, calc(var(--u)*6));padding:0}
-  .chip-rail .chip-mastercell{grid-column:2;display:flex;align-items:flex-end;
-       border-left:1px solid var(--edge);background:#111318;
-       padding:calc(var(--u)*0.3) calc(var(--u)*0.23)}
-  /* Чип имени — как блок имени в стрипе (.ch-name), ширина = 6u (ширине стрипа). */
-  .chip-rail .block.chip{position:relative;left:auto;top:auto;flex:0 0 auto;
-       width:var(--strip-w, calc(var(--u)*6));height:calc(var(--u)*2.8);cursor:pointer;padding:0}
-  .chip-rail .block.chip .ch-name{align-self:stretch}
-  .chip-rail .block.chip.on{outline:2px solid var(--info,#4fc3f7);outline-offset:-2px}
-  .chip-rail .block.chip .chip-st{position:absolute;top:calc(var(--u)*0.12);right:calc(var(--u)*0.2);
-       font:800 calc(var(--u)*0.34) 'Segoe UI';color:#04222e;background:var(--info);
-       border-radius:calc(var(--u)*0.16);padding:0 calc(var(--u)*0.16);pointer-events:none}
-  /* MASTER-чип — той же ширины, что и мастер-стрип (6u), не на всю колонку. */
-  .chip-rail .chip-mastercell .block.chip{width:var(--strip-w, calc(var(--u)*6));padding:0}
-  /* TAP — справа от MASTER-чипа, на оставшуюся ширину ячейки (7u). */
-  .chip-rail .tap-btn{flex:1 1 auto;min-width:calc(var(--u)*5);height:calc(var(--u)*2.8);
-       margin-left:calc(var(--u)*0.4);border-radius:calc(var(--u)*0.3);cursor:pointer;
-       font:700 calc(var(--u)*0.7) 'Segoe UI';letter-spacing:.06em;color:var(--warn);
-       background:linear-gradient(180deg,var(--raised),var(--panel2));
-       border:1px solid color-mix(in srgb,var(--warn) 55%,transparent)}
-  .chip-rail .tap-btn.on{color:#2a0505;background:linear-gradient(180deg,var(--warn),#c79a1c);
-       border-color:#ffd77a}
   .brand{font:700 30px 'Segoe UI';letter-spacing:.16em;color:var(--dim);margin-right:calc(var(--u)*0.6)}
   .modes{display:flex;gap:calc(var(--u)*0.24)}
   .mode{font:700 calc(var(--fs)*1.2) 'Segoe UI';letter-spacing:.06em;height:var(--ctl-h);padding:0 calc(var(--u)*1.0);
@@ -143,7 +104,6 @@
      группами типов даёт .group-start, внутри группы — 0. */
   .stage{display:flex;align-items:stretch;gap:0;width:max-content;height:100%;
          will-change:transform}
-  .stage .strip.grid-strip{flex:0 0 auto}
   .stage .mix-strip.group-start{margin-left:calc(var(--u)*0.4)}
   .zone-label{font:600 calc(var(--u)*0.44) 'Segoe UI';letter-spacing:.06em;color:var(--faint);
               text-transform:uppercase;margin:0 0 calc(var(--u)*0.3) calc(var(--u)*0.16)}
@@ -219,7 +179,6 @@
 </div>
 <!-- Нижний общий ряд чипов-имён на всю ширину окна: слева — выбранный,
      середина — риббон остальных, справа — MASTER. Отдельно от стрипов. -->
-<div class="chip-rail" id="chipRail"></div>
 <div class="hint" id="hint" style="display:none"></div>
 <div class="toast" id="toast"></div>
 
@@ -259,7 +218,7 @@
 
 <script type="module">
 import * as M from './layout-model.js';
-import { renderZone, renderStrip, meterClip } from './renderer.js';
+import { renderStripSkel } from './renderer-skel.js';
 import { LayoutEditor, buildPropertyPanel } from './editor.js';
 import { renderEditScreen, buildEditTabs } from './edit-screen.js';
 import { renderAuxFxScreen, buildAuxTabs } from './auxfx-screen.js';
@@ -394,7 +353,7 @@ const viewGroupHidden = (zone, item) => {
 };
 
 /** Снимок сессии с сервера (пересобирается по /api/state). */
-let session = { strips: [], buses: [], auxes: [], fx: [], outs: [], master: {}, monoMaster: {}, ready: false };
+let session = { strips: [], buses: [], auxes: [], fx: [], outs: [], master: {}, ready: false };
 let pdcSamples = 0;   // суммарная задержка системы (PDC), сэмплов
 
 /** Последние метры (обновляются 20 раз/с). */
@@ -436,7 +395,7 @@ editBtn.style.display = 'none'; document.body.append(editBtn);
 let editor = null, props = null;
 
 /* ---------- тема оформления (через theme.js: гибрид B+A) ---------- */
-applyTheme('zed');
+applyTheme('default');
 
 /* ---------- уведомления ---------- */
 function toast(text, isErr) {
@@ -534,6 +493,9 @@ const bindLongPress = (b, onClick, onLong) => {
 let viewFilter = 'mix';   // mix | channels | subgroup | fx | aux
 // Какой вид был открыт до входа в SEND (возврат по повторному клику).
 let _sendPrevView = null;
+// TAP-темпо: состояние живёт между перерисовками сайдбара (кнопка
+// пересоздаётся в renderSideRail — без этого тапы сбивались бы).
+const _tap = { times: [], label: 'TAP', on: false };
 const goView = (v) => {
   if (viewFilter === 'player' && v !== 'player') stopPlayerPolling();
   viewFilter = v;
@@ -807,13 +769,6 @@ async function refreshState(renderAfter = true) {
       peakDb: st.master?.peak_db ?? -60,
       slots: st.master?.slots || []
     };
-    session.monoMaster = {
-      mode: st.mono_master?.mode ?? 0,
-      gainDb: st.mono_master?.gain_db ?? 0,
-      mute: !!st.mono_master?.mute,
-      peakDb: st.mono_master?.peak_db ?? -60,
-      slots: st.mono_master?.slots || []
-    };
     // MUTEGROUP: туллы (toggle) и участники групп из /api/state.mute_groups().
     // toggle — явный флаг кнопки (fast-path master.muteGroupN); muted — итог
     // (toggle | mute участника) — то же, что читает RT.
@@ -934,10 +889,9 @@ function applyMeters() {
   for (const rec of recs) {
     if (!rec.el.isConnected) continue;
     const kind = rec.kind;
-    // Мастер — единственная полоса, метер не по id, а общий.
-    const m = kind === 'master'
-      ? (meters.master || null)
-      : (byId[kind] ? byId[kind].get(rec.id) : null);
+    // Мастер — единственная полоса без id в зоне: метр общий.
+    const m = kind === 'master' ? (meters.master || null)
+            : (byId[kind] ? byId[kind].get(rec.id) : null);
     if (!m) continue;
 
     for (const mm of rec.meters) {
@@ -949,6 +903,20 @@ function applyMeters() {
       if (mm._meter) {
         mm._meter.setTarget(frac.shown);
         mm._meter.peak = Math.max(mm._meter.shown, frac.peak);   // пик из общего балестика
+        // PRE-fader уровень (вход) — только у каналов (m.preDb из кадра метрок).
+        if (kind === 'channels') {
+          const preDb = chan === 'L' ? (m.preL ?? m.preDb)
+                      : chan === 'R' ? (m.preR ?? m.preDb) : m.preDb;
+          if (preDb != null) {
+            // Отдельный балестик для ВХОДА (pre): ballistic хранит состояние
+            // в Map по ключу-элементу — тот же `mm` уже занят постфейдером,
+            // и pre/post делили бы одно состояние (метры показывали одно и то же).
+            let preKey = mm.__preBallistic;
+            if (!preKey) preKey = mm.__preBallistic = { querySelector: () => null, appendChild: () => {} };
+            const preFrac = ballistic(preKey, clipToFrac(preDb), now);
+            mm._meter.setPreTarget(preFrac.shown);
+          }
+        }
       }
     }
 
@@ -1208,7 +1176,6 @@ function render() {
       }
     }
     renderMasterRail(screenFor('mix'));
-    renderChipRail();
     renderSideRail();
     renderSettingsScreen();
     return;
@@ -1219,7 +1186,6 @@ function render() {
   if (mgVisible) {
     renderMuteGroup();
     renderMasterRail(screenFor('mix'));
-    renderChipRail();
     // боковая панель: слева от кнопок MUTEGROUP — столбец кнопок групп 1..8
     renderSideRail();
     return;
@@ -1227,7 +1193,6 @@ function render() {
   if (vgVisible) {
     renderViewGroup();
     renderMasterRail(screenFor('mix'));
-    renderChipRail();
     renderSideRail();
     return;
   }
@@ -1235,7 +1200,6 @@ function render() {
   if (sgVisible) {
     renderSubgroupGroups();
     renderMasterRail(screenFor('mix'));
-    renderChipRail();
     renderSideRail();
     return;
   }
@@ -1243,7 +1207,6 @@ function render() {
   if (recVisible) {
     renderRecorderSetup();
     renderMasterRail(screenFor('mix'));
-    renderChipRail();
     renderSideRail();
     return;
   }
@@ -1265,7 +1228,6 @@ function render() {
     const sub = document.getElementById('subtop');
     if (sub) { sub.innerHTML = ''; sub.style.display = ''; buildPlayerSubtop(sub, plRoot); }
     renderMasterRail(screenFor('mix'));
-    renderChipRail();
     renderSideRail();
     return;
   }
@@ -1273,7 +1235,6 @@ function render() {
   if (!session.ready) {
     deck.appendChild(notice('Engine not connected', 'Press START to open the device.'));
     renderMasterRail(screenFor('mix'));
-    renderChipRail();
     renderSideRail();
     return;
   }
@@ -1305,7 +1266,6 @@ function render() {
     renderMasterRail(screenFor('mix'));
   }
 
-  renderChipRail();
   renderSideRail();
   lastMode = currentMode;
 }
@@ -1528,9 +1488,9 @@ async function renderSettingsScreen() {
     }),
     reload: () => { refreshAll(); },
     theme: {
-      current: (document.documentElement.getAttribute('data-theme') || 'zed'),
+      current: (document.documentElement.getAttribute('data-theme') || 'default'),
       list: [
-        { id: 'zed',    name: 'Zed',       desc: 'dark editorial, calm', preview: { bg: '#1f2127', accent: '#5ac1fe' } },
+        { id: 'default', name: 'Default',   desc: 'dark, calm (skeleton)', preview: { bg: '#15171c', accent: '#4fc3f7' } },
       ],
       // Смена темы: CSS-переменные + событие mixg-theme (канвасы/SVG сами
       // перерисуются) — полный render() не нужен (не пересоздаём DOM метры.
@@ -1625,19 +1585,6 @@ function selectEntity(kind, item) {
   document.querySelectorAll('.strip').forEach(e => {
     if (e.dataset.ref === ref) e.classList.add('selected');
   });
-  // Подсветить чип в нижнем ряду (MIX — .chip с data-ref, MASTER — master-cell).
-  document.querySelectorAll('.chip-rail .chip').forEach(e => e.classList.remove('on'));
-  document.querySelectorAll('.chip-rail .chip').forEach(e => {
-    if (e.dataset.ref === ref) e.classList.add('on');
-  });
-  // Мастер-чип: у него может не быть data-ref (нет id) — выделяем по колонке.
-  if (kind === 'master') {
-    const mc = document.querySelector('.chip-rail .chip-mastercell .chip');
-    if (mc) mc.classList.add('on');
-  } else {
-    const mc = document.querySelector('.chip-rail .chip-mastercell .chip');
-    if (mc) mc.classList.remove('on');
-  }
   // Фокус: выбранный стрип — в видимой области ленты (центрируем, если вне).
   scrollSelectedIntoView();
 }
@@ -1647,7 +1594,7 @@ function selectEntity(kind, item) {
 function selectedEditIndex() {
   if (!selected) return -1;
   const items = editList();
-  // Мастер — единственный в своём роде: у него нет id.
+  // Мастер — единственный в своём роде: id нет.
   if (selected.kind === 'master') return items.findIndex(it => it === session.master);
   const want = selected.kind === 'channels' ? 'strip'
              : selected.kind === 'subgroup' ? 'bus'
@@ -1666,8 +1613,12 @@ function openEditFor(kind, item) {
   _sendPrevView = null;   // выход из SEND в EDIT сбрасывает «память» возврата
   settingsVisible = false;   // EDIT — тоже вид: закрывает SETTINGS
   sgVisible = false;         // и экран ассигна сабгрупп
+  const wasEdit = currentMode === 'edit';
   currentMode = 'edit';
   editor.screen = editorScreenFor('edit');
+  // Вход в EDIT из другого режима — открывать на CFG (скелет: первая вкладка
+  // активна). Внутри EDIT (переключение по цепочке/сквозной) вкладку не сбрасываем.
+  if (!wasEdit) { const scr = screenFor('edit'); if (scr) scr.editActiveTab = 0; }
   render();
 }
 
@@ -1690,7 +1641,8 @@ function renderMix(screen) {
   // как gap .stage (0.4u), внутри группы — 0.
   const zoneOrder = ['channels', 'subgroup', 'aux', 'fx'];
   const mixScreen = screenFor('mix');
-  const stripOpts = { hideName: true };
+  // Скелет: имя канала — внизу стрипа (.strip > .name); отдельного рейла чипов нет.
+  const stripOpts = {};
   let prevKind = null;
   for (const kind of zoneOrder) {
     if (onlyZone && kind !== onlyZone) continue;
@@ -1698,12 +1650,15 @@ function renderMix(screen) {
     if (!items.length) continue;
     const z = (screen.zones || []).find(zz => zz.kind === kind);
     if (!z) continue;
-    const tpl = M.templateFor(screen, kind);
     for (let i = 0; i < items.length; i += 1) {
       const item = items[i];
       const ctx = ctxFor(kind, item);
       ctx.zone = kind;
-      const stripEl = renderStrip(screen, tpl, ctx, stripOpts);
+      // Стрип = flex-колонка скелета (pan · solo · meter-row · mute · name).
+      // Бейдж «ST» у стерео-канала (как раньше .strip-st-badge).
+      const sOpts = { ...stripOpts };
+      if (item?.stereo) { sOpts.badge = 'ST'; sOpts.badgeTitle = 'Stereo (two linked inputs)'; }
+      const stripEl = renderStripSkel(ctx, sOpts);
       stripEl.dataset.localIndex = i;
       stripEl.dataset.stripId = item?.id ?? i;
       stripEl.dataset.zone = kind;
@@ -1744,6 +1699,19 @@ function renderMix(screen) {
     «пролёта» от начала ленты к выбранному. */
 function scrollSelectedIntoView() {
   requestAnimationFrame(() => {
+    // Цепочка EDIT (.chan) — прокрутить к выбранному (sel) по горизонтали.
+    const chan = deck.querySelector('.chan');
+    if (chan) {
+      const csel = chan.querySelector('.strip.sel');
+      const cr = chan.getBoundingClientRect();
+      if (csel) {
+        const sr2 = csel.getBoundingClientRect();
+        if (sr2.left < cr.left + 4 || sr2.right > cr.right - 4) {
+          const delta2 = (sr2.left - cr.left) - (cr.width - sr2.width) / 2;
+          chan.scrollTo({ left: chan.scrollLeft + delta2, behavior: 'instant' });
+        }
+      }
+    }
     const sel = deck.querySelector('.strip.selected') || deck.querySelector('.strip.sel');
     if (!sel) return;
     const dr = deck.getBoundingClientRect();
@@ -1796,20 +1764,27 @@ function renderMasterRail(mixScreen) {
 
   const wrap = document.createElement('div');
   wrap.className = 'zone-wrap';
-  const tpl = M.templateFor(mixScreen, 'master');
-  const zoneEl = renderZone(mixScreen, z, items, tpl, item => ctxFor('master', item), {
-    selectedRef: selected ? `${selected.kind}:${selected.id}` : null,
-    onSelect: (ref, item, kind) => selectEntity(kind, item),
-    onOpen: (ref, item, kind) => openEditFor(kind, item),
-    // Мастер — тоже без блока имени: чип MASTER живёт в нижнем общем ряду.
-    stripOpts: { hideName: true }
+  const zoneEl = document.createElement('div');
+  zoneEl.className = 'zone';
+  const mi = items[0];
+  const mctx = ctxFor('master', mi);
+  mctx.zone = 'master';
+  // Бейдж на мастере не нужен — мастер всегда стерео.
+  const mOpts = { master: true };
+  const stripEl = renderStripSkel(mctx, mOpts);
+  stripEl.dataset.stripId = mi?.id ?? 0;
+  stripEl.dataset.zone = 'master';
+  stripEl.dataset.ref = `master:${mi?.id ?? 0}`;
+  if (selected && `${selected.kind}:${selected.id}` === stripEl.dataset.ref) stripEl.classList.add('selected');
+  stripEl.addEventListener('pointerdown', e => {
+    if (e.target.closest('.resize-handle, input, canvas, .panner-cv, .pan-line')) return;
+    selectEntity('master', mi);
   });
-  zoneEl.querySelectorAll('.strip').forEach((stripEl, i) => {
-    stripEl.dataset.stripId = items[i]?.id ?? i;
-    stripEl.dataset.zone = 'master';
+  stripEl.addEventListener('dblclick', e => {
+    if (e.target.closest('.resize-handle, input, .panner-cv, .panner-knob, .panner-fill, .pan-line')) return;
+    openEditFor('master', mi);
   });
-  // Зона мастера — по ширине стрипа (как канальный стрип 6u), не тянем
-  // на всю колонку. fitStripWidths задаёт стрипу ту же ширину, что и каналам.
+  zoneEl.appendChild(stripEl);
   zoneEl.style.alignItems = 'flex-start';
   zoneEl.style.width = 'auto';
   // Мастер-стрип в левой части колонки, сервисная панель — справа (внутри #masterCol).
@@ -1818,271 +1793,11 @@ function renderMasterRail(mixScreen) {
   wrap.append(zoneEl);
   stripHost.appendChild(wrap);
   masterCol.appendChild(stripHost);
+
   masterCol.appendChild(sideRail);
 
   // Мини-бары M/I/TP убраны: мастер меряется sample-peak + clip.
 }
-
-/* Нижний ряд чипов-имён.
-   MIX: чип под КАЖДЫМ стрипом (та же x/ширина), синхронно с прокруткой
-        ленты; MASTER-чип — в фикс. колонке (не двигается).
-   EDIT: [выбранный чип слева под стрипом] + риббон остальных (скролл)
-        + MASTER-чип справа.
-   Клик — выбор/переключение редактируемого объекта. */
-function renderChipRail() {
-  const rail = document.getElementById('chipRail');
-  if (!rail) return;
-  rail.innerHTML = '';
-  if (!session.ready) { return; }
-
-  const ZONE_KIND = { strip:'channels', bus:'subgroup', aux:'aux', fx:'fx', master:'master' };
-  const selKey = selected ? `${selected.kind}:${selected.id}` : null;
-  const keyOf = (item) => {
-    const k = kindOf(item);
-    return `${ZONE_KIND[k] || k}:${item.id ?? 0}`;
-  };
-
-  const mkChip = (item, active, master) => {
-    const box = document.createElement('div');
-    box.className = 'block edit-block chip' + (active ? ' on' : '');
-    box.style.setProperty('--fc', `var(${item.color || '--a1'})`);
-    if (item.id != null) box.dataset.ref = `${ZONE_KIND[kindOf(item)] || kindOf(item)}:${item.id}`;
-    const nm = document.createElement('div');
-    nm.className = 'ch-name';
-    nm.textContent = item.name || (master ? 'MASTER' : 'CH');
-    nm.style.color = `var(${item.color || '--a1'})`;
-    box.appendChild(nm);
-    if (item.stereo) { const b = document.createElement('span'); b.className = 'chip-st'; b.textContent = 'ST'; box.appendChild(b); }
-    box.addEventListener('click', () => {
-      if (rail._suppress) return;
-      const k = kindOf(item);
-      const zone = (k === 'strip') ? 'channels' : (k === 'bus') ? 'subgroup' : k;
-      if (currentMode === 'edit') {
-        const i = editList().indexOf(item);
-        if (i >= 0) editIndex = i;
-      }
-      selectEntity(zone, item);
-      render();
-    });
-    // Двойной клик по чипу — открыть EDIT этой сущности.
-    box.addEventListener('dblclick', (e) => {
-      e.preventDefault();
-      const k = kindOf(item);
-      const zone = (k === 'strip') ? 'channels' : (k === 'bus') ? 'subgroup' : k;
-      openEditFor(zone, item);
-    });
-    return box;
-  };
-
-  // MASTER-чип — ВСЕГДА в фиксированной колонке справа.
-  const masterCell = document.createElement('div');
-  masterCell.className = 'chip-mastercell';
-  if (session.master) {
-    masterCell.appendChild(mkChip(session.master, selKey === 'master:0', true));
-  }
-  // TAP — tap-tempo справа от MASTER-чипа: по кликам считает BPM и мс
-  // задержки и применяет ко всем DELAY-слотам (type 'delay'/'delayfx', param 0 = time, мс).
-  const tapBtn = document.createElement('button');
-  tapBtn.className = 'tap-btn';
-  tapBtn.textContent = 'TAP';
-  let tapTimes = [];
-  tapBtn.addEventListener('click', () => {
-    const now = performance.now();
-    // Сброс, если пауза больше 3 с (новый отсчёт темпа).
-    if (tapTimes.length && now - tapTimes[tapTimes.length - 1] > 3000) tapTimes = [];
-    tapTimes.push(now);
-    if (tapTimes.length > 8) tapTimes.shift();
-    if (tapTimes.length < 2) { tapBtn.textContent = 'TAP…'; return; }
-    // Средний интервал по последним кликам → BPM и мс.
-    let sum = 0;
-    for (let i = 1; i < tapTimes.length; ++i) sum += tapTimes[i] - tapTimes[i - 1];
-    const avgMs = sum / (tapTimes.length - 1);
-    const bpm = Math.round(60000 / avgMs);
-    const delayMs = Math.round(60000 / bpm);
-    tapBtn.textContent = `${bpm} BPM · ${delayMs} ms`;
-    api.setTempo(bpm).catch(() => {});
-  });
-  masterCell.appendChild(tapBtn);
-
-  if (currentMode === 'edit') {
-    // --- EDIT: [выбранный — закреплён слева, не скроллится]
-    //           [риббон остальных — скроллится] ---
-    const lane = document.createElement('div');
-    lane.className = 'chip-lane';
-    // VIEW-фильтр: в EDIT риббон показывает только сущности выбранного вида
-    // (как и лента MIX); список — editList(). Текущая редактируемая всегда
-    // может быть показана (если относится к виду; иначе — только она).
-    const items = editList();
-    const act = items[editIndex] || items[0] || null;
-
-    // Закреплённый чип выбранного (включая MASTER) — слева, не скроллится.
-    if (act) {
-      const sel = document.createElement('div');
-      sel.className = 'chip-sel';
-      const selChip = mkChip(act, true, act === session.master);
-      selChip.style.padding = '0';
-      sel.appendChild(selChip);
-      lane.appendChild(sel);
-    }
-
-    const track = document.createElement('div');
-    track.className = 'chip-track';
-    // Риббон остальных (без выбранного и без мастера).
-    for (const it of items) {
-      if (it === session.master || it === act) continue;
-      const chip = mkChip(it, selKey && keyOf(it) === selKey, false);
-      chip.style.padding = '0';
-      track.appendChild(chip);
-    }
-    // Если есть закреплённый слот — сдвигаем трек на его ширину.
-    if (lane.querySelector('.chip-sel')) {
-      track.style.paddingLeft = 'calc(var(--strip-w, calc(var(--u)*6)) + var(--u)*0.4)';
-    }
-    lane.appendChild(track);
-    rail.append(lane, masterCell);
-    bindChipDrag(lane, track, null);
-    return;
-  }
-
-  // --- SEND-режимы (AUX/FX): внизу — чипы ИСТОЧНИКОВ ПОСЫЛОВ (те же,
-  // что стрипы в деке: каналы+сабгруппы+FX для AUX, только каналы для FX).
-  // Без групп/зазоров — стрипы в send-grid идут вплотную (gap 0). ---
-  const isSendMode = currentMode === 'aux' || currentMode === 'fx';
-  if (isSendMode) {
-    const laneS = document.createElement('div');
-    laneS.className = 'chip-lane';
-    const trackS = document.createElement('div');
-    trackS.className = 'chip-track';
-    trackS.style.position = 'relative';
-    const srcList = currentMode === 'aux'
-      ? [...session.strips, ...session.buses, ...session.fx]
-      : [...session.strips];
-    for (const item of srcList) {
-      const chip = mkChip(item, false, false);
-      chip.style.padding = '0';
-      trackS.appendChild(chip);
-    }
-    laneS.appendChild(trackS);
-    rail.append(laneS, masterCell);
-    bindChipDrag(laneS, trackS, 'deck');
-    const syncS = () => {
-      const d = document.getElementById('deck');
-      if (d) trackS.style.transform = `translateX(${-d.scrollLeft}px)`;
-    };
-    syncS();
-    const deckS = document.getElementById('deck');
-    if (deckS) {
-      if (rail._onScroll) deckS.removeEventListener('scroll', rail._onScroll);
-      rail._onScroll = syncS;
-      deckS.addEventListener('scroll', rail._onScroll, { passive: true });
-    }
-    return;
-  }
-
-  // --- MIX и EDIT-риббон: все чипы в скроллящемся треке под стрипами
-  // (выбранный подсвечен). MASTER — в фикс. колонке. ---
-  const lane = document.createElement('div');
-  lane.className = 'chip-lane';
-
-  const track = document.createElement('div');
-  track.className = 'chip-track';
-  track.style.position = 'relative';
-  // Чипы — ПЛОСКИМ списком в порядке групп channels → subgroup → aux → fx
-  // (без обёрток chip-zone): тип чипа берётся из самого чипа (data-ref),
-  // разрыв между группами даёт .group-start (тот же 0.4u), внутри — 0.
-  // Так же и у стрипов в .stage — чипы стоят ровно под стрипами.
-  // VIEW-фильтр (MIX/CHANNELS/SUBGROUP/FX/AUX) — тот же, что и у стрипов:
-  // чипы должны соответствовать тому, что показано в ленте.
-  const VIEW_ZONE = { mix: null, channels: 'channels', subgroup: 'subgroup', fx: 'fx', aux: 'aux' };
-  const onlyZone = VIEW_ZONE[viewFilter] || null;
-  const order = ['channels', 'subgroup', 'aux', 'fx'];
-  let prevKind = null;
-  for (const zone of order) {
-    if (onlyZone && zone !== onlyZone) continue;
-    const list = zoneItems(zone);
-    if (!list.length) continue;
-    for (const item of list) {
-      const chip = mkChip(item, selKey && keyOf(item) === selKey, false);
-      chip.style.padding = '0';
-      chip.dataset.kind = zone;
-      if (prevKind !== null && prevKind !== zone) chip.classList.add('group-start');
-      prevKind = zone;
-      track.appendChild(chip);
-    }
-  }
-  lane.appendChild(track);
-  rail.append(lane, masterCell);
-  bindChipDrag(lane, track, 'deck');
-
-  // Ширина чипа = ширине стрипа через одну переменную --strip-w (без px-
-  // снапшота: тот округлял ширину и чипы убегали из-под стрипов).
-
-  // Синхронизация: чип-лента едет вместе с прокруткой #deck.
-  const sync = () => {
-    const d = document.getElementById('deck');
-    if (d) track.style.transform = `translateX(${-d.scrollLeft}px)`;
-  };
-  sync();
-  const deckEl = document.getElementById('deck');
-  if (deckEl) {
-    if (rail._onScroll) deckEl.removeEventListener('scroll', rail._onScroll);
-    rail._onScroll = sync;
-    deckEl.addEventListener('scroll', rail._onScroll, { passive: true });
-  }
-}
-
-/* Драг-прокрутка ряда чипов. srcDeck — id ленты, чей scrollLeft двигаем
-   (null — двигаем свой track через translateX, режим EDIT/риббон). */
-function bindChipDrag(lane, track, srcDeck) {
-  const rail = document.getElementById('chipRail');
-  let shift = 0, drag = null;
-  const apply = () => {
-    if (srcDeck) {
-      const d = document.getElementById(srcDeck);
-      if (d) d.scrollLeft = -shift;
-    } else {
-      track.style.transform = `translateX(${shift}px)`;
-    }
-  };
-  const clamp = () => {
-    const max = Math.max(0, track.scrollWidth - lane.clientWidth);
-    if (shift > 0) shift = 0;
-    if (shift < -max) shift = -max;
-  };
-  lane.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0) return;
-    const d = srcDeck ? document.getElementById(srcDeck) : null;
-    shift = d ? -d.scrollLeft : shift;
-    drag = { x: e.clientX, s0: shift, id: e.pointerId, active: false };
-    rail._suppress = false;
-  });
-  lane.addEventListener('pointermove', (e) => {
-    if (!drag || e.pointerId !== drag.id) return;
-    const dx = e.clientX - drag.x;
-    if (!drag.active) {
-      if (Math.abs(dx) < 5) return;
-      drag.active = true;
-      lane.classList.add('ribbon-dragging');
-      try { lane.setPointerCapture?.(e.pointerId); } catch { /* no active pointer */ }
-    }
-    shift = drag.s0 + dx;
-    clamp(); apply();
-  });
-  const end = (e) => {
-    if (!drag || e.pointerId !== drag.id) return;
-    const wasActive = drag.active;
-    drag = null;
-    lane.classList.remove('ribbon-dragging');
-    if (wasActive) {
-      try { lane.releasePointerCapture?.(e.pointerId); } catch { /* no active pointer */ }
-      rail._suppress = true;
-      setTimeout(() => { rail._suppress = false; }, 0);
-    }
-  };
-  lane.addEventListener('pointerup', end);
-  lane.addEventListener('pointercancel', end);
-}
-
 /* Правая сервисная панель (7u): SENDFX, SENDAUX, MUTEGROUP, VIEWGROUP.
    Пока — UI-заглушки; логику подключим позже. */
 function renderSideRail() {
@@ -2155,6 +1870,33 @@ function renderSideRail() {
       },
       'Short click — view groups panel; long press — settings'));
   }
+  // MUTE ALL: заглушить/снять все сущности с mute (каналы + шины + AUX + FX).
+  // Повторный клик снимает (если заглушено всё → снять; иначе — заглушить все).
+  {
+    const all = [...session.strips, ...session.buses, ...session.auxes, ...session.fx];
+    const allMuted = all.length > 0 && all.every(x => !!x.mute);
+    rail.appendChild(mkBtn('MUTE ALL', 'mute-btn-side mute-all-btn' + (allMuted ? ' on' : ''), async () => {
+      const next = !allMuted;
+      try {
+        for (const it of session.strips) { it.mute = next; api.param('strip', it.id, 'mute', next ? 1 : 0).catch(() => {}); }
+        for (const it of session.buses)  { it.mute = next; api.param('bus',   it.id, 'mute', next ? 1 : 0).catch(() => {}); }
+        for (const it of session.auxes)  { it.mute = next; api.param('aux',   it.id, 'mute', next ? 1 : 0).catch(() => {}); }
+        for (const it of session.fx)     { it.mute = next; api.param('fx',    it.id, 'mute', next ? 1 : 0).catch(() => {}); }
+        render();
+      } catch (e) { toast(e.message, true); }
+    }));
+  }
+  // MUTE FX: заглушить/снять только FX-каналы.
+  {
+    const allFxm = session.fx.length > 0 && session.fx.every(x => !!x.mute);
+    rail.appendChild(mkBtn('MUTE FX', 'mute-btn-side mute-fx-btn' + (allFxm ? ' on' : ''), async () => {
+      const next = !allFxm;
+      try {
+        for (const it of session.fx) { it.mute = next; api.param('fx', it.id, 'mute', next ? 1 : 0).catch(() => {}); }
+        render();
+      } catch (e) { toast(e.message, true); }
+    }));
+  }
   // Панель групп — ПОД кнопками: 8 кнопок активного типа (мьют или вьюв).
   if (mgPanelOpen) {
     rail.appendChild(sidePanelMode === 'view' ? buildViewGroupPanel() : buildMuteGroupPanel());
@@ -2162,7 +1904,32 @@ function renderSideRail() {
   const spacer = document.createElement('div');
   spacer.className = 'side-spacer';
   rail.appendChild(spacer);
-  // TAP перенесён в chip-rail (справа от MASTER-чипа).
+  // TAP — tap-tempo: по кликам считает BPM и мс задержки, применяет ко всем
+  // DELAY-слотам (api.setTempo). Кнопка внизу панели.
+  {
+    const tapBtn = document.createElement('button');
+    tapBtn.className = 'side-btn tap-btn' + (_tap.on ? ' on' : '');
+    tapBtn.textContent = _tap.label;
+    tapBtn.title = 'Tap tempo — click 4 times (applies to DELAY slots)';
+    tapBtn.addEventListener('click', () => {
+      const now = performance.now();
+      if (_tap.times.length && now - _tap.times[_tap.times.length - 1] > 3000) _tap.times = [];
+      _tap.times.push(now);
+      if (_tap.times.length > 8) _tap.times.shift();
+      if (_tap.times.length < 2) { tapBtn.textContent = 'TAP…'; return; }
+      let sum = 0;
+      for (let i = 1; i < _tap.times.length; ++i) sum += _tap.times[i] - _tap.times[i - 1];
+      const avgMs = sum / (_tap.times.length - 1);
+      const bpm = Math.round(60000 / avgMs);
+      const delayMs = Math.round(60000 / bpm);
+      _tap.label = `TAP ${bpm} BPM · ${delayMs} ms`;
+      _tap.on = true;
+      tapBtn.textContent = _tap.label;
+      tapBtn.classList.add('on');
+      api.setTempo(bpm).catch(() => {});
+    });
+    rail.appendChild(tapBtn);
+  }
 }
 
 /* Глобальный штамп последнего pointer/touch-жеста на кнопках боковой панели:
@@ -2437,6 +2204,7 @@ function renderMuteGroup() {
   deck.innerHTML = '';
   deck.style.padding = '';
   deck.appendChild(host);
+  addBackTab(sub, () => { mgVisible = false; mgPanelOpen = false; render(); });
 }
 
 /* ---------- SUBGROUP ASSIGN: экран ассигна каналов в сабгруппы ----------
@@ -2479,6 +2247,7 @@ function renderSubgroupGroups() {
   deck.innerHTML = '';
   deck.style.padding = '';
   deck.appendChild(host);
+  addBackTab(sub, () => { sgVisible = false; render(); });
 }
 
 /* ---------- VIEWGROUP: экран редактирования вьювгрупп (8 штук) ----------
@@ -2504,6 +2273,7 @@ function renderViewGroup() {
       tabs.appendChild(b);
     }
     sub.appendChild(tabs);
+    addBackTab(sub, () => { vgVisible = false; render(); });
   }
   const cur = vgGroups[vgEditing] || vgEmpty();
   if (!cur.ids || typeof cur.ids !== 'object') cur.ids = {};
@@ -2536,6 +2306,17 @@ function renderViewGroup() {
 }
 
 /* Мелкий элемент подписи subtop. */
+/* Явная кнопка НАЗАД в subtop (как в скелете): выходит из сервисного
+   экрана/окна посылов обратно в предыдущий вид. Первая вкладка слева. */
+function addBackTab(sub, onBack) {
+  if (!sub) return;
+  const b = document.createElement('button');
+  b.className = 'edit-tab subtop-backtab';
+  b.textContent = '← BACK';
+  b.title = 'Back';
+  b.addEventListener('click', () => onBack && onBack());
+  sub.insertBefore(b, sub.firstChild);
+}
 function elSub(tag, cls, text) {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
@@ -2923,6 +2704,13 @@ function editList() {
   return base.filter(it => it === session.master || !viewGroupHidden(zoneOfKind(kindOf(it)), it));
 }
 
+/* Все сущности для цепочки EDIT (без view-фильтра; мастер исключается в самой
+   цепочке). VIEWGROUP-скрытые — тоже скрыты. */
+function editListAll() {
+  return EDIT_SOURCES().filter(it => it === session.master
+    || !viewGroupHidden(zoneOfKind(kindOf(it)), it));
+}
+
 /* Тип сущности для /api/slot/* — определяется по принадлежности к списку. */
 function kindOf(item) {
   if (item === session.master) return 'master';
@@ -3048,7 +2836,7 @@ function renderEdit(screen) {
     // экрана их не дублируем.
     showTabsInline: false,
     templateScreen: mixScreen,
-    session: { kind: activeZone, items, master: session.master, monoMaster: session.monoMaster },
+    session: { kind: activeZone, items, master: session.master },
     activeIndex: editIndex,
     onSelectIndex: i => {
       editIndex = i;
@@ -3057,6 +2845,21 @@ function renderEdit(screen) {
         const k = kindOf(it);
         selected = { kind: k === 'strip' ? 'channels' : k === 'bus' ? 'subgroup' : k, id: it.id };
       }
+      render();
+    },
+    // Цепочка в EDIT — ВСЕ сущности (каналы + сабгруппы + AUX + FX), даже
+    // если view-фильтр показывает только один вид: клик переключает на неё.
+    chainItems: editListAll(),
+    onChainSelect: (it) => {
+      const k = kindOf(it);
+      selected = { kind: k === 'strip' ? 'channels' : k === 'bus' ? 'subgroup' : k, id: it.id };
+      let i = editList().indexOf(it);
+      if (i < 0) {
+        // Скрыт view-фильтром — снимаем фильтр (вид MIX) и ищем снова.
+        viewFilter = 'mix';
+        i = editList().indexOf(it);
+      }
+      if (i >= 0) editIndex = i;
       render();
     },
     onTabChange: () => render(),
@@ -3119,12 +2922,6 @@ function renderEdit(screen) {
         item.matrixSrc = Number(patch.matrix_src);
         return;
       }
-      // Режим моно-шины M/C (Оff/Sum/Diff) — fast-path, без пересборки.
-      if (patch.mono_mode !== undefined) {
-        try { await api.param('monomaster', 0, 'mode', patch.mono_mode); } catch (e) { toast(e.message, true); }
-        if (session.monoMaster) session.monoMaster.mode = patch.mono_mode;
-        return;
-      }
       // Задержка выхода (CFG AUX): у выхода, куда идёт AUX, — structural.
       if (patch.output_delay_ms !== undefined && patch.output_id !== undefined) {
         try {
@@ -3151,7 +2948,6 @@ function renderEdit(screen) {
     cfgKindOf: kindOf,
     cfgBusItems: session.buses,
     cfgOuts: session.outs,
-
     // Сайдчейн: источники — в том же домене (каналы для strip, шины для bus).
     scSources: (() => {
       const zk = activeItem ? kindOf(activeItem) : 'strip';
@@ -3228,6 +3024,8 @@ function renderEdit(screen) {
   // Лента остальных каналов не редактируется: она переключает выбор.
   const big = ed.querySelector('.edit-strip');
   if (big) bindEditorDom(big);
+  // Фокус: прокрутить цепочку каналов к выбранному (он может быть далеко).
+  scrollSelectedIntoView();
 }
 
 /* Выбор плагина в слот: единый диалог для встроенных и CLAP.
@@ -3288,6 +3086,14 @@ function renderAuxFx(screen) {
     sub.appendChild(buildAuxTabs({ kind: currentMode, busItems: targets,
       activeBus: Math.min(active, Math.max(0, targets.length - 1)),
       onSelectBus: selectBus }));
+    // Явный BACK (как в скелете SEND): выйти из окна посылов в прошлый вид.
+    addBackTab(sub, () => {
+      currentMode = 'mix';
+      viewFilter = _sendPrevView || 'mix';
+      _sendPrevView = null;
+      editor.screen = editorScreenFor('mix');
+      render();
+    });
   }
 
   // Источники посылов:

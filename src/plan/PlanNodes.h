@@ -159,6 +159,12 @@ struct StripNodeState {
     // Стерео-канал: раздельные L/R (для двух-метрового индикатора).
     std::atomic<float>   meterPeakL{-60.0f};
     std::atomic<float>   meterPeakR{-60.0f};
+    // Метр PRE-FADER (вход в канал после chain, до фейдера/мьюта) — для
+    // двухцветного сегментированного метра (pre — бледно-голубой, post — зелёный).
+    std::atomic<float>   meterPreL{-120.0f};
+    std::atomic<float>   meterPreR{-120.0f};
+    float                meterPreSmoothL = -120.0f;  // RT-only PPM ballistics
+    float                meterPreSmoothR = -120.0f;
     std::atomic<uint8_t> clip{0};             // 1 = перегруз, сбрасывается UI
     float                meterSmooth = 0.0f;  // RT-only: PPM ballistics (атака/спад)
     float                meterSmoothL = -120.0f;  // RT-only L
@@ -306,7 +312,7 @@ struct AuxNodeState {
     std::atomic<int>     muteGroup{-1};   // 0..7 (-1 = без группы)
     std::atomic<uint8_t> postMaster{0};
     // Точка съёма мастера в режиме матрицы (см. AuxModel::matrixSrc):
-    // 0 — post, 1 — pre fader, 2..9 — pre slot 1..8.
+    // 0 — post fader, 1 — pre fader, 2 — master input (до цепи мастера).
     std::atomic<uint8_t> matrixSrc{0};
 
     std::atomic<float>   meterPeak{0.0f};
@@ -436,27 +442,8 @@ struct MasterNodeState {
     int       chainCount = 0;
     ChainNode chain[kMaxSlots];
     // Маппинг «модельный слот → индекс в плотной chain» (пустой слот = -1).
-    // Нужен для темпов «PRE SLOT N» матрицы AUX: N — НОМЕР СЛОТА модели
-    // (как видит UI), а не позиция в плотной цепи. Заполняется в компиляторе.
+    // Заполняется в компиляторе (нужен для снимков матрицы AUX).
     int8_t slotToChain[kMaxSlots]{};
-};
-
-// Моно-мастер (Main M/C, как в X32): отдельная шина из суммы L/R
-// стерео-мастера (post). Имеет СВОЮ цепочку слотов и свой фейдер.
-// mode: 0 = выкл, 1 = sum (L+R)/2, 2 = diff (L−R)/2.
-struct MonoMasterNodeState {
-    std::atomic<int>   mode{0};
-    std::atomic<float> gainDb{0.0f};
-    std::atomic<uint8_t> mute{0};
-
-    float* mono = nullptr;      // моно-буфер (результат)
-    std::atomic<float> meterPeakDb{-60.0f};
-    float meterSmooth = -120.0f;
-    float curGain = 1.0f;
-    float curMute = 1.0f;
-
-    int       chainCount = 0;
-    ChainNode chain[kMaxSlots];
 };
 
 } // namespace mixg

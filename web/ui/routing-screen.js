@@ -351,10 +351,9 @@ export function renderRouting({ data, handlers = {}, tab = 'in', hideBuses = fal
       outs.forEach(o => hr.appendChild(colHead('OUT ' + (o.id + 1), 'phys ' + ((o.phys ?? o.id) + 1))));
       // Источники: MasterL, MasterR, шины, AUX.
       // Индексы: PlanMatrix.h: 0/1 master, 2+2b/2+2b+1 — шины L/R,
-      // 2+2B+2a / 2+2B+2a+1 — AUX L/R, последний — моно-мастер.
+      // 2+2B+2a / 2+2B+2a+1 — AUX L/R.
       const nb = d.numBusSrc || 16, na = d.numAuxSrc || 16;
       const baseAux = 2 + 2 * nb;
-      const monoMaster = baseAux + 2 * na;
       // Стерео-источник (шина/стерео-AUX) — блок из двух строк L / R под
       // общим именем (rowSpan 2), как стерео-каналы в IN. Моно-источник — одна
       // строка (слот L = единственный буфер).
@@ -365,7 +364,6 @@ export function renderRouting({ data, handlers = {}, tab = 'in', hideBuses = fal
         ...auxes.map(a => a.stereo
           ? { label: a.name || ('AUX ' + (a.id + 1)), sl: baseAux + 2 * a.id, sr: baseAux + 2 * a.id + 1 }
           : { s: baseAux + 2 * a.id, label: a.name || ('AUX ' + (a.id + 1)) }),
-        { s: monoMaster, label: 'MONO (M/C)' },
       ];
       const mkRow = (label, s, suffix) => {
         const tr = el('tr');

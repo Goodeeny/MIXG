@@ -265,7 +265,9 @@ function attachCapGlow(cap, cv) {
 function renderFader(b, value, onChange, ctx, param) {
   const f = el('div', 'fader-fill-wrap');
   const neutral = !!b.props?.neutral;
-  const plate = !!b.props?.plate;   // широкая прямоугольная ручка (референс)
+  // Широкая прямоугольная ручка: явно в блоке или тема рисует plate
+  // (Default — плоская пластина как в скелете/Zed).
+  const plate = !!b.props?.plate || getTokens().capStyle === 'plate';
   const track = el('div', 'fader-track');
   const fill = el('div', 'fader-fill' + (neutral ? ' neutral' : ''));
   const zero = el('div', 'fader-zero' + (neutral ? ' neutral' : ''));
@@ -310,8 +312,11 @@ function renderFader(b, value, onChange, ctx, param) {
     // Круглая ручка: размер по ВЫСОТЕ блока (одинаков у каналов/шин/мастера),
     // без привязки к ширине колонки фейдера — иначе у мастера (узкая колонка)
     // кап меньше, чем у каналов.
+    // Пластина (plate): высота ~1.1u (как в скелете/Zed) — масштабируется
+    // вместе с u, а не с высотой трека (иначе на длинном фейдере огромная).
+    const uPx = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--u')) || 16;
     const capH = plate
-      ? Math.max(20, Math.min(56, H * 0.11))
+      ? Math.max(16, Math.min(28, uPx * 1.1))
       : Math.max(22, Math.min(64, H * 0.22));
     const usable = H - 2 * pad;
     const pos = faderDbToPos(v);
@@ -402,9 +407,11 @@ class MeterCanvas {
     wrap.appendChild(this.cv);
     this.g = this.cv.getContext('2d');
     this.dpr = 1;
-    this.shown = 0;      // сглаженный уровень
+    this.shown = 0;      // сглаженный уровень (постфейдер)
     this.target = 0;     // целевой
     this.peak = 0;       // пик (линия)
+    this.preShown = 0;   // сглаженный PRE-fader уровень (вход)
+    this.preTarget = 0;
     this.primed = false; // был ли первый setTarget — с ним shown сразу = target
     this.ro = new ResizeObserver(() => this.resize());
     this.ro.observe(wrap);
@@ -427,7 +434,12 @@ class MeterCanvas {
     this.target = clamp(v, 0, 1);
     // Метр только что создан (перерисовка UI: render()/смена вкладки и т.п.) —
     // сразу встаём на текущий уровень, а не поднимаемся от 0 «рывком».
-    if (!this.primed) { this.shown = this.target; this.peak = Math.max(this.peak, this.shown); this.primed = true; }
+    if (!this.primed) { this.shown = this.target; this.peak = Math.max(this.peak, this.shown); this.preShown = this.preTarget; this.primed = true; }
+  }
+  // PRE-fader уровень (вход в канал) — рисуется бледно-голубым под пост-уровнем.
+  setPreTarget(v) {
+    this.preTarget = clamp(v, 0, 1);
+    if (!this.primed) this.preShown = this.preTarget;
   }
 
   tick() {
@@ -438,11 +450,14 @@ class MeterCanvas {
     // Пик: держим максимум, потом медленно опускаем.
     if (this.shown > this.peak) this.peak = this.shown;
     else this.peak = Math.max(this.shown, this.peak - 0.004);
+    if (this.preTarget >= this.preShown) this.preShown += (this.preTarget - this.preShown) * 0.5;
+    else this.preShown += (this.preTarget - this.preShown) * 0.12;
     // Не рисуем, если ничего не изменилось (тишина/статика): 23 канваса
     // не тратят рисование каждый rAF-кадр.
     if (this._drawnL == null || Math.abs(this.shown - this._drawnL) > 1e-4
-        || Math.abs(this.peak - this._drawnP) > 1e-4) {
-      this._drawnL = this.shown; this._drawnP = this.peak;
+        || Math.abs(this.peak - this._drawnP) > 1e-4
+        || Math.abs(this.preShown - (this._drawnPre || 0)) > 1e-4) {
+      this._drawnL = this.shown; this._drawnP = this.peak; this._drawnPre = this.preShown;
       this.draw();
     }
     this._raf = requestAnimationFrame(() => this.tick());
@@ -452,7 +467,7 @@ class MeterCanvas {
     this._drawnL = this.shown; this._drawnP = this.peak;
     meterView().draw(this.g, {
       w: this.w, h: this.h, level: this.shown, peak: this.peak,
-      tokens: getTokens(),
+      pre: this.preShown, tokens: getTokens(),
     });
   }
 }
@@ -649,7 +664,11 @@ function renderPanner(b, value, onChange, ctx, param) {
     : (p < 0 ? 'L ' + Math.round(-p * 100) : 'R ' + Math.round(p * 100));
   // Размер кноба — квадрат по ширине колонки (как 64-72px в эталоне).
   const sizeTo = (el0) => {
-    const side = Math.max(36, Math.min(cv.clientWidth || 64, 72));
+    // Кноб вписываем в ВЫСОТУ блока (блок = кноб + шкала L/C/R + подпись):
+    // иначе при коротком блоке кноб вылезал за верх стрипа.
+    const room = (wrap.clientHeight || 80);
+    const byH = Math.max(28, room - 1.7 * (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--u')) || 16));
+    const side = Math.max(32, Math.min(cv.clientWidth || 64, 72, byH));
     el0.style.width = side + 'px'; el0.style.height = side + 'px';
     return side;
   };
@@ -889,7 +908,18 @@ export function renderStrip(screen, template, ctx, opts = {}) {
   let resolvedEff = resolved;
   if (!isStereoChan) {
     const rEntry = resolved.find(({ b }) => b.props && b.props.stereoOnly);
-    if (rEntry) resolvedEff = resolved.filter(e => e !== rEntry);
+    if (rEntry) {
+      // Моно-канал: один метр — на всю ширину пары L/R (как одиночный
+      // широкий метр в UI-скелете), а не узкая 0.5u колонка.
+      const lEntry = resolved.find(({ b }) => b.props && b.props.stereoPair);
+      resolvedEff = resolved.filter(e => e !== rEntry).map(e => {
+        if (e === lEntry) {
+          const right = rEntry.b.x + rEntry.b.w;
+          return { ...e, b: { ...e.b, w: Math.max(e.b.w, right - e.b.x) } };
+        }
+        return e;
+      });
+    }
   }
 
   // Блоки с props.body (метр/шкала/фейдер) оборачиваем в ОДИН контейнер
@@ -996,3 +1026,5 @@ export function renderZone(screen, zone, items, template, makeCtx, opts = {}) {
 }
 
 export { ZONE_KINDS, BLOCK_KINDS, meterClip };
+// Для скелет-рендера (renderer-skel.js): те же метры/балестика и fader-law.
+export { MeterCanvas, renderMeter, renderScale, faderPosToDb, faderDbToPos, ctrlReg, ctrlBroadcast, el, resolveCssColor };

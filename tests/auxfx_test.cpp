@@ -277,11 +277,11 @@ int main() {
         m.auxes[0].matrixSrc.store(2);
         {
             auto p = compiler.compile(m, nullptr, &err);
-            CHECK(p != nullptr, "compile matrix pre-slot1");
+            CHECK(p != nullptr, "compile matrix master input");
             if (p) {
                 const Out y = runConst(*p, 0.5f);
                 CHECK(std::fabs(y.o0 - mAux) < 5e-3f,
-                      "matrix pre-slot1: taps master input before chain and gain");
+                      "matrix master input: taps master input before chain and gain");
             }
         }
         // pre-fader без цепочки: сигнал входа (без gain −6 дБ).
@@ -298,22 +298,22 @@ int main() {
         }
     }
 
-    // 6d) matrixSrc с ПУСТЫМ слотом: номер слота пробела не сдвигает.
-    //      Слот 0 пустой, слот 1 = delay (100 мс → константа на выходе 0).
-    //      PRE SLOT 1 (2) → до пустого слота = вход мастера (слышно).
-    //      PRE SLOT 2 (3) → до слота 2 (после пустого) = вход мастера (слышно).
-    //      PRE SLOT 3 (4) → до пустого слота 3 (после delay) = 0 (тишина).
+    // 6d) matrixSrc: три точки съёма — post fader (0), pre fader (1),
+    //     master input (2, до цепи вставок мастера).
+    //     Слот 0 = delay (100 мс → константа на выходе 0) в цепи мастера.
+    //     master input (2) → вход мастера ДО цепи (слышно, без gain);
+    //     pre fader (1) и post fader (0) → ПОСЛЕ цепи (задержанный сигнал → 0).
     {
         EngineModel m;
         baseModel(m, 1);
         m.auxCount.store(1);
         m.auxes[0].active.store(1);
         m.auxes[0].postMaster.store(1);
-        m.master.gainDb.value.store(0.0f);
-        m.master.slotCount.store(4);
-        m.master.slots[1].type = "delay";
-        m.master.slots[1].valueCount.store(1);
-        m.master.slots[1].values[0].value.store(100.0f);
+        m.master.gainDb.value.store(-6.0f);
+        m.master.slotCount.store(1);
+        m.master.slots[0].type = "delay";
+        m.master.slots[0].valueCount.store(1);
+        m.master.slots[0].values[0].value.store(100.0f);
         m.outs[0].enabled[outSrcMasterL(0)].store(0);
         m.outs[0].enabled[outSrcAux(0)].store(1);
         const float mAux = 0.5f * kPanCenter;
@@ -326,9 +326,9 @@ int main() {
             if (audible) CHECK(std::fabs(y.o0 - mAux) < 5e-3f, msg);
             else CHECK(std::fabs(y.o0) < 1e-3f, msg);
         };
-        checkSrc(2, true,  "blank slot: PRE SLOT 1 (empty) taps master input");
-        checkSrc(3, true,  "blank slot: PRE SLOT 2 taps before slot 2's delay");
-        checkSrc(4, false, "blank slot: PRE SLOT 3 after delay → silent");
+        checkSrc(2, true,  "matrix master input: before chain and gain (audible)");
+        checkSrc(1, false, "matrix pre fader: after chain (delayed) → silent");
+        checkSrc(0, false, "matrix post fader: after master → silent");
     }
 
     // 7) СТЕРЕО-AUX: панорама ПОСЫЛА раскладывает L/R (панорама канала

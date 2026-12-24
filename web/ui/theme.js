@@ -1,53 +1,58 @@
 /* ==========================================================================
-   MIX.G — тема оформления (только Zed).
+   MIX.G — тема оформления (только Default).
 
-   В проекте оставлена одна тема — Zed (тёмная редакторная, спокойная).
-   Палитра: почти чёрный сине-серый фон #1f2127, панели #2c2d32, подсветка
-   #3e4043, разделители #313337, акцент #5ac1fe, вторичный #bfa079, текст
-   #bfbdb6.
+   В проекте оставлена одна тема — Default (тёмная, спокойная; на основе
+   UI-скелета). Палитра: фон #15171c, панели #20242c, разделители #2e343f,
+   акцент #4fc3f7, текст #d8dbe2.
 
    Тема = { tokens: {...}, views?: { Knob?, Meter?, Panner? } }.
    Логика никогда не знает о конкретной теме — берёт цвета/формы из
    getTheme().tokens или через соответствующий View.
    ========================================================================== */
 
-/* ---------- Токены Zed ---------- */
-export const ZED_TOKENS = {
-  bg:'#1f2127', panel:'#2c2d32', panel2:'#26282e', raised:'#333640',
-  edge:'#3a3d44', edgeHi:'#4a4e58', edgeLo:'#14161b',
-  txt:'#bfbdb6', dim:'#8c8a86', faint:'#6a6d74',
-  ok:'#7fd88f', warn:'#bfa079', danger:'#ef7177', info:'#5ac1fe',
-  a1:'#7fd88f', a2:'#5ac1fe', a3:'#a99de0', a4:'#d8b06a',
-  a5:'#d98ba5', a6:'#6fc7c0', a7:'#c9c08a', a8:'#9aa5b1',
+/* ---------- Токены Default ---------- */
+export const DEFAULT_TOKENS = {
+  bg:'#15171c', panel:'#20242c', panel2:'#1b1e25', raised:'#262b34',
+  edge:'#2e343f', edgeHi:'#3d4553', edgeLo:'#0c0e11',
+  txt:'#d8dbe2', dim:'#8b909a', faint:'#5b606a',
+  ok:'#3ddc84', warn:'#ffd54f', danger:'#ff5252', info:'#4fc3f7',
+  a1:'#3ddc84', a2:'#4fc3f7', a3:'#b07cf0', a4:'#ffb74d',
+  a5:'#f06292', a6:'#4db6ac', a7:'#ffd54f', a8:'#90a4ae',
   knobStyle:'flat',
   knobBody:['#4a4e58','#33363d','#24262c'],
-  knobIndicator:'#5ac1fe',
-  meterGrad:['#7fd88f','#7fd88f','#d8b06a','#ef7177'],
-  meterPeak:'#e6e6df',
-  bodyBg:'#1f2127',
+  knobIndicator:'#4fc3f7',
+  meterGrad:['#3ddc84','#3ddc84','#ffd54f','#ff5252'],
+  meterPeak:'#eef3f8',
+  segmentedMeter:true,
+  meterPre:'#0a2e1d',   // входной (pre-fader) — тёмно-зелёный
+  // Ручка фейдера — плоская прямоугольная «пластина» (как в Zed/скелете),
+  // а не круглый SVG-кап.
+  capStyle:'plate',
+  knobTrack:true,
+  bodyBg:'#15171c',
 };
 
-/* Старое имя (для совместимости с импортами).
-   Остальные темы (ref/aurora/default/live/lmx) удалены. */
-export const REF_TOKENS = ZED_TOKENS;
+/* Старые имена (для совместимости с импортами). */
+export const ZED_TOKENS = DEFAULT_TOKENS;
+export const REF_TOKENS = DEFAULT_TOKENS;
 
 /* ---------- Реестр тем (одна) ---------- */
 export const THEMES = {
-  zed: { name:'Zed', desc:'dark editorial, calm', tokens: ZED_TOKENS },
+  default: { name:'Default', desc:'dark, calm (skeleton)', tokens: DEFAULT_TOKENS },
 };
 
-let _currentId = 'zed';
+let _currentId = 'default';
 export function currentThemeId() { return _currentId; }
-export function getTheme() { return THEMES.zed; }
-export function getTokens() { return THEMES.zed.tokens; }
+export function getTheme() { return THEMES.default; }
+export function getTokens() { return THEMES.default.tokens; }
 
 /* Применить тему: data-theme + CSS-переменные на :root.
-   Любой переданный id (старый сохранённый 'ref','aurora',…) ведёт на Zed. */
+   Любой переданный id (старый сохранённый 'zed','ref','aurora',…) ведёт на Default. */
 export function applyTheme(id) {
-  const t = THEMES.zed;
-  _currentId = 'zed';
+  const t = THEMES.default;
+  _currentId = 'default';
   const root = document.documentElement;
-  root.setAttribute('data-theme', 'zed');
+  root.setAttribute('data-theme', 'default');
   for (const [k, v] of Object.entries(t.tokens)) {
     if (typeof v === 'string' && !k.startsWith('m')) root.style.setProperty('--' + kebab(k), v);
   }
@@ -55,10 +60,10 @@ export function applyTheme(id) {
   if (t.tokens.bodyBg) root.style.setProperty('--theme-body-bg', t.tokens.bodyBg);
   // CSS-переменные DOM-View (fader/led/button/toggle/slider/select) — по теме.
   try { applyViewVars(name => pickView(name), t.tokens); } catch (e) { /* ignore */ }
-  try { localStorage.setItem('mixg.theme', 'zed'); } catch { /* ignore */ }
+  try { localStorage.setItem('mixg.theme', 'default'); } catch { /* ignore */ }
   // уведомить слушателей (canvas-рисователи перерисуются).
-  notifyThemeChange({ id: 'zed', tokens: t.tokens });
-  return 'zed';
+  notifyThemeChange({ id: 'default', tokens: t.tokens });
+  return 'default';
 }
 
 /* Реестр слушателей темы: вместо document.addEventListener на КАЖДЫЙ
@@ -101,7 +106,7 @@ export function viewOf(name) { return pickView(name); }
 export function meterGradient(g, h, t) {
   const grad = g.createLinearGradient(0, h, 0, 0);
   const stops = [0, 0.6, 0.85, 1];
-  const cols = t.meterGrad || ZED_TOKENS.meterGrad;
+  const cols = t.meterGrad || DEFAULT_TOKENS.meterGrad;
   for (let i = 0; i < 4; ++i) grad.addColorStop(stops[i], cols[i]);
   return grad;
 }

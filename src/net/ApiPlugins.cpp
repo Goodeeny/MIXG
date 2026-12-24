@@ -52,7 +52,6 @@ const ChainNode* slotNode(Session& session, const std::string& kind, int ch, int
     else if (kind == "aux" && ch < (int)p->auxes.size()) { node = p->auxes[ch].chain; count = p->auxes[ch].chainCount; }
     else if (kind == "fx" && ch < (int)p->fx.size()) { node = p->fx[ch].chain; count = p->fx[ch].chainCount; }
     else if (kind == "master") { node = p->master.chain; count = p->master.chainCount; }
-    else if (kind == "monomaster") { if (!p->monoMaster.mono) return nullptr; node = p->monoMaster.chain; count = p->monoMaster.chainCount; }
     if (!node || slot < 0) return nullptr;
     const int pos = session.chainIndexForSlot(kind, ch, slot);
     if (pos < 0 || pos >= count) return nullptr;
@@ -319,8 +318,6 @@ void registerPluginRoutes(httplib::Server* svr, Session& session) {
                 node = p->fx[ch].chain;     count = p->fx[ch].chainCount;
             } else if (kind == "master") {
                 node = p->master.chain;      count = p->master.chainCount;
-            } else if (kind == "monomaster") {
-                node = p->monoMaster.chain;  count = p->monoMaster.chainCount;
             }
             if (node) {
                 const int pos = session.chainIndexForSlot(kind, ch, slot);
@@ -375,7 +372,6 @@ void registerPluginRoutes(httplib::Server* svr, Session& session) {
             else if (kind == "aux" && ch < p->auxes.size()) { node = p->auxes[ch].chain; count = p->auxes[ch].chainCount; }
             else if (kind == "fx"  && ch < p->fx.size())    { node = p->fx[ch].chain;    count = p->fx[ch].chainCount; }
             else if (kind == "master")                    { node = p->master.chain;    count = p->master.chainCount; }
-            else if (kind == "monomaster")                { node = p->monoMaster.chain; count = p->monoMaster.chainCount; }
             if (node) {
                 const int pos = session.chainIndexForSlot(kind, ch, slot);
                 if (pos >= 0 && pos < count) {

@@ -115,14 +115,4 @@ inline bool storeMasterParam(Plan* p, const std::string& name, float v) noexcept
     return true;
 }
 
-inline bool storeMonoMasterParam(Plan* p, const std::string& name, float v) noexcept {
-    if (!p) return false;
-    if (name == "mode")         p->monoMaster.mode.store(static_cast<int>(v + 0.5f),
-                                                          std::memory_order_relaxed);
-    else if (name == "gainDb")  p->monoMaster.gainDb.store(v, std::memory_order_relaxed);
-    else if (name == "mute")    p->monoMaster.mute.store(v != 0.0f ? 1 : 0, std::memory_order_relaxed);
-    else return false;
-    return true;
-}
-
 } // namespace mixg

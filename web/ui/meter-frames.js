@@ -54,6 +54,12 @@ export function decodeMeterFrame(bytes) {
       const dbR = i16() / 100;
       const rf = u8();
       const rec = { id, dbL, dbR, db: Math.max(dbL, dbR), clip: !!(rf & RFLAG_CLIP) };
+      // Флаг bit1: у strip — pre-fader дБ после rflags.
+      if ((flags & 2) && kind === METER_KIND.STRIP) {
+        const preL = i16() / 100;
+        const preR = i16() / 100;
+        rec.preL = preL; rec.preR = preR; rec.preDb = Math.max(preL, preR);
+      }
       if (kind === METER_KIND.STRIP) out.strips.push(rec);
       else if (kind === METER_KIND.BUS) out.buses.push(rec);
       else if (kind === METER_KIND.AUX) out.auxes.push(rec);

@@ -8,7 +8,8 @@
 //   u8   ver = 1
 //   u8   sections
 //   u32  seq
-//   u8   flags            // bit0: в кадре есть спектр-секция (kind=5)
+//   u8   flags            // bit0: спектр-секция (kind=5), bit1: у strip-записей
+//                         //       есть pre-fader дБ (×100, i16 preL, preR)
 //   -- секция метрик (повторяется sections раз):
 //   u8   kind             // 0=strip, 1=bus, 2=aux, 3=fx, 4=master
 //   u16  count
@@ -17,6 +18,8 @@
 //   i16  dbL              // дБ ×100 (clamp -12000..+600)
 //   i16  dbR
 //   u8   rflags           // bit0 clip
+//   i16  preL (только kind=strip, если flags&2)
+//   i16  preR (только kind=strip, если flags&2)
 //   -- master (kind=4): count==1, без доп. полей (TP/K/LUFS убраны)
 //   -- если в flags bit0 установлен, в конце кадра спектр-секция:
 //   u8   kind = 5, u16 bins, bins × u8 (dB, офсет +120 -> 0..126)
@@ -40,6 +43,12 @@ enum MeterKind : uint8_t {
 
 enum MeterRecordFlags : uint8_t {
     kFlagClip = 1u << 0,
+};
+
+// Флаги заголовка кадра.
+enum MeterFrameFlags : uint8_t {
+    kFrameSpectrum = 1u << 0,
+    kFramePre      = 1u << 1,   // в записях strip есть pre-fader дБ (4 байта после rflags)
 };
 
 namespace detail_mf {
@@ -85,7 +94,12 @@ inline std::vector<uint8_t> buildMeterFrame(const Plan* p, uint32_t seq,
     put8(b, kMeterFrameVersion);
     put8(b, sections);
     put32(b, seq);
-    put8(b, hasSpectrum ? 0x01u : 0x00u);
+    // Сбросить флаги: спектр — если есть; PRE-метр — всегда (движок отдаёт его
+    // для стрипов, для шин/AUX/FX не важно).
+    uint8_t frameFlags = 0;
+    if (hasSpectrum) frameFlags |= kFrameSpectrum;
+    if (p && p->strips.size() > 0) frameFlags |= kFramePre;
+    put8(b, frameFlags);
 
     if (!p) return b;
 
@@ -96,13 +110,16 @@ inline std::vector<uint8_t> buildMeterFrame(const Plan* p, uint32_t seq,
         for (int i = 0; i < count; ++i) each(i);
     };
 
-    // Каналы: раздельные L/R (для стерео-канала два метра).
+    // Каналы: раздельные L/R (для стерео-канала два метра). + pre-fader дБ
+    // (после rflags) — для двухцветного сегментированного метра.
     emitSection(kMeterStrip, static_cast<int>(p->strips.size()), [&](int i) {
         const auto& s = p->strips[i];
         const uint8_t fl = (s.clip.load(std::memory_order_relaxed) != 0) ? kFlagClip : 0;
         putRecord(b, static_cast<uint16_t>(i),
                   s.meterPeakL.load(std::memory_order_relaxed),
                   s.meterPeakR.load(std::memory_order_relaxed), fl);
+        put16(b, static_cast<uint16_t>(dbToI16(s.meterPreL.load(std::memory_order_relaxed))));
+        put16(b, static_cast<uint16_t>(dbToI16(s.meterPreR.load(std::memory_order_relaxed))));
     });
     emitSection(kMeterBus, static_cast<int>(p->buses.size()), [&](int i) {
         const auto& s = p->buses[i];

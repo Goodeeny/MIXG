@@ -1,13 +1,13 @@
 /* ==========================================================================
    MIX.G — окна SEND AUX / SEND FX (посылы источников в выбранную шину).
 
-   Стрипы посылов — те же renderStrip, что и в MIX: ctx собирает
-   strip-descriptor (KIND×VIEW=send), так что фейдер/панорама здесь —
-   посыл, а mute/solo и метры — источник. Вкладки шин — в subtop.
+   Стрипы посылов — ТЕ ЖЕ renderStripSkel, что в MIX/EDIT (структура по
+   UI-скелету): ctx собирает strip-descriptor (KIND×VIEW=send), поэтому
+   фейдер/панорама здесь — посыл, а mute/solo и метры — источник.
+   Вкладки шин — в subtop (SENDFX/SENDAUX view).
    ========================================================================== */
 
-import { renderStrip } from './renderer.js';
-import { channelTemplate } from './layout-model.js';
+import { renderStripSkel } from './renderer-skel.js';
 import { makeSendCtx } from './strip-descriptor.js';
 
 const el = (tag, cls, html) => {
@@ -17,20 +17,9 @@ const el = (tag, cls, html) => {
   return e;
 };
 
-/* Шаблоны посыла:
-   - стерео-шина: канальный шаблон целиком (панорама = ПАНОРАМА ПОСЫЛА);
-   - моно-шина: без блока панорамы (панорама недоступна). */
-function sendTemplate(stereo, hU) {
-  // Без кэша: шаблон дешёвый, а кэш по (stereo, hU) рисковал отдать
-  // устаревший вариант при переключении AUX↔FX (пропадала панорама).
-  let tpl = channelTemplate();
-  // Высота = высоте доступной области (как в MIX), чтобы стрип не обрезался.
-  if (hU && hU > 0) tpl = { ...tpl, h: hU };
-  if (!stereo) {
-    tpl = { ...tpl, blocks: tpl.blocks.filter(b => b.kind !== 'panner') };
-  }
-  return tpl;
-}
+/* ZONE-ключ метра/полосы по KIND источника (strip|bus|fx) — как в MIX:
+   метры источника берутся из той же зоны (channels/subgroup/fx). */
+const zoneOfSourceKind = (k) => k === 'bus' ? 'subgroup' : k === 'fx' ? 'fx' : 'channels';
 
 /* ---------- Вкладки шин (для subtop) ----------
    Выглядят 1:1 как вкладки EDIT (.edit-tabs > .edit-tab). Кнопки добавления
@@ -66,29 +55,34 @@ export function renderAuxFxScreen({
   const bus = busItems[activeBus];
   if (!bus) return root;
 
-  // ---- сетка стрипов посылов (как канальные стрипы MIX) ----
+  // ---- лента стрипов посылов (как .stage в MIX: width:max-content, свайп) ----
   const grid = el('div', 'send-grid');
-  // FX-шины всегда стерео; AUX может быть моно (тогда панорама недоступна).
+  // FX-шины всегда стерео; AUX может быть моно (тогда панорама посыла недоступна).
   const busStereo = (kind === 'fx') ? true : !!bus.stereo;
-  const tpl = sendTemplate(busStereo, stripH);
   const view = (kind === 'aux') ? 'sendAux' : 'sendFx';
   for (const src of sourceItems) {
+    const sk = sourceKind ? sourceKind(src) : 'strip';
     // ctx целиком собирает дескриптор (KIND×VIEW=send): фейдер = уровень
     // посыла, панорама = панорама посыла, mute/solo/метры — источника.
     const ctx = makeSendCtx({
-      src, bus,
-      srcKind: sourceKind ? sourceKind(src) : 'strip',
+      src, bus, srcKind: sk,
       sendLevel, sendPan, onSend, onSendPan, onSendToggle,
       meterFor, meterForL, meterForR,
     });
     ctx.view = view;
-    const stripEl = renderStrip(screen, tpl, ctx, { hideName: true });
+    // Зона для метра/полосы — зона ИСТОЧНИКА в MIX: applyMeters находит
+    // уровень по (kind, id) той же таблицей, что и в MIX.
+    const zone = zoneOfSourceKind(sk);
+    ctx.zone = zone;
+    ctx.kind = sk;               // имя блока имени/вид (title и т.п.)
+    const stripEl = renderStripSkel(ctx, { noPan: !busStereo });
+    stripEl.dataset.zone = zone;
+    stripEl.dataset.stripId = String(src.id ?? 0);
     // Выбранный в MIX источник остаётся подсвеченным и в окне посылов.
     if (selectedRef) {
-      const kindKey = sourceKind ? sourceKind(src) : 'strip';
-      const zone = kindKey === 'strip' ? 'channels' : kindKey === 'bus' ? 'subgroup' : kindKey;
-      stripEl.dataset.ref = `${zone}:${src.id ?? 0}`;
-      if (`${zone}:${src.id ?? 0}` === selectedRef) stripEl.classList.add('selected');
+      const ref = `${zone}:${src.id ?? 0}`;
+      stripEl.dataset.ref = ref;
+      if (ref === selectedRef) stripEl.classList.add('selected');
     }
     grid.appendChild(stripEl);
   }

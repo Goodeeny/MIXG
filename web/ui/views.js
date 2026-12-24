@@ -74,8 +74,39 @@ function drawKnob(g, st) {
 
 /* ============================ METER ============================ */
 function drawMeter(g, st) {
-  const { w, h, level, peak, tokens } = st;
+  const { w, h, level, peak, pre, tokens } = st;
   g.clearRect(0, 0, w, h);
+  // Сегментированный метр (тема Default): сегменты 6px + зазор 2px,
+  // вход (pre-fader) — бледно-голубой, постфейдер — зелёный (жёлтый/красный
+  // у верха). Без pre — старый градиентный бар.
+  if (tokens.segmentedMeter) {
+    const seg = 6, gap = 2, step = seg + gap;
+    const nSeg = Math.max(1, Math.floor((h + gap) / step));
+    const fill = (frac, colorFn) => {
+      if (!(frac > 0.002)) return;
+      const upto = Math.min(nSeg, Math.round(frac * nSeg));
+      for (let k = 0; k < upto; ++k) {
+        const y = h - (k + 1) * step + gap;
+        g.fillStyle = colorFn(k, nSeg);
+        g.fillRect(0, Math.max(0, y), w, seg);
+      }
+    };
+    // входной (pre-fader) — тёмно-зелёный, рисуется ПЕРВЫМ (позади зелёного)
+    fill(pre || 0, () => tokens.meterPre || '#0a2e1d');
+    // post-fader — зелёный с жёлтым/красным к верху, ПОВЕРХ голубого
+    const cols = tokens.meterGrad || ['#3ddc84', '#3ddc84', '#ffd54f', '#ff5252'];
+    fill(level, (k, n) => {
+      const f = n > 1 ? k / (n - 1) : 0;
+      if (f > 0.9) return cols[3];
+      if (f > 0.78) return cols[2];
+      return cols[0];
+    });
+    if (peak > 0.002) {
+      const py = h - h * peak;
+      g.fillStyle = '#fff'; g.fillRect(0, Math.max(0, py - 1), w, 1.5);
+    }
+    return;
+  }
   if (level > 0.002) {
     const barH = h * level, y = h - barH;
     const grad = g.createLinearGradient(0, h, 0, 0);
@@ -220,7 +251,9 @@ function drawArcIndicator(g, st) {
   g.beginPath();
   g.moveTo(cx + Math.cos(ang) * (ir * 0.30), cy + Math.sin(ang) * (ir * 0.30));
   g.lineTo(cx + Math.cos(ang) * (ir * 0.85), cy + Math.sin(ang) * (ir * 0.85));
-  g.strokeStyle = t.knobIndicator || accent; g.lineWidth = Math.max(2, size * 0.055); g.lineCap = 'round';
+  // Цвет указателя: st.indicator (например, цвет канала для панорамы),
+  // иначе токен темы.
+  g.strokeStyle = st.indicator || t.knobIndicator || accent; g.lineWidth = Math.max(2, size * 0.055); g.lineCap = 'round';
   g.stroke();
 }
 

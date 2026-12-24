@@ -1,0 +1,295 @@
+/* ==========================================================================
+   MIX.G — skel.css: стили скелет-рендера стрипа (renderer-skel.js).
+
+   Структура и геометрия — 1:1 из web/ui/skeletons/index.html (flex-колонка):
+     .strip > .clip · .pan-wrap(.pan>.knob + .panscale) · .solo|.playrec
+            · .meter-row(> .mtr>.ch-meter[×2] + .scale + .fader>.cap)
+            · .mute · .name
+   Вид — тема Default (токены :root из theme.js/theme-default.css).
+   Селектор .strip.skel-strip, чтобы не влиять на старый рендер блоков.
+   ========================================================================== */
+
+.mix-body .strip.skel-strip,
+.master-col .strip.skel-strip,
+#masterCol .strip.skel-strip,
+.edit-strip .strip.skel-strip,
+.send-grid .strip.skel-strip{
+  flex:0 0 calc(var(--u)*6); min-width:0;
+  display:flex; flex-direction:column; gap:calc(var(--u)*.25);
+  padding:calc(var(--u)*.3) calc(var(--u)*.25);   /* как в скелете: и нижний отступ */
+  border-right:1px solid rgba(255,255,255,.04);
+  position:relative;
+  border-top:3px solid var(--fc,var(--a1));
+  min-height:0; height:100%; box-sizing:border-box;
+  background:transparent;
+  align-items:stretch;
+}
+.mix-body .strip.skel-strip.selected,
+.master-col .strip.skel-strip.selected,
+#masterCol .strip.skel-strip.selected,
+.send-grid .strip.skel-strip.selected{ background:rgba(79,195,247,.05) }
+.mix-body .strip.skel-strip.master,
+.master-col .strip.skel-strip.master,
+#masterCol .strip.skel-strip.master{ --fc:var(--warn) }
+
+/* ---- clip (верхний правый угол) ---- */
+.strip.skel-strip > .clip{
+  position:absolute; top:calc(var(--u)*.1); right:calc(var(--u)*.25);
+  width:calc(var(--u)*.55); height:calc(var(--u)*.55); border-radius:2px;
+  background:#241414; pointer-events:none;
+  box-shadow:none;
+}
+.strip.skel-strip > .clip.on{ background:var(--danger); box-shadow:0 0 8px var(--danger) }
+
+/* ---- pan: классический кноб (как раньше) — .panner-fill.panner-col:
+        .panner-cv(SVG-корпус + canvas-дуга) · .panner-scale(L C R) · .panner-pos.
+        Размеры — по высоте блока старого шаблона (h ≈ 4.8u). ---- */
+.strip.skel-strip .pan-wrap{ flex:0 0 auto; display:flex; flex-direction:column }
+.strip.skel-strip .panner-fill{ width:100%; height:calc(var(--u)*4.8); display:flex; align-items:center;
+  justify-content:center; padding:0 }
+.strip.skel-strip .panner-col{ flex-direction:column; justify-content:center; gap:calc(var(--u)*0.12) }
+.strip.skel-strip .panner-cv{ display:flex; align-items:center; justify-content:center; width:100%; flex:0 0 auto }
+.strip.skel-strip .panner-scale{ display:flex; justify-content:space-between; align-items:flex-start;
+  width:min(88px,100%); padding:0 calc(var(--u)*0.25); margin-top:calc(var(--u)*-0.05);
+  font-weight:600; font-size:calc(var(--u)*0.46); color:var(--faint) }
+.strip.skel-strip .panner-scale span{ position:relative; flex:0 0 auto; min-width:6px; text-align:center;
+  line-height:1; padding-top:calc(var(--u)*0.3) }
+.strip.skel-strip .panner-scale span::before{ content:''; position:absolute; left:50%; top:0; width:1px;
+  height:calc(var(--u)*0.24); margin-left:-0.5px; background:var(--edgeHi) }
+.strip.skel-strip .panner-scale span.lit{ color:var(--dim) }
+.strip.skel-strip .panner-pos{ font-weight:600; font-size:calc(var(--u)*0.5); letter-spacing:.4px;
+  margin-top:calc(var(--u)*0.05); color:color-mix(in srgb,var(--fc) 80%,#fff);
+  text-shadow:0 0 calc(var(--u)*0.35) color-mix(in srgb,var(--fc) 45%,transparent) }
+
+/* ---- SOLO / MUTE ---- */
+.strip.skel-strip .strip-btn{
+  flex:0 0 auto; height:var(--btn-h, 44px); border-radius:5px;
+  font-weight:700; font-size:calc(var(--u)*.55); letter-spacing:.06em;
+  display:flex; align-items:center; justify-content:center; cursor:pointer;
+  background:var(--panel); color:var(--dim); border:1px solid var(--edgeHi);
+}
+.strip.skel-strip .strip-btn.solo{
+  border-color:#7a6524; background:linear-gradient(180deg,#3d3420,#2a2417); color:var(--warn);
+}
+.strip.skel-strip .strip-btn.mute{
+  border-color:#6e3438; background:linear-gradient(180deg,#3a2020,#2a1717); color:#ffb3b3;
+}
+.strip.skel-strip .strip-btn.solo.on{
+  background:linear-gradient(180deg,#d9b84a,#a8892a); border-color:#ffe08a; color:#2a2305;
+}
+.strip.skel-strip .strip-btn.mute.on{
+  background:linear-gradient(180deg,#c2454b,#8f2b31); border-color:#ff8a8a; color:#fff;
+}
+
+/* ---- PLAY | REC (мастер) ---- */
+.strip.skel-strip .playrec{ display:flex; gap:calc(var(--u)*.25) }
+.strip.skel-strip .playrec .pb{
+  flex:1; height:var(--btn-h, 44px); border-radius:5px;
+  font-size:calc(var(--u)*.52); font-weight:700;
+  display:flex; align-items:center; justify-content:center;
+  border:1px solid var(--edgeHi); color:var(--dim); background:var(--panel2);
+  cursor:pointer;
+}
+.strip.skel-strip .playrec .pb.play{ color:var(--ok); border-color:#1f7a4a }
+.strip.skel-strip .playrec .pb.rec{ color:var(--danger); border-color:#7a2424 }
+.strip.skel-strip .playrec .pb.on{ filter:brightness(1.3) }
+.strip.skel-strip .playrec .pb:disabled{ opacity:.35; cursor:default }
+
+/* ---- meter-row: метр(ы) · шкала · фейдер ---- */
+.strip.skel-strip .meter-row{
+  flex:1 1 0; min-height:calc(var(--u)*8);
+  display:flex; align-items:stretch; gap:calc(var(--u)*.3);
+  padding-top:calc(var(--u)*.2);
+}
+.strip.skel-strip .meter-row .mtr{
+  /* Моно-канал: ОДИН узкий метр (0.45u ≈ 8px) — в 2 раза уже пары L/R
+     стерео-метра. */
+  flex:0 0 calc(var(--u)*.45); position:relative; border-radius:2px;
+  background:#0c0e11; overflow:hidden;
+}
+/* Стерео-метр: ДВА столбца L/R по 0.42u (≈7.5px) — пара 0.84u,
+   в 2 раза шире одиночного (узкого) моно-метра (0.45u). */
+.strip.skel-strip .meter-row .mtr.mtr-l,
+.strip.skel-strip .meter-row .mtr.mtr-r{ flex:0 0 calc(var(--u)*.42) }
+.strip.skel-strip .meter-row .mtr .ch-meter{ width:100%; height:100%; border-radius:2px; overflow:hidden }
+.strip.skel-strip .meter-row .mtr .ch-meter-cv{ display:block; width:100%; height:100% }
+
+.strip.skel-strip .meter-row .scale{
+  flex:0 0 calc(var(--u)*1.9); position:relative;
+  font-size:calc(var(--u)*.42); color:var(--dim);
+}
+.strip.skel-strip .meter-row .scale > span{
+  position:absolute; left:0; right:0; transform:translateY(-50%);
+  display:flex; align-items:center; gap:calc(var(--u)*.12);
+  white-space:nowrap; line-height:1;
+}
+.strip.skel-strip .meter-row .scale > span::before{
+  content:''; width:calc(var(--u)*.5); height:1px; background:var(--edgeHi);
+}
+
+.strip.skel-strip .meter-row .fader{
+  flex:1; position:relative; border-radius:3px;
+  background:linear-gradient(180deg,#15161b,#1c1e23);
+  box-shadow:inset 0 0 0 1px #0d0e12; cursor:ns-resize; touch-action:none;
+}
+.strip.skel-strip .meter-row .fader::before{
+  content:''; position:absolute; left:50%; top:0; bottom:0; width:1px; background:#2a303b;
+}
+/* Cap — КРУГЛЫЙ, как в прежней теме ZED (archiv: .fader-cap):
+   круг цветом канала по центру колонки, радиальный градиент + объём
+   (тень/блик), внутри точка цветом полосы (::after), а в выделенной
+   полосе — кольцо --fc. Размер/положение задаёт JS (renderer-skel.js:
+   capH = clamp(20, H*0.11, 56), top = y − capH/2). */
+.strip.skel-strip .meter-row .fader .cap{
+  position:absolute; left:50%; transform:translateX(-50%);
+  aspect-ratio:1/1; border-radius:50%; pointer-events:auto;
+  cursor:ns-resize; touch-action:none;
+  background:radial-gradient(circle at 34% 28%, #3c4250 0%, #2b2f3a 38%, #242731 62%, #13151a 100%);
+  box-shadow:0 6px 14px rgba(0,0,0,.85), 0 0 0 1px rgba(0,0,0,.7),
+             inset 0 1px 1px rgba(255,255,255,.18), inset 0 -3px 7px rgba(0,0,0,.75);
+}
+/* Точка в центре cap — цветом полосы (как в ZED .fader-cap::after). */
+.strip.skel-strip .meter-row .fader .cap::after{
+  content:''; position:absolute; left:50%; top:50%;
+  width:38%; height:38%; transform:translate(-50%,-50%);
+  border-radius:50%; pointer-events:none;
+  background:radial-gradient(circle at 36% 30%,
+    color-mix(in srgb, var(--fc, var(--a1)) 55%, #fff),
+    var(--fc, var(--a1)) 58%,
+    color-mix(in srgb, var(--fc, var(--a1)) 55%, #000));
+  box-shadow:0 0 0 2px rgba(0,0,0,.5), 0 2px 5px rgba(0,0,0,.7),
+             0 0 12px color-mix(in srgb, var(--fc, var(--a1)) 70%, transparent),
+             inset 0 2px 3px rgba(255,255,255,.45);
+}
+/* Выделенная полоса (ZED): кольцо цветом полосы вокруг круга. */
+.strip.skel-strip.selected .meter-row .fader .cap{
+  box-shadow:0 0 0 2px var(--fc, var(--a1)), 0 6px 14px rgba(0,0,0,.85),
+             inset 0 1px 1px rgba(255,255,255,.18), inset 0 -3px 7px rgba(0,0,0,.75);
+}
+/* значение dB над ручкой (в скелете не показывается; наша деталь) */
+.strip.skel-strip .meter-row .fader .fval{
+  position:absolute; left:50%; transform:translate(-50%,-100%);
+  display:none; white-space:nowrap; pointer-events:none;
+  font-size:calc(var(--u)*.44); color:var(--dim);
+}
+.strip.skel-strip .meter-row .fader.dragging .fval{ display:block }
+
+/* ---- name (в ленте MIX имя в чип-рейле; в EDIT/канал — как в скелете) ---- */
+.strip.skel-strip > .name{
+  flex:0 0 auto; height:var(--btn-h, 44px);
+  display:flex; align-items:center; justify-content:center;
+  color:var(--fc,var(--a1)); font-weight:700; font-size:calc(var(--u)*.58);
+  letter-spacing:.05em; border-top:1px solid rgba(255,255,255,.04);
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+
+/* В EDIT левый стрип лежит в .edit-strip (колоночный flex) — задаём ширину
+   явно (6u, как в скелете .edit-main > .strip). */
+.edit-strip{flex:1 1 auto; display:flex; flex-direction:column; min-height:0; height:100%}
+.edit-strip .strip.skel-strip{
+  width:calc(var(--u)*6); flex:1 1 auto; height:auto; min-height:0;
+}
+.edit-screen > .edit-col-left{height:100%; min-height:0}
+
+/* reference.css даёт .mute-btn/.solo-btn flex:1 1 auto + margin + фон
+   (старый блочный рендер). В скелет-стрипе кнопки — фиксированной высоты
+   в потоке flex-колонки: перебиваем. */
+.strip.skel-strip .solo-btn,
+.strip.skel-strip .mute-btn{
+  flex:0 0 auto; align-self:stretch; width:auto; height:var(--btn-h, 44px);
+  margin:0; border-radius:5px; box-shadow:none;
+  font-weight:700; font-size:calc(var(--u)*.55); letter-spacing:.06em;
+}
+.strip.skel-strip .solo-btn{ border:1px solid #7a6524; color:var(--warn);
+  background:linear-gradient(180deg,#3d3420,#2a2417) }
+.strip.skel-strip .mute-btn{ border:1px solid #6e3438; color:#ffb3b3;
+  background:linear-gradient(180deg,#3a2020,#2a1717) }
+.strip.skel-strip .solo-btn.on{ background:linear-gradient(180deg,#d9b84a,#a8892a);
+  border-color:#ffe08a; color:#2a2305; box-shadow:none }
+.strip.skel-strip .mute-btn.on{ background:linear-gradient(180deg,#c2454b,#8f2b31);
+  border-color:#ff8a8a; color:#fff; box-shadow:none }
+.strip.skel-strip .play-btn,
+.strip.skel-strip .rec-btn{
+  height:var(--btn-h, 44px); flex:1 1 0; min-width:0; border-radius:5px;
+  font-weight:700; font-size:calc(var(--u)*.52);
+  border:1px solid var(--edgeHi); background:var(--panel2); color:var(--dim);
+}
+.strip.skel-strip .play-btn{ color:var(--ok); border-color:#1f7a4a }
+.strip.skel-strip .rec-btn{ color:var(--danger); border-color:#7a2424 }
+.strip.skel-strip .play-btn.is-disabled,
+.strip.skel-strip .rec-btn.is-disabled{ opacity:.35; cursor:default }
+
+/* ==========================================================================
+   EDIT (CFG / PLUGIN) — каркас строго по скелету:
+     .edit-main (flex row, height 100%)
+        > .strip (sel, 6u, full height, с именем)
+        > .edit-col (flex column, flex:1)
+             > .screen | .plug   (панель/плагин; flex:1, overflow:auto)
+             > .chan             (цепочка каналов: ряд strip>.name)
+   master-col — глобальная колонка справа (отдельно, как в скелете).
+   ========================================================================== */
+.edit-screen{ /* legacy-обёртка (если где-то ещё) */ }
+
+.edit-main{
+  display:flex; flex-direction:row; min-width:0; min-height:0;
+  height:100%; overflow:hidden;
+}
+.edit-main > .strip.skel-strip{
+  flex:0 0 calc(var(--u)*6); width:calc(var(--u)*6);
+  height:100%; min-height:0;
+}
+.edit-main > .edit-col{
+  display:flex; flex-direction:column; flex:1 1 auto;
+  min-width:0; min-height:0; overflow:hidden;
+}
+.edit-main > .edit-col > .edit-pane,
+.edit-main > .edit-col > .screen,
+.edit-main > .edit-col > .plug{
+  flex:1 1 auto; min-width:0; min-height:0; overflow:auto;
+  background:transparent; padding:calc(var(--u)*.4);
+}
+/* Цепочка каналов — как низ канального стрипа (ряд .name без цветной
+   полосы сверху); выбранный — подсвечен; прокрутка без полос. */
+.edit-main > .edit-col > .chan{
+  flex:0 0 auto; min-width:0; height:auto;
+  display:flex; flex-direction:row; align-items:stretch;
+  gap:calc(var(--u)*.15); padding:0 calc(var(--u)*.3);
+  border-top:1px solid var(--edge); background:#111318;
+  overflow-x:auto; overflow-y:hidden;
+  scrollbar-width:none; -ms-overflow-style:none;
+}
+.edit-main > .edit-col > .chan::-webkit-scrollbar{ width:0; height:0; display:none }
+.edit-main > .edit-col > .chan > .strip{
+  flex:0 0 calc(var(--u)*6); width:calc(var(--u)*6); height:auto; min-height:0;
+  display:flex; flex-direction:column; align-items:stretch; justify-content:flex-start;
+  padding:calc(var(--u)*.3) calc(var(--u)*.25);
+  gap:0; border-right:1px solid rgba(255,255,255,.04); border-top:0;
+  border-radius:0; background:transparent; position:static; cursor:pointer;
+  box-sizing:border-box;
+}
+.edit-main > .edit-col > .chan > .strip > .name{
+  height:var(--btn-h, 44px); border:0; border-top:1px solid rgba(255,255,255,.04);
+  width:auto; margin:0; display:flex; align-items:center; justify-content:center;
+  font-weight:700; font-size:calc(var(--u)*.58); letter-spacing:.05em;
+  color:var(--fc,var(--txt)); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+.edit-main > .edit-col > .chan > .strip:hover{ background:rgba(255,255,255,.04) }
+.edit-main > .edit-col > .chan > .strip.sel{ background:rgba(79,195,247,.08) }
+
+/* Мастер-стрип живёт в обёртках #masterCol > .master-strip-host > .zone-wrap
+   > .zone > .strip. Скелет не имеет обёрток (.mstrip = strip), поэтому
+   обёрткам даём полную высоту — иначе .zone сжимается по контенту и
+   фейдер мастера не растягивается (был 139px вместо 461). */
+#masterCol .master-strip-host,
+#masterCol .master-strip-host > .zone-wrap,
+#masterCol .master-strip-host > .zone-wrap > .zone{
+  height:100%; min-height:0; align-items:stretch;
+}
+#masterCol .master-strip-host > .zone-wrap > .zone > .strip.skel-strip{
+  height:100%;
+}
+
+/* Распорки для стрипа без панорамы/SOLO (опция noPan/noSolo):
+   той же высоты, что .pan-wrap / кнопка — метры/фейдер на одной линии. */
+.strip.skel-strip > .strip-spacer-pan{ flex:0 0 calc(var(--u)*4.8); }
+.strip.skel-strip > .strip-spacer-btn{ flex:0 0 var(--btn-h, 44px); }
